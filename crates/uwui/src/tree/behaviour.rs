@@ -73,7 +73,7 @@ pub(super) struct Behaviours {
     clocked: Vec<ElementId>,
     calls: Calls,
     /// Whether each frame makes everything again beside itself, and compares.
-    check: Option<Vec<String>>,
+    check: bool,
 }
 
 /// The calls made of behaviours, since last asked ([`Ui::take_calls`]).
@@ -102,7 +102,8 @@ pub(super) enum By {
     Method,
     /// Anything else, which ends it.
     Other,
-    /// The program, giving its description.
+    /// The program, giving its description, or an action: its text is compared, for either may
+    /// write the state and leave the text alone.
     Program,
 }
 
@@ -398,6 +399,7 @@ impl Ui {
 
     /// Gives `event` to the behaviour of `id`.
     pub(super) fn behaviour_input(&mut self, id: ElementId, event: &Event<'_>) -> Handled {
+        self.tell_box(id);
         self.lend(id, By::Other, |behaviour, state, written, core| {
             let mut cx = InputCx(core);
             let handled = behaviour.0.input(state, written, event, &mut cx);
@@ -427,7 +429,8 @@ impl Ui {
 
     /// Has the behaviour of `id` do `act`, whose rules the caller checked.
     pub(super) fn behaviour_act(&mut self, id: ElementId, act: &Act<'_>) -> Result<(), Refused> {
-        self.lend(id, By::Other, |behaviour, state, written, core| {
+        self.tell_box(id);
+        self.lend(id, By::Program, |behaviour, state, written, core| {
             let mut cx = ActCx(core);
             let done = behaviour.0.act(state, written, act, &mut cx);
             (done, cx.0)
@@ -473,6 +476,7 @@ impl Ui {
         edit: &TextEdit<'_>,
     ) -> Option<bool> {
         let table = self.node(id)?.element.kind.text_table()?;
+        self.tell_box(id);
         let before = self.node(id)?.living.as_ref()?.changed_by;
         let changed = self.lend(id, by, |behaviour, state, written, core| {
             let mut cx = ActCx(core);
@@ -766,24 +770,15 @@ impl Ui {
                 None => {}
             }
         }
-        if self.behaviours.check.is_some() {
+        if self.behaviours.check {
             self.check_behaviours(t);
         }
     }
 
     /// Has each frame make every behaviour's measure, drawing and meaning again beside itself, and
-    /// compare them with those kept ([`Ui::take_faults`]): for tests.
+    /// panic where one differs from what was kept: for tests.
     pub fn check_frames(&mut self, check: bool) {
-        self.behaviours.check = check.then(Vec::new);
-    }
-
-    /// What [`Ui::check_frames`] found since last asked: none in a tree that keeps the right things.
-    pub fn take_faults(&mut self) -> Vec<String> {
-        self.behaviours
-            .check
-            .as_mut()
-            .map(std::mem::take)
-            .unwrap_or_default()
+        self.behaviours.check = check;
     }
 
     /// The calls made of behaviours since last asked.
@@ -840,9 +835,7 @@ impl Ui {
                 faults.push(format!("{path}: means otherwise once made again"));
             }
         }
-        if let Some(check) = self.behaviours.check.as_mut() {
-            check.extend(faults);
-        }
+        assert!(faults.is_empty(), "kept what changed: {}", faults.join("; "));
     }
 
     /// The behaviour of `node`, which left the tree, is told so; what it tells the program goes

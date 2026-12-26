@@ -1,0 +1,20 @@
+[package]
+name = "uwui-e1-widgets"
+description = "Widgets written out of uwui, by its public API alone: E1's prototype, thrown away once E1 ends."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slime-color.workspace = true
+slime-input.workspace = true
+uwui.workspace = true
+
+[dev-dependencies]
+uwui-agent.workspace = true
+uwui = { workspace = true, features = ["test-input", "agents"] }

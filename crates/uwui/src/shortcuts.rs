@@ -154,7 +154,7 @@ impl Platform {
 
     /// Whether the platform's modifier of shortcuts, Ctrl or ⌘, is held, and no other but Shift:
     /// what a text field copies, pastes and undoes with.
-    pub(crate) fn primary_held(self, modifiers: Modifiers) -> bool {
+    pub fn primary_held(self, modifiers: Modifiers) -> bool {
         match self {
             Self::Mac => modifiers.super_key && !modifiers.control && !modifiers.alt,
             Self::Linux | Self::Windows => {
@@ -165,7 +165,7 @@ impl Platform {
 
     /// Whether the platform's modifier that moves a text field's caret by words is held, and no
     /// other but Shift: Option on macOS, Ctrl elsewhere.
-    pub(crate) fn word_held(self, modifiers: Modifiers) -> bool {
+    pub fn word_held(self, modifiers: Modifiers) -> bool {
         match self {
             Self::Mac => modifiers.alt && !modifiers.control && !modifiers.super_key,
             Self::Linux | Self::Windows => self.primary_held(modifiers),
@@ -175,7 +175,7 @@ impl Platform {
     /// Whether a key pressed with `modifiers` held types its text in a field: without the
     /// modifiers of shortcuts. AltGr holds neither Ctrl nor Alt; Ctrl and Alt held together type
     /// as AltGr does on Windows; on macOS, Option types.
-    pub(crate) fn types(self, modifiers: Modifiers) -> bool {
+    pub fn types(self, modifiers: Modifiers) -> bool {
         match self {
             Self::Mac => !modifiers.control && !modifiers.super_key,
             Self::Linux | Self::Windows => {
@@ -483,7 +483,7 @@ pub fn shown(chord: &str, platform: Platform) -> Option<String> {
 /// The letter of the position of `event`'s key on a QWERTY keyboard, lowercase, which a chord
 /// reads for a character of another script than the Latin one; none for a key that holds no
 /// letter there.
-pub(crate) fn position_letter(event: &KeyEvent) -> Option<String> {
+pub fn position_letter(event: &KeyEvent) -> Option<String> {
     event
         .physical
         .name()

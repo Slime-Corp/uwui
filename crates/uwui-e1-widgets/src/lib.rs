@@ -1,0 +1,6 @@
+//! Widgets written out of uwui, by its public API alone, to try E1's contract
+//! (`docs/element-contract.md`): what they cannot do, no other crate's can.
+
+pub mod button;
+mod expression;
+pub mod field;

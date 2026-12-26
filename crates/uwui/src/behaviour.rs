@@ -18,6 +18,8 @@ use std::sync::Arc;
 use slime_color::LinearColor;
 use slime_input::{CursorShape, KeyEvent, Modifiers, ScrollDelta};
 
+use sealed::Context as _;
+
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue, Origin};
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
@@ -53,7 +55,8 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
         Measured::default()
     }
 
-    /// Its box is known, or what this call read changed: a field scrolls to show its caret.
+    /// Its box is known, or what this call read changed: a field scrolls to show its caret. It is
+    /// made before the next event, edit, action, question or drawing: they find the state settled.
     fn laid_out(&self, state: &mut Lent<'_, Self::State>, cx: &mut LaidCx<'_>) {
         let _ = (state, cx);
     }
@@ -439,7 +442,7 @@ pub(crate) mod bit {
 
 /// What a behaviour's calls read of the world, as it is now.
 #[derive(Clone, Debug)]
-pub(crate) struct Facts {
+pub struct Facts {
     pub(crate) interface: u64,
     pub(crate) element: ElementId,
     /// Moves when the program gives another description.
@@ -459,7 +462,7 @@ pub(crate) struct Facts {
 
 /// What a call read, against which the world is compared before it is made again.
 #[derive(Clone, Debug)]
-pub(crate) struct Reads {
+pub struct Reads {
     facts: Facts,
     mask: u16,
     signals: Vec<(signals::Id, u64)>,
@@ -537,91 +540,116 @@ pub(crate) struct Core<'a> {
     pub(crate) origin: Origin,
 }
 
-macro_rules! facts {
-    ($name:ident) => {
-        impl $name<'_> {
-            fn note(&mut self, bit: u16) -> &Facts {
-                let reads = self.reads();
-                reads.mask |= bit;
-                &reads.facts
-            }
+/// What every context reads of the world: a widget's own functions take any of them by this trait.
+/// Each read is written down.
+pub trait World: sealed::Context {
+    /// The style of its text: fonts, size, weight, alignment.
+    fn text_style(&mut self) -> &TextStyle {
+        &self.noted(bit::TEXT_STYLE).style.text.style
+    }
 
-            /// The style of its text: fonts, size, weight, alignment.
-            pub fn text_style(&mut self) -> &TextStyle {
-                &self.note(bit::TEXT_STYLE).style.text.style
-            }
+    /// Its text's style with its colors.
+    fn text_look(&mut self) -> &TextLook {
+        &self.noted(bit::TEXT_LOOK).style.text
+    }
 
-            /// Its text's style with its colors.
-            pub fn text_look(&mut self) -> &TextLook {
-                &self.note(bit::TEXT_LOOK).style.text
-            }
+    /// The parts of its control: a size, a radius, colors.
+    fn control(&mut self) -> ControlStyle {
+        self.noted(bit::CONTROL).style.control
+    }
 
-            /// The parts of its control: a size, a radius, colors.
-            pub fn control(&mut self) -> ControlStyle {
-                self.note(bit::CONTROL).style.control
-            }
+    /// The glyphs of its look's font of icons.
+    fn icons(&mut self) -> &Icons {
+        &self.noted(bit::ICONS).style.icons
+    }
 
-            /// The glyphs of its look's font of icons.
-            pub fn icons(&mut self) -> &Icons {
-                &self.note(bit::ICONS).style.icons
-            }
+    /// How its box is painted, which the tree does.
+    fn paint(&mut self) -> PaintStyle {
+        self.noted(bit::PAINT).style.paint
+    }
 
-            /// How its box is painted, which the tree does.
-            pub fn paint(&mut self) -> PaintStyle {
-                self.note(bit::PAINT).style.paint
-            }
+    /// The pixels of the screen in a logical pixel.
+    fn scale(&mut self) -> f32 {
+        self.noted(bit::SCALE).scale
+    }
 
-            /// The pixels of the screen in a logical pixel.
-            pub fn scale(&mut self) -> f32 {
-                self.note(bit::SCALE).scale
-            }
+    /// Whether its lines are laid out from right to left.
+    fn right_to_left(&mut self) -> bool {
+        self.noted(bit::DIRECTION).right_to_left
+    }
 
-            /// Whether its lines are laid out from right to left.
-            pub fn right_to_left(&mut self) -> bool {
-                self.note(bit::DIRECTION).right_to_left
-            }
+    /// Whether it holds the focus.
+    fn focused(&mut self) -> bool {
+        self.noted(bit::FOCUSED).state.focused
+    }
 
-            /// Whether it holds the focus.
-            pub fn focused(&mut self) -> bool {
-                self.note(bit::FOCUSED).state.focused
-            }
+    /// Whether the pointer is over it.
+    fn hovered(&mut self) -> bool {
+        self.noted(bit::HOVERED).state.hovered
+    }
 
-            /// Whether the pointer is over it.
-            pub fn hovered(&mut self) -> bool {
-                self.note(bit::HOVERED).state.hovered
-            }
+    /// Whether it is pressed.
+    fn pressed(&mut self) -> bool {
+        self.noted(bit::PRESSED).state.pressed
+    }
 
-            /// Whether it is pressed.
-            pub fn pressed(&mut self) -> bool {
-                self.note(bit::PRESSED).state.pressed
-            }
+    /// Whether it takes no input.
+    fn disabled(&mut self) -> bool {
+        self.noted(bit::DISABLED).state.shows_disabled()
+    }
 
-            /// Whether it takes no input.
-            pub fn disabled(&mut self) -> bool {
-                self.note(bit::DISABLED).state.shows_disabled()
-            }
+    /// Whether the person asked for less motion.
+    fn reduced_motion(&mut self) -> bool {
+        self.noted(bit::MOTION).reduced_motion
+    }
 
-            /// Whether the person asked for less motion.
-            pub fn reduced_motion(&mut self) -> bool {
-                self.note(bit::MOTION).reduced_motion
-            }
+    /// The value of `source`, a signal or a memo.
+    ///
+    /// # Panics
+    ///
+    /// Once its scope is gone.
+    #[track_caller]
+    fn read<T: Clone + 'static>(&mut self, source: impl Source<T> + Get<T>) -> T {
+        let reads = self.reads_mut();
+        let (interface, element) = (reads.facts.interface, reads.facts.element);
+        let (value, id, version) =
+            signals::watch::read(source, interface, element, |source| source.value());
+        reads.signals.push((id, version));
+        value
+    }
+}
 
-            /// The value of `source`, a signal or a memo.
-            ///
-            /// # Panics
-            ///
-            /// Once its scope is gone.
-            #[track_caller]
-            pub fn read<T: Clone + 'static>(&mut self, source: impl Source<T> + Get<T>) -> T {
-                let reads = self.reads();
-                let (interface, element) = (reads.facts.interface, reads.facts.element);
-                let (value, id, version) =
-                    signals::watch::read(source, interface, element, |source| source.value());
-                reads.signals.push((id, version));
-                value
-            }
+pub(crate) mod sealed {
+    use super::{Facts, Reads};
+
+    pub trait Context {
+        fn reads_mut(&mut self) -> &mut Reads;
+
+        fn noted(&mut self, bit: u16) -> &Facts {
+            let reads = self.reads_mut();
+            reads.mask |= bit;
+            &reads.facts
         }
-    };
+    }
+}
+
+/// What a context that lays texts out gives besides.
+pub trait LayOut: World {
+    /// `text` laid out in `style`, kept by the interface from one call to the next.
+    fn lay_out(&mut self, text: &str, style: &TextStyle, bounds: TextBounds) -> Arc<TextLayout>;
+}
+
+/// What a context whose element has a box gives besides.
+pub trait Boxed: World {
+    /// The size of its box, in pixels of the screen.
+    fn size(&mut self) -> [f32; 2] {
+        self.noted(bit::SIZE).size
+    }
+
+    /// The part of its box inside its padding.
+    fn content(&mut self) -> Rect {
+        self.noted(bit::SIZE).content
+    }
 }
 
 /// A signal or a memo read by value.
@@ -655,13 +683,16 @@ macro_rules! context {
             }
         }
 
-        impl $name<'_> {
-            fn reads(&mut self) -> &mut Reads {
+        impl sealed::Context for $name<'_> {
+            fn reads_mut(&mut self) -> &mut Reads {
                 &mut self.0.reads
             }
+        }
 
-            /// `text` laid out in `style`, kept by the interface from one call to the next.
-            pub fn lay_out(
+        impl World for $name<'_> {}
+
+        impl LayOut for $name<'_> {
+            fn lay_out(
                 &mut self,
                 text: &str,
                 style: &TextStyle,
@@ -670,24 +701,6 @@ macro_rules! context {
                 let scale = self.scale();
                 let core = &mut self.0;
                 Arc::clone(core.texts.get(core.fonts, text, style, scale, bounds))
-            }
-        }
-
-        facts!($name);
-    };
-}
-
-macro_rules! sized {
-    ($name:ident) => {
-        impl $name<'_> {
-            /// The size of its box, in pixels of the screen.
-            pub fn size(&mut self) -> [f32; 2] {
-                self.note(bit::SIZE).size
-            }
-
-            /// The part of its box inside its padding.
-            pub fn content(&mut self) -> Rect {
-                self.note(bit::SIZE).content
             }
         }
     };
@@ -752,10 +765,10 @@ context!(
     /// What [`Behaviour::act`] and [`Text::edit`] reach.
     ActCx
 );
-sized!(LaidCx);
-sized!(DrawCx);
-sized!(InputCx);
-sized!(ActCx);
+impl Boxed for LaidCx<'_> {}
+impl Boxed for DrawCx<'_> {}
+impl Boxed for InputCx<'_> {}
+impl Boxed for ActCx<'_> {}
 asks!(MountCx);
 asks!(GivenCx);
 asks!(InputCx);
@@ -801,12 +814,12 @@ impl InputCx<'_> {
 impl DrawCx<'_> {
     /// The part of its box in view, cut by what scrolls above it.
     pub fn view(&mut self) -> Rect {
-        self.note(bit::VIEW).view
+        self.noted(bit::VIEW).view
     }
 
     /// The time, read: it is drawn again at each frame.
     pub fn now(&mut self) -> Instant {
-        self.note(bit::CLOCK).now
+        self.noted(bit::CLOCK).now
     }
 
     /// Draws `rect` filled with `color`, its corners rounded by `radius`.
@@ -883,11 +896,15 @@ pub struct MeaningCx<'a> {
     pub(crate) of: std::marker::PhantomData<&'a ()>,
 }
 
-impl MeaningCx<'_> {
-    fn reads(&mut self) -> &mut Reads {
+impl sealed::Context for MeaningCx<'_> {
+    fn reads_mut(&mut self) -> &mut Reads {
         &mut self.reads
     }
+}
 
+impl World for MeaningCx<'_> {}
+
+impl MeaningCx<'_> {
     /// What it is.
     pub fn role(&mut self, role: Role) {
         self.meant.role = Some(role);
@@ -913,8 +930,6 @@ impl MeaningCx<'_> {
         self.meant.placeholder = Some(text.into());
     }
 }
-
-facts!(MeaningCx);
 
 // A behaviour whose type is erased, which an element holds.
 
