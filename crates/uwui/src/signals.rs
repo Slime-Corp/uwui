@@ -636,6 +636,9 @@ impl Runtime {
 
     /// Notes that `cause` wrote something, or made something wait.
     fn wrote(&self, cause: Origin) {
+        if !self.causes.get() {
+            return;
+        }
         let least = |before: Origin| before.least(cause);
         self.written
             .set(Some(self.written.get().map_or(cause, least)));
