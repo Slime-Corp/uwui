@@ -15,6 +15,7 @@ AI agents do most of the work. The owner decides direction and architecture.
   `crates/uwui-render`, until SlimeEngine's milestone M6d.11 moves it here. One exception: the crate
   of the contract with Yuna, `docs/PLAN.md`'s Y1.
 - Work on uwui's code happens there, under SlimeEngine's `AGENTS.md` and its `docs/PLAN.md`.
+- Code written here before the move, Y1's, follows the rules of code of SlimeEngine's `AGENTS.md`.
 - Here: uwui's direction, its quality bar, its open decisions and its stages.
 
 ## Read before working
@@ -30,6 +31,8 @@ Each fact has one home; elsewhere, link to it.
 - `README.md`: what uwui is, its real state, its checks; these change.
 - `docs/ROADMAP.md`: direction, the quality bar, open decisions, stages; one changes.
 - `docs/PLAN.md`: the current work; it moves.
+- `docs/platforms.md`: what works on each platform, and the test that proves it; a function or its test
+  changes.
 - `docs/measurements.md`: the figures of the programs and their rivals on the screens of
   reference; one is measured.
 - `docs/survey-writing-an-application.md`: what other frameworks do on how an application is
