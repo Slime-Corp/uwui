@@ -55,6 +55,16 @@ pub struct TextLayout {
     reach: Option<Rect>,
 }
 
+/// Two texts laid out from the same: what is shown is the same.
+impl PartialEq for TextLayout {
+    fn eq(&self, other: &Self) -> bool {
+        self.text == other.text
+            && self.style == other.style
+            && self.scale == other.scale
+            && self.bounds == other.bounds
+    }
+}
+
 /// A text cut to its box.
 #[derive(Clone)]
 struct Cut {

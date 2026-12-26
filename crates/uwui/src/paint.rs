@@ -25,10 +25,14 @@ pub(crate) fn paint(ui: &mut Ui, root: ElementId) -> (usize, usize) {
         };
         visited += 1;
         stack.extend(node.children.iter().copied());
-        if !node.changed.paint {
+        // What a behaviour draws is kept apart from its box, from its own corner: a move draws it
+        // no more, and what it read alone says when it is made again.
+        let (lives, changed) = (node.living.is_some(), node.changed.paint);
+        let drawn = lives && ui.draw_behaviour(id, settings.scale, settings.direction);
+        painted += usize::from(changed || drawn);
+        if !changed {
             continue;
         }
-        painted += 1;
         // A field places its caret and scrolls its text from the box that it was laid out in.
         if ui.node(id).is_some_and(|node| node.field.is_some()) {
             ui.settle_field(id);
@@ -194,7 +198,8 @@ fn primitives(
         | Kind::Menu
         | Kind::MenuBar
         | Kind::Segments { .. }
-        | Kind::SectionHeader => {}
+        | Kind::SectionHeader
+        | Kind::Behaviour(_) => {}
     }
     primitives
 }
@@ -305,6 +310,19 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
                 None => clip,
             };
             push(primitive, opacity, clip);
+        }
+        if let Some(living) = &node.living {
+            let [x, y] = [node.rect.x, node.rect.y];
+            for (primitive, own) in &living.primitives {
+                let clip = match own {
+                    Some(own) => Some(snap(crate::layout::intersect(
+                        node.clip,
+                        Rect::new(own.x + x, own.y + y, own.width, own.height),
+                    ))),
+                    None => clip,
+                };
+                push(&primitive.clone().moved([x, y]), opacity, clip);
+            }
         }
         if matches!(node.element.kind, Kind::Scroll | Kind::List { .. }) {
             stack.push((id, false, opacity));

@@ -14,6 +14,7 @@ use super::field::DRAG_THRESHOLD;
 use super::meaning::Mark;
 use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui};
 use crate::DocumentErrors;
+use crate::behaviour::Event as Given;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
 use crate::declaration::{Actions, Call, Declaration};
 use crate::host::TargetId;
@@ -214,6 +215,8 @@ pub(super) struct TargetInput {
     pub(super) tooltip: Option<ElementId>,
     /// What held the focus before the keys gave it to a bar of menus.
     pub(super) bar_before: Option<Focused>,
+    /// When a person last typed a character that the interface took.
+    pub(super) typed_at: Option<crate::time::Instant>,
     /// Whether Alt went down, and no other key nor button since.
     alt_alone: bool,
     /// The floating panel that the pointer holds by its bar or its corner.
@@ -329,6 +332,12 @@ impl Ui {
             match self.node(captured).map(|node| &node.element.kind) {
                 Some(Kind::TextField { .. } | Kind::NumberField { .. }) => {
                     self.field_drag(captured, x, y);
+                }
+                Some(Kind::Behaviour(_)) => {
+                    if self.takes_events(captured) && self.may_change(captured) {
+                        let at = self.in_box(captured, x, y);
+                        self.behaviour_input(captured, &Given::Dragged { at });
+                    }
                 }
                 Some(Kind::Slider { .. }) => self.slider_drag(captured, x),
                 Some(Kind::ColorPart(_)) => self.part_drag(captured, x, y),
@@ -483,6 +492,9 @@ impl Ui {
                 }
                 if primary && let Some(before) = self.interaction.of_mut(t).captured.take() {
                     self.change_state(before, |state| state.pressed = false);
+                    if self.takes_events(before) {
+                        self.behaviour_input(before, &Given::PressLost);
+                    }
                     self.field_press_lost(before);
                 }
                 let target = if primary {
@@ -538,6 +550,9 @@ impl Ui {
                 if self.node(target).is_some_and(|node| node.field.is_some()) {
                     let shift = self.interaction.of(t).modifiers.shift;
                     self.field_press(target, x, y, shift);
+                } else if self.takes_events(target) {
+                    let at = self.in_box(target, x, y);
+                    self.behaviour_input(target, &Given::Pressed { at });
                 } else {
                     self.change_state(target, |state| state.pressed = true);
                     if self.node(target).is_some_and(|node| node.element.draggable) {
@@ -601,6 +616,13 @@ impl Ui {
                     self.field_release(captured, x, y);
                     return true;
                 }
+                if self.takes_events(captured) {
+                    let [x, y] = self.interaction.of(t).pointer.unwrap_or_default();
+                    let at = self.in_box(captured, x, y);
+                    let over = self.pointer_target(t, Kind::takes_pointer) == Some(captured);
+                    self.behaviour_input(captured, &Given::Released { at, over });
+                    return true;
+                }
                 self.change_state(captured, |state| state.pressed = false);
                 // A slider's drag ends where it is, committed, and so does a picker's.
                 if let Some(value) = self.slider_value(captured) {
@@ -639,10 +661,25 @@ impl Ui {
             return true;
         }
         let Some(target) =
-            self.pointer_target(t, |kind| matches!(kind, Kind::Scroll | Kind::List { .. }))
+            self.pointer_target(t, |kind| {
+                matches!(kind, Kind::Scroll | Kind::List { .. })
+                    || kind.behaviour().is_some_and(|behaviour| {
+                        let kind = behaviour.0.kind();
+                        kind.wheel || kind.rows.is_some()
+                    })
+            })
         else {
             return self.holds_pointer(t);
         };
+        if self
+            .node(target)
+            .and_then(|node| node.element.kind.behaviour())
+            .is_some_and(|behaviour| behaviour.0.kind().wheel)
+            && self.takes_pointer_now(target)
+            && self.behaviour_input(target, &Given::Wheel(delta)) == crate::behaviour::Handled::Yes
+        {
+            return true;
+        }
         let scale = self.scale_of(target);
         // The wheel turned up scrolls the content down: towards its start.
         let [x, y] = match delta {
@@ -776,6 +813,11 @@ impl Ui {
         }
         let before = self.interaction.of(t).focus;
         let taken = self.press_key(t, event);
+        // A character that the person typed, whoever took it: a terminal, which commits each at once,
+        // as a field.
+        if taken && event.text.as_deref().is_some_and(|text| !text.is_empty()) {
+            self.interaction.of_mut(t).typed_at = Some(self.now);
+        }
         // The element that the keys gave the focus shows its tooltip.
         if let Some(focus) = self.interaction.of(t).focus
             && Some(focus) != before
@@ -927,7 +969,8 @@ impl Ui {
             .focus
             .filter(|&focus| self.takes_keys(focus));
         if let Some(focus) = focus
-            && (self.slider_key(focus, event)
+            && (self.takes_events(focus) && self.behaviour_key(focus, event)
+                || self.slider_key(focus, event)
                 || self.part_key(focus, event)
                 || self.tab_key(focus, event)
                 || self.split_key(focus, event)
@@ -1013,7 +1056,7 @@ impl Ui {
         if self.asks_through_an_agent(focus) {
             return false;
         }
-        if node.state.focus_visible || node.field.is_some() {
+        if node.state.focus_visible || node.holds_text() {
             return true;
         }
         let root = self.root_of(focus).and_then(|root| self.node(root));
@@ -1379,7 +1422,10 @@ impl Ui {
         if let Some(before) = self.interaction.of_mut(t).focus.take() {
             // A field that the focus leaves commits what the user typed; its caret goes, and its
             // input ends.
-            if Some(before) != id && self.node(before).is_some_and(|node| node.field.is_some()) {
+            if Some(before) != id && self.node(before).is_some_and(|node| node.living.is_some()) {
+                self.behaviour_left(before);
+            }
+            if Some(before) != id && self.node(before).is_some_and(super::Node::holds_text) {
                 // The person's, who alone leaves a field half typed: an agent's value commits at once.
                 self.commit(before);
                 self.mark_paint(before);
@@ -1413,9 +1459,15 @@ impl Ui {
     /// interface keeps its focus from an agent ([`Ui::as_origin`]), and the program, what would take
     /// the field away.
     pub fn typing_in(&self, target: TargetId) -> bool {
-        self.focus_in(target)
-            .and_then(|focus| self.node(focus)?.field.as_ref())
-            .is_some_and(|field| field.is_half_typed())
+        let focus = self.focus_in(target).and_then(|focus| self.node(focus));
+        focus.is_some_and(|node| {
+            node.field
+                .as_ref()
+                .is_some_and(|field| field.is_half_typed())
+                || node
+                    .text_view()
+                    .is_some_and(|view| view.uncommitted || view.composition.is_some())
+        })
     }
 
     /// Takes the actions that the program declares, in place of those before: what the shortcuts,
@@ -2113,7 +2165,11 @@ impl Ui {
     pub(super) fn pressable(&self, id: ElementId) -> bool {
         self.focusable(id)
             && self.node(id).is_some_and(|node| {
-                matches!(
+                node.element
+                    .kind
+                    .behaviour()
+                    .is_some_and(|behaviour| behaviour.0.kind().press)
+                    || matches!(
                     node.element.kind,
                     Kind::Button { .. }
                         | Kind::CheckBox { .. }

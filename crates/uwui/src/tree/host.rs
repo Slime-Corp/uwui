@@ -175,8 +175,21 @@ impl Ui {
         }
         let cursor = self.cursor(target);
         let field = self.focused_field(target);
+        let shown = field.and_then(|field| self.behaviour_shown(field));
         let node = field.and_then(|field| self.node_mut(field));
         let (input, area, text_changed) = match node {
+            Some(node) if node.living.is_some() => {
+                let multiline = node.text_view().is_some_and(|view| view.multiline);
+                let living = node.living.as_mut();
+                let (secret, changed) = living.map_or((false, None), |living| {
+                    (living.was_secret, living.changed_by.take())
+                });
+                (
+                    TextInput { secret, multiline },
+                    shown.map(|shown| shown.caret),
+                    changed,
+                )
+            }
             Some(node) => {
                 let mut input = super::field::input_of(&node.element.kind);
                 match node.field.as_mut() {

@@ -18,17 +18,17 @@ impl Ui {
     /// secret one.
     pub fn text_around(&mut self, target: TargetId, query: TextQuery) -> Option<TextAround> {
         let id = self.asked_field(target)?;
-        let field = self.node(id)?.field.as_ref()?;
-        let (anchor, focus) = field.ends();
+        let field = self.node(id)?.edited_text()?;
+        let (anchor, focus) = (field.anchor, field.focus);
         // Without the composition, the text as committed, the caret where the composition began.
-        let (text, anchor, focus, composition) = match field.compose.clone() {
+        let (text, anchor, focus, composition) = match field.composition.clone() {
             Some(range) if !query.composition => {
-                let mut text = field.text.clone();
+                let mut text = field.text.clone().into_owned();
                 text.replace_range(range.clone(), "");
                 (Cow::Owned(text), range.start, range.start, None)
             }
             composition => (
-                Cow::Borrowed(field.text.as_str()),
+                field.text.clone(),
                 anchor,
                 focus,
                 composition,
@@ -85,12 +85,13 @@ impl Ui {
         unit: TextUnit,
     ) -> Option<RangeBox> {
         let id = self.asked_field(target)?;
-        let text = &self.node(id)?.field.as_ref()?.text;
+        let text = self.node(id)?.edited_text()?.text;
+        let text = &*text;
         let start = unit.byte(text, range.start, false);
         let end = unit.byte(text, range.end, true).max(start);
         let (layout, origin) = self.settled_layout(id)?;
         let (rect, ends) = layout.first_line_box(start..end);
-        let text = &self.node(id)?.field.as_ref()?.text;
+        let text = self.node(id)?.edited_text()?.text;
         let end = if ends == end {
             range.end.max(range.start)
         } else {
@@ -125,7 +126,7 @@ impl Ui {
         }
         let (layout, origin) = self.settled_layout(id)?;
         let cluster = layout.cluster_at(x - origin[0], y - origin[1])?;
-        let text = &self.node(id)?.field.as_ref()?.text;
+        let text = self.node(id)?.edited_text()?.text;
         Some(unit.count(&text[..cluster.start]))
     }
 
@@ -135,8 +136,10 @@ impl Ui {
         self.focused_field(target).filter(|&id| {
             !self
                 .node(id)
-                .and_then(|node| node.field.as_ref())
-                .is_some_and(|field| field.was_secret)
+                .is_some_and(|node| {
+                    node.field.as_ref().is_some_and(|field| field.was_secret)
+                        || node.living.as_ref().is_some_and(|living| living.was_secret)
+                })
         })
     }
 
@@ -147,7 +150,29 @@ impl Ui {
         &mut self,
         id: ElementId,
     ) -> Option<(std::sync::Arc<crate::text::TextLayout>, [f32; 2])> {
+        if let Some(shown) = self.behaviour_shown(id) {
+            return Some((shown.layout, shown.origin));
+        }
         self.settle_field(id);
         self.field_layout(id)
+    }
+}
+
+impl super::Node {
+    /// What the element's text holds, whether uwui's own field or a behaviour keeps it.
+    fn edited_text(&self) -> Option<crate::behaviour::TextView<'_>> {
+        let Some(field) = &self.field else {
+            return self.text_view();
+        };
+        let (anchor, focus) = field.ends();
+        Some(crate::behaviour::TextView {
+            text: Cow::Borrowed(&field.text),
+            anchor,
+            focus,
+            composition: field.compose.clone(),
+            secret: field.secret,
+            multiline: false,
+            uncommitted: field.is_half_typed(),
+        })
     }
 }

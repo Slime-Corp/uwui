@@ -6,6 +6,7 @@
 pub mod action;
 #[cfg(feature = "agents")]
 pub mod agents;
+pub mod behaviour;
 pub mod declaration;
 pub mod display;
 pub mod dock;
@@ -18,6 +19,7 @@ mod paint;
 pub mod preferences;
 mod rect;
 pub mod shortcuts;
+pub mod signals;
 pub mod style;
 pub mod text;
 pub mod theme;

@@ -678,7 +678,7 @@ impl Ui {
             };
             if matches!(
                 node.element.kind,
-                super::Kind::Button { .. } | super::Kind::Segment { .. }
+                super::Kind::Button { .. } | super::Kind::Segment { .. } | super::Kind::Behaviour(_)
             ) && node.state.disabled != disabled
             {
                 let state = super::ElementState {

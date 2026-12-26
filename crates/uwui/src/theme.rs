@@ -252,11 +252,12 @@ pub(crate) enum KindName {
     ColorWell,
     ColorPart,
     Surface,
+    Behaviour,
 }
 
 impl KindName {
     /// Every kind, in the order of the enum, by which [`KindName::index`] numbers them.
-    pub(crate) const ALL: [Self; 29] = [
+    pub(crate) const ALL: [Self; 30] = [
         Self::Container,
         Self::Label,
         Self::Image,
@@ -286,6 +287,7 @@ impl KindName {
         Self::ColorWell,
         Self::ColorPart,
         Self::Surface,
+        Self::Behaviour,
     ];
 
     /// Its place in [`KindName::ALL`].
@@ -524,7 +526,7 @@ pub(crate) fn read_by(kind: KindName) -> &'static [(&'static str, Option<Token<C
         | KindName::Segments
         | KindName::Surface => &[],
         KindName::Scroll | KindName::List => BARS,
-        KindName::TextField => &[
+        KindName::Behaviour | KindName::TextField => &[
             ("text", Some(CANVAS_TEXT)),
             ("text.selection", Some(HIGHLIGHT)),
             ("control.size", None),

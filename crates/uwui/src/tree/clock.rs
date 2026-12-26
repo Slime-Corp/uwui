@@ -191,6 +191,9 @@ impl Ui {
             .chain(person)
             .min()
             .map(|remaining| self.now + remaining)
+            .into_iter()
+            .chain(self.behaviour_due(target))
+            .min()
     }
 
     /// Gives the interface the host's waker, which any thread may call to ask the host for a step:

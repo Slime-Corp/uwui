@@ -116,7 +116,7 @@ pub struct DisplayItem {
 }
 
 /// What an item draws.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Primitive {
     /// A box.
@@ -197,6 +197,24 @@ impl Primitive {
             || clip.height <= 0.0
             || apart(drawn.x, drawn.width, clip.x, clip.width)
             || apart(drawn.y, drawn.height, clip.y, clip.height)
+    }
+
+    /// It moved by `by`, in pixels.
+    pub(crate) fn moved(mut self, by: [f32; 2]) -> Self {
+        let rect = match &mut self {
+            Self::Box(primitive) => &mut primitive.rect,
+            Self::Shadow(primitive) => &mut primitive.rect,
+            Self::Gradient(primitive) => &mut primitive.rect,
+            Self::Image(primitive) => &mut primitive.rect,
+            Self::Text(primitive) => {
+                primitive.origin[0] += by[0];
+                primitive.origin[1] += by[1];
+                return self;
+            }
+        };
+        rect.x += by[0];
+        rect.y += by[1];
+        self
     }
 
     /// It drawn `opacity` as opaque: the alpha of its colors multiplied by it.
@@ -324,7 +342,7 @@ pub struct WindowPrimitive {
 }
 
 /// A text laid out, drawn in one color.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TextPrimitive {
     /// Where the top left corner of its layout's box lies.
     pub origin: [f32; 2],

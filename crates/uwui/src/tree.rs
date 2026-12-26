@@ -31,6 +31,7 @@ use crate::time::{FrameShown, Instant, RootClock};
 
 #[cfg(test)]
 mod cascade_tests;
+mod behaviour;
 mod choice;
 mod clipboard;
 mod clock;
@@ -65,7 +66,12 @@ mod size;
 pub(crate) use size::RootBox;
 mod tooltip;
 
+pub use behaviour::Calls;
 pub use field::MASK;
+/// How long after a person's last character an agent does nothing but scroll their window, a first
+/// figure to try (E1's contract, part 2).
+pub const TYPING_LASTS: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub use interact::Dragging;
 use interact::Interaction;
 pub use layer::{Along, Layer, Place, Side};
@@ -487,6 +493,9 @@ pub enum Kind {
         /// The image that the program draws, which the program that draws the display list gives.
         image: ImageKey,
     },
+    /// Code that measures, draws or takes input for the element, whoever wrote it
+    /// ([`crate::behaviour`]).
+    Behaviour(crate::behaviour::AnyBehaviour),
 }
 
 /// A part of a color well's picker ([`Kind::ColorPart`]).
@@ -608,7 +617,7 @@ impl Kind {
                 | Self::WindowButton { .. }
                 | Self::ColorWell { .. }
                 | Self::ColorPart(_)
-        )
+        ) || matches!(self, Self::Behaviour(behaviour) if behaviour.0.kind().focus)
     }
 }
 
@@ -702,6 +711,13 @@ pub struct Element {
 }
 
 impl Element {
+    /// An element whose code `behaviour` is, uwui's or anyone's ([`crate::behaviour`]).
+    pub fn behaviour(behaviour: impl crate::behaviour::Behaviour) -> Self {
+        Self::of(Kind::Behaviour(crate::behaviour::AnyBehaviour::new(
+            behaviour,
+        )))
+    }
+
     /// A box that holds others.
     pub fn container() -> Self {
         Self::of(Kind::Container)
@@ -1306,6 +1322,8 @@ pub(crate) struct Node {
     /// The number that names it to whoever reads what the interface means, given to no other
     /// element of the interface ([`MeaningNode::number`]).
     pub(crate) number: u64,
+    /// Its own place in the arena.
+    pub(crate) id: ElementId,
     pub(crate) key: Key,
     pub(crate) parent: Option<ElementId>,
     pub(crate) children: Vec<ElementId>,
@@ -1346,6 +1364,8 @@ pub(crate) struct Node {
     pub(crate) primitives: Vec<(Primitive, Option<Rect>)>,
     /// What a field keeps: the text that the user types, its selection and its undo.
     pub(crate) field: Option<Box<field::Field>>,
+    /// What a behaviour keeps: its state, and what its calls read and gave.
+    pub(crate) living: Option<Box<behaviour::Living>>,
     /// What a check box or a slider keeps: the value that the program last gave, and a slider's
     /// own.
     pub(crate) control: Option<control::Control>,
@@ -1489,6 +1509,7 @@ pub struct Ui {
     notices: notify::Notices,
     /// The roots of the person's alone, above the program's (`tree/person.rs`).
     persons: person::PersonRoots,
+    behaviours: behaviour::Behaviours,
     /// The host's clock: the latest time that the host gave, of any target's frame or of an event,
     /// which never goes back ([`Ui::set_frame_shown`], [`Ui::event`]): what waits counts on it.
     now: Instant,
@@ -1550,6 +1571,7 @@ impl Ui {
             picker: None,
             notices: notify::Notices::default(),
             persons: person::PersonRoots::default(),
+            behaviours: behaviour::Behaviours::default(),
             now: Instant::ZERO,
             window_frames: frame::Frames::default(),
             frames: Vec::new(),
@@ -2089,7 +2111,7 @@ impl Ui {
                 return;
             };
             at = node.parent;
-            if !matches!(node.element.kind, Kind::Scroll | Kind::List { .. }) {
+            if !matches!(node.element.kind, Kind::Scroll) && !self.lays_rows(ancestor) {
                 continue;
             }
             let view = node.rect;
@@ -2239,6 +2261,7 @@ impl Ui {
         stats.styled += self.restyle_marked(t);
         self.settle_input(t);
         stats.styled += self.restyle_marked(t);
+        self.settle_behaviours(t);
         let mut laid_out = Vec::new();
         let mut lists = Vec::new();
         for root in self.roots.clone() {
@@ -2297,6 +2320,7 @@ impl Ui {
                 stats.visited += visited;
             }
         }
+        self.behaviours_drawn(t);
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
         stats.visited += self.gather(t, false, &mut list);
@@ -2439,6 +2463,10 @@ impl Ui {
                 }
             }
         };
+        if let Some(node) = self.node_mut(id) {
+            node.id = id;
+        }
+        self.mount(id);
         self.guard_given(id, guard);
         self.grey_as_its_action(id);
         self.mark_meaning(id);
@@ -2475,6 +2503,7 @@ impl Ui {
         {
             self.queue(Some(id), crate::action::ActionKind::Committed(value));
         }
+        self.unmount(id, &mut node);
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
         self.guard_given(id, None);
@@ -2841,7 +2870,7 @@ impl Ui {
             let Some(parent) = node.parent else {
                 return;
             };
-            if self.row_pixels(parent).is_some() {
+            if self.lays_rows(parent) {
                 self.relay(parent);
                 return;
             }
@@ -2869,7 +2898,7 @@ impl Ui {
     /// and the elements that mean something nearest below the one above it that does.
     fn children_changed(&mut self, parent: ElementId) {
         self.mark_meaning_up(parent);
-        if self.row_pixels(parent).is_some() {
+        if self.lays_rows(parent) {
             self.relay(parent);
         } else {
             self.mark_layout(parent);
@@ -2903,6 +2932,14 @@ impl Ui {
         })
     }
 
+    /// Whether `id` lays its rows out apart from what is around it: a list, or a behaviour of rows.
+    pub(crate) fn lays_rows(&self, id: ElementId) -> bool {
+        self.node(id).is_some_and(|node| {
+            matches!(node.element.kind, Kind::List { .. })
+                || node.element.kind.rows_table().is_some()
+        })
+    }
+
     /// The lists below `id`, itself included.
     pub(crate) fn lists(&self, id: ElementId) -> Vec<ElementId> {
         let mut lists = Vec::new();
@@ -2911,7 +2948,7 @@ impl Ui {
             let Some(node) = self.node(at) else {
                 continue;
             };
-            if matches!(node.element.kind, Kind::List { .. }) {
+            if self.lays_rows(at) {
                 lists.push(at);
             }
             stack.extend(node.children.iter().copied());
@@ -2941,6 +2978,10 @@ impl Ui {
 
     /// Asks the builder of the list `id` to run again when it shows other rows than it built.
     fn update_rows(&mut self, id: ElementId) {
+        if self.node(id).is_some_and(|node| node.living.is_some()) {
+            self.update_wanted(id);
+            return;
+        }
         let visible = self.visible_rows(id);
         let Some(node) = self.node(id) else {
             return;
@@ -3044,6 +3085,10 @@ impl Node {
         let control = control::Control::new(&element.kind, &mut state);
         Self {
             number: 0,
+            id: ElementId {
+                index: u32::MAX,
+                generation: 0,
+            },
             key,
             parent: None,
             children: Vec::new(),
@@ -3072,6 +3117,7 @@ impl Node {
             clip: None,
             primitives: Vec::new(),
             field,
+            living: None,
             control,
             styled: false,
             person_states: 0,
@@ -3175,6 +3221,10 @@ impl<'a> Children<'a> {
         let kept = self.before.remove(&key).and_then(|before| {
             let same = self.ui.node(before).is_some_and(|node| {
                 std::mem::discriminant(&node.element.kind) == std::mem::discriminant(&element.kind)
+                    && match (node.element.kind.behaviour(), element.kind.behaviour()) {
+                        (Some(before), Some(after)) => before.same_kind(after),
+                        _ => true,
+                    }
             });
             if !same {
                 self.ui.free_subtree(before);
@@ -3220,6 +3270,10 @@ impl<'a> Children<'a> {
                     self.ui.mark_meaning(id);
                 }
                 let node = self.ui.node_mut(id).expect("kept");
+                let lives = node.living.is_some();
+                let redescribed = lives
+                    && (node.element.kind != element.kind
+                        || node.element.placeholder != element.placeholder);
                 if node.element != element {
                     let layout = lays_out_again(&node.element, &element);
                     let style = node.element.style != element.style;
@@ -3269,6 +3323,9 @@ impl<'a> Children<'a> {
                         self.ui.mark_style(id);
                     }
                 }
+                if lives {
+                    self.ui.give_behaviour(id, redescribed);
+                }
                 id
             }
             None => {
@@ -3292,6 +3349,12 @@ impl<'a> Children<'a> {
     /// Empty for another element, or a list not yet laid out.
     pub fn rows(&self) -> Range<usize> {
         self.ui.visible_rows(self.parent)
+    }
+
+    /// For the children of a behaviour of rows ([`crate::behaviour::Rows`]), the keys of those to
+    /// add, in their order; empty for another element.
+    pub fn wanted(&self) -> Vec<Key> {
+        self.ui.rows_wanted(self.parent).unwrap_or_default()
     }
 
     /// The place of the chosen tab of `bar`, a bar of tabs that this builder added, among its
@@ -3327,6 +3390,11 @@ impl<'a> Children<'a> {
         if ui.row_pixels(parent).is_some() {
             let visible = ui.visible_rows(parent);
             ui.node_mut(parent).expect("the parent is there").rows_built = visible;
+        }
+        if let Some(wanted) = ui.rows_wanted(parent)
+            && let Some(living) = ui.node_mut(parent).and_then(|node| node.living.as_mut())
+        {
+            living.rows_built = wanted;
         }
     }
 }
@@ -3448,6 +3516,7 @@ fn kind_name(kind: &Kind) -> KindName {
         Kind::ColorWell { .. } => KindName::ColorWell,
         Kind::ColorPart(_) => KindName::ColorPart,
         Kind::Surface { .. } => KindName::Surface,
+        Kind::Behaviour(_) => KindName::Behaviour,
     }
 }
 

@@ -36,6 +36,8 @@ pub enum Origin {
     /// The person: the host's input, and what the program does in its name.
     #[default]
     Person,
+    /// The program itself: a timer's end, a sync, what no one asked for just now.
+    Program,
     /// An agent, by the number of its session, which its carrier gives
     /// (`uwui_agent::Author::Agent`): it never reaches what is the person's alone
     /// ([`RootSettings::person`](crate::tree::RootSettings::person)).
@@ -46,6 +48,22 @@ impl Origin {
     /// Whether an agent did it.
     pub fn is_agent(self) -> bool {
         matches!(self, Self::Agent(_))
+    }
+
+    /// The less trusted of the two, an agent before the program, the program before the person: what
+    /// several causes woke runs under it. Of two agents, `self`.
+    #[must_use]
+    pub fn least(self, other: Self) -> Self {
+        let distrust = |origin| match origin {
+            Self::Person => 0,
+            Self::Program => 1,
+            Self::Agent(_) => 2,
+        };
+        if distrust(other) > distrust(self) {
+            other
+        } else {
+            self
+        }
     }
 }
 

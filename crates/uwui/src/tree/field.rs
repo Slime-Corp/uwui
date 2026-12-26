@@ -14,9 +14,11 @@ use parley::{Affinity as ParleyAffinity, Cursor, Layout, Selection};
 use slime_input::{CursorShape, Ime, Key, KeyEvent, NamedKey};
 
 use super::meaning::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
+use super::behaviour::By;
 use super::{ElementId, Kind, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
+use crate::behaviour::TextEdit;
 use crate::host::{TargetId, TextCause, TextInput, TextUnit};
 use crate::shortcuts::{self, Platform};
 use crate::text::{Affinity, Alignment, TextBounds, TextLayout, TextPosition};
@@ -490,10 +492,16 @@ impl Ui {
     /// The text that the field `id` holds now, as the user left it, the text that an input
     /// method composes included; none for an element that is no field.
     pub fn field_text(&self, id: ElementId) -> Option<&str> {
-        self.node(id)?
-            .field
-            .as_ref()
-            .map(|field| field.text.as_str())
+        let node = self.node(id)?;
+        match (&node.field, node.text_view()) {
+            (Some(field), _) => Some(field.text.as_str()),
+            // A behaviour that makes its text up at each question gives none here.
+            (None, Some(view)) => match view.text {
+                Cow::Borrowed(text) => Some(text),
+                Cow::Owned(_) => None,
+            },
+            (None, None) => None,
+        }
     }
 
     /// Gives the field `id` the text `text`, as a person who replaced all that it holds and
@@ -522,6 +530,11 @@ impl Ui {
         let Some(node) = self.node(id) else {
             return false;
         };
+        if node.living.is_some() {
+            return self
+                .behaviour_act(id, &crate::behaviour::Act::SetValue(text))
+                .is_ok();
+        }
         // A slider takes a finite number, kept within its bounds and on its steps; two panels,
         // their first panel's share.
         match node.element.kind {
@@ -596,9 +609,9 @@ impl Ui {
     /// ([`Ui::as_origin`]).
     pub fn restore_typed(&mut self, id: ElementId, text: &str) -> bool {
         if !self.agent_reaches(id)
-            || !self
-                .node(id)
-                .is_some_and(|node| matches!(node.element.kind, Kind::TextField { .. }))
+            || !self.node(id).is_some_and(|node| {
+                matches!(node.element.kind, Kind::TextField { .. }) || node.text_view().is_some()
+            })
         {
             return false;
         }
@@ -610,6 +623,12 @@ impl Ui {
     /// What an input method composed goes, and its input with it: what it composes next would land
     /// in the new text.
     fn replace_all(&mut self, id: ElementId, text: &str) {
+        if self
+            .behaviour_edit(id, By::Other, &TextEdit::Replace(text))
+            .is_some()
+        {
+            return;
+        }
         if self.composes(id) {
             self.input_ended(id);
         }
@@ -628,6 +647,12 @@ impl Ui {
     /// The focus stays where it is.
     pub fn select_text(&mut self, id: ElementId, anchor: usize, focus: usize) -> bool {
         self.leave_composition(id);
+        if self
+            .behaviour_edit(id, By::Other, &TextEdit::Select(anchor, focus))
+            .is_some()
+        {
+            return true;
+        }
         self.edit_field(id, |field, layout| {
             let start = |byte: usize| {
                 let mut byte = byte.min(field.text.len());
@@ -648,6 +673,26 @@ impl Ui {
     /// field did not have before is given a number never given before, which it keeps. None for an
     /// element that is no field, and for a secret field, whose characters no reader takes apart.
     pub fn field_runs(&mut self, id: ElementId) -> Option<FieldText> {
+        if self.node(id)?.text_view().is_some_and(|view| !view.secret) {
+            let shown = self.behaviour_shown(id)?;
+            let view = self.node(id)?.text_view()?;
+            let (anchor, focus) = (view.anchor, view.focus);
+            let mut runs = text_runs(&shown.layout, shown.origin);
+            let living = self.node_mut(id)?.living.as_mut()?;
+            let mut numbers = std::mem::take(&mut living.runs);
+            while numbers.len() < runs.len() {
+                numbers.push(self.number());
+            }
+            for (run, &number) in runs.iter_mut().zip(&numbers) {
+                run.number = number;
+            }
+            self.node_mut(id)?.living.as_mut()?.runs = numbers;
+            return Some(FieldText {
+                anchor: place_in(&runs, anchor),
+                focus: place_in(&runs, focus),
+                runs,
+            });
+        }
         if self.node(id)?.field.as_ref()?.secret {
             return None;
         }
@@ -678,6 +723,18 @@ impl Ui {
         // Over an edge of the window's frame: its arrows.
         if let Some([x, y]) = self.interaction.of(t).pointer
             && let Some(shape) = self.frame_cursor(t, x, y)
+        {
+            return shape;
+        }
+        let behaviour = |kind: &Kind| matches!(kind, Kind::Behaviour(_)) && kind.takes_pointer();
+        if let Some([x, y]) = self.interaction.of(t).pointer
+            && let Some(shape) = self
+                .interaction
+                .of(t)
+                .captured
+                .or_else(|| self.pointer_target(t, Kind::takes_pointer))
+                .filter(|&id| self.node(id).is_some_and(|node| behaviour(&node.element.kind)))
+                .and_then(|id| self.behaviour_cursor(id, x, y))
         {
             return shape;
         }
@@ -735,6 +792,25 @@ impl Ui {
         }
         let one_line = self.of_one_line(focus);
         let taken = |text: &str| written(text, one_line);
+        if self.node(focus).is_some_and(|node| node.living.is_some()) {
+            let text;
+            let edit = match ime {
+                Ime::Preedit { text: given, cursor } => {
+                    text = taken(given);
+                    TextEdit::Compose {
+                        text: &text,
+                        cursor: *cursor,
+                    }
+                }
+                Ime::Commit(given) => {
+                    text = taken(given);
+                    TextEdit::Insert(&text)
+                }
+                _ => return true,
+            };
+            self.behaviour_edit(focus, By::Method, &edit);
+            return true;
+        }
         self.edit_by_method(focus, |field| match ime {
             Ime::Preedit { text, cursor } => {
                 let text = taken(text);
@@ -783,8 +859,10 @@ impl Ui {
 
     /// Whether the field `id` is of one line.
     fn of_one_line(&self, id: ElementId) -> bool {
-        let input = self.node(id).map(|node| input_of(&node.element.kind));
-        input.is_some_and(|input| !input.multiline)
+        self.node(id).is_some_and(|node| match node.text_view() {
+            Some(view) => !view.multiline,
+            None => !input_of(&node.element.kind).multiline,
+        })
     }
 
     /// What [`Input::EditAround`](crate::host::Input::EditAround) does; gives whether a field took
@@ -804,6 +882,16 @@ impl Ui {
             return false;
         }
         let write_after = written(write_after, self.of_one_line(focus));
+        let edit = TextEdit::Around {
+            before,
+            after,
+            selection,
+            write_after: &write_after,
+            unit,
+        };
+        if self.behaviour_edit(focus, By::Method, &edit).is_some() {
+            return true;
+        }
         self.edit_by_method(focus, |field| {
             // As winit asks it: what the input method composes taken out, the text around edited,
             // what it composes put back, so that an undo gives back the text without it.
@@ -883,6 +971,11 @@ impl Ui {
         if !self.may_change(id) {
             return;
         }
+        if self.node(id).is_some_and(|node| node.living.is_some()) {
+            // One without a value of its own has nothing to commit.
+            let _ = self.behaviour_act(id, &crate::behaviour::Act::Commit);
+            return;
+        }
         let Some(node) = self.node_mut(id) else {
             return;
         };
@@ -912,6 +1005,9 @@ impl Ui {
     /// an input method composes, the keys that reach the field are the input method's: it takes
     /// them all, and edits with none.
     pub(crate) fn field_key(&mut self, id: ElementId, event: &KeyEvent) -> bool {
+        if self.takes_events(id) {
+            return self.behaviour_key(id, event);
+        }
         let t = self.input_target(id);
         let Some(node) = self.node(id) else {
             return false;
@@ -1221,7 +1317,7 @@ impl Ui {
     /// The field that holds `t`'s focus, if one does.
     pub(crate) fn focused_field(&self, t: TargetId) -> Option<ElementId> {
         let focus = self.interaction.of(t).focus?;
-        self.node(focus)?.field.as_ref().map(|_| focus)
+        self.node(focus)?.holds_text().then_some(focus)
     }
 
     /// The number that the field of numbers `id` holds, or the program's where its text reads as
@@ -1264,9 +1360,14 @@ impl Ui {
 
     /// Whether an input method composes in the field `id`.
     fn composes(&self, id: ElementId) -> bool {
-        self.node(id)
-            .and_then(|node| node.field.as_ref())
-            .is_some_and(|field| field.compose.is_some())
+        self.node(id).is_some_and(|node| {
+            node.field
+                .as_ref()
+                .is_some_and(|field| field.compose.is_some())
+                || node
+                    .text_view()
+                    .is_some_and(|view| view.composition.is_some())
+        })
     }
 
     /// The input of the field `id` ends, and starts again if the field still takes text, which the
@@ -1282,18 +1383,32 @@ impl Ui {
         if !self.composes(id) {
             return false;
         }
-        self.edit_text(id, |field, _| field.keep_composed());
+        if self
+            .behaviour_edit(id, By::Method, &TextEdit::KeepComposed)
+            .is_none()
+        {
+            self.edit_text(id, |field, _| field.keep_composed());
+        } else if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            living.changed_by = Some(TextCause::Other);
+        }
         true
     }
 
     /// Deletes what the field `id` selects, as a cut does: one edit.
     pub(super) fn delete_selection(&mut self, id: ElementId) {
-        self.edit_text(id, |field, _| field.delete(0..0));
+        if self.behaviour_edit(id, By::Other, &TextEdit::Erase).is_none() {
+            self.edit_text(id, |field, _| field.delete(0..0));
+        }
     }
 
     /// Puts `text` in the field `id` in place of its selection, as a paste does: one edit.
     pub(super) fn insert_pasted(&mut self, id: ElementId, text: &str) {
-        self.edit_text(id, |field, _| field.insert(text, false));
+        if self
+            .behaviour_edit(id, By::Other, &TextEdit::Paste(text))
+            .is_none()
+        {
+            self.edit_text(id, |field, _| field.insert(text, false));
+        }
     }
 
     /// Queues what the field `id` holds as [`ActionKind::Changed`], unless it reads as nothing.

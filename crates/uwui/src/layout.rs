@@ -15,6 +15,7 @@ use taffy::{
     compute_hidden_layout, compute_leaf_layout, compute_root_layout, round_layout,
 };
 
+use crate::behaviour::Room;
 use crate::Rect;
 use crate::style::{
     Align, Dimension, Display, FlexDirection, GridPlace, Justify, LayoutStyle, Sides, Track,
@@ -62,8 +63,17 @@ pub(crate) fn lay_out_list(ui: &mut Ui, list: ElementId) -> Vec<ElementId> {
         return Vec::new();
     };
     let row_pixels = ui.row_pixels(list);
-    for row in ui.children(list).to_vec() {
-        convert(ui, row, row_pixels, settings, false);
+    match ui.row_places(list) {
+        Some(places) => {
+            for (row, place) in places {
+                convert_row(ui, row, place, settings);
+            }
+        }
+        None => {
+            for row in ui.children(list).to_vec() {
+                convert(ui, row, row_pixels, settings, false);
+            }
+        }
     }
     // Each list after the one that holds it, whose rows give it its box.
     let lists = ui.lists(list);
@@ -197,7 +207,9 @@ fn convert(
             }
             // A box that scrolls, as CSS's `overflow: hidden`, is as small as its style lets it,
             // whatever its content.
-            if matches!(node.element.kind, Kind::Scroll | Kind::List { .. }) {
+            if matches!(node.element.kind, Kind::Scroll | Kind::List { .. })
+                || node.element.kind.rows_table().is_some()
+            {
                 style.overflow = Point {
                     x: Overflow::Hidden,
                     y: Overflow::Hidden,
@@ -328,8 +340,43 @@ fn field_room(ui: &mut Ui, id: ElementId, scale: f32) -> Option<[f32; 2]> {
     }
 }
 
+/// Converts `row`, a child of a behaviour of rows, which gives it `place`.
+fn convert_row(ui: &mut Ui, row: ElementId, place: Option<Rect>, settings: RootBox) {
+    convert(ui, row, None, settings, false);
+    let scale = settings.scale;
+    let place = place.unwrap_or_default();
+    let size = Size {
+        width: TaffyDimension::length(place.width * scale),
+        height: TaffyDimension::length(place.height * scale),
+    };
+    if let Some(node) = ui.node_mut(row)
+        && node.taffy.size != size
+    {
+        node.taffy.size = size;
+        node.cache.clear();
+    }
+}
+
 /// Lays out each row of the list `list` alone, at the list's width and the height of a row.
 fn lay_out_rows(ui: &mut Ui, list: ElementId, settings: RootBox) {
+    if let Some(places) = ui.row_places(list) {
+        let scale = settings.scale;
+        let mut tree = Tree { ui, scale };
+        for (row, place) in places {
+            let place = place.unwrap_or_default();
+            let row_node = NodeId::from(row.index());
+            compute_root_layout(
+                &mut tree,
+                row_node,
+                Size {
+                    width: AvailableSpace::Definite(place.width * scale),
+                    height: AvailableSpace::Definite(place.height * scale),
+                },
+            );
+            round_layout(&mut tree, row_node);
+        }
+        return;
+    }
     let Some(row_pixels) = ui.row_pixels(list) else {
         return;
     };
@@ -455,6 +502,9 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                 Some(intersect(clip, inside)),
             ),
             Kind::List { .. } => (left, top, Some(intersect(clip, inside))),
+            ref kind if kind.rows_table().is_some() => {
+                (left, top, Some(intersect(clip, inside)))
+            }
             // A section that grows or shrinks cuts what it holds to its height now.
             Kind::Section { .. } if node.reveal.is_some() => {
                 (left, top, Some(intersect(clip, inside)))
@@ -488,6 +538,18 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                     held.layout.location.x = width - end - held.layout.size.width;
                     held.layout.location.y = top;
                 }
+            }
+        }
+        // Each child of a behaviour of rows where it says.
+        if let Some(places) = ui.row_places(id) {
+            for (child, place) in places {
+                let Some(row) = ui.node_mut(child) else {
+                    continue;
+                };
+                let place = place.unwrap_or_default();
+                row.layout.location.x =
+                    layout.padding.left + (place.x * scale).round() - scroll[0];
+                row.layout.location.y = layout.padding.top + (place.y * scale).round() - scroll[1];
             }
         }
         // Each row of a list at its place, from its number.
@@ -543,6 +605,16 @@ pub(crate) fn scroll_most(ui: &Ui, id: ElementId) -> [f32; 2] {
             let height = rows as f32 * row_pixels + layout.padding.top + layout.padding.bottom;
             [0.0, (height - layout.size.height).max(0.0)]
         }
+        Kind::Behaviour(_) => match ui.rows_extent(id) {
+            Some([width, height]) => {
+                let scale = ui.scale_of(id);
+                [
+                    (width * scale - layout.content_box_width()).max(0.0),
+                    (height * scale - layout.content_box_height()).max(0.0),
+                ]
+            }
+            None => [0.0; 2],
+        },
         _ => [0.0; 2],
     }
 }
@@ -683,6 +755,7 @@ impl Tree<'_> {
         let node = self.ui.node_at(usize::from(node));
         match node.element.kind {
             Kind::List { .. } => &[],
+            Kind::Behaviour(_) if node.element.kind.rows_table().is_some() => &[],
             _ => &node.children,
         }
     }
@@ -863,6 +936,35 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                 };
             }
             let style = at.taffy.clone();
+            if at.element.kind.behaviour().is_some() {
+                let id = at.id;
+                let mut baseline = None;
+                let mut output = compute_leaf_layout(
+                    inputs,
+                    &style,
+                    |_, _| 0.0,
+                    |known, available| {
+                        let room = match (known.width, available.width) {
+                            (Some(width), _) | (None, AvailableSpace::Definite(width)) => {
+                                Room::Width(width)
+                            }
+                            (None, AvailableSpace::MinContent) => Room::Least,
+                            (None, AvailableSpace::MaxContent) => Room::Most,
+                        };
+                        let measured = tree.ui.measure_behaviour(id, room);
+                        baseline = measured.baseline;
+                        Size {
+                            width: measured.size[0].ceil(),
+                            height: measured.size[1].ceil(),
+                        }
+                    },
+                );
+                if let Some(baseline) = baseline {
+                    let top = style.padding.top.into_raw().value();
+                    output.baselines.first = Some(top + baseline);
+                }
+                return output;
+            }
             let text_style = at.style.text.style.clone();
             let scale = tree.scale;
             compute_leaf_layout(

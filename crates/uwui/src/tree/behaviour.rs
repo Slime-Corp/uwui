@@ -1,0 +1,981 @@
+//! The tree's side of a behaviour ([`crate::behaviour`]): its state lent to each call and taken
+//! back, what each call read, what is made again and when, what a call asked done once it ended,
+//! and the rules checked before one is made.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::marker::PhantomData;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use slime_input::{CursorShape, KeyEvent};
+
+use super::{ElementId, Key, Kind, Node, Ui};
+use crate::Rect;
+use crate::action::{ActionKind, Origin};
+use crate::behaviour::{
+    Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Event, Facts, GivenCx, Handled, InputCx, LaidCx,
+    Meant, MeaningCx, Measured, MeasureCx, MountCx, Reads, Refused, Room, RowsTable, ShownText,
+    StateBox, TextEdit, TextTable, TextView,
+};
+use crate::display::Primitive;
+use crate::host::{TargetId, TextCause};
+use crate::time::Instant;
+
+/// How many rooms a measure is kept for: a layout asks an element in a few.
+const ROOMS: usize = 6;
+
+/// What the tree keeps of a behaviour.
+#[derive(Default)]
+pub(crate) struct Living {
+    /// Its state; none while a call holds it.
+    state: Option<StateBox>,
+    /// Moves when the program gives another description.
+    description: u64,
+    /// Moves when a call writes the state.
+    version: u64,
+    /// Whether it waits in [`Behaviours::touched`].
+    touched: bool,
+    measured: Option<(Reads, Vec<(Room, Measured)>)>,
+    laid: Option<Reads>,
+    drawn: Option<Reads>,
+    /// What it drew, from its box's top left corner.
+    pub(crate) primitives: Vec<(Primitive, Option<Rect>)>,
+    meant: RefCell<Option<(Reads, Rc<Meant>)>>,
+    /// The numbers of its text's runs, as a field's.
+    pub(crate) runs: Vec<u64>,
+    /// Who changed its text or its selection since the host last read the outputs.
+    pub(super) changed_by: Option<TextCause>,
+    /// Whether its text was ever a secret.
+    pub(super) was_secret: bool,
+    /// When it asked to be woken.
+    wake: Option<Instant>,
+    /// What its input was last told as, a secret or not, of several lines or not.
+    told_input: Option<(bool, bool)>,
+    /// The rows that its builder last gave, of those that it wanted.
+    pub(crate) rows_built: Vec<Key>,
+}
+
+impl std::fmt::Debug for Living {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Living({})", self.version)
+    }
+}
+
+/// What the interface keeps of its behaviours.
+#[derive(Debug, Default)]
+pub(super) struct Behaviours {
+    /// Those whose state, description or states changed since their target's last frame.
+    touched: Vec<ElementId>,
+    /// Those that asked to be woken.
+    waking: Vec<ElementId>,
+    /// Those that drew by the clock at the last frame.
+    clocked: Vec<ElementId>,
+    calls: Calls,
+    /// Whether each frame makes everything again beside itself, and compares.
+    check: Option<Vec<String>>,
+}
+
+/// The calls made of behaviours, since last asked ([`Ui::take_calls`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Calls {
+    /// Measures made.
+    pub measured: usize,
+    /// Boxes told.
+    pub laid_out: usize,
+    /// Drawings made.
+    pub drawn: usize,
+    /// Meanings made, but those made while the interface is only read.
+    pub meant: usize,
+    /// Calls made again though nothing that they had read had changed: none, or the tree is wrong.
+    pub for_nothing: usize,
+    /// Calls made again whose result was the one before: something that they read had changed, and
+    /// made no difference.
+    pub same: usize,
+}
+
+/// Who edits a text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum By {
+    /// The input method, whose own composition goes on.
+    Method,
+    /// Anything else, which ends it.
+    Other,
+    /// The program, giving its description.
+    Program,
+}
+
+/// What a call left once it ended.
+struct Called<R> {
+    done: R,
+    written: bool,
+    asks: Vec<Ask>,
+    reads: Reads,
+    drawn: Vec<(Primitive, Option<Rect>)>,
+}
+
+impl Kind {
+    /// Its behaviour, for an element that has one.
+    pub(crate) fn behaviour(&self) -> Option<&AnyBehaviour> {
+        match self {
+            Self::Behaviour(behaviour) => Some(behaviour),
+            _ => None,
+        }
+    }
+
+    /// Its table of rows, for a behaviour that builds its children while they show.
+    pub(crate) fn rows_table(&self) -> Option<&'static RowsTable> {
+        self.behaviour()?.0.kind().rows
+    }
+
+    pub(super) fn text_table(&self) -> Option<&'static TextTable> {
+        self.behaviour()?.0.kind().text
+    }
+}
+
+impl Node {
+    /// What its behaviour's text holds; none for another element.
+    pub(super) fn text_view(&self) -> Option<TextView<'_>> {
+        let table = self.element.kind.text_table()?;
+        let state = self.living.as_ref()?.state.as_ref()?;
+        Some((table.text)(&*self.element.kind.behaviour()?.0, &**state))
+    }
+
+    /// Whether it holds a text that the person edits: a field of uwui's, or a behaviour's.
+    pub(crate) fn holds_text(&self) -> bool {
+        self.field.is_some() || self.element.kind.text_table().is_some()
+    }
+}
+
+impl Ui {
+    /// The world as a call of `id` reads it.
+    fn facts(&self, id: ElementId) -> Option<Facts> {
+        let rtl = self.root_settings(id).map(|root| root.direction)
+            == Some(super::LayoutDirection::RightToLeft);
+        Some(self.facts_of(id, self.node(id)?, self.scale_of(id), rtl))
+    }
+
+    fn facts_of(&self, id: ElementId, node: &Node, scale: f32, right_to_left: bool) -> Facts {
+        let content = node.content_box();
+        let rect = node.rect;
+        let view = crate::layout::intersect(node.clip, rect);
+        let living = node.living.as_deref();
+        Facts {
+            interface: self.identity,
+            element: id,
+            description: living.map_or(0, |living| living.description),
+            version: living.map_or(0, |living| living.version),
+            style: Arc::clone(&node.style),
+            scale,
+            right_to_left,
+            state: node.state,
+            size: [rect.width, rect.height],
+            content: Rect::new(
+                content.x - rect.x,
+                content.y - rect.y,
+                content.width,
+                content.height,
+            ),
+            view: Rect::new(view.x - rect.x, view.y - rect.y, view.width, view.height),
+            now: self.frame_time(node.drawn_on),
+            reduced_motion: self.preferences.reduced_motion,
+        }
+    }
+
+    /// Runs `run` with the behaviour of `id`, its state taken out of the tree meanwhile.
+    fn call<R>(
+        &mut self,
+        id: ElementId,
+        facts: Facts,
+        run: impl for<'c> FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'c>) -> (R, Core<'c>),
+    ) -> Option<Called<R>> {
+        let t = self.input_target(id);
+        let (modifiers, platform) = (
+            self.interaction.of(t).modifiers,
+            self.interaction.platform,
+        );
+        let origin = self.interaction.origin;
+        let slot = self.slots.get_mut(id.index as usize)?;
+        let node = (slot.generation == id.generation)
+            .then_some(slot.node.as_mut())
+            .flatten()?;
+        let behaviour = node.element.kind.behaviour()?.clone();
+        let living = node.living.as_mut()?;
+        let mut state = living.state.take()?;
+        let core = Core {
+            fonts: &mut self.fonts,
+            texts: &mut self.texts,
+            reads: Reads::new(facts),
+            asks: Vec::new(),
+            drawn: Vec::new(),
+            clip: None,
+            modifiers,
+            platform,
+            origin,
+        };
+        let mut written = false;
+        let (done, core) = run(&behaviour, &mut *state, &mut written, core);
+        living.state = Some(state);
+        if written {
+            living.version += 1;
+        }
+        let Core {
+            asks, reads, drawn, ..
+        } = core;
+        Some(Called {
+            done,
+            written,
+            asks,
+            reads,
+            drawn,
+        })
+    }
+
+    /// Makes the state of `id`, a behaviour that the tree just took.
+    pub(super) fn mount(&mut self, id: ElementId) {
+        let Some(behaviour) = self
+            .node(id)
+            .and_then(|node| node.element.kind.behaviour().cloned())
+        else {
+            return;
+        };
+        let Some(facts) = self.facts(id) else {
+            return;
+        };
+        let core = Core {
+            fonts: &mut self.fonts,
+            texts: &mut self.texts,
+            reads: Reads::new(facts),
+            asks: Vec::new(),
+            drawn: Vec::new(),
+            clip: None,
+            modifiers: slime_input::Modifiers::default(),
+            platform: self.interaction.platform,
+            origin: self.interaction.origin,
+        };
+        let mut cx = MountCx(core);
+        let state = behaviour.0.mount(&mut cx);
+        let asks = cx.0.asks;
+        if let Some(node) = self.node_mut(id) {
+            node.living = Some(Box::new(Living {
+                state: Some(state),
+                ..Living::default()
+            }));
+            let told = node.text_view().map(|view| (view.secret, view.multiline));
+            if let Some(living) = node.living.as_mut() {
+                living.was_secret = told.is_some_and(|(secret, _)| secret);
+                living.told_input = told;
+            }
+        }
+        self.touch(id);
+        self.answer(id, asks);
+    }
+
+    /// Notes that `id`'s behaviour changed: its target's next frame looks at what it read.
+    pub(super) fn touch(&mut self, id: ElementId) {
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        let drawn_on = node.drawn_on;
+        let Some(living) = node.living.as_mut() else {
+            return;
+        };
+        if !std::mem::replace(&mut living.touched, true) {
+            self.behaviours.touched.push(id);
+        }
+        self.changed_on(drawn_on);
+    }
+
+    /// Lends the state of `id` to `run`, a call that may write it, then does what it asked: what
+    /// the call wrote is a change, what was composed and is no more ends the input, but for the
+    /// input method's own edits.
+    fn lend<R>(
+        &mut self,
+        id: ElementId,
+        by: By,
+        run: impl for<'c> FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'c>) -> (R, Core<'c>),
+    ) -> Option<R> {
+        let composes = |ui: &Self| {
+            let view = ui.node(id).and_then(Node::text_view);
+            view.is_some_and(|view| view.composition.is_some())
+        };
+        let focused = self.node(id).is_some_and(|node| node.state.focused);
+        let print = |ui: &Self| {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let view = ui.node(id).and_then(Node::text_view)?;
+            let mut hasher = DefaultHasher::new();
+            (&view.text, view.anchor, view.focus).hash(&mut hasher);
+            Some(hasher.finish())
+        };
+        let composed = composes(self);
+        // What a build gives is asked more closely: it writes the state without the text changing.
+        let before = (by == By::Program && focused).then(|| print(self));
+        let facts = self.facts(id)?;
+        let called = self.call(id, facts, run)?;
+        if called.written {
+            let changed = match by {
+                By::Method => false,
+                By::Other => true,
+                By::Program => before.is_some_and(|before| before != print(self)),
+            };
+            if let Some(node) = self.node_mut(id) {
+                let secret = node.text_view().is_some_and(|view| view.secret);
+                if let Some(living) = node.living.as_mut() {
+                    living.was_secret |= secret;
+                    if changed {
+                        living.changed_by = Some(TextCause::Other);
+                    }
+                }
+            }
+            self.touch(id);
+            self.mark_meaning(id);
+        }
+        self.answer(id, called.asks);
+        if composed && by != By::Method && !composes(self) {
+            self.input_ended(id);
+        }
+        Some(called.done)
+    }
+
+    /// Does what a call of `id` asked, in order, each by the rules of anyone's.
+    fn answer(&mut self, id: ElementId, asks: Vec<Ask>) {
+        for ask in asks {
+            match ask {
+                Ask::Tell(kind) => self.queue(Some(id), kind),
+                Ask::Focus => {
+                    let t = self.input_target(id);
+                    self.focus_on(t, Some(id));
+                }
+                Ask::Commit => self.commit(id),
+                Ask::SetValue(value) => {
+                    self.set_value(id, &value);
+                }
+                Ask::Copy { cut } => self.clipboard_key(id, if cut { "x" } else { "c" }),
+                Ask::Paste => self.clipboard_key(id, "v"),
+                Ask::WakeAt(at) => {
+                    if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+                        living.wake = Some(at);
+                        if !self.behaviours.waking.contains(&id) {
+                            self.behaviours.waking.push(id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The program gives the behaviour of `id` its description again.
+    pub(super) fn give_behaviour(&mut self, id: ElementId, other: bool) {
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut())
+            && other
+        {
+            living.description += 1;
+            self.touch(id);
+            self.mark_meaning(id);
+        }
+        let kind = |ui: &Self| {
+            let view = ui.node(id).and_then(Node::text_view)?;
+            Some((view.secret, view.multiline))
+        };
+        // What it was before, which the description alone tells for a text of several lines.
+        let told = self.node(id).and_then(|node| node.living.as_ref()?.told_input);
+        self.lend(id, By::Program, |behaviour, state, written, core| {
+            let mut cx = GivenCx(core);
+            behaviour.0.given(state, written, &mut cx);
+            ((), cx.0)
+        });
+        let now = kind(self);
+        if told != now {
+            if told.is_some() {
+                self.leave_composition(id);
+            }
+            if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+                living.told_input = now;
+            }
+        }
+    }
+
+    /// Gives `event` to the behaviour of `id`.
+    pub(super) fn behaviour_input(&mut self, id: ElementId, event: &Event<'_>) -> Handled {
+        self.lend(id, By::Other, |behaviour, state, written, core| {
+            let mut cx = InputCx(core);
+            let handled = behaviour.0.input(state, written, event, &mut cx);
+            (handled, cx.0)
+        })
+        .unwrap_or(Handled::No)
+    }
+
+    /// Whether `id` has a behaviour that takes the pointer's events itself, rather than be pressed
+    /// as a button.
+    pub(super) fn takes_events(&self, id: ElementId) -> bool {
+        self.node(id)
+            .and_then(|node| node.element.kind.behaviour())
+            .is_some_and(|behaviour| !behaviour.0.kind().press)
+    }
+
+    /// `x` and `y`, in pixels of the surface, from the top left corner of `id`'s box.
+    pub(super) fn in_box(&self, id: ElementId, x: f32, y: f32) -> [f32; 2] {
+        let rect = self.rect(id).unwrap_or_default();
+        [x - rect.x, y - rect.y]
+    }
+
+    /// Gives a key to the behaviour of `id`.
+    pub(super) fn behaviour_key(&mut self, id: ElementId, event: &KeyEvent) -> bool {
+        self.behaviour_input(id, &Event::Key(event)) == Handled::Yes
+    }
+
+    /// Has the behaviour of `id` do `act`, whose rules the caller checked.
+    pub(super) fn behaviour_act(&mut self, id: ElementId, act: &Act<'_>) -> Result<(), Refused> {
+        self.lend(id, By::Other, |behaviour, state, written, core| {
+            let mut cx = ActCx(core);
+            let done = behaviour.0.act(state, written, act, &mut cx);
+            (done, cx.0)
+        })
+        .unwrap_or(Err(Refused::Unavailable))
+    }
+
+    /// Asks `id`'s behaviour for its action `name`, in the name of who the interface acts for: a
+    /// screen reader's request is the person's, an agent's its own ([`Ui::as_origin`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], which says why: nothing was done.
+    pub fn ask(&mut self, id: ElementId, name: &str) -> Result<(), Refused> {
+        let spec = self
+            .node(id)
+            .and_then(|node| node.element.kind.behaviour())
+            .and_then(|behaviour| behaviour.0.kind().acts.iter().find(|act| act.name == name))
+            .ok_or(Refused::Unknown)?;
+        if !self.focusable(id) || !self.in_scope(id) {
+            return Err(Refused::Unavailable);
+        }
+        if self.interaction.origin.is_agent() {
+            if !spec.agents || self.kept_from_agents(id) {
+                return Err(Refused::ThePersons);
+            }
+            if self.person_types(self.input_target(id)) {
+                return Err(Refused::PersonTyping);
+            }
+        }
+        if !self.may_change(id) {
+            return Err(Refused::ThePersons);
+        }
+        self.behaviour_act(id, &Act::Named(name))
+    }
+
+    /// Edits the text of `id`'s behaviour; gives whether the text around what is composed changed,
+    /// none for an element without a text.
+    pub(super) fn behaviour_edit(
+        &mut self,
+        id: ElementId,
+        by: By,
+        edit: &TextEdit<'_>,
+    ) -> Option<bool> {
+        let table = self.node(id)?.element.kind.text_table()?;
+        let before = self.node(id)?.living.as_ref()?.changed_by;
+        let changed = self.lend(id, by, |behaviour, state, written, core| {
+            let mut cx = ActCx(core);
+            let changed = (table.edit)(&*behaviour.0, state, written, edit, &mut cx);
+            (changed, cx.0)
+        })?;
+        if by == By::Method
+            && let Some(living) = self.node_mut(id)?.living.as_mut()
+        {
+            living.changed_by = before.or(changed.then_some(TextCause::InputMethod));
+        }
+        Some(changed)
+    }
+
+    /// The text of `id`'s behaviour as it draws it now, its box told first if what that read
+    /// changed, placed on the surface.
+    pub(super) fn behaviour_shown(&mut self, id: ElementId) -> Option<ShownText> {
+        let table = self.node(id)?.element.kind.text_table()?;
+        self.tell_box(id);
+        let facts = self.facts(id)?;
+        let called = self.call(id, facts, |behaviour, state, _, core| {
+            let mut cx = LaidCx(core);
+            let shown = (table.shown)(&*behaviour.0, state, &mut cx);
+            (shown, cx.0)
+        })?;
+        let mut shown = called.done;
+        let rect = self.node(id)?.rect;
+        shown.origin = [shown.origin[0] + rect.x, shown.origin[1] + rect.y];
+        shown.caret.x += rect.x;
+        shown.caret.y += rect.y;
+        Some(shown)
+    }
+
+    /// The pointer's shape over `id`'s behaviour, at `x` and `y` of the surface.
+    pub(super) fn behaviour_cursor(&self, id: ElementId, x: f32, y: f32) -> Option<CursorShape> {
+        let node = self.node(id)?;
+        let behaviour = node.element.kind.behaviour()?;
+        let state = node.living.as_ref()?.state.as_ref()?;
+        let mut cx = self.meaning_cx(id)?;
+        let at = self.in_box(id, x, y);
+        Some(behaviour.0.cursor(&**state, at, &mut cx))
+    }
+
+    fn meaning_cx(&self, id: ElementId) -> Option<MeaningCx<'static>> {
+        Some(MeaningCx {
+            reads: Reads::new(self.facts(id)?),
+            meant: Meant::default(),
+            of: PhantomData,
+        })
+    }
+
+    /// What the behaviour of `node` means, kept until something that it read changes.
+    pub(super) fn meant(&self, id: ElementId) -> Option<Rc<Meant>> {
+        let node = self.node(id)?;
+        let living = node.living.as_ref()?;
+        let facts = self.facts(id)?;
+        if let Some((reads, meant)) = &*living.meant.borrow()
+            && reads.hold(&facts)
+        {
+            return Some(Rc::clone(meant));
+        }
+        let (reads, meant) = self.mean_again(id)?;
+        let meant = Rc::new(meant);
+        *living.meant.borrow_mut() = Some((reads, Rc::clone(&meant)));
+        Some(meant)
+    }
+
+    fn mean_again(&self, id: ElementId) -> Option<(Reads, Meant)> {
+        let node = self.node(id)?;
+        let behaviour = node.element.kind.behaviour()?;
+        let state = node.living.as_ref()?.state.as_ref()?;
+        let mut cx = self.meaning_cx(id)?;
+        behaviour.0.meaning(&**state, &mut cx);
+        Some((cx.reads, cx.meant))
+    }
+
+    /// The size of `id`'s behaviour in `room`, kept until something that it read changes.
+    pub(crate) fn measure_behaviour(&mut self, id: ElementId, room: Room) -> Measured {
+        let Some(facts) = self.facts(id) else {
+            return Measured::default();
+        };
+        let mut stale = false;
+        if let Some((reads, rooms)) = self
+            .node(id)
+            .and_then(|node| node.living.as_ref()?.measured.as_ref())
+        {
+            if !reads.hold(&facts) {
+                stale = true;
+            } else if let Some((_, measured)) = rooms.iter().find(|(each, _)| *each == room) {
+                return *measured;
+            }
+        }
+        let Some((reads, measured)) = self.measure_again(id, room, facts) else {
+            return Measured::default();
+        };
+        self.behaviours.calls.measured += 1;
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            let held = living.measured.take().filter(|_| !stale);
+            let mut rooms = held.map(|(_, rooms)| rooms).unwrap_or_default();
+            if rooms.len() == ROOMS {
+                rooms.remove(0);
+            }
+            rooms.push((room, measured));
+            living.measured = Some((reads, rooms));
+        }
+        measured
+    }
+
+    fn measure_again(
+        &mut self,
+        id: ElementId,
+        room: Room,
+        facts: Facts,
+    ) -> Option<(Reads, Measured)> {
+        let called = self.call(id, facts, |behaviour, state, _, core| {
+            let mut cx = MeasureCx(core);
+            let measured = behaviour.0.measure(state, room, &mut cx);
+            (measured, cx.0)
+        })?;
+        Some((called.reads, called.done))
+    }
+
+    /// Before `t`'s layout: gives the behaviours their time, and measures again those that read
+    /// something that changed; the layout starts again above them only where a size did.
+    pub(super) fn settle_behaviours(&mut self, t: TargetId) {
+        self.wake_behaviours(t);
+        for id in crate::signals::watch::take_told(self.identity) {
+            if self.node(id).is_some_and(|node| node.living.is_some()) {
+                self.touch(id);
+                self.mark_meaning(id);
+            }
+        }
+        for at in 0..self.behaviours.touched.len() {
+            let id = self.behaviours.touched[at];
+            if self.target_of(id) != Some(t) {
+                continue;
+            }
+            let Some(facts) = self.facts(id) else {
+                continue;
+            };
+            let Some(node) = self.node_mut(id) else {
+                continue;
+            };
+            if node.element.kind.rows_table().is_some() {
+                self.settle_rows(id);
+                continue;
+            }
+            let Some(living) = node.living.as_mut() else {
+                continue;
+            };
+            if living
+                .measured
+                .as_ref()
+                .is_none_or(|(reads, _)| reads.hold(&facts))
+            {
+                continue;
+            }
+            let (_, rooms) = living.measured.take().unwrap_or_else(|| unreachable!());
+            let same = rooms
+                .iter()
+                .all(|&(room, before)| self.measure_behaviour(id, room) == before);
+            if same {
+                self.behaviours.calls.same += 1;
+            } else {
+                self.mark_layout(id);
+            }
+        }
+    }
+
+    /// Wakes the behaviours whose time has come.
+    fn wake_behaviours(&mut self, t: TargetId) {
+        if self.behaviours.waking.is_empty() {
+            return;
+        }
+        let now = self.now;
+        for id in std::mem::take(&mut self.behaviours.waking) {
+            let Some(at) = self
+                .node(id)
+                .and_then(|node| node.living.as_ref().and_then(|living| living.wake))
+            else {
+                continue;
+            };
+            if at > now || self.target_of(id) != Some(t) {
+                self.behaviours.waking.push(id);
+                continue;
+            }
+            if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+                living.wake = None;
+            }
+            self.behaviour_input(id, &Event::Woken);
+        }
+    }
+
+    /// The first time that a behaviour of `t` asked to be woken at.
+    pub(super) fn behaviour_due(&self, t: TargetId) -> Option<Instant> {
+        self.behaviours
+            .waking
+            .iter()
+            .filter(|&&id| self.target_of(id) == Some(t))
+            .filter_map(|&id| self.node(id)?.living.as_ref()?.wake)
+            .min()
+    }
+
+    /// Tells the behaviour of `id` its box, if what that call read changed since.
+    pub(super) fn tell_box(&mut self, id: ElementId) {
+        let Some(facts) = self.facts(id) else {
+            return;
+        };
+        let Some(living) = self.node(id).and_then(|node| node.living.as_ref()) else {
+            return;
+        };
+        if living.laid.as_ref().is_some_and(|reads| reads.hold(&facts)) {
+            return;
+        }
+        let Some(called) = self.call(id, facts, |behaviour, state, written, core| {
+            let mut cx = LaidCx(core);
+            behaviour.0.laid_out(state, written, &mut cx);
+            ((), cx.0)
+        }) else {
+            return;
+        };
+        self.behaviours.calls.laid_out += 1;
+        let written = called.written;
+        let mut reads = called.reads;
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            reads.wrote(living.version);
+            living.laid = Some(reads);
+        }
+        if written {
+            self.touch(id);
+        }
+    }
+
+    /// Draws the behaviour of `id` again if something that it read changed; gives whether it did.
+    pub(crate) fn draw_behaviour(
+        &mut self,
+        id: ElementId,
+        scale: f32,
+        direction: super::LayoutDirection,
+    ) -> bool {
+        self.tell_box(id);
+        let rtl = direction == super::LayoutDirection::RightToLeft;
+        let Some(node) = self.node(id) else {
+            return false;
+        };
+        if node.style.layout.display == crate::style::Display::None {
+            return false;
+        }
+        let facts = self.facts_of(id, node, scale, rtl);
+        let again = match node.living.as_ref().and_then(|living| living.drawn.as_ref()) {
+            Some(reads) if reads.hold(&facts) => return false,
+            again => again.is_some(),
+        };
+        let Some((reads, primitives)) = self.draw_again(id, facts) else {
+            return false;
+        };
+        self.behaviours.calls.drawn += 1;
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            living.drawn = Some(reads);
+            let same = again && living.primitives == primitives;
+            living.primitives = primitives;
+            self.behaviours.calls.same += usize::from(same);
+        }
+        true
+    }
+
+    #[allow(clippy::type_complexity, reason = "what a node keeps")]
+    fn draw_again(
+        &mut self,
+        id: ElementId,
+        facts: Facts,
+    ) -> Option<(Reads, Vec<(Primitive, Option<Rect>)>)> {
+        let called = self.call(id, facts, |behaviour, state, _, core| {
+            let mut cx = DrawCx(core);
+            behaviour.0.draw(state, &mut cx);
+            ((), cx.0)
+        })?;
+        Some((called.reads, called.drawn))
+    }
+
+    /// After `t`'s frame: what waited was looked at.
+    pub(super) fn behaviours_drawn(&mut self, t: TargetId) {
+        for id in std::mem::take(&mut self.behaviours.touched) {
+            match self.target_of(id) {
+                Some(on) if on != t => self.behaviours.touched.push(id),
+                Some(_) => {
+                    if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+                        living.touched = false;
+                    }
+                }
+                None => {}
+            }
+        }
+        if self.behaviours.check.is_some() {
+            self.check_behaviours(t);
+        }
+    }
+
+    /// Has each frame make every behaviour's measure, drawing and meaning again beside itself, and
+    /// compare them with those kept ([`Ui::take_faults`]): for tests.
+    pub fn check_frames(&mut self, check: bool) {
+        self.behaviours.check = check.then(Vec::new);
+    }
+
+    /// What [`Ui::check_frames`] found since last asked: none in a tree that keeps the right things.
+    pub fn take_faults(&mut self) -> Vec<String> {
+        self.behaviours
+            .check
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// The calls made of behaviours since last asked.
+    pub fn take_calls(&mut self) -> Calls {
+        std::mem::take(&mut self.behaviours.calls)
+    }
+
+    fn check_behaviours(&mut self, t: TargetId) {
+        let living: Vec<ElementId> = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| slot.node.as_ref().is_some_and(|node| node.living.is_some()))
+            .map(|(index, slot)| ElementId {
+                index: index as u32,
+                generation: slot.generation,
+            })
+            .collect();
+        let mut faults = Vec::new();
+        for id in living {
+            if self.target_of(id) != Some(t) || !self.drawn(id) {
+                continue;
+            }
+            let path = self.path_text(id).unwrap_or_default();
+            let Some(facts) = self.facts(id) else {
+                continue;
+            };
+            let held = |ui: &Self, id: ElementId| {
+                ui.node(id)
+                    .and_then(|node| node.living.as_ref())
+                    .map(|living| living.primitives.clone())
+                    .unwrap_or_default()
+            };
+            if let Some((_, again)) = self.draw_again(id, facts.clone())
+                && again != held(self, id)
+            {
+                faults.push(format!("{path}: drawn otherwise once made again"));
+            }
+            let rooms = self
+                .node(id)
+                .and_then(|node| node.living.as_ref()?.measured.as_ref())
+                .map(|(_, rooms)| rooms.clone())
+                .unwrap_or_default();
+            for (room, kept) in rooms {
+                if let Some((_, again)) = self.measure_again(id, room, facts.clone())
+                    && again != kept
+                {
+                    faults.push(format!("{path}: measured otherwise in {room:?}"));
+                }
+            }
+            if let (Some(kept), Some((_, again))) = (self.meant(id), self.mean_again(id))
+                && *kept != again
+            {
+                faults.push(format!("{path}: means otherwise once made again"));
+            }
+        }
+        if let Some(check) = self.behaviours.check.as_mut() {
+            check.extend(faults);
+        }
+    }
+
+    /// The behaviour of `node`, which left the tree, is told so; what it tells the program goes
+    /// under `id`, which no longer exists.
+    pub(super) fn unmount(&mut self, id: ElementId, node: &mut Node) {
+        let Some(behaviour) = node.element.kind.behaviour().cloned() else {
+            return;
+        };
+        let facts = self.facts_of(id, node, self.laid_out_size(node.drawn_on).scale(), false);
+        let Some(state) = node.living.as_mut().and_then(|living| living.state.take()) else {
+            return;
+        };
+        let core = Core {
+            fonts: &mut self.fonts,
+            texts: &mut self.texts,
+            reads: Reads::new(facts),
+            asks: Vec::new(),
+            drawn: Vec::new(),
+            clip: None,
+            modifiers: slime_input::Modifiers::default(),
+            platform: self.interaction.platform,
+            origin: self.interaction.origin,
+        };
+        let mut cx = ActCx(core);
+        behaviour.0.unmount(state, &mut cx);
+        for ask in cx.0.asks {
+            // Its last words alone: it can be given nothing more.
+            if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
+                self.queue(Some(id), kind);
+            }
+        }
+    }
+
+    /// The focus leaves the behaviour `id`: it commits, then is told.
+    pub(super) fn behaviour_left(&mut self, id: ElementId) {
+        self.commit(id);
+        self.behaviour_input(id, &Event::FocusLost);
+    }
+
+    /// Whether the person is at work on `t`, which an agent then only scrolls.
+    pub(super) fn person_types(&self, t: TargetId) -> bool {
+        self.typing_in(t)
+            || self
+                .interaction
+                .of(t)
+                .typed_at
+                .is_some_and(|at| self.now < at + super::TYPING_LASTS)
+    }
+
+    /// Whether what the interface does now may change `id`, the person typing or not
+    /// ([`Origin::Agent`]).
+    pub(super) fn agent_waits(&self, id: ElementId, origin: Origin) -> bool {
+        origin.is_agent() && self.person_types(self.input_target(id))
+    }
+
+    // Rows.
+
+    /// Where each child of `id`, a behaviour of rows, lies in its content, in logical pixels; none
+    /// for one that its behaviour does not know.
+    pub(crate) fn row_places(&self, id: ElementId) -> Option<Vec<(ElementId, Option<Rect>)>> {
+        let node = self.node(id)?;
+        let table = node.element.kind.rows_table()?;
+        let state = node.living.as_ref()?.state.as_ref()?;
+        let mut cx = self.meaning_cx(id)?;
+        let behaviour = node.element.kind.behaviour()?;
+        let place = |&child: &ElementId| {
+            let key = &self.node(child)?.key;
+            Some((child, (table.place)(&*behaviour.0, &**state, key, &mut cx)))
+        };
+        Some(node.children.iter().filter_map(place).collect())
+    }
+
+    /// The size of the whole content of `id`'s rows, in logical pixels.
+    pub(crate) fn rows_extent(&self, id: ElementId) -> Option<[f32; 2]> {
+        let node = self.node(id)?;
+        let table = node.element.kind.rows_table()?;
+        let state = node.living.as_ref()?.state.as_ref()?;
+        let mut cx = self.meaning_cx(id)?;
+        Some((table.extent)(
+            &*node.element.kind.behaviour()?.0,
+            &**state,
+            &mut cx,
+        ))
+    }
+
+    /// The rows that `id` wants built for what it shows.
+    pub(super) fn rows_wanted(&self, id: ElementId) -> Option<Vec<Key>> {
+        let node = self.node(id)?;
+        let table = node.element.kind.rows_table()?;
+        let state = node.living.as_ref()?.state.as_ref()?;
+        let scale = self.scale_of(id);
+        let content = node.content_box();
+        let view = Rect::new(
+            node.scroll[0],
+            node.scroll[1],
+            content.width / scale,
+            content.height / scale,
+        );
+        let mut cx = self.meaning_cx(id)?;
+        let behaviour = node.element.kind.behaviour()?;
+        Some((table.wanted)(&*behaviour.0, &**state, view, &mut cx))
+    }
+
+    /// Something that the rows of `id` read may have changed: they are placed again, and its
+    /// builder asked for others where it wants others.
+    fn settle_rows(&mut self, id: ElementId) {
+        if let Some(node) = self.node_mut(id) {
+            node.changed.layout = true;
+        }
+        self.relay(id);
+    }
+
+    /// Asks the builder of `id` again when it wants other rows than those built.
+    pub(super) fn update_wanted(&mut self, id: ElementId) {
+        let Some(wanted) = self.rows_wanted(id) else {
+            return;
+        };
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        let builder = if node.built.is_some() {
+            Some(id)
+        } else {
+            node.owner
+        };
+        let Some(living) = node.living.as_mut() else {
+            return;
+        };
+        if living.rows_built == wanted {
+            return;
+        }
+        if let Some(builder) = builder {
+            self.ask_build(builder);
+        }
+    }
+}

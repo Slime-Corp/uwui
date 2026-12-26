@@ -230,6 +230,8 @@ pub enum ElementAction {
     SetValue,
     /// Drop it on a target of drops, as a person who dragged it there ([`Ui::drop`]).
     Drop,
+    /// An action that its behaviour declares ([`Ui::ask`]).
+    Own(&'static str),
 }
 
 impl ElementAction {
@@ -241,6 +243,7 @@ impl ElementAction {
             Self::Scroll => "scroll",
             Self::SetValue => "set_value",
             Self::Drop => "drop",
+            Self::Own(name) => name,
         }
     }
 }
@@ -532,7 +535,7 @@ impl Ui {
         let role = self.role_of(node);
         (role != Role::GenericContainer).then(|| WaitView {
             role,
-            name: name_of(node),
+            name: self.name_in(node),
             state: node.state,
             popup: opens_popup(&node.element.kind),
         })
@@ -609,7 +612,7 @@ impl Ui {
         if role == Role::GenericContainer {
             return None;
         }
-        let name = name_of(node).into_owned();
+        let name = self.name_in(node).into_owned();
         let mut actions = Vec::new();
         if self.in_scope(id) {
             if self.pressable(id) {
@@ -618,6 +621,10 @@ impl Ui {
             if self.focusable(id) {
                 actions.push(ElementAction::Focus);
                 if node.field.is_some()
+                    || node.element.kind.behaviour().is_some_and(|behaviour| {
+                        let kind = behaviour.0.kind();
+                        kind.text.is_some() || kind.acts.iter().any(|act| act.name == "set_value")
+                    })
                     || matches!(
                         element.kind,
                         Kind::Slider { .. }
@@ -630,8 +637,19 @@ impl Ui {
                     actions.push(ElementAction::SetValue);
                 }
             }
-            if matches!(element.kind, Kind::Scroll | Kind::List { .. }) {
+            if matches!(element.kind, Kind::Scroll | Kind::List { .. })
+                || element.kind.rows_table().is_some()
+            {
                 actions.push(ElementAction::Scroll);
+            }
+            if let Some(behaviour) = element.kind.behaviour()
+                && self.focusable(id)
+            {
+                let own = behaviour.0.kind().acts.iter();
+                actions.extend(
+                    own.filter(|act| act.name != "set_value")
+                        .map(|act| ElementAction::Own(act.name)),
+                );
             }
             if element.draggable {
                 actions.push(ElementAction::Drop);
@@ -667,6 +685,15 @@ impl Ui {
                 }),
                 // A share as its own type writes it, which a widening would lengthen.
                 None => match &element.kind {
+                    Kind::Behaviour(_) => match node.text_view() {
+                        Some(view) if view.secret => Some(
+                            std::iter::repeat_n(super::MASK, view.text.chars().count()).collect(),
+                        ),
+                        view => {
+                            let said = self.meant(id).and_then(|meant| meant.value.clone());
+                            said.or_else(|| view.map(|view| view.text.into_owned()))
+                        }
+                    },
                     Kind::Progress { share } => {
                         share.map(|share| share.clamp(0.0, 1.0).to_string())
                     }
@@ -684,6 +711,7 @@ impl Ui {
                 },
             },
             range: match element.kind {
+                Kind::Behaviour(_) => self.meant(id).and_then(|meant| meant.range),
                 Kind::Slider { min, max, step, .. } => Some(ValueRange {
                     min,
                     max: max.max(min),
@@ -700,7 +728,11 @@ impl Ui {
             },
             state: node.state,
             description: element.tooltip.as_ref().map(super::Tooltip::description),
-            placeholder: element.placeholder.clone().filter(|_| node.field.is_some()),
+            placeholder: element
+                .placeholder
+                .clone()
+                .filter(|_| node.field.is_some())
+                .or_else(|| self.meant(id).and_then(|meant| meant.placeholder.clone())),
             level: element.level,
             expandable: element.expandable
                 || matches!(
@@ -717,13 +749,23 @@ impl Ui {
     /// of it; or its builder's, or what its kind makes it, a container in a list a row.
     fn role_of(&self, node: &Node) -> Role {
         let element = &node.element;
-        if super::field::is_secret(&element.kind) {
+        if super::field::is_secret(&element.kind)
+            || node.text_view().is_some_and(|view| view.secret)
+        {
             return Role::PasswordInput;
+        }
+        if element.role.is_none()
+            && let Some(said) = self.meant_by(node).and_then(|meant| meant.role)
+        {
+            return said;
         }
         let in_list = node
             .parent
             .and_then(|parent| self.node(parent))
-            .is_some_and(|parent| matches!(parent.element.kind, Kind::List { .. }));
+            .is_some_and(|parent| {
+                matches!(parent.element.kind, Kind::List { .. })
+                    || parent.element.kind.rows_table().is_some()
+            });
         element.role.unwrap_or(match &element.kind {
             Kind::Container if in_list => Role::ListItem,
             Kind::Container if element.name.is_some() => Role::Group,
@@ -767,6 +809,7 @@ impl Ui {
             Kind::ColorWell { .. } => Role::ColorWell,
             // The square and the strips are read as sliders, their values in words.
             Kind::ColorPart(_) => Role::Slider,
+            Kind::Behaviour(_) => Role::GenericContainer,
         })
     }
 
@@ -976,10 +1019,12 @@ impl Ui {
             if node.number == number {
                 return Some((id, None));
             }
-            let run = node
-                .field
-                .as_ref()?
-                .runs
+            let held = match (&node.field, &node.living) {
+                (Some(field), _) => &field.runs,
+                (None, Some(living)) => &living.runs,
+                (None, None) => return None,
+            };
+            let run = held
                 .iter()
                 .position(|&run| run == number)?;
             Some((id, Some(run)))
@@ -1190,6 +1235,22 @@ impl Ui {
                 self.meaning_whole_for(slot);
             }
         }
+    }
+}
+
+impl Ui {
+    /// The name of `node`, its behaviour's word where its builder gives none.
+    fn name_in<'a>(&self, node: &'a Node) -> Cow<'a, str> {
+        match self.meant_by(node).and_then(|meant| meant.name.clone()) {
+            Some(name) if node.element.name.is_none() => Cow::Owned(name),
+            _ => name_of(node),
+        }
+    }
+
+    /// What `node`'s behaviour means; none for another element.
+    fn meant_by(&self, node: &Node) -> Option<std::rc::Rc<crate::behaviour::Meant>> {
+        node.living.as_ref()?;
+        self.meant(node.id)
     }
 }
 

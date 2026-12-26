@@ -201,9 +201,14 @@ impl Ui {
     fn copy_from(&mut self, id: ElementId, cut: bool) {
         let selected = self
             .node(id)
-            .and_then(|node| node.field.as_ref())
-            .filter(|field| !field.secret)
-            .map(|field| field.selected_text().to_owned())
+            .and_then(|node| match (&node.field, node.text_view()) {
+                (Some(field), _) => (!field.secret).then(|| field.selected_text().to_owned()),
+                (None, Some(view)) if !view.secret => {
+                    let range = view.anchor.min(view.focus)..view.anchor.max(view.focus);
+                    view.text.get(range).map(str::to_owned)
+                }
+                _ => None,
+            })
             .unwrap_or_default();
         if selected.is_empty() {
             return;
@@ -278,7 +283,7 @@ impl Ui {
                 multiline: true,
                 ..
             }
-        );
+        ) || node.text_view().is_some_and(|view| view.multiline);
         if multiline {
             self.insert_pasted(id, text);
         } else {

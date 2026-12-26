@@ -33,6 +33,7 @@ mod cache;
 mod fonts;
 mod layout;
 mod raster;
+mod select;
 mod style;
 
 pub use cache::{TEXT_CACHE_BUDGET, TextCache};
@@ -41,5 +42,6 @@ pub use layout::{Affinity, Glyph, GlyphRun, PlacedGlyph, TextLayout, TextLine, T
 pub use raster::{
     GlyphImage, GlyphKey, GlyphPixels, GlyphRasterizer, Representation, SUBPIXEL_POSITIONS,
 };
+pub use select::{TextMove, TextPiece, TextSelection};
 pub(crate) use style::TextStyleDeclaration;
 pub use style::{Alignment, Direction, TextBounds, TextStyle};
