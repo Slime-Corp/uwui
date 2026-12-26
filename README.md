@@ -23,6 +23,7 @@ agents. It is the base of the interfaces of
 
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): what uwui is, its quality bar, its open decisions and its
   stages.
+- [`docs/platforms.md`](docs/platforms.md): what works on each platform today, and the test that proves it.
 - [`docs/PLAN.md`](docs/PLAN.md): the work in progress.
 - [`docs/measurements.md`](docs/measurements.md): what the programs of uwui's pilots and their
   rivals measured, on its screens of reference.

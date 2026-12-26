@@ -5,6 +5,7 @@ stages. Its code still lives in [SlimeEngine](https://github.com/HoneySlatt/Slim
 `crates/uwui` and `crates/uwui-render`, until SlimeEngine's Stage 6d moves it here
 ([ADR-0194](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0194-stage-6d-uwui-leaving-the-engine.md)).
 Until then, uwui's decisions are SlimeEngine's ADRs, linked below by their numbers.
+What works today, platform by platform, is in [`platforms.md`](platforms.md).
 
 Update this file when a stage is reshaped, a budget changes, or an open decision is taken.
 
@@ -149,7 +150,8 @@ Zed's file, Zed itself:
 
 ### Machines
 
-- The high tier: the class of an RX 6900 XT, 8 cores, 32 GB, the owner's machine until 2026-12-18; the
+- The high tier: the class of an RX 6900 XT, 8 cores, 32 GB, the owner's machine until 2026-12-18, its
+  processor a Ryzen 7 5800X; the
   present one, an RX 9070 XT and a Ryzen 7 7800X3D, checks a budget only once calibrated against it,
   when the owner says that it is at rest
   ([ADR-0335](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)); a display at 3840 × 2160 and 240 Hz:
@@ -162,7 +164,9 @@ Zed's file, Zed itself:
   rate, its storage and its Vulkan driver are not yet known.
 - Phones: an entry-level Android 14 phone, of the class of a Helio G99, 4 GB, a screen at 90 Hz,
   not measured; the owner's Pixel measures phones.
-- The handheld tier: the owner's Steam Deck, 1280 × 800.
+- The modest tier: the class of an RTX 3060 or an RX 6600, half the RX 6900 XT's GPU, 1920 × 1080; no machine
+  of it at hand.
+- The handheld tier: the owner's Steam Deck, 1280 × 800, a tenth of the RX 6900 XT's GPU.
 - After the 1.0: a computer without Vulkan nor Direct3D 12, drawn on the CPU; the web, on the laptop
   and the phone in a browser, the first load over Chrome's "slow 4G" profile.
 - Televisions, after the 1.0: a Xiaomi TV Box S of the third generation (Amlogic, 2 GB, a Mali-G310, Google TV),
@@ -178,7 +182,10 @@ A budget missed is debt until it is met. No application runs on uwui yet; its de
 | Budget | Figure | Measured by |
 |---|---|---|
 | At rest | 0 frames and 0 own wake-ups a second; a caret that blinks stops after 10 s without input | every thread's context switches over 10 s, on each compositor of the series ([ADR-0185](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0185-rest-checked-in-ci.md), [ADR-0195](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0195-a-series-of-headless-compositors.md)) |
-| A game's interface | a HUD, what it adds to the game's frame: 0.5 ms of GPU on each tier's own machine, 3840 × 2160 on the high tier and 1280 × 800 on the Steam Deck ([ADR-0245](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md)); a pause menu, a budget of its own, set at the end of Stage 1 from paths, a mask and a blur timed on both; no allocation at a frame once steady | the HUD and the menu of Stage 2, on a scene that stands for the game's |
+| The interface's GPU time | what an interface adds to its host's frame: 0.5 ms on each tier's own machine, 3840 × 2160 on the high tier and 1280 × 800 on the Steam Deck; on the RX 6900 XT, 50 µs at 1280 × 800, 250 µs at 1920 × 1080, 500 µs at 3840 × 2160, the tiers' ratio scaling its passes' work, not the boundaries between them ([ADR-0245](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md)) | SlimeEngine's benchmarks `render.canvas` and `ui.draw.menu`, over a view that its renderer draws, until Stage 2 has a scene of uwui's own; the passes that a frame takes, counted in CI ([ADR-0394](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0394-each-interface-budget-in-the-repository-of-the-code-it-judges.md)) |
+| A list's frame | 0.25 ms of CPU at the 90th percentile, 100,000 rows, scrolled or still, on a Ryzen 7 5800X | the benchmark `ui.tree.list.100k`, in SlimeEngine until the move |
+| An answer of the channel for agents | a median under 20 ms | the test of `uwui-channel`, in SlimeEngine until the move, whose bound shared runners keep |
+| A game's interface | a HUD, within the interface's GPU time, above; a pause menu, a budget of its own, set at the end of Stage 1 from paths, a mask and a blur timed on the high tier and the Steam Deck; no allocation at a frame once steady | the HUD and the menu of Stage 2, on a scene that stands for the game's |
 | Input to present | at the 99th percentile, 1 frame, 4.17 ms on the high tier, at rest; in motion, the next image, a refresh of the display plus the frame's work; input to shown measured beside it ([ADR-0189](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0189-first-measures-of-time.md), [ADR-0309](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)) | a person's input given through the compositor, `input to present` in a trace; the desktop host by SlimeEngine's `scripts/host-cost.py` |
 | Start | a typical application on the high tier, warm, to its first useful frame, 100 ms; cold, 500 ms ([ADR-0190](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md), [ADR-0192](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0192-the-budget-of-a-cold-start.md)) | the log's times, and the launch timed by `hyperfine` |
 | Size and changes | a typical application on the high tier: at most 100 MB resident at rest, a binary of at most 20 MB, a change of its interface seen within 2 s ([ADR-0190](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)) | the programs ported, Stages 3 to 6 |
@@ -190,9 +197,11 @@ A budget missed is debt until it is met. No application runs on uwui yet; its de
 | Hours without a crash | at least 99.9 % of an application's hours of use without a crash, no work lost after one ([ADR-0215](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0215-the-engine-measured-against-the-market.md)) | the hours and crashes counted on the machine |
 | Agents | at the public launch, an *agent bench*: a screen from a mock-up, a feature added, a bug fixed, a port to the web, given to the same agents in the same words with uwui and with GPUI and gpui-kit, Flutter, Compose, Electron, Tauri and Slint; at least the best rival's success, on fewer tokens; provisional ([ADR-0213](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)) | success, tries, tokens and time, with the models, their versions and the date |
 
-The interface's GPU time and a list's frame, which SlimeEngine's editor shares, stay in
-[SlimeEngine's quality bar](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/ROADMAP.md#4-quality-bar)
-until its milestone M6d.10a decides their home.
+The interface's GPU time, a list's frame and the channel's answer are met, in SlimeEngine's measures.
+
+A budget lives in the repository of the code that it judges: those of SlimeEngine's editor and games are in
+[its quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/ROADMAP.md#4-quality-bar), measured again each time it takes a new commit of
+uwui.
 
 ### Without a figure
 
@@ -200,9 +209,10 @@ until its milestone M6d.10a decides their home.
   keyboard, contrasts checked in CI, touch targets of 48 dp at least.
 - Reduced motion and reduced transparency; effects lightened on modest hardware and on battery.
 - Every writing system, layouts mirrored for right-to-left.
-- The same tests on a series of headless compositors, Weston, sway, KWin, Mutter and X11 through
-  Xvfb, and on Windows by hand
-  ([ADR-0195](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0195-a-series-of-headless-compositors.md)).
+- The same tests on a series of headless compositors, Yuna, sway, KWin, Mutter and X11 through
+  Xvfb, and on Windows and macOS, in CI
+  ([ADR-0195](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0195-a-series-of-headless-compositors.md),
+  [ADR-0395](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0395-the-engine-keeps-its-series-of-compositors-on-its-own-copy-of-the-tools.md)).
 - Variable refresh rates, checked by hand: no headless compositor emulates them.
 - macOS built and tested in CI on Apple's chips, its window alone at the 1.0: no key is read there, and
   the 1.0's documents say so ([ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)). Its checks by hand, on a Mac with Apple's
