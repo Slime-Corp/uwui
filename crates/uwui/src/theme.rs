@@ -129,6 +129,7 @@ use std::collections::HashMap;
 use slime_color::{LinearColor, Oklch};
 use uwui_macros::Identifiers;
 
+use crate::behaviour::KindSpec;
 use crate::document::{DocumentError, DocumentErrors, Format};
 use crate::style::{Style, StyleDeclaration};
 
@@ -206,10 +207,14 @@ impl Theme {
 /// What a rule selects: elements of a kind, holding classes, of a key, in states, inside an
 /// ancestor of a kind or a class. A rule selects an element that every condition it gives holds
 /// for.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct Selector {
     /// The kind of element.
     pub(crate) kind: Option<KindName>,
+    /// A kind declared outside uwui, by its name.
+    pub(crate) foreign: Option<&'static str>,
+    /// A part of its drawing: the rule styles that part of the elements selected, and not them.
+    pub(crate) part: Option<&'static str>,
     /// Classes that the element holds, all of them.
     pub(crate) classes: Vec<String>,
     /// The element's key among its siblings, a name, or a number written `#3`.
@@ -218,6 +223,26 @@ pub(crate) struct Selector {
     pub(crate) states: Vec<StateName>,
     /// An ancestor that the element lies inside, at any depth.
     pub(crate) inside: Option<Ancestor>,
+}
+
+/// What it selects of a kind declared outside uwui is said where it does: the verdicts recorded
+/// before such kinds hold.
+impl std::fmt::Debug for Selector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut shown = f.debug_struct("Selector");
+        shown.field("kind", &self.kind);
+        for (name, value) in [("foreign", self.foreign), ("part", self.part)] {
+            if let Some(value) = value {
+                shown.field(name, &value);
+            }
+        }
+        shown
+            .field("classes", &self.classes)
+            .field("key", &self.key)
+            .field("states", &self.states)
+            .field("inside", &self.inside)
+            .finish()
+    }
 }
 
 /// The kinds of elements, as a rule names them.
@@ -308,7 +333,7 @@ pub use token::{
     AnyToken, Color, Duration, Fallback, Length, Number, Token, TokenError, TokenKind, TokenOr,
     Tokens,
 };
-pub(crate) use token::{Erased, KindId, Resolved};
+pub(crate) use token::{Erased, KindId, Resolved, unwrapped};
 
 /// Text, and the marks drawn beside it: a thumb, a chevron, a tick in a menu. A role, a color that
 /// the core declares and every look gives, which its components' defaults read
@@ -629,6 +654,8 @@ pub(crate) struct Rule {
     /// What it sets of a [`Style`], in the order of its document
     /// (`docs/adr/0229-styles-typed-as-declarations.md`).
     pub(crate) declarations: Vec<StyleDeclaration>,
+    /// What it sets of the properties of a kind declared outside uwui.
+    pub(crate) own: Vec<(&'static str, Resolved)>,
 }
 
 /// What an interface is styled with: its rules, and the tokens that the themes lacked.
@@ -656,6 +683,7 @@ pub(crate) fn read(
     sheets: &[StyleSheet],
     themes: &[Theme],
     declared: &[Erased],
+    kinds: &[&'static KindSpec],
     tokens: &mut TokenValues,
 ) -> Result<Styling, DocumentErrors> {
     let texts: Vec<(&str, &str)> = themes
@@ -714,6 +742,7 @@ pub(crate) fn read(
             &style_sheet.name,
             &style_sheet.text,
             &values,
+            kinds,
             &mut errors,
         ));
     }

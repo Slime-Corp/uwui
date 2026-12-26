@@ -16,5 +16,8 @@ slime-input.workspace = true
 uwui.workspace = true
 
 [dev-dependencies]
+slime-gfx.workspace = true
+uwui-accesskit.workspace = true
+uwui-render.workspace = true
 uwui-agent.workspace = true
 uwui = { workspace = true, features = ["test-input", "agents"] }

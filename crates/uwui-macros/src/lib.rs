@@ -164,9 +164,23 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             "`Declare` is derived for a struct of named fields",
         ));
     };
+    // What a crate outside uwui declares is read by its kind, not by these structs.
+    let apart = |field: &&syn::Field| {
+        let mut apart = false;
+        for attribute in &field.attrs {
+            if attribute.path().is_ident("declare") {
+                let _ = attribute.parse_nested_meta(|meta| {
+                    apart |= meta.path.is_ident("apart");
+                    Ok(())
+                });
+            }
+        }
+        apart
+    };
     let fields = named
         .named
         .iter()
+        .filter(|field| !apart(field))
         .map(|field| {
             let name = field.ident.clone().expect("a named field");
             let (shape, lays_out, color, measure) = shape(field)?;

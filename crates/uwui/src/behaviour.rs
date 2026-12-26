@@ -29,6 +29,7 @@ use crate::shortcuts::Platform;
 use crate::signals::{self, Read as Source};
 use crate::style::{ControlStyle, Icons, PaintStyle, Style, TextLook};
 use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
+use crate::theme::{Token, TokenKind, Tokens};
 use crate::time::Instant;
 use crate::tree::{ElementId, ElementState, Key, Role, ValueRange};
 
@@ -197,6 +198,8 @@ pub struct KindSpec {
     pub(crate) acts: &'static [ActSpec],
     pub(crate) text: Option<&'static TextTable>,
     pub(crate) rows: Option<&'static RowsTable>,
+    pub(crate) properties: Option<Tokens>,
+    pub(crate) parts: &'static [&'static str],
 }
 
 impl fmt::Debug for KindSpec {
@@ -241,7 +244,25 @@ impl KindSpec {
             acts: &[],
             text: None,
             rows: None,
+            properties: None,
+            parts: &[],
         }
+    }
+
+    /// Its own properties, each with the value that it takes where no rule sets it: a sheet sets
+    /// them in a rule for its kind, `own sweep=200`, and it reads them by [`World::own`].
+    #[must_use]
+    pub const fn properties(mut self, properties: Tokens) -> Self {
+        self.properties = Some(properties);
+        self
+    }
+
+    /// The parts of its drawing ([`DrawCx::part`]): a rule that selects one, `part=face`, draws it
+    /// in place of the kind's.
+    #[must_use]
+    pub const fn parts(mut self, parts: &'static [&'static str]) -> Self {
+        self.parts = parts;
+        self
     }
 
     /// It takes the pointer and the focus.
@@ -370,8 +391,10 @@ pub enum Event<'a> {
     },
     /// The pointer it holds moved.
     Dragged {
-        /// Where to.
+        /// Where to, in its box as it was last laid out, which may move under the pointer.
         at: [f32; 2],
+        /// How far from where it was pressed, on the surface, whatever its box did since.
+        moved: [f32; 2],
     },
     /// The pointer it held was let go.
     Released {
@@ -474,22 +497,23 @@ pub enum TextEdit<'a> {
 
 /// Each thing that a call may read, a bit.
 pub(crate) mod bit {
-    pub(crate) const TEXT_STYLE: u16 = 1;
-    pub(crate) const TEXT_LOOK: u16 = 1 << 1;
-    pub(crate) const CONTROL: u16 = 1 << 2;
-    pub(crate) const ICONS: u16 = 1 << 3;
-    pub(crate) const PAINT: u16 = 1 << 4;
-    pub(crate) const SCALE: u16 = 1 << 5;
-    pub(crate) const DIRECTION: u16 = 1 << 6;
-    pub(crate) const FOCUSED: u16 = 1 << 7;
-    pub(crate) const HOVERED: u16 = 1 << 8;
-    pub(crate) const PRESSED: u16 = 1 << 9;
-    pub(crate) const DISABLED: u16 = 1 << 10;
-    pub(crate) const SIZE: u16 = 1 << 11;
-    pub(crate) const VIEW: u16 = 1 << 12;
-    pub(crate) const CLOCK: u16 = 1 << 13;
-    pub(crate) const MOTION: u16 = 1 << 14;
-    pub(crate) const SCROLL: u16 = 1 << 15;
+    pub(crate) const FOREIGN: u32 = 1 << 16;
+    pub(crate) const TEXT_STYLE: u32 = 1;
+    pub(crate) const TEXT_LOOK: u32 = 1 << 1;
+    pub(crate) const CONTROL: u32 = 1 << 2;
+    pub(crate) const ICONS: u32 = 1 << 3;
+    pub(crate) const PAINT: u32 = 1 << 4;
+    pub(crate) const SCALE: u32 = 1 << 5;
+    pub(crate) const DIRECTION: u32 = 1 << 6;
+    pub(crate) const FOCUSED: u32 = 1 << 7;
+    pub(crate) const HOVERED: u32 = 1 << 8;
+    pub(crate) const PRESSED: u32 = 1 << 9;
+    pub(crate) const DISABLED: u32 = 1 << 10;
+    pub(crate) const SIZE: u32 = 1 << 11;
+    pub(crate) const VIEW: u32 = 1 << 12;
+    pub(crate) const CLOCK: u32 = 1 << 13;
+    pub(crate) const MOTION: u32 = 1 << 14;
+    pub(crate) const SCROLL: u32 = 1 << 15;
 }
 
 /// What a behaviour's calls read of the world, as it is now.
@@ -517,7 +541,7 @@ pub struct Facts {
 #[derive(Clone, Debug)]
 pub struct Reads {
     facts: Facts,
-    mask: u16,
+    mask: u32,
     signals: Vec<(signals::Id, u64)>,
 }
 
@@ -538,13 +562,14 @@ impl Reads {
     /// Whether everything that the call read is as it was.
     pub(crate) fn hold(&self, now: &Facts) -> bool {
         let then = &self.facts;
-        let read = |bit: u16| self.mask & bit != 0;
+        let read = |bit: u32| self.mask & bit != 0;
         let styles_same = Arc::ptr_eq(&then.style, &now.style) || {
             let (a, b) = (&then.style, &now.style);
             !(read(bit::TEXT_STYLE) && a.text.style != b.text.style
                 || read(bit::TEXT_LOOK) && a.text != b.text
                 || read(bit::CONTROL) && a.control != b.control
                 || read(bit::ICONS) && a.icons != b.icons
+                || read(bit::FOREIGN) && a.foreign != b.foreign
                 || read(bit::PAINT) && a.paint != b.paint)
         };
         then.description == now.description
@@ -625,6 +650,16 @@ pub trait World: sealed::Context {
         self.noted(bit::PAINT).style.paint
     }
 
+    /// The value of `property`, one that its kind declares ([`KindSpec::properties`]): what the
+    /// rules that select it set, else its own.
+    fn own<K: TokenKind>(&mut self, property: &Token<K>) -> K::Value {
+        let foreign = &self.noted(bit::FOREIGN).style.foreign;
+        let held = foreign.own.iter().find(|(name, _)| *name == property.name());
+        let value = held.map(|(_, value)| *value);
+        let value = value.unwrap_or_else(|| property.erased().fallback_value(&|_, _| None));
+        crate::theme::unwrapped::<K>(value).expect("a property holds a value of its kind")
+    }
+
     /// The pixels of the screen in a logical pixel.
     fn scale(&mut self) -> f32 {
         self.noted(bit::SCALE).scale
@@ -682,7 +717,7 @@ pub(crate) mod sealed {
     pub trait Context {
         fn reads_mut(&mut self) -> &mut Reads;
 
-        fn noted(&mut self, bit: u16) -> &Facts {
+        fn noted(&mut self, bit: u32) -> &Facts {
             let reads = self.reads_mut();
             reads.mask |= bit;
             &reads.facts
@@ -949,6 +984,28 @@ impl DrawCx<'_> {
     /// Draws `primitive`.
     pub fn push(&mut self, primitive: Primitive) {
         self.0.drawn.push((primitive, self.0.clip));
+    }
+
+    /// Draws the part `name` of its kind ([`KindSpec::parts`]), which lies in `rect`: as a sheet
+    /// says, where one replaces it, else by `draw`.
+    pub fn part(&mut self, name: &str, rect: Rect, draw: impl FnOnce(&mut Self)) {
+        let parts = &self.noted(bit::FOREIGN).style.foreign.parts;
+        let Some(paint) = parts.iter().find(|(part, _)| *part == name).map(|part| part.1) else {
+            draw(self);
+            return;
+        };
+        let (scale, rtl) = (self.scale(), self.right_to_left());
+        let direction = if rtl {
+            crate::tree::LayoutDirection::RightToLeft
+        } else {
+            crate::tree::LayoutDirection::LeftToRight
+        };
+        let mut drawn = Vec::new();
+        crate::paint::box_primitives(&paint, rect, scale, direction, &mut drawn);
+        let opacity = paint.opacity.clamp(0.0, 1.0);
+        for primitive in drawn {
+            self.push(primitive.faded(opacity));
+        }
     }
 
     /// Runs `draw`, what it draws cut to `rect`.

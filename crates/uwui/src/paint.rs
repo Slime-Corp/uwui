@@ -207,7 +207,7 @@ fn primitives(
 /// The shadow and the box that `paint` draws for a box at `rect`, its lengths in logical pixels
 /// turned into pixels of the screen and its corners mirrored for a root laid out from right to
 /// left.
-fn box_primitives(
+pub(crate) fn box_primitives(
     paint: &PaintStyle,
     rect: Rect,
     scale: f32,

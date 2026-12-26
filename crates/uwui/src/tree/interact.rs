@@ -190,6 +190,8 @@ pub(super) struct TargetInput {
     hovered: Option<ElementId>,
     /// The button or the field that the pointer pressed, which holds it until it is let go.
     pub(super) captured: Option<ElementId>,
+    /// Where the press that holds it went down, on the surface.
+    pressed_at: [f32; 2],
     /// The mouse's buttons whose press the interface took, whose release it takes too.
     held: Vec<MouseButton>,
     /// The element that holds the focus.
@@ -336,7 +338,9 @@ impl Ui {
                 Some(Kind::Behaviour(_)) => {
                     if self.takes_events(captured) && self.may_change(captured) {
                         let at = self.in_box(captured, x, y);
-                        self.behaviour_input(captured, &Given::Dragged { at });
+                        let [from_x, from_y] = self.interaction.of(t).pressed_at;
+                        let moved = [x - from_x, y - from_y];
+                        self.behaviour_input(captured, &Given::Dragged { at, moved });
                     }
                 }
                 Some(Kind::Slider { .. }) => self.slider_drag(captured, x),
@@ -532,6 +536,7 @@ impl Ui {
                 }
                 self.interaction.of_mut(t).captured = Some(target);
                 let [x, y] = self.interaction.of(t).pointer.unwrap_or_default();
+                self.interaction.of_mut(t).pressed_at = [x, y];
                 // A floating panel's bar or corner, held, moves or sizes it.
                 if let Some(grab) = self.panel_grab(target, x, y) {
                     self.interaction.of_mut(t).panel = Some(grab);

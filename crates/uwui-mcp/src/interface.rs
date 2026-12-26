@@ -384,6 +384,10 @@ fn action(act: &ActOnInterface) -> Result<Action, String> {
             },
             None => return Err("`drop` needs `onto`, the path of the target".to_owned()),
         },
+        "own" => match &act.value {
+            Some(name) => Action::Own { name: name.clone() },
+            None => return Err("`own` needs `value`, the action's name".to_owned()),
+        },
         "next" => Action::Next,
         "previous" => Action::Previous,
         "up" => Action::Up,
@@ -394,8 +398,8 @@ fn action(act: &ActOnInterface) -> Result<Action, String> {
         "cancel" => Action::Cancel,
         other => {
             return Err(format!(
-                "no action `{other}`: `press`, `focus`, `scroll`, `set_value`, `drop`, `next`, \
-                 `previous`, `up`, `down`, `left`, `right`, `accept` or `cancel`"
+                "no action `{other}`: `press`, `focus`, `scroll`, `set_value`, `drop`, `own`, \
+                 `next`, `previous`, `up`, `down`, `left`, `right`, `accept` or `cancel`"
             ));
         }
     })

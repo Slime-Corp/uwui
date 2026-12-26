@@ -75,7 +75,7 @@ fn lines() -> String {
             .map(|(name, text)| Theme::from_text(*name, *text))
             .collect();
         let mut tokens = TokenValues::default();
-        let styling = super::read(&sheets, &themes, &declared, &mut tokens)
+        let styling = super::read(&sheets, &themes, &declared, &[], &mut tokens)
             .unwrap_or_else(|error| panic!("{sheet_name} over {names:?}:\n{error}"));
         for token in &declared {
             let value = tokens.value(token);

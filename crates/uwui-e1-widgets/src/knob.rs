@@ -7,6 +7,7 @@ use uwui::behaviour::{
     Act, ActCx, ActSpec, Behaviour, Boxed, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec,
     Lent, MeaningCx, MeasureCx, Measured, MountCx, Refused, Room, World,
 };
+use uwui::theme::{Color, Fallback, Number, Token, Tokens};
 use uwui::tree::{Element, Role, ValueRange};
 
 /// How many pixels of the pointer turn it whole.
@@ -37,8 +38,8 @@ impl From<Knob> for Element {
 pub struct State {
     value: f64,
     given: f64,
-    /// Where a press started, and the value then.
-    drag: Option<(f32, f64)>,
+    /// The value as a press started.
+    drag: Option<f64>,
     /// Whether the person turned it since it last committed.
     turned: bool,
 }
@@ -48,7 +49,23 @@ static KIND: KindSpec = KindSpec::new("e1.knob").focus().wheel().acts(&[
     ActSpec::for_agents("increase"),
     ActSpec::for_agents("decrease"),
     ActSpec::new("reset"),
-]);
+])
+.properties(Tokens::new(&[&SWEEP, &LIT, &SIZE]))
+.parts(&["body", "needle"]);
+
+/// How far it turns, in degrees.
+pub const SWEEP: Token<Number> = Token::new("sweep", Fallback::Value(270.0));
+
+/// The color of its marks up to its value.
+pub const LIT: Token<Color> = Token::new("lit", Fallback::Token(&uwui::theme::ACCENT));
+
+/// How large it is, in the look's control sizes.
+pub const SIZE: Token<Number> = Token::new("size", Fallback::Value(2.0));
+
+/// Its kind, which a program declares ([`uwui::tree::Ui::declare_kinds`]).
+pub fn kind() -> &'static KindSpec {
+    &KIND
+}
 
 impl Knob {
     /// The value nearest `value` on its steps, within its bounds.
@@ -98,7 +115,7 @@ impl Behaviour for Knob {
     }
 
     fn measure(&self, _: &State, _: Room, cx: &mut MeasureCx<'_>) -> Measured {
-        let side = cx.control().size * cx.scale() * 2.0;
+        let side = cx.control().size * cx.scale() * cx.own(&SIZE);
         Measured {
             size: [side, side],
             baseline: None,
@@ -112,8 +129,10 @@ impl Behaviour for Knob {
             content.x + content.width / 2.0,
             content.y + content.height / 2.0,
         ];
+        let sweep = cx.own(&SWEEP).to_radians();
+        let lit_color = cx.own(&LIT);
         let around = |share: f32, far: f32, side: f32| {
-            let angle = (share - 0.5) * std::f32::consts::TAU * 0.75;
+            let angle = (share - 0.5) * sweep;
             let (x, y) = (center[0] + angle.sin() * far, center[1] - angle.cos() * far);
             Rect::new(x - side / 2.0, y - side / 2.0, side, side)
         };
@@ -121,7 +140,7 @@ impl Behaviour for Knob {
         for mark in 0..MARKS {
             let at = mark as f32 / (MARKS - 1) as f32;
             let lit = at <= share + 1e-4;
-            let color = if lit { control.fill } else { control.track };
+            let color = if lit { lit_color } else { control.track };
             let side = 2.0 * scale;
             cx.fill(around(at, radius - side, side), side / 2.0, color);
         }
@@ -132,9 +151,12 @@ impl Behaviour for Knob {
             2.0 * inner,
             2.0 * inner,
         );
-        cx.fill(body, inner, control.track);
+        cx.part("body", body, |cx| cx.fill(body, inner, control.track));
         let side = inner * 0.3;
-        cx.fill(around(share, inner * 0.7, side), side / 2.0, control.mark);
+        let needle = around(share, inner * 0.7, side);
+        cx.part("needle", needle, |cx| {
+            cx.fill(needle, side / 2.0, control.mark);
+        });
     }
 
     fn input(
@@ -145,16 +167,16 @@ impl Behaviour for Knob {
     ) -> Handled {
         let step = self.range.step;
         let told = match event {
-            Event::Pressed { at } => {
-                state.drag = Some((at[1], state.value));
+            Event::Pressed { .. } => {
+                state.drag = Some(state.value);
                 cx.take_focus();
                 None
             }
-            Event::Dragged { at } => {
-                let Some((from, value)) = state.drag else {
+            Event::Dragged { moved, .. } => {
+                let Some(value) = state.drag else {
                     return Handled::No;
                 };
-                let turned = f64::from((from - at[1]) / cx.scale()) / TURN;
+                let turned = f64::from(-moved[1] / cx.scale()) / TURN;
                 self.turn(
                     state,
                     value + turned * (self.range.max - self.range.min),

@@ -1360,6 +1360,21 @@ pub struct FrameStats {
     pub shown: FrameShown,
 }
 
+/// The time that each part of a frame took ([`Ui::phases`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Phases {
+    /// Transitions, layers, and the styles made again.
+    pub styles: std::time::Duration,
+    /// The behaviours that are asked for something at each frame.
+    pub behaviours: std::time::Duration,
+    /// The layout, and the places that follow it.
+    pub layout: std::time::Duration,
+    /// The walk that finds what to draw again, and its drawing.
+    pub paint: std::time::Duration,
+    /// The walk that gathers what shows in the list that is sent.
+    pub gather: std::time::Duration,
+}
+
 /// An element in the arena.
 pub(crate) struct Node {
     /// The number that names it to whoever reads what the interface means, given to no other
@@ -1514,6 +1529,9 @@ pub struct Ui {
     /// The tokens that the interface declared, the core's roles first
     /// (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`).
     declared: Vec<Erased>,
+    /// The kinds that the program declared ([`Ui::declare_kinds`]).
+    kinds: Vec<&'static crate::behaviour::KindSpec>,
+    phases: Phases,
     /// The value of each token declared, which own styles and each kind's defaults take.
     tokens: TokenValues,
     /// The table that the next [`Ui::set_style`] reads the tokens into, the one before kept for its
@@ -1603,6 +1621,8 @@ impl Ui {
             declared,
             spare_tokens: TokenValues::default(),
             bases: Vec::new(),
+            kinds: Vec::new(),
+            phases: Phases::default(),
             base_of: [0; KindName::ALL.len()],
             warned: Vec::new(),
             undeclared: Vec::new(),
@@ -1939,7 +1959,13 @@ impl Ui {
         sheets: &[StyleSheet],
         themes: &[Theme],
     ) -> Result<(), DocumentErrors> {
-        let styling = theme::read(sheets, themes, &self.declared, &mut self.spare_tokens)?;
+        let styling = theme::read(
+            sheets,
+            themes,
+            &self.declared,
+            &self.kinds,
+            &mut self.spare_tokens,
+        )?;
         self.rules = styling.rules;
         std::mem::swap(&mut self.tokens, &mut self.spare_tokens);
         // An interface given no theme draws in the fallbacks by choice: only themes that lack a
@@ -2008,6 +2034,28 @@ impl Ui {
             }
         }
         self.declared.extend(added);
+        Ok(())
+    }
+
+    /// Declares `kinds`, those of a crate's behaviours, which the sheets that [`Ui::set_style`]
+    /// then takes name in their rules. A kind declared again is declared once.
+    ///
+    /// # Errors
+    ///
+    /// The name that two kinds have: none of `kinds` is declared.
+    pub fn declare_kinds(
+        &mut self,
+        kinds: &[&'static crate::behaviour::KindSpec],
+    ) -> Result<(), &'static str> {
+        let mut added: Vec<&'static crate::behaviour::KindSpec> = Vec::new();
+        for &kind in kinds {
+            match self.kinds.iter().chain(&added).find(|known| known.name == kind.name) {
+                Some(known) if std::ptr::eq(*known, kind) => {}
+                Some(_) => return Err(kind.name),
+                None => added.push(kind),
+            }
+        }
+        self.kinds.extend(added);
         Ok(())
     }
 
@@ -2295,6 +2343,13 @@ impl Ui {
         let mut asked = std::mem::take(&mut self.asked);
         asked.retain(|&id| self.node(id).is_some_and(|node| node.rebuild));
         self.asked = asked;
+        let mut phases = Phases::default();
+        let mut since = std::time::Instant::now();
+        let mut ended = |phase: &mut std::time::Duration| {
+            let now = std::time::Instant::now();
+            *phase = now - since;
+            since = now;
+        };
         // The size that the host gave is the one this frame lays out at.
         self.settle_size(t);
         // A person's root shown for the first time counts its half second from this frame.
@@ -2325,7 +2380,9 @@ impl Ui {
         stats.styled += self.restyle_marked(t);
         self.settle_input(t);
         stats.styled += self.restyle_marked(t);
+        ended(&mut phases.styles);
         self.settle_behaviours(t);
+        ended(&mut phases.behaviours);
         let mut laid_out = Vec::new();
         let mut lists = Vec::new();
         for root in self.roots.clone() {
@@ -2377,6 +2434,7 @@ impl Ui {
         for list in lists {
             self.update_rows(list);
         }
+        ended(&mut phases.layout);
         for root in self.roots.clone() {
             if self.root_target(root) == t {
                 let (painted, visited) = paint::paint(self, root);
@@ -2385,6 +2443,7 @@ impl Ui {
             }
         }
         self.behaviours_drawn(t);
+        ended(&mut phases.paint);
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
         stats.visited += self.gather(t, false, &mut list);
@@ -2392,8 +2451,15 @@ impl Ui {
         if let_go {
             self.changed_on(t);
         }
+        ended(&mut phases.gather);
+        self.phases = phases;
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();
         (list, stats)
+    }
+
+    /// What each part of the last [`Ui::frame`] took.
+    pub fn phases(&self) -> Phases {
+        self.phases
     }
 
     /// What the person's roots of `target` draw, the prompt that asks whether an agent may drive
@@ -2644,7 +2710,10 @@ impl Ui {
         if cfg!(debug_assertions) && !takes_pointer {
             self.tell_vain_states(kind, written);
         }
-        let own = &self.node(id).expect("styled above").element.style;
+        let element = &self.node(id).expect("styled above").element;
+        let foreign = element.kind.behaviour().map(|behaviour| behaviour.0.kind());
+        let foreign_name = foreign.map(|kind| kind.name);
+        let own = &element.style;
         // Elements of one own style, of kinds of one base, in the same own states, that the same
         // rules select share what they make; those of a person's root, few, share nothing.
         let made = self
@@ -2653,7 +2722,12 @@ impl Ui {
             .filter(|_| !persons)
             .and_then(|made| {
                 made.iter()
-                    .find(|made| made.base == base && made.held == held && made.own.same(own))
+                    .find(|made| {
+                        made.base == base
+                            && made.held == held
+                            && made.foreign == foreign_name
+                            && made.own.same(own)
+                    })
             })
             .map(|made| (Arc::clone(&made.style), made.text_ratio));
         let (mut style, text_ratio) = match made {
@@ -2661,13 +2735,14 @@ impl Ui {
             None => {
                 let own = own.clone();
                 self.tell_undeclared(&own);
-                let (style, text_ratio) = self.compose(base, &selected, &own, held, persons);
+                let (style, text_ratio) = self.compose(base, &selected, (&own, foreign), held, persons);
                 let style = Arc::new(style);
                 if !persons {
                     let made = self.styles.entry(selected.clone()).or_default();
                     if made.len() < STYLES_PER_RULES {
                         made.push(Made {
                             base,
+                            foreign: foreign_name,
                             held,
                             own,
                             style: Arc::clone(&style),
@@ -2710,10 +2785,15 @@ impl Ui {
                 || target.paint.border_width != style.paint.border_width
                 || target.control.size != style.control.size;
             let shown = target.layout.display != style.layout.display;
+            let foreign = target.foreign != style.foreign;
             let first = !node.styled;
             node.styled = true;
             node.changed.paint = true;
             self.show_style(id, style, first, by_person);
+            // What it measures may read its own properties.
+            if foreign {
+                self.touch(id);
+            }
             if layout {
                 self.mark_layout(id);
             }
@@ -2749,7 +2829,7 @@ impl Ui {
         &self,
         base: u8,
         selected: &[u32],
-        own: &OwnStyle,
+        (own, foreign): (&OwnStyle, Option<&crate::behaviour::KindSpec>),
         held: u8,
         persons: bool,
     ) -> (Style, f32) {
@@ -2763,6 +2843,31 @@ impl Ui {
         for &rule in selected {
             let rule = &self.rules[rule as usize];
             let stateful = !rule.selector.states.is_empty();
+            if let Some(part) = rule.selector.part {
+                // A part's rules draw it from nothing: they replace what its kind draws.
+                let parts = &mut style.foreign.parts;
+                let at = parts.iter().position(|(name, _)| *name == part);
+                let at = at.unwrap_or_else(|| {
+                    parts.push((part, crate::style::PaintStyle::default()));
+                    parts.len() - 1
+                });
+                let mut drawn = Style {
+                    paint: parts[at].1,
+                    ..Style::default()
+                };
+                for declaration in &rule.declarations {
+                    declaration.apply(&mut drawn);
+                }
+                parts[at].1 = drawn.paint;
+                continue;
+            }
+            for &(name, value) in &rule.own {
+                let own = &mut style.foreign.own;
+                match own.iter_mut().find(|(set, _)| *set == name) {
+                    Some(set) => set.1 = value,
+                    None => own.push((name, value)),
+                }
+            }
             for declaration in &rule.declarations {
                 if persons && (stateful || !sets_fonts(declaration)) {
                     continue;
@@ -2794,6 +2899,13 @@ impl Ui {
                 for declaration in own.in_state(state) {
                     own.declaration(declaration, &self.tokens).apply(&mut style);
                 }
+            }
+        }
+        for property in foreign.iter().filter_map(|kind| kind.properties.as_ref()).flat_map(theme::Tokens::each) {
+            if !style.foreign.own.iter().any(|(name, _)| *name == property.name) {
+                let known = |name, kind| self.tokens.get(name, kind);
+                let value = property.fallback_value(&known);
+                style.foreign.own.push((property.name, value));
             }
         }
         let ratio = self.text_ratio(&style);
@@ -2880,6 +2992,9 @@ impl Ui {
         let selector = &rule.selector;
         let kind = kind_name(&node.element.kind);
         if selector.kind.is_some_and(|wanted| wanted != kind)
+            || selector.foreign.is_some_and(|wanted| {
+                node.element.kind.behaviour().is_none_or(|kind| kind.name() != wanted)
+            })
             || !selector
                 .classes
                 .iter()
@@ -3624,6 +3739,8 @@ fn sets_fonts(declaration: &StyleDeclaration) -> bool {
 struct Made {
     /// The place in `Ui::bases` of the base that it started from.
     base: u8,
+    /// The name of the elements' kind, for one declared outside uwui.
+    foreign: Option<&'static str>,
     /// The own states that held, of those that the own style writes.
     held: u8,
     /// The elements' own style.

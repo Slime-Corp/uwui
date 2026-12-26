@@ -241,6 +241,11 @@ pub enum Action {
         /// color well, a hexadecimal code, `#ff8000` or `#ff800080`.
         value: String,
     },
+    /// One of the actions of the element's own kind, by its name.
+    Own {
+        /// Its name, as the element's actions give it.
+        name: String,
+    },
     /// Drops a draggable element on a target of drops, as a person who dragged it there would.
     Drop {
         /// The target of drops, by its path.
@@ -278,6 +283,7 @@ impl Request {
             Action::Focus => "focused",
             Action::Scroll { .. } => "scrolled",
             Action::SetValue { .. } => "set the value of",
+            Action::Own { name } => return Some(format!("asked `{name}` of {element:?}")),
             Action::Drop { onto, .. } => return Some(format!("dropped {element:?} on {onto:?}")),
             // The navigation, which names no element.
             Action::Next => return Some("moved to the next element".to_owned()),

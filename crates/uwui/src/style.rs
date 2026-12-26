@@ -40,6 +40,21 @@ pub struct Style {
     /// (`docs/adr/0150-layers.md`).
     #[declare(nested)]
     pub icons: Icons,
+    /// What a kind declared outside uwui has besides: its own properties, and the parts of its
+    /// drawing that a sheet replaces.
+    #[declare(apart)]
+    pub foreign: Foreign,
+}
+
+/// What a style holds for a kind declared outside uwui
+/// ([`KindSpec::properties`](crate::behaviour::KindSpec::properties),
+/// [`KindSpec::parts`](crate::behaviour::KindSpec::parts)).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Foreign {
+    /// The value of each of its kind's properties.
+    pub(crate) own: Vec<(&'static str, crate::theme::Resolved)>,
+    /// The parts that a sheet draws in place of the kind's own drawing.
+    pub(crate) parts: Vec<(&'static str, PaintStyle)>,
 }
 
 /// The glyphs of a font of icons that controls draw, each a text of one character of `font`, empty

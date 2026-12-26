@@ -149,6 +149,7 @@ fn every_request_of_the_interface_asks_its_level() {
         ("scroll", r#", "x": 0, "y": 0"#),
         ("set_value", r#", "value": "1""#),
         ("drop", r#", "onto": "b", "at": 0.5"#),
+        ("own", r#", "name": "later""#),
         ("next", ""),
         ("previous", ""),
         ("up", ""),

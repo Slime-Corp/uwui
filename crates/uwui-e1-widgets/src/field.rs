@@ -1108,7 +1108,7 @@ impl Behaviour for Field {
                 cx.take_focus();
                 self.place_caret(state, at, cx.modifiers().shift, cx);
             }
-            Event::Dragged { at } => self.drag(state, at, cx),
+            Event::Dragged { at, .. } => self.drag(state, at, cx),
             Event::Released { at, over } => {
                 if state.typing {
                     state.typing = false;

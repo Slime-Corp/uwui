@@ -13,7 +13,10 @@ use uwui_kdl::{Entry, Node, Value as Kdl};
 
 pub(crate) use super::values::Refusal;
 use super::values::{self, Group, ThemeValue, Values, number, shown, theme_name};
-use super::{Ancestor, KindName, Rule, Selector, StateName, StyleSheet, reads};
+use super::{
+    Ancestor, KindId, KindName, Resolved, Rule, Selector, StateName, StyleSheet, Tokens, reads,
+};
+use crate::behaviour::KindSpec;
 use crate::document::{DocumentError, DocumentErrors};
 use crate::style::{Dimension, Shadow, Style, Track};
 
@@ -33,6 +36,8 @@ pub(crate) enum Measure {
 /// its text.
 pub(crate) struct Reading<'a> {
     pub(crate) values: &'a Values,
+    /// The kinds declared outside uwui.
+    kinds: &'a [&'static KindSpec],
     name: &'a str,
     text: &'a str,
     errors: &'a mut DocumentErrors,
@@ -112,6 +117,7 @@ pub(crate) fn read(
     name: &str,
     text: &str,
     values: &Values,
+    kinds: &[&'static KindSpec],
     errors: &mut DocumentErrors,
 ) -> Vec<Rule> {
     let document = match uwui_kdl::read(text) {
@@ -126,6 +132,7 @@ pub(crate) fn read(
     };
     let mut reading = Reading {
         values,
+        kinds,
         name,
         text,
         errors,
@@ -165,10 +172,30 @@ pub(crate) fn read(
         let selector = selector.map(|(selector, _)| selector).unwrap_or_default();
         let mut declarations = Vec::new();
         let mut places = Vec::new();
-        Style::read_fields(&node, &mut reading, &["select"], &mut |declaration, at| {
+        let foreign = selector.foreign.and_then(|name| spec(&reading, name));
+        let also: &[&str] = match foreign {
+            Some(kind) if kind.properties.is_some() && selector.part.is_none() => &["select", "own"],
+            _ => &["select"],
+        };
+        let mut own = Vec::new();
+        if let Some(kind) = foreign.filter(|_| also.len() > 1) {
+            for child in node.children().filter(|child| child.name().text() == "own") {
+                read_own(&child, kind, &mut reading, &mut own);
+            }
+        }
+        Style::read_fields(&node, &mut reading, also, &mut |declaration, at| {
             declarations.push(declaration);
             places.push(at);
         });
+        if let Some(part) = selector.part {
+            for (declaration, &at) in declarations.iter().zip(&places) {
+                let path = declaration.path();
+                if !path.starts_with("paint.") || path == "paint.backdrop" {
+                    let what = format!("a rule for the part `{part}` sets `{path}`: a part has its paint alone");
+                    reading.fail((at, what));
+                }
+            }
+        }
         if let Some(kind) = selector.kind {
             for (declaration, &at) in declarations.iter().zip(&places) {
                 if !reads(kind, declaration) {
@@ -185,6 +212,7 @@ pub(crate) fn read(
         rules.push(Rule {
             selector,
             declarations,
+            own,
         });
     }
     rules
@@ -747,14 +775,33 @@ fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Selector {
         ("key", false),
         ("states", true),
         ("inside", true),
+        ("part", false),
     ];
     let mut selector = Selector::default();
+    let mut part = None;
     fields(
         node,
         reading,
         FIELDS,
         &[],
         &mut |index, item, reading| match (index, item) {
+            (0, Item::Property(entry)) if foreign_name(&entry).is_some() => {
+                let name = foreign_name(&entry).unwrap_or_default();
+                match spec(reading, &name) {
+                    Some(kind) => {
+                        selector.kind = Some(KindName::Behaviour);
+                        selector.foreign = Some(kind.name);
+                    }
+                    None => reading.fail((
+                        entry.span().start,
+                        format!("no crate declares the kind `{name}` (`Ui::declare_kinds`)"),
+                    )),
+                }
+            }
+            (5, Item::Property(entry)) => match selector_text(&entry) {
+                Ok(name) => part = Some((name, entry.span().start)),
+                Err(fault) => reading.fail(fault),
+            },
             (0, Item::Property(entry)) => {
                 match KindName::from_entry(&entry, Measure::Length, reading) {
                     Ok(kind) => selector.kind = Some(kind),
@@ -786,7 +833,59 @@ fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Selector {
             (_, Item::Property(_)) => unreachable!("`fields` gives each field in its form"),
         },
     );
+    if let Some((name, at)) = part {
+        let kind = selector.foreign.and_then(|name| spec(reading, name));
+        let known = kind.map_or(&[] as &[_], |kind| kind.parts);
+        selector.part = known.iter().copied().find(|known| *known == name);
+        if selector.part.is_none() {
+            let of = selector.foreign.unwrap_or("this rule's kind");
+            let known = known.join("`, `");
+            reading.fail((at, format!("`{of}` has no part `{name}`; it has `{known}`")));
+        }
+    }
     selector
+}
+
+/// The name of a kind declared outside uwui that `entry` writes: one with its crate's prefix.
+fn foreign_name(entry: &Entry<'_, '_>) -> Option<String> {
+    selector_text(entry).ok().filter(|name| name.contains('.'))
+}
+
+/// The kind declared outside uwui under `name`.
+fn spec(reading: &Reading<'_>, name: &str) -> Option<&'static KindSpec> {
+    reading.kinds.iter().copied().find(|kind| kind.name == name)
+}
+
+/// Reads the properties of `kind` that `node` sets, each as its token's kind is written.
+fn read_own(
+    node: &Node<'_, '_>,
+    kind: &'static KindSpec,
+    reading: &mut Reading<'_>,
+    own: &mut Vec<(&'static str, Resolved)>,
+) {
+    let known: Vec<_> = kind.properties.iter().flat_map(Tokens::each).collect();
+    let names: Vec<(&str, bool)> = known.iter().map(|property| (property.name, false)).collect();
+    fields(node, reading, &names, &[], &mut |index, item, reading| {
+        let Item::Property(entry) = item else {
+            return;
+        };
+        let property = &known[index];
+        let number = |measure| f32::from_entry(&entry, measure, reading);
+        let value = match property.kind {
+            KindId::Color => {
+                LinearColor::from_entry(&entry, Measure::Length, reading).map(Resolved::Color)
+            }
+            KindId::Length => number(Measure::Length).map(Resolved::Length),
+            KindId::Number => number(Measure::Number).map(Resolved::Number),
+            KindId::Duration => number(Measure::Duration).map(|seconds| {
+                Resolved::Duration(std::time::Duration::from_secs_f32(seconds.max(0.0)))
+            }),
+        };
+        match value {
+            Ok(value) => own.push((property.name, value)),
+            Err(fault) => reading.fail(fault),
+        }
+    });
 }
 
 /// The entries of `node`, a list of names in a selector, checked as a list of values is.

@@ -523,6 +523,11 @@ fn agent_actions(ui: &Ui, meaning: &Meaning) -> impl Iterator<Item = ElementActi
         .iter()
         .copied()
         .filter(move |&action| !(secret && action == ElementAction::SetValue || guarded))
+        // Nor those of its own kind that are the person's.
+        .filter(|&action| match action {
+            ElementAction::Own(name) => ui.agents_ask(meaning.id, name),
+            _ => true,
+        })
 }
 
 /// What `meaning` says, as the family gives it, each of its texts cut to `text_bytes` of JSON. A
@@ -790,6 +795,11 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
                 ));
             }
             return Ok(());
+        }
+        AgentAction::Own { name } => {
+            let id = id.ok_or_else(|| format!("`{name}` needs an element"))?;
+            let refused = |why| format!("the element `{path}` does not do `{name}`: {why:?}");
+            return ui.ask(id, name).map_err(refused);
         }
         AgentAction::Drop { onto, at } => {
             if !(0.0..=1.0).contains(at) {

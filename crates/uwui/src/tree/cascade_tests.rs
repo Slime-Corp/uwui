@@ -90,6 +90,7 @@ fn random_rules_and_own_styles_compose_as_the_model_says() {
             .map(|_| Rule {
                 selector: Selector::default(),
                 declarations: random_part(&values, &mut numbers),
+                own: Vec::new(),
             })
             .collect();
         // An own style at its default, or the default with some of its leaves set.
@@ -110,7 +111,7 @@ fn random_rules_and_own_styles_compose_as_the_model_says() {
         let selected: Vec<u32> = (0..ui.rules.len() as u32).collect();
         let mut own = OwnStyle::default();
         own.extend(StyleBuilder::new(Location::caller()).with_style(&code));
-        let typed = ui.compose(base, &selected, &own, 0, false).0;
+        let typed = ui.compose(base, &selected, (&own, None), 0, false).0;
         // Compared by `Debug`, apart from the cascade's own `Same`: it writes `-0.0` apart from
         // `0.0`, and each float that is a number by the shortest text that reads back to it.
         assert_eq!(
@@ -346,6 +347,7 @@ fn rule(state: Option<StateName>, declaration: &StyleDeclaration) -> Rule {
             ..Selector::default()
         },
         declarations: vec![declaration.clone()],
+        own: Vec::new(),
     }
 }
 
@@ -376,7 +378,7 @@ fn every_leaf_takes_the_mask_order() {
         let compose = |ui: &mut Ui, rules: Vec<Rule>, own: OwnStyle, held: u8| {
             ui.rules = rules;
             let selected: Vec<u32> = (0..ui.rules.len() as u32).collect();
-            ui.compose(base, &selected, &own, held, false).0
+            ui.compose(base, &selected, (&own, None), held, false).0
         };
         let own_base = OwnStyle::of([(None, at_default.clone())]);
         let own_hover = OwnStyle::of([(hovered, at_default.clone())]);
@@ -464,6 +466,7 @@ fn random_rules_with_states_and_own_styles_with_states_compose_as_the_mask_order
                     declarations: (0..1 + numbers.below(3))
                         .map(|_| declaration(&mut numbers))
                         .collect(),
+                    own: Vec::new(),
                 }
             })
             .collect();
@@ -511,7 +514,7 @@ fn random_rules_with_states_and_own_styles_with_states_compose_as_the_mask_order
             .compose(
                 base,
                 &selected,
-                &own_style,
+                (&own_style, None),
                 held_bits & own_style.states(),
                 false,
             )

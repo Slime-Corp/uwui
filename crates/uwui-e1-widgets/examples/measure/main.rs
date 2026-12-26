@@ -2,6 +2,7 @@
 //! labels`, one name for each of the contract's steps that asks for figures.
 
 mod allocations;
+mod clips;
 mod labels;
 
 use std::time::{Duration, Instant};
@@ -15,6 +16,7 @@ fn main() {
     for asked in std::env::args().skip(1) {
         match asked.as_str() {
             "labels" => labels::run(),
+            "clips" => clips::run(),
             other => println!("no figures called {other}"),
         }
     }

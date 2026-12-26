@@ -47,7 +47,7 @@
 pub use accesskit;
 
 use accesskit::{
-    Action as AccessAction, ActionData, ActionRequest, HasPopup, Live, Node, NodeId,
+    Action as AccessAction, ActionData, ActionRequest, CustomAction, HasPopup, Live, Node, NodeId,
     Rect as AccessRect, Role as AccessRole, ScrollUnit, TextDirection, TextPosition, TextSelection,
     Toggled, TreeId, TreeInfo, TreeUpdate,
 };
@@ -276,6 +276,18 @@ impl ScreenReaderTree {
                 let page = matches!(data, Some(ActionData::ScrollUnit(ScrollUnit::Page)));
                 scroll_by(ui, id, request.action, page);
             }
+            // One of the actions of its own kind, by its place among them.
+            (AccessAction::CustomAction, Some(ActionData::CustomAction(place))) => {
+                let own = ui.meaning_of(id).and_then(|meaning| {
+                    let mut own = own_actions(&meaning.actions);
+                    own.nth(usize::try_from(*place).ok()?)
+                });
+                if let Some(name) = own
+                    && let Err(why) = ui.ask(id, name)
+                {
+                    tracing::debug!(name, ?why, "an action refused");
+                }
+            }
             _ => {}
         }
     }
@@ -467,6 +479,17 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
             _ => {}
         }
     }
+    let own: Vec<CustomAction> = own_actions(&meaning.actions)
+        .zip(0..)
+        .map(|(name, id)| CustomAction {
+            id,
+            description: name.replace('_', " "),
+        })
+        .collect();
+    if !own.is_empty() {
+        element.add_action(AccessAction::CustomAction);
+        element.set_custom_actions(own);
+    }
     let mut children: Vec<NodeId> = Vec::new();
     if let Some(text) = &node.text {
         children.extend(text.runs.iter().map(|run| NodeId(run.number)));
@@ -486,6 +509,14 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
     if let Some(text) = &node.text {
         run_nodes(text, nodes);
     }
+}
+
+/// The names of the actions that an element's own kind declares, among `actions`.
+fn own_actions(actions: &[ElementAction]) -> impl Iterator<Item = &'static str> {
+    actions.iter().filter_map(|action| match action {
+        ElementAction::Own(name) => Some(*name),
+        _ => None,
+    })
 }
 
 /// AccessKit's nodes of the runs of `text`, into `nodes`.

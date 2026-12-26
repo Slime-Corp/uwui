@@ -224,6 +224,11 @@ impl<K: TokenKind> Token<K> {
     }
 }
 
+/// The value that `resolved` holds, if it is of the kind `K`.
+pub(crate) fn unwrapped<K: TokenKind>(resolved: Resolved) -> Option<K::Value> {
+    <K as sealed::Sealed>::unwrap(resolved)
+}
+
 /// A token of any kind, as a list holds it ([`Tokens`]): implemented by [`Token`] alone.
 pub trait AnyToken: sealed::Erase + fmt::Debug + Sync {}
 

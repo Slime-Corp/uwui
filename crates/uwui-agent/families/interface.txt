@@ -78,6 +78,9 @@ request interface/act action<kind="left"> object
 request interface/act action<kind="left">.kind string const="left"
 request interface/act action<kind="next"> object
 request interface/act action<kind="next">.kind string const="next"
+request interface/act action<kind="own"> object
+request interface/act action<kind="own">.kind string const="own"
+request interface/act action<kind="own">.name string
 request interface/act action<kind="press"> object
 request interface/act action<kind="press">.kind string const="press"
 request interface/act action<kind="previous"> object

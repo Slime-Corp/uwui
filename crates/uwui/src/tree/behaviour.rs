@@ -534,6 +534,14 @@ impl Ui {
         self.behaviour_act(id, &Act::Named(name))
     }
 
+    /// Whether the kind of `id` declares its action `name` for agents.
+    #[cfg(feature = "agents")]
+    pub(crate) fn agents_ask(&self, id: ElementId, name: &str) -> bool {
+        let kind = self.node(id).and_then(|node| node.element.kind.behaviour());
+        let acts = kind.map_or(&[] as &[_], |kind| kind.0.kind().acts);
+        acts.iter().any(|act| act.name == name && act.agents)
+    }
+
     /// Edits the text of `id`'s behaviour; gives whether the text around what is composed changed,
     /// none for an element without a text.
     pub(super) fn behaviour_edit(
