@@ -27,12 +27,7 @@ impl Ui {
                 text.replace_range(range.clone(), "");
                 (Cow::Owned(text), range.start, range.start, None)
             }
-            composition => (
-                field.text.clone(),
-                anchor,
-                focus,
-                composition,
-            ),
+            composition => (field.text.clone(), anchor, focus, composition),
         };
         let unit = query.unit;
         // The selection and the composition kept whole, the bounds counted from their ends.
@@ -134,12 +129,10 @@ impl Ui {
     /// secret field, of which the host learns nothing, nor for one that shows its secret.
     fn asked_field(&self, target: TargetId) -> Option<ElementId> {
         self.focused_field(target).filter(|&id| {
-            !self
-                .node(id)
-                .is_some_and(|node| {
-                    node.field.as_ref().is_some_and(|field| field.was_secret)
-                        || node.living.as_ref().is_some_and(|living| living.was_secret)
-                })
+            !self.node(id).is_some_and(|node| {
+                node.field.as_ref().is_some_and(|field| field.was_secret)
+                    || node.living.as_ref().is_some_and(|living| living.was_secret)
+            })
         })
     }
 

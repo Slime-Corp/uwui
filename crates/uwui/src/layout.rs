@@ -15,8 +15,8 @@ use taffy::{
     compute_hidden_layout, compute_leaf_layout, compute_root_layout, round_layout,
 };
 
-use crate::behaviour::Room;
 use crate::Rect;
+use crate::behaviour::Room;
 use crate::style::{
     Align, Dimension, Display, FlexDirection, GridPlace, Justify, LayoutStyle, Sides, Track,
 };
@@ -502,9 +502,7 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                 Some(intersect(clip, inside)),
             ),
             Kind::List { .. } => (left, top, Some(intersect(clip, inside))),
-            ref kind if kind.rows_table().is_some() => {
-                (left, top, Some(intersect(clip, inside)))
-            }
+            ref kind if kind.rows_table().is_some() => (left, top, Some(intersect(clip, inside))),
             // A section that grows or shrinks cuts what it holds to its height now.
             Kind::Section { .. } if node.reveal.is_some() => {
                 (left, top, Some(intersect(clip, inside)))
@@ -547,8 +545,7 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                     continue;
                 };
                 let place = place.unwrap_or_default();
-                row.layout.location.x =
-                    layout.padding.left + (place.x * scale).round() - scroll[0];
+                row.layout.location.x = layout.padding.left + (place.x * scale).round() - scroll[0];
                 row.layout.location.y = layout.padding.top + (place.y * scale).round() - scroll[1];
             }
         }

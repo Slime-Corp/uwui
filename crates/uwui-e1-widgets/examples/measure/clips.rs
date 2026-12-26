@@ -52,7 +52,9 @@ impl Behaviour for Flat {
             let at = Rect::new(content.x + at.x, content.y + at.y, at.width, at.height);
             cx.fill(at, 3.0, slime_color::LinearColor::rgba(0.2, 0.4, 0.8, 1.0));
             let layout = cx.lay_out(name, &look.style, TextBounds::default());
-            cx.clipped(at, |cx| cx.text([at.x + 4.0, at.y + 2.0], layout, look.color));
+            cx.clipped(at, |cx| {
+                cx.text([at.x + 4.0, at.y + 2.0], layout, look.color)
+            });
         }
     }
 
@@ -110,7 +112,10 @@ impl Song {
             })
         };
         if self.flat {
-            let clips = self.clips.iter().map(|clip| (clip.clone(), format!("Clip {}", clip.key)));
+            let clips = self
+                .clips
+                .iter()
+                .map(|clip| (clip.clone(), format!("Clip {}", clip.key)));
             let flat = Flat {
                 clips: clips.collect(),
                 track: self.track,
@@ -172,7 +177,10 @@ impl Song {
 }
 
 pub fn run() {
-    println!("a timeline at {} x {}, {FRAMES} frames of each kind; budget 1.5 ms", SIZE[0], SIZE[1]);
+    println!(
+        "a timeline at {} x {}, {FRAMES} frames of each kind; budget 1.5 ms",
+        SIZE[0], SIZE[1]
+    );
     for (tracks, columns) in SHOWN {
         for flat in [false, true] {
             let mut song = Song::new(tracks, columns, flat);
@@ -183,7 +191,11 @@ pub fn run() {
             println!(
                 "{} clips in view, {}",
                 tracks * song.columns,
-                if flat { "drawn by one element" } else { "each an element" }
+                if flat {
+                    "drawn by one element"
+                } else {
+                    "each an element"
+                }
             );
             for kind in ["still", "all changed", "scrolled"] {
                 let mut frame = |at: usize| {
@@ -194,7 +206,13 @@ pub fn run() {
                     }
                     let ((), building) = timed(|| song.build());
                     let ((list, stats), framing) = timed(|| song.ui.frame(TargetId::MAIN));
-                    (building, framing, song.ui.phases(), stats, list.items().len())
+                    (
+                        building,
+                        framing,
+                        song.ui.phases(),
+                        stats,
+                        list.items().len(),
+                    )
                 };
                 for at in 0..50 {
                     frame(at);
@@ -212,7 +230,10 @@ pub fn run() {
                         phases.paint,
                         phases.gather,
                     ];
-                    parts.iter_mut().zip(each).for_each(|(part, took)| part.push(took));
+                    parts
+                        .iter_mut()
+                        .zip(each)
+                        .for_each(|(part, took)| part.push(took));
                 }
                 let whole = shares(&mut wholes);
                 let [build, styles, asked, layout, paint, gather] =

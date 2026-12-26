@@ -43,7 +43,10 @@ struct App {
 impl App {
     fn new() -> Self {
         let mut fonts = Fonts::new();
-        let font = concat!(env!("CARGO_MANIFEST_DIR"), "/../uwui/tests/fonts/NotoSans.ttf");
+        let font = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../uwui/tests/fonts/NotoSans.ttf"
+        );
         fonts
             .register(std::fs::read(font).expect("the test font"))
             .expect("a font");
@@ -250,7 +253,10 @@ impl Edit {
         let outputs = app.ui.outputs(MAIN);
         assert_eq!(outputs.input_method, None, "{what}: the input goes on");
         assert_eq!(outputs.text_changed, None, "{what}: no text changed");
-        assert!(app.told_waits().is_empty() && app.committed().is_empty(), "{what}");
+        assert!(
+            app.told_waits().is_empty() && app.committed().is_empty(),
+            "{what}"
+        );
     }
 
     /// The person goes on: they end what they compose, then undo all that they typed.
@@ -276,13 +282,18 @@ fn each(case: impl Fn(Edit)) {
 
 fn place(entries: &[(Key, String)], key: &str) -> usize {
     let key = Key::from(key);
-    entries.iter().position(|(each, _)| *each == key).expect("there")
+    entries
+        .iter()
+        .position(|(each, _)| *each == key)
+        .expect("there")
 }
 
 #[test]
 fn a_row_moved_by_one_keeps_what_a_person_does_in_it() {
     each(|mut edit| {
-        edit.app.entries.insert(0, (Key::from("new"), "a new one".to_owned()));
+        edit.app
+            .entries
+            .insert(0, (Key::from("new"), "a new one".to_owned()));
         edit.app.changed(Origin::Program);
         assert_eq!(edit.app.row_of(edit.field), 3.0);
         edit.stays("moved by one");
@@ -376,17 +387,27 @@ fn a_row_removed_by_a_sync_stays_until_the_person_is_done() {
         let at = place(&app.entries, EDITED);
         app.entries.remove(at);
         app.changed(Origin::Program);
-        assert_eq!(app.row_of(edit.field), 2.0, "where it was, the others around it");
+        assert_eq!(
+            app.row_of(edit.field),
+            2.0,
+            "where it was, the others around it"
+        );
         assert_eq!(app.row_of(app.at("e3").expect("in view")), 3.0);
         assert!(app.ui.is_gone(edit.field));
         // In the tree too, which Tab follows.
         let rows = app.ui.children(app.list()).to_vec();
-        assert_eq!(rows.iter().position(|&row| Some(row) == app.at(EDITED)), Some(2));
+        assert_eq!(
+            rows.iter().position(|&row| Some(row) == app.at(EDITED)),
+            Some(2)
+        );
         // An agent finds nothing there to act on.
-        let asked = app.ui.as_origin(Origin::Agent(1), |ui| ui.ask(edit.field, "set_value"));
+        let asked = app
+            .ui
+            .as_origin(Origin::Agent(1), |ui| ui.ask(edit.field, "set_value"));
         assert_eq!(asked, Err(Refused::Unavailable));
         // The others move around it still.
-        app.entries.insert(0, (Key::from("new"), "a new one".to_owned()));
+        app.entries
+            .insert(0, (Key::from("new"), "a new one".to_owned()));
         app.changed(Origin::Program);
         assert_eq!(app.row_of(edit.field), 3.0);
         edit.stays("removed by a sync");
@@ -399,7 +420,11 @@ fn a_row_removed_by_a_sync_stays_until_the_person_is_done() {
         assert!(app.ui.is_gone(edit.field));
         app.frames(Origin::Program);
         assert!(app.at(EDITED).is_none());
-        assert_eq!(app.row_of(app.at("e3").expect("in view")), 3.0, "its place is closed");
+        assert_eq!(
+            app.row_of(app.at("e3").expect("in view")),
+            3.0,
+            "its place is closed"
+        );
     });
 }
 
@@ -438,7 +463,8 @@ fn a_row_doubled_keeps_what_a_person_does_in_one() {
     each(|mut edit| {
         let app = &mut edit.app;
         let at = place(&app.entries, EDITED);
-        app.entries.insert(at + 1, (Key::from(EDITED), "another".to_owned()));
+        app.entries
+            .insert(at + 1, (Key::from(EDITED), "another".to_owned()));
         app.changed(Origin::Program);
         let other = app.at("e2·2/name").expect("shown under its rank");
         assert_eq!(app.ui.field_text(other), Some("another"));
@@ -452,7 +478,8 @@ fn a_row_doubled_keeps_what_a_person_does_in_one() {
 #[test]
 fn the_second_of_two_equal_keys_keeps_its_rank_though_the_first_leaves() {
     let mut app = App::new();
-    app.entries.insert(3, (Key::from(EDITED), "another".to_owned()));
+    app.entries
+        .insert(3, (Key::from(EDITED), "another".to_owned()));
     app.changed(Origin::Program);
     let second = app.at("e2·2/name").expect("shown under its rank");
     app.ui.set_focus(Some(second));
@@ -549,7 +576,10 @@ fn a_text_given_by_a_sync_waits_for_the_person_and_the_program_is_told() {
         app.entries[2].1 = "from afar".to_owned();
         app.changed(Origin::Program);
         assert_eq!(app.around(), edit.around, "{:?}", edit.busy);
-        assert_eq!(app.told_waits(), [&FieldValue::Text("from afar".to_owned())]);
+        assert_eq!(
+            app.told_waits(),
+            [&FieldValue::Text("from afar".to_owned())]
+        );
         // Told once, though it is given again.
         app.changed(Origin::Program);
         assert_eq!(app.told_waits().len(), 1);
@@ -579,7 +609,10 @@ fn a_text_that_waited_is_taken_once_the_person_gives_up() {
         app.frames(Origin::Person);
         app.ui.set_focus(None);
         app.frames(Origin::Person);
-        assert!(app.committed().is_empty(), "nothing of the person's is left to tell");
+        assert!(
+            app.committed().is_empty(),
+            "nothing of the person's is left to tell"
+        );
     });
 }
 
@@ -606,7 +639,8 @@ fn rows_come_while_a_person_edits_one() {
             let key = |at: usize| Key::from(format!("page {page} {at}"));
             let before = (0..3).map(|at| (key(at), format!("loaded {at}")));
             app.entries.splice(0..0, before);
-            app.entries.extend((3..50).map(|at| (key(at), format!("loaded {at}"))));
+            app.entries
+                .extend((3..50).map(|at| (key(at), format!("loaded {at}"))));
             app.changed(Origin::Program);
             edit.stays("others load");
         }
@@ -626,13 +660,23 @@ fn the_list_takes_the_arrows_and_a_press_and_shows_what_it_chose() {
     app.frames(Origin::Person);
     let value = |app: &App| app.ui.meaning_of(list).and_then(|meaning| meaning.value);
     assert_eq!(value(&app).as_deref(), Some("e7"));
-    assert_eq!(app.ui.scroll(list), Some([0.0, 120.0]), "as little as it can");
+    assert_eq!(
+        app.ui.scroll(list),
+        Some([0.0, 120.0]),
+        "as little as it can"
+    );
     let Rect { x, y, width, .. } = app.ui.rect(list).expect("laid out");
     app.ui.pointer_moved(x + width - 5.0, y + ROW * 1.5);
-    app.ui.pointer_button(slime_input::MouseButton::Left, ButtonState::Pressed);
-    app.ui.pointer_button(slime_input::MouseButton::Left, ButtonState::Released);
+    app.ui
+        .pointer_button(slime_input::MouseButton::Left, ButtonState::Pressed);
+    app.ui
+        .pointer_button(slime_input::MouseButton::Left, ButtonState::Released);
     assert_eq!(value(&app).as_deref(), Some("e4"));
-    assert_eq!(app.ui.as_origin(Origin::Agent(1), |ui| ui.ask(list, "next")), Ok(()));
+    assert_eq!(
+        app.ui
+            .as_origin(Origin::Agent(1), |ui| ui.ask(list, "next")),
+        Ok(())
+    );
     app.frames(Origin::Person);
     assert_eq!(value(&app).as_deref(), Some("e5"));
 }

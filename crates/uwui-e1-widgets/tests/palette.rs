@@ -14,8 +14,8 @@ use uwui::signals::{self, Signal, Signals};
 use uwui::style::Dimension;
 use uwui::text::Fonts;
 use uwui::time::{FrameShown, Instant};
-use uwui::tree::{Element, ElementId, Key, Opens, RootSettings, Side, Ui};
 use uwui::tree::{Along, PERSON_ROOT_DELAY};
+use uwui::tree::{Element, ElementId, Key, Opens, RootSettings, Side, Ui};
 use uwui_accesskit::ScreenReaderTree;
 use uwui_accesskit::accesskit::{Node, Role};
 use uwui_e1_widgets::button::button;
@@ -34,7 +34,11 @@ const COMMANDS: [&str; 9] = [
 fn actions() -> Actions {
     let each = COMMANDS.iter().map(|&name| {
         let declared = Declaration::new(name.replace(' ', "_"), name, "file").described("Does it.");
-        if name == "erase" { declared } else { declared.for_agents() }
+        if name == "erase" {
+            declared
+        } else {
+            declared.for_agents()
+        }
     });
     Actions::new(each).expect("a set of actions")
 }
@@ -42,7 +46,9 @@ fn actions() -> Actions {
 fn commands() -> Commands {
     let actions = actions();
     let each = COMMANDS.iter().map(|name| {
-        let call: Call = actions.bare_call(&name.replace(' ', "_")).expect("declared");
+        let call: Call = actions
+            .bare_call(&name.replace(' ', "_"))
+            .expect("declared");
         ((*name).to_owned(), call)
     });
     each.collect()
@@ -121,10 +127,7 @@ impl App {
             children.add("guarded", Element::container().guarded(1), |children| {
                 children.add_slot("opener", sized(button("Guarded"), 40.0));
             });
-            let list = List {
-                entries,
-                row: 30.0,
-            };
+            let list = List { entries, row: 30.0 };
             children.add("list", sized(Element::from(list), 90.0), |rows| {
                 for key in rows.wanted() {
                     rows.add_slot(key, button("Row"));
@@ -167,8 +170,10 @@ impl App {
 
     fn click(&mut self, x: f32, y: f32) {
         self.ui.pointer_moved(x, y);
-        self.ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
-        self.ui.pointer_button(MouseButton::Left, ButtonState::Released);
+        self.ui
+            .pointer_button(MouseButton::Left, ButtonState::Pressed);
+        self.ui
+            .pointer_button(MouseButton::Left, ButtonState::Released);
     }
 
     fn click_on(&mut self, path: &str) {
@@ -254,7 +259,10 @@ fn the_arrows_move_the_list_while_the_field_has_the_focus() {
     assert_eq!(app.ui.focus(), Some(search), "though the pointer opened it");
     app.typed("s");
     app.frame();
-    assert_eq!(app.shown(), ["[erase]", "save", "save as", "close", "paste"]);
+    assert_eq!(
+        app.shown(),
+        ["[erase]", "save", "save as", "close", "paste"]
+    );
     app.key(NamedKey::ArrowDown);
     app.key(NamedKey::ArrowDown);
     app.frame();
@@ -266,8 +274,12 @@ fn the_arrows_move_the_list_while_the_field_has_the_focus() {
     }
     app.frame();
     assert_eq!(app.shown()[4], "[paste]");
-    let [row, list] = ["commands/paste", "commands"].map(|at| app.rect(&format!("palette/around/{at}")));
-    assert!(row.y >= list.y && row.y + row.height <= list.y + list.height, "{row:?} {list:?}");
+    let [row, list] =
+        ["commands/paste", "commands"].map(|at| app.rect(&format!("palette/around/{at}")));
+    assert!(
+        row.y >= list.y && row.y + row.height <= list.y + list.height,
+        "{row:?} {list:?}"
+    );
     app.key(NamedKey::Enter);
     app.frame();
     assert_eq!(app.ran(), [("paste".to_owned(), Origin::Person)]);
@@ -285,11 +297,18 @@ fn a_screen_reader_reads_the_command_that_is_active_under_the_field() {
     let update = tree
         .update(Some(&mut app.ui), true, || Node::new(Role::Window))
         .expect("asked");
-    let field = update.nodes.iter().find(|(_, node)| node.label() == Some("Command"));
+    let field = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Command"));
     let (id, field) = field.expect("the field");
     assert_eq!(update.focus, *id);
     let active = field.active_descendant().expect("a row is active");
-    let (_, row) = update.nodes.iter().find(|(id, _)| *id == active).expect("read");
+    let (_, row) = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == active)
+        .expect("read");
     assert_eq!((row.label(), row.is_selected()), (Some("open"), Some(true)));
 }
 
@@ -391,9 +410,15 @@ fn a_key_claimed_in_a_layer_where_an_agent_wrote_is_the_agents() {
         app.left.clear();
         app.key(NamedKey::Enter);
         app.frame();
-        let told = app.left.iter().find(|action| action.element == Some(around));
+        let told = app
+            .left
+            .iter()
+            .find(|action| action.element == Some(around));
         let told = told.expect("claimed");
-        assert_eq!((&told.kind, told.origin), (&ActionKind::Key(NamedKey::Enter), by));
+        assert_eq!(
+            (&told.kind, told.origin),
+            (&ActionKind::Key(NamedKey::Enter), by)
+        );
     }
 }
 
@@ -433,7 +458,10 @@ fn a_layer_left_stays_closed_until_its_builder_gives_it_no_more() {
         key: Key::from("sheet"),
         closed: true,
     };
-    assert!(told.iter().any(|action| action.kind == left && action.element == Some(app.id("main/other"))));
+    assert!(
+        told.iter()
+            .any(|action| action.kind == left && action.element == Some(app.id("main/other")))
+    );
     let signals = app.signals.clone();
     // The program gives it still: closed all the same.
     signals.caused_by(Origin::Program, || open.set(2));
@@ -498,7 +526,9 @@ fn the_focus_goes_back_to_what_had_it_else_to_its_owner_and_stays_where_the_pers
     let other = app.id("main/other");
     app.ui.set_focus(Some(other));
     let open = app.open;
-    app.signals.clone().caused_by(Origin::Program, || open.set(false));
+    app.signals
+        .clone()
+        .caused_by(Origin::Program, || open.set(false));
     app.frame();
     assert!(!app.is_open());
     assert_eq!(app.ui.focus(), Some(other));
@@ -620,5 +650,9 @@ fn an_agents_search_waits_while_the_person_types_there() {
     app.frame();
     assert_eq!(app.ui.field_text(search), Some("sa"));
     let kept = FieldValue::Text("erase".to_owned());
-    assert!(!app.left.iter().any(|action| action.kind == ActionKind::Changed(kept.clone())));
+    assert!(
+        !app.left
+            .iter()
+            .any(|action| action.kind == ActionKind::Changed(kept.clone()))
+    );
 }

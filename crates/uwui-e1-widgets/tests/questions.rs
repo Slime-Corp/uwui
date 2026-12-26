@@ -8,7 +8,6 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use slime_input::{ButtonState, Ime, Key, KeyCode, KeyEvent, NamedKey, Pointer};
-use uwui_e1_widgets::field;
 use uwui::Rect;
 use uwui::host::{Answer, Event, Input, RangeBox, TargetId, TextAround, TextQuery, TextUnit};
 use uwui::host::{PointKind, TargetSize};
@@ -17,6 +16,7 @@ use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::EventTime;
 use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui_e1_widgets::field;
 
 const MAIN: TargetId = TargetId::MAIN;
 

@@ -773,7 +773,12 @@ impl Runtime {
                     .filter(|slot| slot.generation == id.generation)
                     .and_then(|slot| {
                         slot.waker.0.scheduled.store(false, Ordering::Release);
-                        Some((slot.future.take()?, slot.waker.1.clone(), slot.owner, slot.cause))
+                        Some((
+                            slot.future.take()?,
+                            slot.waker.1.clone(),
+                            slot.owner,
+                            slot.cause,
+                        ))
                     })
             };
             let Some((mut future, waker, owner, cause)) = taken else {

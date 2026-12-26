@@ -5,7 +5,6 @@
 //! them; a read dropped when the focus moves, a second paste, no answer, a huge text.
 
 use slime_input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
-use uwui_e1_widgets::field;
 use uwui::action::ActionKind;
 use uwui::host::TargetSize;
 use uwui::host::{Answer, Event, Input, Outputs, ReadId, TargetId};
@@ -13,6 +12,7 @@ use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::{EventTime, Instant};
 use uwui::tree::{ElementId, LayoutDirection, RootSettings, Ui};
+use uwui_e1_widgets::field;
 
 const MAIN: TargetId = TargetId::MAIN;
 
@@ -33,7 +33,10 @@ fn fields(texts: &[&str]) -> (Ui, Vec<ElementId>) {
 /// [`fields`], and their root.
 fn rooted_fields(texts: &[&str]) -> (Ui, ElementId, Vec<ElementId>) {
     let mut fonts = Fonts::new();
-    let path = format!("{}/../uwui/tests/fonts/NotoSans.ttf", env!("CARGO_MANIFEST_DIR"));
+    let path = format!(
+        "{}/../uwui/tests/fonts/NotoSans.ttf",
+        env!("CARGO_MANIFEST_DIR")
+    );
     fonts
         .register(std::fs::read(path).expect("the test font"))
         .expect("a font");

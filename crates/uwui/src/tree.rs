@@ -29,9 +29,9 @@ use crate::theme::{
 };
 use crate::time::{FrameShown, Instant, RootClock};
 
+mod behaviour;
 #[cfg(test)]
 mod cascade_tests;
-mod behaviour;
 mod choice;
 mod clipboard;
 mod clock;
@@ -2066,7 +2066,12 @@ impl Ui {
     ) -> Result<(), &'static str> {
         let mut added: Vec<&'static crate::behaviour::KindSpec> = Vec::new();
         for &kind in kinds {
-            match self.kinds.iter().chain(&added).find(|known| known.name == kind.name) {
+            match self
+                .kinds
+                .iter()
+                .chain(&added)
+                .find(|known| known.name == kind.name)
+            {
                 Some(known) if std::ptr::eq(*known, kind) => {}
                 Some(_) => return Err(kind.name),
                 None => added.push(kind),
@@ -2739,13 +2744,12 @@ impl Ui {
             .get(selected.as_slice())
             .filter(|_| !persons)
             .and_then(|made| {
-                made.iter()
-                    .find(|made| {
-                        made.base == base
-                            && made.held == held
-                            && made.foreign == foreign_name
-                            && made.own.same(own)
-                    })
+                made.iter().find(|made| {
+                    made.base == base
+                        && made.held == held
+                        && made.foreign == foreign_name
+                        && made.own.same(own)
+                })
             })
             .map(|made| (Arc::clone(&made.style), made.text_ratio));
         let (mut style, text_ratio) = match made {
@@ -2753,7 +2757,8 @@ impl Ui {
             None => {
                 let own = own.clone();
                 self.tell_undeclared(&own);
-                let (style, text_ratio) = self.compose(base, &selected, (&own, foreign), held, persons);
+                let (style, text_ratio) =
+                    self.compose(base, &selected, (&own, foreign), held, persons);
                 let style = Arc::new(style);
                 if !persons {
                     let made = self.styles.entry(selected.clone()).or_default();
@@ -2919,8 +2924,17 @@ impl Ui {
                 }
             }
         }
-        for property in foreign.iter().filter_map(|kind| kind.properties.as_ref()).flat_map(theme::Tokens::each) {
-            if !style.foreign.own.iter().any(|(name, _)| *name == property.name) {
+        for property in foreign
+            .iter()
+            .filter_map(|kind| kind.properties.as_ref())
+            .flat_map(theme::Tokens::each)
+        {
+            if !style
+                .foreign
+                .own
+                .iter()
+                .any(|(name, _)| *name == property.name)
+            {
                 let known = |name, kind| self.tokens.get(name, kind);
                 let value = property.fallback_value(&known);
                 style.foreign.own.push((property.name, value));
@@ -3011,7 +3025,10 @@ impl Ui {
         let kind = kind_name(&node.element.kind);
         if selector.kind.is_some_and(|wanted| wanted != kind)
             || selector.foreign.is_some_and(|wanted| {
-                node.element.kind.behaviour().is_none_or(|kind| kind.name() != wanted)
+                node.element
+                    .kind
+                    .behaviour()
+                    .is_none_or(|kind| kind.name() != wanted)
             })
             || !selector
                 .classes

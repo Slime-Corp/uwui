@@ -44,14 +44,17 @@ pub struct State {
     turned: bool,
 }
 
-static KIND: KindSpec = KindSpec::new("e1.knob").focus().wheel().acts(&[
-    ActSpec::for_agents("set_value"),
-    ActSpec::for_agents("increase"),
-    ActSpec::for_agents("decrease"),
-    ActSpec::new("reset"),
-])
-.properties(Tokens::new(&[&SWEEP, &LIT, &SIZE]))
-.parts(&["body", "needle"]);
+static KIND: KindSpec = KindSpec::new("e1.knob")
+    .focus()
+    .wheel()
+    .acts(&[
+        ActSpec::for_agents("set_value"),
+        ActSpec::for_agents("increase"),
+        ActSpec::for_agents("decrease"),
+        ActSpec::new("reset"),
+    ])
+    .properties(Tokens::new(&[&SWEEP, &LIT, &SIZE]))
+    .parts(&["body", "needle"]);
 
 /// How far it turns, in degrees.
 pub const SWEEP: Token<Number> = Token::new("sweep", Fallback::Value(270.0));
@@ -177,10 +180,7 @@ impl Behaviour for Knob {
                     return Handled::No;
                 };
                 let turned = f64::from(-moved[1] / cx.scale()) / TURN;
-                self.turn(
-                    state,
-                    value + turned * (self.range.max - self.range.min),
-                )
+                self.turn(state, value + turned * (self.range.max - self.range.min))
             }
             Event::Released { .. } | Event::PressLost => {
                 state.drag = None;

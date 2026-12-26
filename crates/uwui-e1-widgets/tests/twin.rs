@@ -151,7 +151,10 @@ impl Twins {
                 format!("{meaning:?}"),
                 rounded(&format!("{outputs:?} {:?}", self.carets[at])),
                 rounded(&format!("{runs:?}")),
-                ui.take_actions().into_iter().map(|action| action.kind).collect::<Vec<_>>(),
+                ui.take_actions()
+                    .into_iter()
+                    .map(|action| action.kind)
+                    .collect::<Vec<_>>(),
             )
         });
         let [own, foreign] = seen;

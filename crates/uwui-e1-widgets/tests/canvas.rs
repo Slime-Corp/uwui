@@ -156,10 +156,13 @@ impl App {
     fn boxes(&mut self, path: &str) -> Vec<(Rect, LinearColor)> {
         let within = self.rect(path);
         let (list, _) = self.ui.frame(MAIN);
-        let boxes = list.items().iter().filter_map(|item| match &item.primitive {
-            Primitive::Box(drawn) => Some((drawn.rect, drawn.fill)),
-            _ => None,
-        });
+        let boxes = list
+            .items()
+            .iter()
+            .filter_map(|item| match &item.primitive {
+                Primitive::Box(drawn) => Some((drawn.rect, drawn.fill)),
+                _ => None,
+            });
         boxes
             .filter(|(rect, _)| {
                 rect.x >= within.x
@@ -184,7 +187,9 @@ fn only_the_clips_in_view_are_built_along_both_axes() {
     // 20 beats by 5 tracks: two clips of each.
     let mut shown = keys(&app);
     shown.sort();
-    let wanted = ["c0", "c1", "c16", "c17", "c24", "c25", "c32", "c33", "c8", "c9"];
+    let wanted = [
+        "c0", "c1", "c16", "c17", "c24", "c25", "c32", "c33", "c8", "c9",
+    ];
     assert_eq!(shown, wanted);
     app.ui.scroll_to(song, [410.0, 90.0]);
     app.frames();
@@ -194,7 +199,12 @@ fn only_the_clips_in_view_are_built_along_both_axes() {
     assert_eq!([clip.width, clip.height], [80.0, 30.0]);
     // c25 ended before the view, though the longest that starts with it would not have.
     let shown = keys(&app);
-    assert!(shown.iter().all(|key| !["c0", "c25"].contains(&key.as_str())), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .all(|key| !["c0", "c25"].contains(&key.as_str())),
+        "{shown:?}"
+    );
 }
 
 /// The nodes of the whole tree that a screen reader reads.
@@ -238,7 +248,9 @@ fn a_screen_reader_reaches_a_clip_and_its_actions() {
     assert_eq!(app.listens(), [("c1".to_owned(), Origin::Person, 11.0)]);
     app.frames();
     let nodes = read(&mut app, &mut tree);
-    let clip = nodes.iter().find(|(_, node)| node.label() == Some("Clip c1"));
+    let clip = nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Clip c1"));
     assert_eq!(clip.expect("there").1.value(), Some("beat 11, 4 long"));
 }
 
@@ -282,7 +294,8 @@ fn a_clip_dragged_follows_the_pointer_though_its_box_moves_and_leaves_the_view()
     let clip = app.id("song/c1");
     let Rect { x, y, .. } = app.rect("song/c1");
     app.ui.pointer_moved(x + 10.0, y + 10.0);
-    app.ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
     // Each move told and shown before the next, then two before a frame, then one built and not yet
     // laid out: the clip lies under the pointer as it was grabbed each time.
     app.ui.pointer_moved(x + 50.0, y + 10.0);
@@ -302,7 +315,8 @@ fn a_clip_dragged_follows_the_pointer_though_its_box_moves_and_leaves_the_view()
     app.ui.scroll_to(song, [1200.0, 0.0]);
     app.frames();
     assert_eq!(app.id("song/c1"), clip);
-    app.ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Released);
     assert_eq!(app.listens(), [("c1".to_owned(), Origin::Person, 15.0)]);
     app.ui.set_focus(None);
     app.frames();
@@ -345,7 +359,11 @@ fn a_sheet_sets_a_foreign_kinds_own_properties() {
     assert_eq!(app.boxes("knob")[0].0, before[0].0);
     // One that it is measured with: it is laid out again.
     let side = app.rect("knob").width;
-    styled(&mut app, "a {\n    select kind=\"e1.knob\"\n    own size=3\n}\n").expect("taken");
+    styled(
+        &mut app,
+        "a {\n    select kind=\"e1.knob\"\n    own size=3\n}\n",
+    )
+    .expect("taken");
     assert_eq!(app.rect("knob").width, side * 1.5);
 }
 
@@ -357,7 +375,10 @@ fn a_rule_for_a_foreign_kind_styles_no_other_and_a_theme_reaches_its_properties(
     assert_eq!(app.boxes("knob")[0].1, RED);
     assert!(app.boxes("song").iter().all(|(_, fill)| *fill != RED));
     // The color of a clip is the look's accent, which a theme sets.
-    let accent = [Theme::from_text("a.theme.kdl", "color {\n    accent \"#ff0000\"\n}\n")];
+    let accent = [Theme::from_text(
+        "a.theme.kdl",
+        "color {\n    accent \"#ff0000\"\n}\n",
+    )];
     app.ui.set_style(&[], &accent).expect("taken");
     app.frames();
     assert_eq!(app.boxes("song/c0")[0].1, RED);
@@ -369,13 +390,15 @@ fn a_clip_removed_while_the_person_drags_it_stays_until_they_let_go() {
     let clip = app.id("song/c1");
     let at = app.rect("song/c1");
     app.ui.pointer_moved(at.x + 10.0, at.y + 10.0);
-    app.ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
     app.clips.remove(1);
     app.changed();
     assert_eq!(app.id("song/c1"), clip);
     assert_eq!(app.rect("song/c1"), at);
     assert!(app.ui.is_gone(clip));
-    app.ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Released);
     app.ui.set_focus(None);
     app.frames();
     assert!(app.ui.element_by_path("main/song/c1").is_none());
@@ -394,23 +417,31 @@ fn a_sheet_replaces_a_part_and_never_adds_to_it() {
     )
     .expect("taken");
     let after = app.boxes("knob");
-    assert_eq!(before.len(), after.len(), "in place of its own, not over it");
+    assert_eq!(
+        before.len(),
+        after.len(),
+        "in place of its own, not over it"
+    );
     let (needle, own) = (after.last().expect("drawn"), before.last().expect("drawn"));
     // Where the knob says, as the sheet says.
     assert_eq!((needle.0, needle.1), (own.0, RED));
     // A state of the knob reaches its part.
     app.ui.set_focus(Some(app.id("knob")));
     let (list, _) = app.ui.frame(MAIN);
-    let bordered = list.items().iter().any(
-        |item| matches!(&item.primitive, Primitive::Box(drawn) if drawn.border_width == 2.0),
-    );
+    let bordered = list
+        .items()
+        .iter()
+        .any(|item| matches!(&item.primitive, Primitive::Box(drawn) if drawn.border_width == 2.0));
     assert!(bordered);
 }
 
 #[test]
 fn a_sheet_that_names_what_no_crate_declares_is_refused_at_its_line() {
     for (sheet, why) in [
-        ("a {\n    select kind=\"e1.dial\"\n}\n", "no crate declares the kind `e1.dial`"),
+        (
+            "a {\n    select kind=\"e1.dial\"\n}\n",
+            "no crate declares the kind `e1.dial`",
+        ),
         (
             "a {\n    select kind=\"e1.knob\"\n    own swep=1\n}\n",
             "`swep` is none of what `own` holds: `sweep`, `lit`, `size`",
@@ -480,7 +511,11 @@ fn an_indicator_that_moves_draws_one_element_and_sends_what_shows() {
                 .height(Dimension::Pixels(10.0))
                 .shrink(0.0)
         };
-        children.add("indicator", Element::behaviour(Indicator { at }).style(sized), |_| {});
+        children.add(
+            "indicator",
+            Element::behaviour(Indicator { at }).style(sized),
+            |_| {},
+        );
         let panel = Element::scroll().style(|s| {
             s.direction(FlexDirection::Column)
                 .width(Dimension::Pixels(100.0))
@@ -500,10 +535,13 @@ fn an_indicator_that_moves_draws_one_element_and_sends_what_shows() {
         let (list, stats) = signals.enter(|| app.ui.frame(MAIN));
         assert_eq!((stats.painted, stats.layouts, stats.styled), (1, 0, 0));
         assert!(list.items().len() < 20, "{} items sent", list.items().len());
-        let bars = list.items().iter().filter_map(|item| match &item.primitive {
-            Primitive::Box(drawn) if drawn.fill == RED => Some(drawn.rect.x),
-            _ => None,
-        });
+        let bars = list
+            .items()
+            .iter()
+            .filter_map(|item| match &item.primitive {
+                Primitive::Box(drawn) if drawn.fill == RED => Some(drawn.rect.x),
+                _ => None,
+            });
         assert_eq!(bars.collect::<Vec<_>>(), [step as f32]);
     }
 }

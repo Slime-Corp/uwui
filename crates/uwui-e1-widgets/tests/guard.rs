@@ -9,14 +9,14 @@ use uwui_agent::Fault;
 use uwui_agent::interface::{Action as AgentAction, Request};
 use uwui_agent::page::Page;
 
-use uwui::tree::{Element, ElementId, PERSON_ROOT_DELAY, RootSettings, Ui};
-use uwui_e1_widgets::button::button;
 use uwui::action::{Action, ActionKind, Intent, Origin};
 use uwui::declaration::{Actions, Declaration};
 use uwui::host::{Event, Input, Person as _, TargetId, TargetSize};
 use uwui::style::Dimension;
 use uwui::text::Fonts;
 use uwui::time::{EventTime, FrameShown, Instant};
+use uwui::tree::{Element, ElementId, PERSON_ROOT_DELAY, RootSettings, Ui};
+use uwui_e1_widgets::button::button;
 
 /// When the tests first show the interface: past the clock's zero.
 const SHOWN: Instant = Instant::from_nanos(1_000_000_000);
@@ -552,7 +552,10 @@ fn a_press_let_go_shows_no_more() {
     // No mark is read out of uwui: a frame made for nothing has to be one that says so.
     if !asked.ui.needs_frame(TargetId::MAIN) {
         let (_, stats) = asked.ui.frame(TargetId::MAIN);
-        assert_eq!(stats.painted, 0, "drawn as pressed until something else changes");
+        assert_eq!(
+            stats.painted, 0,
+            "drawn as pressed until something else changes"
+        );
     }
 }
 
@@ -1012,7 +1015,9 @@ fn a_state_given_leaves_greyed_what_runs_an_action_that_cannot_run() {
     let mut declared = Declared::new();
     let save = declared.button("save");
     declared.ui.set_unavailable("save", Some("nothing changed"));
-    declared.ui.set_state(save, uwui::tree::ElementState::default());
+    declared
+        .ui
+        .set_state(save, uwui::tree::ElementState::default());
     let state = declared.ui.state(save).expect("there");
     assert!(
         state.shows_disabled(),

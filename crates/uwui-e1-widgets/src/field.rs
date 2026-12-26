@@ -416,12 +416,7 @@ impl Field {
         }
     }
 
-    fn key(
-        &self,
-        state: &mut Lent<'_, State>,
-        event: &KeyEvent,
-        cx: &mut InputCx<'_>,
-    ) -> Handled {
+    fn key(&self, state: &mut Lent<'_, State>, event: &KeyEvent, cx: &mut InputCx<'_>) -> Handled {
         if state.compose.is_some() {
             return Handled::Yes;
         }

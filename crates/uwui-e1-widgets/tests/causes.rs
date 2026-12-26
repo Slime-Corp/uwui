@@ -456,8 +456,9 @@ fn an_agent_acts_on_what_it_read() {
     let knob = app.id("knob");
     let read = app.ui.read_mark(knob).expect("shown");
     let ask = |app: &mut App, read| {
-        app.ui
-            .as_origin(AGENT, |ui| ui.as_read(knob, read, |ui| ui.ask(knob, "increase")))
+        app.ui.as_origin(AGENT, |ui| {
+            ui.as_read(knob, read, |ui| ui.ask(knob, "increase"))
+        })
     };
     // The pointer and the focus change nothing of what it read.
     app.ui.set_focus(Some(knob));
@@ -466,7 +467,9 @@ fn an_agent_acts_on_what_it_read() {
     let read = app.ui.read_mark(knob).expect("shown");
     // The same number, of another entity.
     app.ui.build(app.root, 1, |children| {
-        let other = Element::from(knob_again(5.0)).style(sized).value_of("other");
+        let other = Element::from(knob_again(5.0))
+            .style(sized)
+            .value_of("other");
         children.add("knob", other, |_| {});
     });
     assert_eq!(app.number("knob"), "6", "the same number");

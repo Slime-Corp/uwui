@@ -174,7 +174,9 @@ pub(crate) fn read(
         let mut places = Vec::new();
         let foreign = selector.foreign.and_then(|name| spec(&reading, name));
         let also: &[&str] = match foreign {
-            Some(kind) if kind.properties.is_some() && selector.part.is_none() => &["select", "own"],
+            Some(kind) if kind.properties.is_some() && selector.part.is_none() => {
+                &["select", "own"]
+            }
             _ => &["select"],
         };
         let mut own = Vec::new();
@@ -191,7 +193,9 @@ pub(crate) fn read(
             for (declaration, &at) in declarations.iter().zip(&places) {
                 let path = declaration.path();
                 if !path.starts_with("paint.") || path == "paint.backdrop" {
-                    let what = format!("a rule for the part `{part}` sets `{path}`: a part has its paint alone");
+                    let what = format!(
+                        "a rule for the part `{part}` sets `{path}`: a part has its paint alone"
+                    );
                     reading.fail((at, what));
                 }
             }
@@ -864,7 +868,10 @@ fn read_own(
     own: &mut Vec<(&'static str, Resolved)>,
 ) {
     let known: Vec<_> = kind.properties.iter().flat_map(Tokens::each).collect();
-    let names: Vec<(&str, bool)> = known.iter().map(|property| (property.name, false)).collect();
+    let names: Vec<(&str, bool)> = known
+        .iter()
+        .map(|property| (property.name, false))
+        .collect();
     fields(node, reading, &names, &[], &mut |index, item, reading| {
         let Item::Property(entry) = item else {
             return;

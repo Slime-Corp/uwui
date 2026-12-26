@@ -13,7 +13,6 @@ mod declared;
 use slime_input::{
     ButtonState, CursorShape, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey,
 };
-use uwui_e1_widgets::field::{self, Field};
 use uwui::action::{ActionKind, FieldValue};
 use uwui::display::Primitive;
 use uwui::host::TargetSize;
@@ -22,6 +21,7 @@ use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui_e1_widgets::field::{self, Field};
 
 /// An interface whose fonts are the tests' Noto Sans and Noto Sans Hebrew, following Linux's ways
 /// with keys, Ctrl the modifier of shortcuts, whatever the platform the tests run on.
@@ -837,9 +837,8 @@ fn a_program_that_gives_back_each_change_keeps_what_the_user_is_typing() {
 fn a_field_of_single_precision_shows_an_f32_shortest_and_keeps_what_was_committed() {
     // A program that holds the number in an `f32`, as most components do.
     let held = f64::from(0.3f32);
-    let (mut ui, root, field, _) = interface(
-        Element::from(Field::number(held, 0.1).single_precision()).style(style),
-    );
+    let (mut ui, root, field, _) =
+        interface(Element::from(Field::number(held, 0.1).single_precision()).style(style));
     assert_eq!(ui.field_text(field), Some("0.3"));
     let build = |ui: &mut Ui, revision: u64, value: f64| {
         ui.build(root, revision, |children| {
@@ -892,8 +891,7 @@ fn a_press_that_reaches_no_element_takes_the_focus_away_and_commits() {
 
 #[test]
 fn the_caret_stays_within_a_field_whose_text_is_pushed_to_its_end() {
-    let aligned =
-        field::text_field("").style(|s| style(s).text_align(uwui::text::Alignment::End));
+    let aligned = field::text_field("").style(|s| style(s).text_align(uwui::text::Alignment::End));
     let (mut ui, _, field, _) = interface(aligned);
     let rect = ui.rect(field).expect("drawn");
     ui.set_focus(Some(field));

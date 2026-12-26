@@ -13,8 +13,8 @@ use std::sync::Arc;
 use parley::{Affinity as ParleyAffinity, Cursor, Layout, Selection};
 use slime_input::{CursorShape, Ime, Key, KeyEvent, NamedKey};
 
-use super::meaning::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 use super::behaviour::By;
+use super::meaning::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 use super::{ElementId, Kind, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
@@ -533,8 +533,8 @@ impl Ui {
         if node.living.is_some() {
             return self.may_ask(id, "set_value").is_ok()
                 && self
-                .behaviour_act(id, &crate::behaviour::Act::SetValue(text))
-                .is_ok();
+                    .behaviour_act(id, &crate::behaviour::Act::SetValue(text))
+                    .is_ok();
         }
         // A slider takes a finite number, kept within its bounds and on its steps; two panels,
         // their first panel's share.
@@ -734,7 +734,10 @@ impl Ui {
                 .of(t)
                 .captured
                 .or_else(|| self.pointer_target(t, Kind::takes_pointer))
-                .filter(|&id| self.node(id).is_some_and(|node| behaviour(&node.element.kind)))
+                .filter(|&id| {
+                    self.node(id)
+                        .is_some_and(|node| behaviour(&node.element.kind))
+                })
                 .and_then(|id| self.behaviour_cursor(id, x, y))
         {
             return shape;
@@ -797,7 +800,10 @@ impl Ui {
         if self.node(focus).is_some_and(|node| node.living.is_some()) {
             let text;
             let edit = match ime {
-                Ime::Preedit { text: given, cursor } => {
+                Ime::Preedit {
+                    text: given,
+                    cursor,
+                } => {
                     text = taken(given);
                     TextEdit::Compose {
                         text: &text,
@@ -1398,7 +1404,10 @@ impl Ui {
 
     /// Deletes what the field `id` selects, as a cut does: one edit.
     pub(super) fn delete_selection(&mut self, id: ElementId) {
-        if self.behaviour_edit(id, By::Other, &TextEdit::Erase).is_none() {
+        if self
+            .behaviour_edit(id, By::Other, &TextEdit::Erase)
+            .is_none()
+        {
             self.edit_text(id, |field, _| field.delete(0..0));
         }
     }

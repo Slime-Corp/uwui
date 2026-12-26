@@ -41,7 +41,10 @@ fn shares(times: &mut [Duration]) -> [f64; 2] {
 
 fn fonts() -> uwui::text::Fonts {
     let mut fonts = uwui::text::Fonts::new();
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../uwui/tests/fonts/NotoSans.ttf");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../uwui/tests/fonts/NotoSans.ttf"
+    );
     fonts
         .register(std::fs::read(path).expect("the tests' font"))
         .expect("a font");

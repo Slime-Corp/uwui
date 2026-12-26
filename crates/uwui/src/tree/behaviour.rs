@@ -15,7 +15,7 @@ use crate::Rect;
 use crate::action::ActionKind;
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Event, Facts, GivenCx, Handled, InputCx, LaidCx,
-    Meant, MeaningCx, Measured, MeasureCx, MountCx, Reads, Refused, Room, RowsTable, ShownText,
+    MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused, Room, RowsTable, ShownText,
     StateBox, TextEdit, TextTable, TextView,
 };
 use crate::display::Primitive;
@@ -197,10 +197,7 @@ impl Ui {
         run: impl for<'c> FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'c>) -> (R, Core<'c>),
     ) -> Option<Called<R>> {
         let t = self.input_target(id);
-        let (modifiers, platform) = (
-            self.interaction.of(t).modifiers,
-            self.interaction.platform,
-        );
+        let (modifiers, platform) = (self.interaction.of(t).modifiers, self.interaction.platform);
         let origin = self.interaction.origin;
         let slot = self.slots.get_mut(id.index as usize)?;
         let node = (slot.generation == id.generation)
@@ -388,7 +385,9 @@ impl Ui {
             Some((view.secret, view.multiline))
         };
         // What it was before, which the description alone tells for a text of several lines.
-        let told = self.node(id).and_then(|node| node.living.as_ref()?.told_input);
+        let told = self
+            .node(id)
+            .and_then(|node| node.living.as_ref()?.told_input);
         let held: Vec<Key> = self
             .busy_rows(id)
             .into_iter()
@@ -587,9 +586,8 @@ impl Ui {
         // Out of view, an input method's window stands at the edge that the caret lies past.
         if let Some(clip) = self.node(id)?.clip {
             let caret = &mut shown.caret;
-            let kept = |at: f32, size: f32, start: f32, room: f32| {
-                at.min(start + room - size).max(start)
-            };
+            let kept =
+                |at: f32, size: f32, start: f32, room: f32| at.min(start + room - size).max(start);
             caret.x = kept(caret.x, caret.width, clip.x, clip.width);
             caret.y = kept(caret.y, caret.height, clip.y, clip.height);
         }
@@ -813,7 +811,11 @@ impl Ui {
             return false;
         }
         let facts = self.facts_of(id, node, scale, rtl);
-        let again = match node.living.as_ref().and_then(|living| living.drawn.as_ref()) {
+        let again = match node
+            .living
+            .as_ref()
+            .and_then(|living| living.drawn.as_ref())
+        {
             Some(reads) if reads.hold(&facts) => return false,
             again => again.is_some(),
         };
@@ -923,7 +925,11 @@ impl Ui {
                 faults.push(format!("{path}: means otherwise once made again"));
             }
         }
-        assert!(faults.is_empty(), "kept what changed: {}", faults.join("; "));
+        assert!(
+            faults.is_empty(),
+            "kept what changed: {}",
+            faults.join("; ")
+        );
     }
 
     /// How `id` shows the secret that it holds, if it does: a drawing or a meaning that holds more
@@ -938,7 +944,9 @@ impl Ui {
             matches!(primitive, Primitive::Text(text) if text.layout.text().contains(&*view.text))
         });
         let meant = self.meant(id)?;
-        let mut said = [&meant.name, &meant.value, &meant.placeholder].into_iter().flatten();
+        let mut said = [&meant.name, &meant.value, &meant.placeholder]
+            .into_iter()
+            .flatten();
         if drawn {
             Some("draws its secret")
         } else {

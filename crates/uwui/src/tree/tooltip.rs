@@ -49,7 +49,9 @@ impl Ui {
             .and_then(|tip| self.layer_place(tip))
             .map(|place| match place {
                 Place::Beside { element, .. } => element,
-                Place::At { over, .. } | Place::Top { over, .. } | Place::Floating { over, .. } => over,
+                Place::At { over, .. } | Place::Top { over, .. } | Place::Floating { over, .. } => {
+                    over
+                }
             });
         if let Some(owner) = owner
             && on.is_none_or(|on| !self.within(on, owner))

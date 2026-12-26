@@ -580,8 +580,7 @@ impl Reads {
                 || read(bit::FOCUSED) && then.state.focused != now.state.focused
                 || read(bit::HOVERED) && then.state.hovered != now.state.hovered
                 || read(bit::PRESSED) && then.state.pressed != now.state.pressed
-                || read(bit::DISABLED)
-                    && then.state.shows_disabled() != now.state.shows_disabled()
+                || read(bit::DISABLED) && then.state.shows_disabled() != now.state.shows_disabled()
                 || read(bit::SIZE) && (then.size, then.content) != (now.size, now.content)
                 || read(bit::VIEW) && then.view != now.view
                 || read(bit::SCROLL) && then.scroll != now.scroll
@@ -654,7 +653,10 @@ pub trait World: sealed::Context {
     /// rules that select it set, else its own.
     fn own<K: TokenKind>(&mut self, property: &Token<K>) -> K::Value {
         let foreign = &self.noted(bit::FOREIGN).style.foreign;
-        let held = foreign.own.iter().find(|(name, _)| *name == property.name());
+        let held = foreign
+            .own
+            .iter()
+            .find(|(name, _)| *name == property.name());
         let value = held.map(|(_, value)| *value);
         let value = value.unwrap_or_else(|| property.erased().fallback_value(&|_, _| None));
         crate::theme::unwrapped::<K>(value).expect("a property holds a value of its kind")
@@ -990,7 +992,11 @@ impl DrawCx<'_> {
     /// says, where one replaces it, else by `draw`.
     pub fn part(&mut self, name: &str, rect: Rect, draw: impl FnOnce(&mut Self)) {
         let parts = &self.noted(bit::FOREIGN).style.foreign.parts;
-        let Some(paint) = parts.iter().find(|(part, _)| *part == name).map(|part| part.1) else {
+        let Some(paint) = parts
+            .iter()
+            .find(|(part, _)| *part == name)
+            .map(|part| part.1)
+        else {
             draw(self);
             return;
         };
@@ -1209,8 +1215,7 @@ impl TextTable {
 #[allow(clippy::type_complexity, reason = "a table of calls")]
 pub(crate) struct RowsTable {
     pub(crate) wanted: fn(&dyn Erased, &dyn Any, Rect, &mut MeaningCx<'_>) -> Vec<Key>,
-    pub(crate) place:
-        fn(&dyn Erased, &dyn Any, &Key, [f32; 2], &mut MeaningCx<'_>) -> Option<Rect>,
+    pub(crate) place: fn(&dyn Erased, &dyn Any, &Key, [f32; 2], &mut MeaningCx<'_>) -> Option<Rect>,
     pub(crate) extent: fn(&dyn Erased, &dyn Any, [f32; 2], &mut MeaningCx<'_>) -> [f32; 2],
     pub(crate) renamed: fn(&dyn Erased, &mut dyn Any, &mut bool, &Key, &Key),
     pub(crate) dropped: fn(&dyn Erased, &mut dyn Any, &mut bool, &Key),

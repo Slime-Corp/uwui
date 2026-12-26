@@ -14,8 +14,8 @@ use super::field::DRAG_THRESHOLD;
 use super::meaning::Mark;
 use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui};
 use crate::DocumentErrors;
-use crate::behaviour::Event as Given;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
+use crate::behaviour::Event as Given;
 use crate::declaration::{Actions, Call, Declaration};
 use crate::host::TargetId;
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
@@ -665,15 +665,13 @@ impl Ui {
             }
             return true;
         }
-        let Some(target) =
-            self.pointer_target(t, |kind| {
-                matches!(kind, Kind::Scroll | Kind::List { .. })
-                    || kind.behaviour().is_some_and(|behaviour| {
-                        let kind = behaviour.0.kind();
-                        kind.wheel || kind.rows.is_some()
-                    })
-            })
-        else {
+        let Some(target) = self.pointer_target(t, |kind| {
+            matches!(kind, Kind::Scroll | Kind::List { .. })
+                || kind.behaviour().is_some_and(|behaviour| {
+                    let kind = behaviour.0.kind();
+                    kind.wheel || kind.rows.is_some()
+                })
+        }) else {
             return self.holds_pointer(t);
         };
         if self
@@ -821,8 +819,12 @@ impl Ui {
         let modifier = matches!(
             event.logical,
             Key::Named(
-                NamedKey::Shift | NamedKey::Control | NamedKey::Super | NamedKey::Meta
-                    | NamedKey::AltGraph | NamedKey::CapsLock
+                NamedKey::Shift
+                    | NamedKey::Control
+                    | NamedKey::Super
+                    | NamedKey::Meta
+                    | NamedKey::AltGraph
+                    | NamedKey::CapsLock
             )
         );
         if !modifier && self.bring_back(t) {
@@ -2218,19 +2220,19 @@ impl Ui {
                     .behaviour()
                     .is_some_and(|behaviour| behaviour.0.kind().press)
                     || matches!(
-                    node.element.kind,
-                    Kind::Button { .. }
-                        | Kind::CheckBox { .. }
-                        | Kind::Section { .. }
-                        | Kind::Tab { .. }
-                        | Kind::MenuItem { .. }
-                        | Kind::Choice { .. }
-                        | Kind::FloatingPanel { .. }
-                        | Kind::ToggleButton { .. }
-                        | Kind::Segment { .. }
-                        | Kind::WindowButton { .. }
-                        | Kind::ColorWell { .. }
-                )
+                        node.element.kind,
+                        Kind::Button { .. }
+                            | Kind::CheckBox { .. }
+                            | Kind::Section { .. }
+                            | Kind::Tab { .. }
+                            | Kind::MenuItem { .. }
+                            | Kind::Choice { .. }
+                            | Kind::FloatingPanel { .. }
+                            | Kind::ToggleButton { .. }
+                            | Kind::Segment { .. }
+                            | Kind::WindowButton { .. }
+                            | Kind::ColorWell { .. }
+                    )
             })
     }
 

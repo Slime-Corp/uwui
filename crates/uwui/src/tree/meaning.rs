@@ -1036,9 +1036,7 @@ impl Ui {
                 (None, Some(living)) => &living.runs,
                 (None, None) => return None,
             };
-            let run = held
-                .iter()
-                .position(|&run| run == number)?;
+            let run = held.iter().position(|&run| run == number)?;
             Some((id, Some(run)))
         })
     }

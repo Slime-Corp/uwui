@@ -375,7 +375,10 @@ impl Ui {
             node.left.retain(|key| given.contains(key));
         }
         for root in self.declared_layers(owner) {
-            if self.node(root).is_some_and(|node| !given.contains(&node.key)) {
+            if self
+                .node(root)
+                .is_some_and(|node| !given.contains(&node.key))
+            {
                 self.close_layer(root, false);
             }
         }
@@ -730,7 +733,10 @@ impl Ui {
         let Some(node) = self.node(root) else {
             return;
         };
-        let (key, owner) = (node.key.clone(), node.layer.as_ref().and_then(|held| held.owner));
+        let (key, owner) = (
+            node.key.clone(),
+            node.layer.as_ref().and_then(|held| held.owner),
+        );
         if owner.is_some_and(|owner| self.node(owner).is_some()) {
             self.queue(owner, ActionKind::LayerLeft { key, closed });
         }

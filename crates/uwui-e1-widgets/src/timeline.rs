@@ -77,7 +77,10 @@ impl State {
         Self {
             longest: most(|clip| clip.length),
             end: most(|clip| clip.start + clip.length),
-            at: (0..).zip(&order).map(|(at, clip)| (clip.key.clone(), at)).collect(),
+            at: (0..)
+                .zip(&order)
+                .map(|(at, clip)| (clip.key.clone(), at))
+                .collect(),
             given,
             order,
         }
@@ -144,8 +147,13 @@ impl Behaviour for Timeline {
 impl Rows for Timeline {
     fn wanted(&self, state: &State, view: Rect, _: &mut MeaningCx<'_>) -> Vec<Key> {
         let beat = f64::from(self.beat);
-        let (left, right) = (f64::from(view.x) / beat, f64::from(view.x + view.width) / beat);
-        let first = state.order.partition_point(|clip| clip.start < left - state.longest);
+        let (left, right) = (
+            f64::from(view.x) / beat,
+            f64::from(view.x + view.width) / beat,
+        );
+        let first = state
+            .order
+            .partition_point(|clip| clip.start < left - state.longest);
         state.order[first..]
             .iter()
             .take_while(|clip| clip.start < right)
@@ -159,13 +167,7 @@ impl Rows for Timeline {
             .collect()
     }
 
-    fn place(
-        &self,
-        state: &State,
-        key: &Key,
-        _: [f32; 2],
-        _: &mut MeaningCx<'_>,
-    ) -> Option<Rect> {
+    fn place(&self, state: &State, key: &Key, _: [f32; 2], _: &mut MeaningCx<'_>) -> Option<Rect> {
         let clip = &state.order[*state.at.get(key)?];
         Some(Rect::new(
             (clip.start * f64::from(self.beat)) as f32,
