@@ -812,6 +812,24 @@ impl Ui {
             return true;
         }
         let before = self.interaction.of(t).focus;
+        // Enter and Space press nothing out of view: they show it. A text takes the space.
+        let modifier = matches!(
+            event.logical,
+            Key::Named(
+                NamedKey::Shift | NamedKey::Control | NamedKey::Super | NamedKey::Meta
+                    | NamedKey::AltGraph | NamedKey::CapsLock
+            )
+        );
+        if !modifier && self.bring_back(t) {
+            let text = before
+                .and_then(|focus| self.node(focus))
+                .is_some_and(super::Node::holds_text);
+            match event.logical {
+                Key::Named(NamedKey::Enter) => return true,
+                Key::Named(NamedKey::Space) if !text => return true,
+                _ => {}
+            }
+        }
         let taken = self.press_key(t, event);
         // A character that the person typed, whoever took it: a terminal, which commits each at once,
         // as a field.
@@ -1310,6 +1328,7 @@ impl Ui {
             | ActionKind::Run(_)
             | ActionKind::Changed(_)
             | ActionKind::Committed(_)
+            | ActionKind::Waits(_)
             | ActionKind::ContextMenu { .. }
             | ActionKind::Dismissed
             | ActionKind::Dropped { .. }

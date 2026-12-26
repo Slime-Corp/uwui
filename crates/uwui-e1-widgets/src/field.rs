@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use slime_input::{CursorShape, Key, KeyEvent, NamedKey};
 use uwui::Rect;
-use uwui::action::FieldValue;
+use uwui::action::{FieldValue, Origin};
 use uwui::behaviour::{
     Act, ActCx, ActSpec, Behaviour, Boxed, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec,
     LaidCx, LayOut, Lent, MeaningCx, MeasureCx, Measured, MountCx, Refused, Room, ShownText, Text,
@@ -327,12 +327,10 @@ impl Field {
         }
         state.edited = false;
         let Some(value) = self.value(state) else {
-            let given = state.given.clone();
-            state.hold(given);
-            state.undo.clear();
-            state.redo.clear();
+            state.revert();
             return None;
         };
+        state.waits = None;
         if let FieldValue::Number(number) = value
             && state.text.trim().parse::<f64>().is_err()
         {
@@ -578,6 +576,8 @@ fn aligned(layout: &TextLayout, style: &TextStyle, inside: Rect, scale: f32) -> 
 pub struct State {
     text: String,
     given: String,
+    /// What the program gave while the person was typing, which waits for them.
+    waits: Option<String>,
     /// The selection that an edit left, by bytes, until its text is laid out.
     pending: Option<(usize, usize)>,
     compose: Option<Range<usize>>,
@@ -618,6 +618,23 @@ struct Drag {
 
 impl State {
     /// Holds `text`, its caret at its end.
+    /// Takes `text`, which the program gave, in place of what it holds.
+    fn take(&mut self, text: String) {
+        self.given.clone_from(&text);
+        self.hold(text);
+        self.compose = None;
+        self.undo.clear();
+        self.redo.clear();
+        self.typing = false;
+        self.edited = false;
+    }
+
+    /// The person gives up what they typed: what waited is taken, or what the program gave last.
+    fn revert(&mut self) {
+        let text = self.waits.take().unwrap_or_else(|| self.given.clone());
+        self.take(text);
+    }
+
     fn hold(&mut self, text: String) {
         self.pending = Some((text.len(), text.len()));
         self.text = text;
@@ -849,7 +866,7 @@ impl State {
 
 static KIND: KindSpec = KindSpec::new("e1.field")
     .focus()
-    .acts(&[ActSpec::for_agents("set_value")])
+    .acts(&[ActSpec::for_agents("set_value"), ActSpec::new("revert")])
     .text::<Field>();
 
 impl Behaviour for Field {
@@ -861,6 +878,7 @@ impl Behaviour for Field {
         let text = self.given_text();
         State {
             given: text.clone(),
+            waits: None,
             pending: Some((text.len(), text.len())),
             text,
             compose: None,
@@ -875,7 +893,7 @@ impl Behaviour for Field {
         }
     }
 
-    fn given(&self, state: &mut Lent<'_, State>, _: &mut GivenCx<'_>) {
+    fn given(&self, state: &mut Lent<'_, State>, cx: &mut GivenCx<'_>) {
         if self.is_secret() != state.secret {
             let ends = state.ends();
             state.pending = Some(ends);
@@ -888,21 +906,35 @@ impl Behaviour for Field {
         }
         let text = self.given_text();
         if state.given == text {
+            if state.waits.is_some() {
+                state.waits = None;
+            }
             return;
         }
-        state.given.clone_from(&text);
-        if self
-            .value(state)
-            .is_some_and(|value| value_text(&value) == text)
+        if state.waits.as_ref() == Some(&text) {
+            return;
+        }
+        let same = |value| value_text(&value) == text;
+        if self.value(state).is_some_and(same) {
+            state.given = text;
+            state.waits = None;
+            return;
+        }
+        // What is not the person's own doing waits until they are done typing.
+        if cx.origin() != Origin::Person
+            && cx.focused()
+            && (state.edited || state.compose.is_some())
         {
+            let value = match &self.holds {
+                Holds::Number { value, .. } => FieldValue::Number(*value),
+                Holds::Text { .. } => FieldValue::Text(text.clone()),
+            };
+            state.waits = Some(text);
+            cx.waits(value);
             return;
         }
-        state.hold(text);
-        state.compose = None;
-        state.undo.clear();
-        state.redo.clear();
-        state.typing = false;
-        state.edited = false;
+        state.waits = None;
+        state.take(text);
     }
 
     fn measure(&self, state: &State, room: Room, cx: &mut MeasureCx<'_>) -> Measured {
@@ -1158,6 +1190,13 @@ impl Behaviour for Field {
                 }
                 Ok(())
             }
+            Act::Named("revert") => {
+                if state.edited || state.compose.is_some() {
+                    state.revert();
+                    self.tell(state, cx);
+                }
+                Ok(())
+            }
             _ => Err(Refused::Unknown),
         }
     }
@@ -1263,7 +1302,12 @@ impl Text for Field {
                 if text.is_empty() && state.compose.is_none() {
                     return false;
                 }
-                state.composing(text, cursor)
+                let changed = state.composing(text, cursor);
+                // A composition given up, with nothing typed beside it.
+                if state.compose.is_none() && !state.edited && state.waits.is_some() {
+                    state.revert();
+                }
+                changed
             }
             TextEdit::Insert(text) => state.insert(text, true),
             TextEdit::Around {

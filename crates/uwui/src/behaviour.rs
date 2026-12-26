@@ -10,6 +10,7 @@
 
 use std::any::Any;
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::fmt;
 use std::ops::{Deref, DerefMut, Range};
 use std::rc::Rc;
@@ -129,11 +130,61 @@ pub trait Rows: Behaviour {
     /// The keys of the children to build for the part `view` of its content, in their order.
     fn wanted(&self, state: &Self::State, view: Rect, cx: &mut MeaningCx<'_>) -> Vec<Key>;
 
-    /// Where the child `key` lies; none for one that it does not know, which is not shown.
-    fn place(&self, state: &Self::State, key: &Key, cx: &mut MeaningCx<'_>) -> Option<Rect>;
+    /// Where the child `key` lies in its content, whose part in view is `room` large, in logical
+    /// pixels; none for one that it does not know, which is not shown.
+    fn place(
+        &self,
+        state: &Self::State,
+        key: &Key,
+        room: [f32; 2],
+        cx: &mut MeaningCx<'_>,
+    ) -> Option<Rect>;
 
     /// The size of its whole content, which it scrolls through.
-    fn extent(&self, state: &Self::State, cx: &mut MeaningCx<'_>) -> [f32; 2];
+    fn extent(&self, state: &Self::State, room: [f32; 2], cx: &mut MeaningCx<'_>) -> [f32; 2];
+
+    /// The entry `old` is `new` from now on, a task that a server numbered: whatever its state says
+    /// of it follows.
+    fn renamed(&self, state: &mut Lent<'_, Self::State>, old: &Key, new: &Key);
+
+    /// The person is done with the row `key`, whose entry its program gave no more
+    /// ([`GivenCx::held`]): it is there no longer.
+    fn dropped(&self, state: &mut Lent<'_, Self::State>, key: &Key);
+}
+
+/// `keys`, those equal told apart by their ranks ([`Key::Again`]), in their order, with a message
+/// for each: what a behaviour of rows shows. An entry that a person is busy in, one of `held`
+/// ([`GivenCx::held`]), keeps its rank, though its equals before it left.
+pub fn distinct(keys: &[Key], held: &[Key]) -> Vec<Key> {
+    let mut counts = HashMap::<&Key, u32>::with_capacity(keys.len());
+    for key in keys {
+        *counts.entry(key).or_default() += 1;
+    }
+    let mut given = HashMap::<&Key, usize>::new();
+    let mut ranks = HashMap::<&Key, Vec<u32>>::new();
+    keys.iter()
+        .map(|key| {
+            let count = counts[key];
+            let ranks = ranks.entry(key).or_insert_with(|| {
+                let mut kept: Vec<u32> = held
+                    .iter()
+                    .filter(|held| held.entry() == key)
+                    .map(Key::rank)
+                    .take(count as usize)
+                    .collect();
+                let others: Vec<u32> = (1..).filter(|rank| !kept.contains(rank)).take(count as usize - kept.len()).collect();
+                kept.extend(others);
+                kept.sort_unstable();
+                if count > 1 {
+                    tracing::warn!(%key, count, "several rows have one key: each is shown under its rank");
+                }
+                kept
+            });
+            let at = given.entry(key).or_default();
+            *at += 1;
+            key.at_rank(ranks[*at - 1])
+        })
+        .collect()
 }
 
 /// What names a behaviour's kind.
@@ -438,6 +489,7 @@ pub(crate) mod bit {
     pub(crate) const VIEW: u16 = 1 << 12;
     pub(crate) const CLOCK: u16 = 1 << 13;
     pub(crate) const MOTION: u16 = 1 << 14;
+    pub(crate) const SCROLL: u16 = 1 << 15;
 }
 
 /// What a behaviour's calls read of the world, as it is now.
@@ -456,6 +508,7 @@ pub struct Facts {
     pub(crate) size: [f32; 2],
     pub(crate) content: Rect,
     pub(crate) view: Rect,
+    pub(crate) scroll: [f32; 2],
     pub(crate) now: Instant,
     pub(crate) reduced_motion: bool,
 }
@@ -506,6 +559,7 @@ impl Reads {
                     && then.state.shows_disabled() != now.state.shows_disabled()
                 || read(bit::SIZE) && (then.size, then.content) != (now.size, now.content)
                 || read(bit::VIEW) && then.view != now.view
+                || read(bit::SCROLL) && then.scroll != now.scroll
                 || read(bit::CLOCK) && then.now != now.now
                 || read(bit::MOTION) && then.reduced_motion != now.reduced_motion)
             && self
@@ -525,6 +579,7 @@ pub(crate) enum Ask {
     Copy { cut: bool },
     Paste,
     WakeAt(Instant),
+    Show(Rect),
 }
 
 /// What each context holds.
@@ -538,6 +593,8 @@ pub(crate) struct Core<'a> {
     pub(crate) modifiers: Modifiers,
     pub(crate) platform: Platform,
     pub(crate) origin: Origin,
+    /// The rows that a person is busy in, for [`GivenCx::held`].
+    pub(crate) held: Vec<Key>,
 }
 
 /// What every context reads of the world: a widget's own functions take any of them by this trait.
@@ -650,6 +707,11 @@ pub trait Boxed: World {
     fn content(&mut self) -> Rect {
         self.noted(bit::SIZE).content
     }
+
+    /// How far its content is scrolled, in logical pixels, for a behaviour of [`Rows`].
+    fn scrolled(&mut self) -> [f32; 2] {
+        self.noted(bit::SCROLL).scroll
+    }
 }
 
 /// A signal or a memo read by value.
@@ -724,6 +786,12 @@ macro_rules! asks {
                 self.0.asks.push(Ask::WakeAt(at));
             }
 
+            /// Asks for `place`, a box in its content, to be scrolled into view, for a behaviour
+            /// of [`Rows`].
+            pub fn show(&mut self, place: Rect) {
+                self.0.asks.push(Ask::Show(place));
+            }
+
             /// Who asks this.
             pub fn origin(&self) -> Origin {
                 self.0.origin
@@ -773,6 +841,20 @@ asks!(MountCx);
 asks!(GivenCx);
 asks!(InputCx);
 asks!(ActCx);
+
+impl GivenCx<'_> {
+    /// The keys of the rows that a person is busy in, for a behaviour of [`Rows`]: one that the
+    /// description names no more keeps its place among the others until [`Rows::dropped`].
+    pub fn held(&self) -> &[Key] {
+        &self.0.held
+    }
+
+    /// Tells the program that the value it gives waits
+    /// ([`ActionKind::Waits`](crate::action::ActionKind::Waits)).
+    pub fn waits(&mut self, value: FieldValue) {
+        self.0.asks.push(Ask::Tell(ActionKind::Waits(value)));
+    }
+}
 
 impl InputCx<'_> {
     /// The modifiers held.
@@ -1070,8 +1152,11 @@ impl TextTable {
 #[allow(clippy::type_complexity, reason = "a table of calls")]
 pub(crate) struct RowsTable {
     pub(crate) wanted: fn(&dyn Erased, &dyn Any, Rect, &mut MeaningCx<'_>) -> Vec<Key>,
-    pub(crate) place: fn(&dyn Erased, &dyn Any, &Key, &mut MeaningCx<'_>) -> Option<Rect>,
-    pub(crate) extent: fn(&dyn Erased, &dyn Any, &mut MeaningCx<'_>) -> [f32; 2],
+    pub(crate) place:
+        fn(&dyn Erased, &dyn Any, &Key, [f32; 2], &mut MeaningCx<'_>) -> Option<Rect>,
+    pub(crate) extent: fn(&dyn Erased, &dyn Any, [f32; 2], &mut MeaningCx<'_>) -> [f32; 2],
+    pub(crate) renamed: fn(&dyn Erased, &mut dyn Any, &mut bool, &Key, &Key),
+    pub(crate) dropped: fn(&dyn Erased, &mut dyn Any, &mut bool, &Key),
 }
 
 impl RowsTable {
@@ -1080,10 +1165,18 @@ impl RowsTable {
             wanted: |behaviour, held, view, cx| {
                 this::<B>(behaviour).wanted(state::<B>(held), view, cx)
             },
-            place: |behaviour, held, key, cx| {
-                this::<B>(behaviour).place(state::<B>(held), key, cx)
+            place: |behaviour, held, key, room, cx| {
+                this::<B>(behaviour).place(state::<B>(held), key, room, cx)
             },
-            extent: |behaviour, held, cx| this::<B>(behaviour).extent(state::<B>(held), cx),
+            extent: |behaviour, held, room, cx| {
+                this::<B>(behaviour).extent(state::<B>(held), room, cx)
+            },
+            renamed: |behaviour, state, written, old, new| {
+                this::<B>(behaviour).renamed(&mut lent::<B>(state, written), old, new)
+            },
+            dropped: |behaviour, state, written, key| {
+                this::<B>(behaviour).dropped(&mut lent::<B>(state, written), key)
+            },
         }
     }
 }

@@ -12,7 +12,7 @@ use uwui::host::{Answer, Event, Input, Outputs, ReadId, TargetId};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::{EventTime, Instant};
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{ElementId, LayoutDirection, RootSettings, Ui};
 
 const MAIN: TargetId = TargetId::MAIN;
 

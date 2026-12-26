@@ -122,6 +122,37 @@ pub enum Key {
     Name(Arc<str>),
     /// A number.
     Index(u64),
+    /// Another entry of the same key as one before it, and its rank among them, from 2.
+    Again(Arc<Key>, u32),
+}
+
+impl Key {
+    /// The key that the program gave, whatever its rank among its equals.
+    pub fn entry(&self) -> &Self {
+        match self {
+            Self::Again(key, _) => key.entry(),
+            key => key,
+        }
+    }
+
+    /// Its rank among the siblings of the same key: 1 for the first.
+    pub fn rank(&self) -> u32 {
+        match self {
+            Self::Again(_, rank) => *rank,
+            _ => 1,
+        }
+    }
+
+    /// This key at `rank` among its equals.
+    #[must_use]
+    pub fn at_rank(&self, rank: u32) -> Self {
+        let entry = self.entry().clone();
+        if rank <= 1 {
+            entry
+        } else {
+            Self::Again(Arc::new(entry), rank)
+        }
+    }
 }
 
 impl From<&str> for Key {
@@ -153,6 +184,7 @@ impl fmt::Display for Key {
         match self {
             Self::Name(name) => formatter.write_str(name),
             Self::Index(index) => write!(formatter, "#{index}"),
+            Self::Again(key, rank) => write!(formatter, "{key}·{rank}"),
         }
     }
 }
@@ -1394,6 +1426,10 @@ pub(crate) struct Node {
     pub(crate) reveal: Option<motion::Reveal>,
     /// What the interface keeps of a layer, for a root that it places.
     pub(crate) layer: Option<Box<layer::Held>>,
+    /// A row whose builder gives it no more, kept while a person is busy in it.
+    pub(crate) gone: bool,
+    /// The person removed what this row shows: nothing keeps it.
+    pub(crate) let_go: bool,
 }
 
 /// A place in the arena.
@@ -1685,6 +1721,7 @@ impl Ui {
             .map(|count: u64| match &key {
                 Key::Name(name) => Key::from(format!("{name}-{count}")),
                 Key::Index(index) => Key::Index(index + count - 1),
+                Key::Again(key, rank) => key.at_rank(rank + count as u32 - 1),
             })
             .find(|variant| !held(variant))
             .expect("a variant is free past every root")
@@ -3152,6 +3189,8 @@ impl Node {
             motion: None,
             reveal: None,
             layer: None,
+            gone: false,
+            let_go: false,
         }
     }
 
@@ -3211,9 +3250,8 @@ impl<'a> Children<'a> {
     /// Adds the child `element` under `key`, its own children given by `children`: the child of
     /// that key and kind built before, kept, or a new one.
     ///
-    /// # Panics
-    ///
-    /// If a sibling given before has the same key.
+    /// Two siblings of one key do not stop the program: the second is shown under its rank
+    /// ([`Key::Again`]), and a message names it.
     pub fn add(
         &mut self,
         key: impl Into<Key>,
@@ -3231,19 +3269,25 @@ impl<'a> Children<'a> {
     /// builder gives, through [`Ui::build`] on the id it returns: a panel that its own revision
     /// builds again. Its children are kept as they are.
     ///
-    /// # Panics
-    ///
-    /// If a sibling given before has the same key.
+    /// Two siblings of one key are told apart as there.
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
         self.place(key.into(), element)
     }
 
     /// Puts the child `element` under `key` among the children given.
     fn place(&mut self, key: Key, element: Element) -> ElementId {
-        assert!(
-            self.keys.insert(key.clone()),
-            "two siblings of the key `{key}`"
-        );
+        let key = if self.keys.contains(&key) {
+            let free = (2..).map(|rank| key.at_rank(rank));
+            let again = free
+                .into_iter()
+                .find(|again| !self.keys.contains(again))
+                .expect("a rank is free past every sibling");
+            self.ui.tell_again(self.parent, &key);
+            again
+        } else {
+            key
+        };
+        self.keys.insert(key.clone());
         // One of another kind under the key is removed, and another made.
         let kept = self.before.remove(&key).and_then(|before| {
             let same = self.ui.node(before).is_some_and(|node| {
@@ -3263,6 +3307,7 @@ impl<'a> Children<'a> {
             Some(id) => {
                 let meant_before = self.ui.means(id);
                 let node = self.ui.node_mut(id).expect("kept");
+                (node.gone, node.let_go) = (false, false);
                 // A field takes the program's text when it differs from the later of what the
                 // program gave before and what the field last committed, and keeps the user's
                 // otherwise. It is read at each build, the element unchanged too: the text that
@@ -3398,11 +3443,25 @@ impl<'a> Children<'a> {
             ui,
             parent,
             before,
-            given,
+            mut given,
             ..
         } = self;
-        let removed = !before.is_empty();
+        let mut removed = !before.is_empty();
+        let busy = ui.busy_rows(parent);
         for (_, child) in before {
+            // A row that a person is busy in stays where it was among the others.
+            if busy.contains(&child) {
+                let old = &ui.node(parent).expect("the parent is there").children;
+                let at = old.iter().position(|&each| each == child).unwrap_or(0);
+                let after = old[..at]
+                    .iter()
+                    .rev()
+                    .find_map(|before| given.iter().position(|each| each == before));
+                given.insert(after.map_or(0, |after| after + 1), child);
+                ui.node_mut(child).expect("kept").gone = true;
+                removed = true;
+                continue;
+            }
             ui.free_subtree(child);
             ui.forget(child);
         }
@@ -3422,6 +3481,9 @@ impl<'a> Children<'a> {
             && let Some(living) = ui.node_mut(parent).and_then(|node| node.living.as_mut())
         {
             living.rows_built = wanted;
+        }
+        if !busy.is_empty() {
+            ui.hold(parent);
         }
     }
 }
@@ -3508,6 +3570,7 @@ fn named(key: &Key, text: &str) -> bool {
                 .and_then(|digits| digits.parse::<u64>().ok())
                 == Some(*index)
         }
+        Key::Again(key, _) => named(key, text),
     }
 }
 

@@ -791,6 +791,7 @@ impl Ui {
         if self.interaction.of(t).told.ends() {
             return false;
         }
+        self.bring_back(t);
         let one_line = self.of_one_line(focus);
         let taken = |text: &str| written(text, one_line);
         if self.node(focus).is_some_and(|node| node.living.is_some()) {

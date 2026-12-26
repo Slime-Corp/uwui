@@ -65,8 +65,8 @@ pub(crate) fn lay_out_list(ui: &mut Ui, list: ElementId) -> Vec<ElementId> {
     let row_pixels = ui.row_pixels(list);
     match ui.row_places(list) {
         Some(places) => {
-            for (row, place) in places {
-                convert_row(ui, row, place, settings);
+            for (row, _) in places {
+                convert(ui, row, None, settings, false);
             }
         }
         None => {
@@ -340,11 +340,8 @@ fn field_room(ui: &mut Ui, id: ElementId, scale: f32) -> Option<[f32; 2]> {
     }
 }
 
-/// Converts `row`, a child of a behaviour of rows, which gives it `place`.
-fn convert_row(ui: &mut Ui, row: ElementId, place: Option<Rect>, settings: RootBox) {
-    convert(ui, row, None, settings, false);
-    let scale = settings.scale;
-    let place = place.unwrap_or_default();
+/// Gives `row`, a child of a behaviour of rows, the size of its `place`.
+fn size_row(ui: &mut Ui, row: ElementId, place: Rect, scale: f32) {
     let size = Size {
         width: TaffyDimension::length(place.width * scale),
         height: TaffyDimension::length(place.height * scale),
@@ -361,6 +358,9 @@ fn convert_row(ui: &mut Ui, row: ElementId, place: Option<Rect>, settings: RootB
 fn lay_out_rows(ui: &mut Ui, list: ElementId, settings: RootBox) {
     if let Some(places) = ui.row_places(list) {
         let scale = settings.scale;
+        for &(row, place) in &places {
+            size_row(ui, row, place.unwrap_or_default(), scale);
+        }
         let mut tree = Tree { ui, scale };
         for (row, place) in places {
             let place = place.unwrap_or_default();
@@ -562,7 +562,7 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                 };
                 let number = match row.key {
                     Key::Index(number) => number as f32,
-                    Key::Name(_) => 0.0,
+                    Key::Name(_) | Key::Again(..) => 0.0,
                 };
                 let margin = row.layout.margin;
                 row.layout.location.x = layout.padding.left + margin.left;

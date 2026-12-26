@@ -72,6 +72,10 @@ pub(super) struct Behaviours {
     calls: Calls,
     /// Whether each frame makes everything again beside itself, and compares.
     check: bool,
+    /// The behaviours of rows that hold a row for a person busy in it.
+    holding: Vec<ElementId>,
+    /// The siblings of one key that a message named already.
+    told_again: Vec<(ElementId, Key)>,
 }
 
 /// The calls made of behaviours, since last asked ([`Ui::take_calls`]).
@@ -177,6 +181,7 @@ impl Ui {
                 content.height,
             ),
             view: Rect::new(view.x - rect.x, view.y - rect.y, view.width, view.height),
+            scroll: node.scroll,
             now: self.frame_time(node.drawn_on),
             reduced_motion: self.preferences.reduced_motion,
         }
@@ -209,6 +214,7 @@ impl Ui {
             asks: Vec::new(),
             drawn: Vec::new(),
             clip: None,
+            held: Vec::new(),
             modifiers,
             platform,
             origin,
@@ -249,6 +255,7 @@ impl Ui {
             asks: Vec::new(),
             drawn: Vec::new(),
             clip: None,
+            held: Vec::new(),
             modifiers: slime_input::Modifiers::default(),
             platform: self.interaction.platform,
             origin: self.interaction.origin,
@@ -352,6 +359,7 @@ impl Ui {
                 }
                 Ask::Copy { cut } => self.clipboard_key(id, if cut { "x" } else { "c" }),
                 Ask::Paste => self.clipboard_key(id, "v"),
+                Ask::Show(place) => self.show_place(id, place),
                 Ask::WakeAt(at) => {
                     if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
                         living.wake = Some(at);
@@ -379,7 +387,13 @@ impl Ui {
         };
         // What it was before, which the description alone tells for a text of several lines.
         let told = self.node(id).and_then(|node| node.living.as_ref()?.told_input);
-        self.lend(id, By::Program, |behaviour, state, written, core| {
+        let held: Vec<Key> = self
+            .busy_rows(id)
+            .into_iter()
+            .filter_map(|row| Some(self.node(row)?.key.clone()))
+            .collect();
+        self.lend(id, By::Program, |behaviour, state, written, mut core| {
+            core.held = held;
             let mut cx = GivenCx(core);
             behaviour.0.given(state, written, &mut cx);
             ((), cx.0)
@@ -454,6 +468,9 @@ impl Ui {
         if self.interaction.origin.is_agent() {
             if !spec.agents || self.kept_from_agents(id) {
                 return Err(Refused::ThePersons);
+            }
+            if self.is_gone(id) {
+                return Err(Refused::Unavailable);
             }
             if self.typing_in(self.input_target(id)) {
                 return Err(Refused::PersonTyping);
@@ -557,6 +574,15 @@ impl Ui {
         shown.origin = [shown.origin[0] + rect.x, shown.origin[1] + rect.y];
         shown.caret.x += rect.x;
         shown.caret.y += rect.y;
+        // Out of view, an input method's window stands at the edge that the caret lies past.
+        if let Some(clip) = self.node(id)?.clip {
+            let caret = &mut shown.caret;
+            let kept = |at: f32, size: f32, start: f32, room: f32| {
+                at.min(start + room - size).max(start)
+            };
+            caret.x = kept(caret.x, caret.width, clip.x, clip.width);
+            caret.y = kept(caret.y, caret.height, clip.y, clip.height);
+        }
         Some(shown)
     }
 
@@ -653,6 +679,7 @@ impl Ui {
     /// something that changed; the layout starts again above them only where a size did.
     pub(super) fn settle_behaviours(&mut self, t: TargetId) {
         self.wake_behaviours(t);
+        self.settle_held(t);
         for id in crate::signals::watch::take_told(self.identity) {
             if self.node(id).is_some_and(|node| node.living.is_some()) {
                 self.touch(id);
@@ -927,6 +954,7 @@ impl Ui {
             asks: Vec::new(),
             drawn: Vec::new(),
             clip: None,
+            held: Vec::new(),
             modifiers: slime_input::Modifiers::default(),
             platform: self.interaction.platform,
             origin: self.interaction.origin,
@@ -953,15 +981,33 @@ impl Ui {
     /// for one that its behaviour does not know.
     pub(crate) fn row_places(&self, id: ElementId) -> Option<Vec<(ElementId, Option<Rect>)>> {
         let node = self.node(id)?;
+        node.element.kind.rows_table()?;
+        let place = |&child: &ElementId| {
+            let key = &self.node(child)?.key;
+            Some((child, self.row_place(id, key)))
+        };
+        Some(node.children.iter().filter_map(place).collect())
+    }
+
+    /// Where the row `key` of `id` lies, whether built or not.
+    fn row_place(&self, id: ElementId, key: &Key) -> Option<Rect> {
+        let node = self.node(id)?;
         let table = node.element.kind.rows_table()?;
         let state = node.living.as_ref()?.state.as_ref()?;
         let mut cx = self.meaning_cx(id)?;
         let behaviour = node.element.kind.behaviour()?;
-        let place = |&child: &ElementId| {
-            let key = &self.node(child)?.key;
-            Some((child, (table.place)(&*behaviour.0, &**state, key, &mut cx)))
-        };
-        Some(node.children.iter().filter_map(place).collect())
+        (table.place)(&*behaviour.0, &**state, key, self.rows_room(id), &mut cx)
+    }
+
+    /// The size of the part in view of `id`'s content, as last laid out, in logical pixels.
+    fn rows_room(&self, id: ElementId) -> [f32; 2] {
+        let scale = self.scale_of(id);
+        self.node(id).map_or([0.0; 2], |node| {
+            [
+                node.layout.content_box_width() / scale,
+                node.layout.content_box_height() / scale,
+            ]
+        })
     }
 
     /// The size of the whole content of `id`'s rows, in logical pixels.
@@ -973,26 +1019,38 @@ impl Ui {
         Some((table.extent)(
             &*node.element.kind.behaviour()?.0,
             &**state,
+            self.rows_room(id),
             &mut cx,
         ))
     }
 
-    /// The rows that `id` wants built for what it shows.
+    /// The rows that `id` wants built for what it shows, with those that a person is busy in,
+    /// wherever they lie, each on its side of the others.
     pub(super) fn rows_wanted(&self, id: ElementId) -> Option<Vec<Key>> {
         let node = self.node(id)?;
         let table = node.element.kind.rows_table()?;
         let state = node.living.as_ref()?.state.as_ref()?;
-        let scale = self.scale_of(id);
-        let content = node.content_box();
-        let view = Rect::new(
-            node.scroll[0],
-            node.scroll[1],
-            content.width / scale,
-            content.height / scale,
-        );
+        let [width, height] = self.rows_room(id);
+        let view = Rect::new(node.scroll[0], node.scroll[1], width, height);
         let mut cx = self.meaning_cx(id)?;
         let behaviour = node.element.kind.behaviour()?;
-        Some((table.wanted)(&*behaviour.0, &**state, view, &mut cx))
+        let mut wanted = (table.wanted)(&*behaviour.0, &**state, view, &mut cx);
+        for row in self.busy_rows(id) {
+            let key = &self.node(row)?.key;
+            if wanted.contains(key) {
+                continue;
+            }
+            let Some(place) = self.row_place(id, key) else {
+                continue;
+            };
+            let first = wanted.first().and_then(|first| self.row_place(id, first));
+            if first.is_some_and(|first| (place.y, place.x) < (first.y, first.x)) {
+                wanted.insert(0, key.clone());
+            } else {
+                wanted.push(key.clone());
+            }
+        }
+        Some(wanted)
     }
 
     /// Something that the rows of `id` read may have changed: they are placed again, and its
@@ -1026,5 +1084,221 @@ impl Ui {
         if let Some(builder) = builder {
             self.ask_build(builder);
         }
+    }
+
+    /// The row that `at` lies in, with its behaviour of rows: the nearest, or the one of `list`.
+    fn row_around(&self, at: ElementId, list: Option<ElementId>) -> Option<(ElementId, ElementId)> {
+        let mut row = at;
+        loop {
+            let parent = self.node(row)?.parent?;
+            let found = match list {
+                Some(list) => parent == list,
+                None => self.node(parent)?.element.kind.rows_table().is_some(),
+            };
+            if found {
+                return Some((row, parent));
+            }
+            row = parent;
+        }
+    }
+
+    /// The rows of `list`, a behaviour of rows, that a person is busy in: each holds the focus of
+    /// its window, or what the pointer holds or drags. One that the person removed
+    /// ([`Ui::let_go`]) is not.
+    pub(super) fn busy_rows(&self, list: ElementId) -> Vec<ElementId> {
+        let is_rows = |node: &Node| node.element.kind.rows_table().is_some();
+        if !self.node(list).is_some_and(is_rows) {
+            return Vec::new();
+        }
+        let input = self.interaction.of(self.input_target(list));
+        let drag = input.drag.map(|(dragged, ..)| dragged);
+        let mut rows = Vec::new();
+        for at in [input.focus, input.captured, drag].into_iter().flatten() {
+            if let Some((row, _)) = self.row_around(at, Some(list))
+                && !rows.contains(&row)
+                && self.node(row).is_some_and(|node| !node.let_go)
+            {
+                rows.push(row);
+            }
+        }
+        rows
+    }
+
+    /// `list` keeps rows for a person: each frame sees whether they are done.
+    pub(super) fn hold(&mut self, list: ElementId) {
+        if !self.behaviours.holding.contains(&list) {
+            self.behaviours.holding.push(list);
+        }
+    }
+
+    /// Lets go of the rows kept for a person who is done with them.
+    fn settle_held(&mut self, t: TargetId) {
+        for list in std::mem::take(&mut self.behaviours.holding) {
+            match self.target_of(list) {
+                None => continue,
+                Some(on) if on != t => {
+                    self.behaviours.holding.push(list);
+                    continue;
+                }
+                Some(_) => {}
+            }
+            let busy = self.busy_rows(list);
+            let done: Vec<ElementId> = self
+                .children(list)
+                .iter()
+                .copied()
+                .filter(|row| !busy.contains(row))
+                .filter(|&row| self.node(row).is_some_and(|node| node.gone))
+                .collect();
+            for &row in &done {
+                let Some(key) = self.node(row).map(|node| node.key.clone()) else {
+                    continue;
+                };
+                self.free_subtree(row);
+                self.forget(row);
+                if let Some(node) = self.node_mut(list) {
+                    node.children.retain(|&child| child != row);
+                }
+                self.lend(list, By::Other, |behaviour, state, written, core| {
+                    if let Some(table) = behaviour.0.kind().rows {
+                        (table.dropped)(&*behaviour.0, state, written, &key);
+                    }
+                    ((), core)
+                });
+            }
+            if !done.is_empty() {
+                self.children_changed(list);
+            }
+            self.update_wanted(list);
+            if !busy.is_empty() {
+                self.behaviours.holding.push(list);
+            }
+        }
+    }
+
+    /// The person removed what the row around `id` shows: though they are busy in it, it goes at
+    /// the next build that does not give it. Any other row that a build gives no more is kept until
+    /// they are done, for who removed it, a sync or a filter, did not ask them.
+    pub fn let_go(&mut self, id: ElementId) {
+        if let Some((row, _)) = self.row_around(id, None)
+            && let Some(node) = self.node_mut(row)
+        {
+            node.let_go = true;
+            let drawn_on = node.drawn_on;
+            self.changed_on(drawn_on);
+        }
+    }
+
+    /// Whether `id` lies in a row that its builder gives no more, kept only for the person who is
+    /// busy in it: what is committed there has no entry left to go to.
+    pub fn is_gone(&self, id: ElementId) -> bool {
+        let mut at = Some(id);
+        while let Some(node) = at.and_then(|at| self.node(at)) {
+            if node.gone {
+                return true;
+            }
+            at = node.parent;
+        }
+        false
+    }
+
+    /// The child `old` of `parent` is `new` from now on, an entry that a server numbered: it keeps
+    /// all that it holds, and is found by its new key alone. Gives whether it is: not where another
+    /// child is `new` already.
+    pub fn rekey(&mut self, parent: ElementId, old: &Key, new: impl Into<Key>) -> bool {
+        let new = new.into();
+        let named = |ui: &Self, key: &Key| {
+            let children = ui.children(parent).iter().copied();
+            children
+                .into_iter()
+                .find(|&child| ui.node(child).is_some_and(|node| node.key == *key))
+        };
+        if named(self, &new).is_some() {
+            tracing::warn!(%old, %new, "an entry takes a key that another has: it keeps its own");
+            return false;
+        }
+        if let Some(child) = named(self, old)
+            && let Some(node) = self.node_mut(child)
+        {
+            node.key = new.clone();
+            self.mark_meaning(child);
+        }
+        if let Some(living) = self.node_mut(parent).and_then(|node| node.living.as_mut()) {
+            for key in &mut living.rows_built {
+                if key == old {
+                    *key = new.clone();
+                }
+            }
+        }
+        self.lend(parent, By::Other, |behaviour, state, written, core| {
+            if let Some(table) = behaviour.0.kind().rows {
+                (table.renamed)(&*behaviour.0, state, written, old, &new);
+            }
+            ((), core)
+        });
+        true
+    }
+
+    /// Two children of `parent` have the key `key`: a message says so, once for each key.
+    pub(super) fn tell_again(&mut self, parent: ElementId, key: &Key) {
+        let told = (parent, key.clone());
+        if !self.behaviours.told_again.contains(&told) {
+            let path = self.path_text(parent).unwrap_or_default();
+            tracing::warn!(%path, %key, "two siblings have one key: the second is shown under its rank");
+            self.behaviours.told_again.push(told);
+        }
+    }
+
+    /// Scrolls `list` as little as it can so that `place`, in its content, shows whole.
+    fn show_place(&mut self, list: ElementId, place: Rect) {
+        let Some(mut offset) = self.scroll(list) else {
+            return;
+        };
+        let room = self.rows_room(list);
+        let along = [(place.x, place.width), (place.y, place.height)];
+        for ((at, room), (start, size)) in offset.iter_mut().zip(room).zip(along) {
+            if start < *at || size > room {
+                *at = start;
+            } else if start + size > *at + room {
+                *at = start + size - room;
+            }
+        }
+        self.scroll_to(list, offset);
+    }
+
+    /// Scrolls the row that holds the focus of `t` back into view if none of what has the focus
+    /// shows; gives whether it did. The keys and the input method ask it before they
+    /// reach it: nobody types in, nor presses, what they do not see.
+    pub(super) fn bring_back(&mut self, t: TargetId) -> bool {
+        let focus = self.interaction.of(t).focus;
+        let Some((focus, (_, list))) =
+            focus.and_then(|focus| Some((focus, self.row_around(focus, None)?)))
+        else {
+            return false;
+        };
+        let (Some(at), Some(node)) = (self.rect(focus), self.node(list)) else {
+            return false;
+        };
+        let scale = self.scale_of(list);
+        // The rows placed as they were last laid out, moved by the scroll asked since.
+        let moved = Rect::new(
+            at.x - (node.scroll[0] - node.laid_scroll[0]) * scale,
+            at.y - (node.scroll[1] - node.laid_scroll[1]) * scale,
+            at.width,
+            at.height,
+        );
+        let view = node.content_box();
+        let past = |start: f32, size: f32, view: f32, room: f32| {
+            start < view && start + size <= view || start >= view + room
+        };
+        if !past(moved.x, moved.width, view.x, view.width)
+            && !past(moved.y, moved.height, view.y, view.height)
+        {
+            return false;
+        }
+        // What no scroll brings back, out of the content or in a list of no height, takes its keys.
+        let before = node.scroll;
+        self.scroll_into_view(focus);
+        self.scroll(list) != Some(before)
     }
 }

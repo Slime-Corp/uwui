@@ -281,15 +281,23 @@ fn a_panel_built_again_keeps_its_elements_and_their_states_by_their_keys() {
 }
 
 #[test]
-#[should_panic(expected = "two siblings of the key `a`")]
-fn two_siblings_of_one_key_are_refused() {
+fn two_siblings_of_one_key_are_told_apart_by_their_ranks() {
     let mut ui = ui();
     give_size(&mut ui, 400.0, 300.0, 1.0);
     let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
-    ui.build(root, 0, |children| {
-        children.add("a", Element::container(), |_| {});
-        children.add("a", Element::container(), |_| {});
-    });
+    let build = |ui: &mut Ui, revision| {
+        let mut ids = Vec::new();
+        ui.build(root, revision, |children| {
+            for _ in 0..3 {
+                ids.push(children.add("a", Element::container(), |_| {}));
+            }
+        });
+        ids
+    };
+    let ids = build(&mut ui, 0);
+    assert_eq!(ui.path_text(ids[2]).as_deref(), Some("main/a·3"));
+    assert_eq!(ui.element_by_path("main/a·2"), Some(ids[1]));
+    assert_eq!(build(&mut ui, 1), ids, "each kept");
 }
 
 #[test]

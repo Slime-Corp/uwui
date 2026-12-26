@@ -593,7 +593,14 @@ impl Ui {
                 .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
                 .and_then(|digits| digits.parse::<u64>().ok())
         };
-        let key = |part: &str| number(part).map_or_else(|| Key::from(part), Key::Index);
+        let plain = |part: &str| number(part).map_or_else(|| Key::from(part), Key::Index);
+        let key = |part: &str| {
+            let again = part.rsplit_once('·');
+            match again.and_then(|(key, rank)| Some((key, rank.parse().ok()?))) {
+                Some((key, rank)) => plain(key).at_rank(rank),
+                None => plain(part),
+            }
+        };
         let mut parts = path.split('/');
         let first = key(parts.next()?);
         let root = *self

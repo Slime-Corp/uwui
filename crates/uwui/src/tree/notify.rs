@@ -449,7 +449,7 @@ impl Ui {
             {
                 return match node.key {
                     super::Key::Index(number) => Some(NotificationId(number)),
-                    super::Key::Name(_) => None,
+                    super::Key::Name(_) | super::Key::Again(..) => None,
                 };
             }
             at = node.parent;

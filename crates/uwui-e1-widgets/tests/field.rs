@@ -770,7 +770,9 @@ fn fields_mean_inputs_that_take_the_focus() {
         meaning.actions,
         [
             uwui::tree::ElementAction::Focus,
-            uwui::tree::ElementAction::SetValue
+            uwui::tree::ElementAction::SetValue,
+            // The only thing that uwui's field has not.
+            uwui::tree::ElementAction::Own("revert"),
         ]
     );
     // Its value, the text that it shows.

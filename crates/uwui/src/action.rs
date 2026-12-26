@@ -71,6 +71,9 @@ impl Origin {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ActionKind {
+    /// The program gave this text or number to a field that a person is typing in, and the change
+    /// is not that person's: it waits until they commit, which drops it, or give up, which takes it.
+    Waits(FieldValue),
     /// A button pressed: by the pointer, pressed and let go over it, by the keyboard, accepted
     /// while it held the focus, or by an agent.
     Press,
