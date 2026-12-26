@@ -38,6 +38,13 @@ pub enum Place {
         /// Where its top start corner goes, in logical pixels.
         point: [f32; 2],
     },
+    /// In the middle of the window, `top` logical pixels below the top of its content.
+    Top {
+        /// An element of the root whose surface it takes, which closes it as it goes.
+        over: ElementId,
+        /// How far below the top.
+        top: f32,
+    },
     /// At `origin`, of `size`, in logical pixels of the surface of `over`'s root: a floating panel,
     /// which the user moves and sizes then.
     Floating {
@@ -92,6 +99,74 @@ pub struct Layer {
     pub dismiss: bool,
 }
 
+/// A layer that an element declares among its children ([`super::Children::layer`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Opens {
+    beside: Option<(Side, Along)>,
+    top: f32,
+    modal: bool,
+    asks: bool,
+    focus: bool,
+}
+
+impl Opens {
+    /// Beside the element that declares it.
+    pub fn beside(side: Side, along: Along) -> Self {
+        Self {
+            beside: Some((side, along)),
+            top: 0.0,
+            modal: false,
+            asks: false,
+            focus: false,
+        }
+    }
+
+    /// In the middle of the window, `top` logical pixels below the top of its content.
+    pub fn top(top: f32) -> Self {
+        Self {
+            beside: None,
+            top,
+            ..Self::beside(Side::Below, Along::Start)
+        }
+    }
+
+    /// The roots below it take no input while it is open.
+    #[must_use]
+    pub fn modal(mut self) -> Self {
+        self.modal = true;
+        self
+    }
+
+    /// Escape and a press outside do not close it: they tell the element that declares it
+    /// ([`ActionKind::LayerLeft`]), which asks the person first.
+    #[must_use]
+    pub fn asks(mut self) -> Self {
+        self.asks = true;
+        self
+    }
+
+    /// Its first element that takes the focus takes it as it opens, unless an agent opened it.
+    #[must_use]
+    pub fn focus(mut self) -> Self {
+        self.focus = true;
+        self
+    }
+
+    fn place(self, owner: ElementId) -> Place {
+        match self.beside {
+            Some((side, along)) => Place::Beside {
+                element: owner,
+                side,
+                along,
+            },
+            None => Place::Top {
+                over: owner,
+                top: self.top,
+            },
+        }
+    }
+}
+
 /// What the interface keeps of a layer, on its root.
 pub(crate) struct Held {
     pub(crate) layer: Layer,
@@ -112,6 +187,11 @@ pub(crate) struct Held {
     /// Whether the interface opened it for itself: a tooltip, the palette of commands, the sheet of
     /// shortcuts or the notifications, whose closing tells no one.
     pub(crate) quiet: bool,
+    /// How the element that owns it declares it, for one that is declared
+    /// ([`super::Children::layer`]).
+    pub(crate) declared: Option<Opens>,
+    /// The agent that had a hand in it: that opened it, or changed what it holds.
+    pub(crate) touched: Option<Origin>,
 }
 
 impl Place {
@@ -119,7 +199,7 @@ impl Place {
     pub(crate) fn anchor(&self) -> ElementId {
         match *self {
             Self::Beside { element, .. } => element,
-            Self::At { over, .. } | Self::Floating { over, .. } => over,
+            Self::At { over, .. } | Self::Top { over, .. } | Self::Floating { over, .. } => over,
         }
     }
 }
@@ -193,6 +273,8 @@ impl Ui {
                 before,
                 focus_first,
                 quiet: false,
+                declared: None,
+                touched: by.is_agent().then_some(by),
             }));
         }
         root
@@ -233,6 +315,134 @@ impl Ui {
             held.focus_first = false;
         }
         root
+    }
+
+    /// The layer that `owner` declares under `key`, opened or kept; none where the person left it
+    /// since its builder last gave it no more.
+    pub(super) fn declare_layer(
+        &mut self,
+        owner: ElementId,
+        key: &Key,
+        opens: Opens,
+    ) -> Option<ElementId> {
+        if self.node(owner)?.left.contains(key) {
+            return None;
+        }
+        let place = opens.place(owner);
+        let by = self.interaction.origin;
+        let open = self.declared_layers(owner).into_iter();
+        let open = open
+            .into_iter()
+            .find(|&root| self.node(root).is_some_and(|node| node.key == *key));
+        if let Some(root) = open {
+            self.set_layer_place(root, place);
+            let held = self.node_mut(root)?.layer.as_mut()?;
+            held.declared = Some(opens);
+            if by.is_agent() {
+                held.touched = Some(by);
+            }
+            return Some(root);
+        }
+        let layer = Layer {
+            place,
+            modal: opens.modal,
+            dismiss: true,
+        };
+        let root = self.add_layer(key.clone(), layer, Element::container());
+        let held = self.node_mut(root)?.layer.as_mut()?;
+        held.owner = Some(owner);
+        held.declared = Some(opens);
+        held.focus_first = opens.focus;
+        self.change_state(owner, |state| state.expanded = true);
+        Some(root)
+    }
+
+    /// The layers that `owner` declares, open.
+    pub(super) fn declared_layers(&self, owner: ElementId) -> Vec<ElementId> {
+        let mut layers = self.layers();
+        layers.retain(|&root| {
+            let held = self.node(root).and_then(|node| node.layer.as_ref());
+            held.is_some_and(|held| held.owner == Some(owner) && held.declared.is_some())
+        });
+        layers
+    }
+
+    /// The builder of `owner` gave the layers `given`: the others close.
+    pub(super) fn keep_layers(&mut self, owner: ElementId, given: &[Key]) {
+        if let Some(node) = self.node_mut(owner)
+            && !node.left.is_empty()
+        {
+            node.left.retain(|key| given.contains(key));
+        }
+        for root in self.declared_layers(owner) {
+            if self.node(root).is_some_and(|node| !given.contains(&node.key)) {
+                self.close_layer(root, false);
+            }
+        }
+    }
+
+    /// `origin` acted on `id`: an agent has a hand in the layer that holds it.
+    pub(super) fn touches_layer(&mut self, id: ElementId, origin: Origin) {
+        if origin.is_agent()
+            && let Some(root) = self.root_of(id)
+            && let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut())
+        {
+            held.touched = Some(origin);
+        }
+    }
+
+    /// A key reached `t`: the nearest element around the focus that claims it is told. What an
+    /// input method composes takes every key.
+    pub(super) fn claimed_key(&mut self, t: TargetId, event: &slime_input::KeyEvent) -> bool {
+        let slime_input::Key::Named(named) = &event.logical else {
+            return false;
+        };
+        let modifiers = self.interaction.of(t).modifiers;
+        if modifiers.shift || modifiers.control || modifiers.alt || modifiers.super_key {
+            return false;
+        }
+        let Some(focus) = self.interaction.of(t).focus else {
+            return false;
+        };
+        let composes = self.node(focus).is_some_and(|node| {
+            node.field
+                .as_ref()
+                .is_some_and(|field| field.compose.is_some())
+                || node
+                    .text_view()
+                    .is_some_and(|view| view.composition.is_some())
+        });
+        if composes {
+            return false;
+        }
+        let mut at = self.node(focus).and_then(|node| node.parent);
+        let mut hand = None;
+        while let Some(id) = at {
+            let Some(node) = self.node(id) else {
+                return false;
+            };
+            if let Some(held) = node.layer.as_ref() {
+                hand = hand.or(held.touched);
+            }
+            at = node
+                .parent
+                .or_else(|| node.layer.as_ref().and_then(|held| held.owner));
+            if node.element.keys.contains(named) {
+                let root = self.root_of(id).and_then(|root| self.node(root));
+                let held = root.and_then(|node| node.layer.as_ref());
+                hand = hand.or(held.and_then(|held| held.touched));
+                let origin = hand.unwrap_or(self.interaction.origin);
+                let kind = ActionKind::Key(*named);
+                // Told in the agent's name, but not as its act: it reaches what is typed in.
+                self.interaction.actions.push(crate::action::Action {
+                    element: Some(id),
+                    kind,
+                    origin,
+                });
+                return true;
+            }
+        }
+        false
     }
 
     /// The widget that owns the layer `root`; none for one that the program opened, or a root that
@@ -413,6 +623,10 @@ impl Ui {
                 }
                 within([x, y], size, bounds)
             }
+            Place::Top { top, .. } => {
+                let x = content.x + (content.width - size[0]) / 2.0;
+                within([x, content.y + top * scale], size, content)
+            }
             Place::Floating { origin, .. } => {
                 within([origin[0] * scale, origin[1] * scale], size, content)
             }
@@ -455,8 +669,12 @@ impl Ui {
             }
             // A press on the element that a layer stands beside reaches it, which closes the
             // layer as it likes; a layer at a point or floating has no such element.
-            if let Place::Beside { element, .. } = held.layer.place
-                && hit.is_some_and(|hit| self.within(hit, element))
+            let opener = match held.layer.place {
+                Place::Beside { element, .. } => Some(element),
+                _ => held.owner.filter(|_| held.declared.is_some()),
+            };
+            if let Some(opener) = opener
+                && hit.is_some_and(|hit| self.within(hit, opener))
             {
                 continue;
             }
@@ -497,10 +715,25 @@ impl Ui {
     pub(super) fn leave_layer(&mut self, root: ElementId) -> bool {
         let layers = self.with_layers_over(root);
         let reached = layers.into_iter().all(|layer| self.agent_reaches(layer));
-        if reached {
+        let held = self.node(root).and_then(|node| node.layer.as_ref());
+        let asks = held.is_some_and(|held| held.declared.is_some_and(|opens| opens.asks));
+        if reached && asks {
+            self.tell_left(root, false);
+        } else if reached {
             self.close_layer(root, true);
         }
         reached
+    }
+
+    /// The person left the declared layer `root`: the element that declares it is told.
+    fn tell_left(&mut self, root: ElementId, closed: bool) {
+        let Some(node) = self.node(root) else {
+            return;
+        };
+        let (key, owner) = (node.key.clone(), node.layer.as_ref().and_then(|held| held.owner));
+        if owner.is_some_and(|owner| self.node(owner).is_some()) {
+            self.queue(owner, ActionKind::LayerLeft { key, closed });
+        }
     }
 
     /// Closes the layer `root` and the layers that stand over what it holds, the focus going back
@@ -542,6 +775,9 @@ impl Ui {
 
     /// What [`Ui::close_layer`] does once what is guarded waits as it must.
     fn take_layer_away(&mut self, root: ElementId, dismissed: bool) {
+        let declared = self
+            .node(root)
+            .and_then(|node| Some((node.layer.as_ref()?.declared?, node.key.clone())));
         let Some(held) = self.node_mut(root).and_then(|node| node.layer.take()) else {
             return;
         };
@@ -587,7 +823,16 @@ impl Ui {
             self.change_state(element, |state| state.expanded = false);
         }
         match held.owner {
-            Some(owner) => self.owned_layer_closed(owner),
+            Some(owner) => {
+                self.owned_layer_closed(owner);
+                if let Some((_, key)) = declared.filter(|_| dismissed)
+                    && let Some(node) = self.node_mut(owner)
+                {
+                    // The program gives it still, until it is told: it does not open again.
+                    node.left.push(key.clone());
+                    self.queue(Some(owner), ActionKind::LayerLeft { key, closed: true });
+                }
+            }
             None if dismissed => self.queue(Some(root), ActionKind::Dismissed),
             None => {}
         }

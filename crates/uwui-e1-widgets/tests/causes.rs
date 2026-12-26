@@ -416,6 +416,11 @@ fn while_the_person_types_an_agent_changes_nothing_in_that_window() {
         } else {
             assert_eq!(done, Err(Refused::PersonTyping), "{typed_in}");
         }
+        // A field says itself when the person is done: nothing more to wait for.
+        if typed_in == "field" {
+            app.ui.key(&key(Key::Named(NamedKey::Enter), Some("\r")));
+            assert_eq!(by_agent(&mut app), Ok(()));
+        }
     }
 }
 

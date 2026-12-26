@@ -407,6 +407,8 @@ fn label(children: &mut Children<'_>, key: &'static str) -> ElementId {
 /// The configurations of `kind`: what it may draw, from a reading of the code that draws it.
 pub(super) fn configurations(kind: KindName) -> Vec<Configuration> {
     match kind {
+        // What a kind of another crate reads is not in the table.
+        KindName::Behaviour => Vec::new(),
         KindName::Container => vec![
             configuration("a box holding a label", |ui, root, leaves| {
                 built(ui, root, 0, |children| {
@@ -1491,6 +1493,9 @@ fn every_kind_draws_the_leaves_that_the_table_says_it_reads() {
         .collect::<BTreeSet<_>>();
     let mut problems = Vec::new();
     for kind in KindName::ALL {
+        if kind == KindName::Behaviour {
+            continue;
+        }
         let (tried, observations) = observe(kind, &base);
         for &group in &groups {
             let drawn: Vec<&Observation> = observations

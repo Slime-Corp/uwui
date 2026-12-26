@@ -165,7 +165,9 @@ impl Ui {
         for &layer in &self.roots {
             let anchor = match self.layer_place(layer) {
                 Some(Place::Beside { element, .. }) => element,
-                Some(Place::At { over, .. } | Place::Floating { over, .. }) => over,
+                Some(
+                    Place::At { over, .. } | Place::Top { over, .. } | Place::Floating { over, .. },
+                ) => over,
                 None => continue,
             };
             if layer != root

@@ -479,6 +479,9 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
             _ => {}
         }
     }
+    if let Some(active) = meaning.active {
+        element.set_active_descendant(NodeId(active));
+    }
     let own: Vec<CustomAction> = own_actions(&meaning.actions)
         .zip(0..)
         .map(|(name, id)| CustomAction {

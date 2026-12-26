@@ -74,6 +74,8 @@ pub(super) struct Behaviours {
     check: bool,
     /// The behaviours of rows that hold a row for a person busy in it.
     holding: Vec<ElementId>,
+    /// The active rows to scroll into view at the next frame.
+    to_show: Vec<ElementId>,
     /// The siblings of one key that a message named already.
     told_again: Vec<(ElementId, Key)>,
 }
@@ -1121,7 +1123,13 @@ impl Ui {
         let input = self.interaction.of(self.input_target(list));
         let drag = input.drag.map(|(dragged, ..)| dragged);
         let mut rows = Vec::new();
-        for at in [input.focus, input.captured, drag].into_iter().flatten() {
+        // A layer open from the row, too: what it shows would close under the person.
+        let mut busy = vec![input.focus, input.captured, drag];
+        for root in self.layers() {
+            let held = self.node(root).and_then(|node| node.layer.as_ref());
+            busy.push(held.and_then(|held| held.declared.and(held.owner)));
+        }
+        for at in busy.into_iter().flatten() {
             if let Some((row, _)) = self.row_around(at, Some(list))
                 && !rows.contains(&row)
                 && self.node(row).is_some_and(|node| !node.let_go)
@@ -1254,6 +1262,38 @@ impl Ui {
             let path = self.path_text(parent).unwrap_or_default();
             tracing::warn!(%path, %key, "two siblings have one key: the second is shown under its rank");
             self.behaviours.told_again.push(told);
+        }
+    }
+
+    /// `row` is the active one of `id`, which keeps the focus, as the command chosen in the list
+    /// under a field of search: a screen reader reads it as if it had the focus, it is in the state
+    /// `selected`, and it is scrolled into view at the next frame.
+    pub fn set_active(&mut self, id: ElementId, row: Option<ElementId>) {
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        let before = std::mem::replace(&mut node.active, row);
+        if before != row {
+            self.mark_meaning(id);
+            for (each, selected) in [(before, false), (row, true)] {
+                if let Some(each) = each.filter(|&each| self.node(each).is_some()) {
+                    self.change_state(each, |state| state.selected = selected);
+                }
+            }
+        }
+        if let Some(row) = row {
+            self.behaviours.to_show.push(row);
+        }
+    }
+
+    /// Scrolls into view the active rows set since the last frame, laid out by now.
+    pub(super) fn show_active(&mut self, t: TargetId) {
+        for row in std::mem::take(&mut self.behaviours.to_show) {
+            match self.target_of(row) {
+                Some(on) if on == t => self.scroll_into_view(row),
+                Some(_) => self.behaviours.to_show.push(row),
+                None => {}
+            }
         }
     }
 

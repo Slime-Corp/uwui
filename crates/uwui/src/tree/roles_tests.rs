@@ -270,6 +270,10 @@ fn every_kind_draws_only_its_roles_colors_under_a_theme_that_gives_each_one_its_
         .collect();
     sentinels.push(as_drawn("text.selection", sentinel(theme::HIGHLIGHT)));
     for kind in KindName::ALL {
+        // What a kind of another crate reads is not in the table.
+        if kind == KindName::Behaviour {
+            continue;
+        }
         let mut seen = Vec::new();
         for configuration in configurations(kind) {
             for direction in DIRECTIONS {

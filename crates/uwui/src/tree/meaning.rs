@@ -295,6 +295,9 @@ pub struct Meaning {
     /// The part of it that shows, in pixels of the surface, as the last [`Ui::frame`] laid it out:
     /// within its clips and its root's edges; none where they hide it whole.
     pub bounds: Option<Rect>,
+    /// The number of the element that is active in it while it keeps the focus
+    /// ([`Ui::set_active`]).
+    pub active: Option<u64>,
 }
 
 /// What changed in what one target's part of the tree means since its reader last took its changes
@@ -671,8 +674,10 @@ impl Ui {
             layout::intersect(node.clip, node.rect),
         ))
         .filter(|rect| rect.width > 0.0 && rect.height > 0.0);
+        let active = node.active.and_then(|row| Some(self.node(row)?.number));
         Some(Meaning {
             id,
+            active,
             path,
             role,
             name,

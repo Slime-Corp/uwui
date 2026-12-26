@@ -147,6 +147,9 @@ impl Ui {
         }
         if matches!(kind, ActionKind::Changed(_) | ActionKind::Committed(_)) {
             self.palette_searched_by(element, origin);
+            if let Some(element) = element {
+                self.touches_layer(element, origin);
+            }
         }
         // A choice among segments is the act of the one chosen.
         let chosen = match (element, &kind) {

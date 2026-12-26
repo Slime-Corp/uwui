@@ -74,6 +74,21 @@ pub enum ActionKind {
     /// The program gave this text or number to a field that a person is typing in, and the change
     /// is not that person's: it waits until they commit, which drops it, or give up, which takes it.
     Waits(FieldValue),
+    /// A key pressed below the action's element, which claims it ([`Element::keys`]) and sees it
+    /// before what has the focus. In a layer in which an agent had a hand, the action is the
+    /// agent's: what the key runs may be what the agent put there.
+    ///
+    /// [`Element::keys`]: crate::tree::Element::keys
+    Key(slime_input::NamedKey),
+    /// The person left the layer that the action's element declares under this key
+    /// ([`Children::layer`](crate::tree::Children::layer)).
+    LayerLeft {
+        /// The layer's key.
+        key: crate::tree::Key,
+        /// Whether it closed; not where the layer asks first: it closes once the element's builder
+        /// gives it no more.
+        closed: bool,
+    },
     /// A button pressed: by the pointer, pressed and let go over it, by the keyboard, accepted
     /// while it held the focus, or by an agent.
     Press,

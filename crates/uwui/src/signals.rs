@@ -78,7 +78,6 @@ pub(crate) struct Runtime {
     owner: Cell<Id>,
     stale: RefCell<VecDeque<Id>>,
     queue: RefCell<VecDeque<Id>>,
-    root: Id,
     /// Who causes what runs now.
     cause: Cell<Origin>,
     /// The least trusted cause of what was written, or made to wait, since what waits last ran.
@@ -128,7 +127,6 @@ impl Signals {
             owner: Cell::new(root),
             stale: RefCell::default(),
             queue: RefCell::default(),
-            root,
             cause: Cell::new(Origin::Program),
             written: Cell::new(None),
             causes: Cell::new(true),
@@ -607,9 +605,10 @@ impl Runtime {
 
     fn run_tracked<R>(&self, id: Id, run: impl FnOnce() -> R) -> R {
         self.unsubscribe(id);
-        let owner = node(&self.slots.borrow(), id).and_then(|node| node.owner);
+        // What its last run made, a handler, a task or a signal, goes: each run makes its own.
+        self.clear(id);
         let observer = self.observer.replace(Some(id));
-        let outer = self.owner.replace(owner.unwrap_or(self.root));
+        let outer = self.owner.replace(id);
         let done = run();
         self.owner.set(outer);
         self.observer.set(observer);
@@ -728,15 +727,15 @@ impl Runtime {
         }
     }
 
-    fn dispose(&self, id: Id) {
-        let (owned, owner, cleanups) = {
+    /// Disposes what `id` owns, and not itself.
+    fn clear(&self, id: Id) {
+        let (owned, cleanups) = {
             let mut slots = self.slots.borrow_mut();
             let Some(node) = node_mut(&mut slots, id) else {
                 return;
             };
             (
                 std::mem::take(&mut node.owned),
-                node.owner,
                 std::mem::take(&mut node.cleanups),
             )
         };
@@ -746,6 +745,13 @@ impl Runtime {
         for cleanup in cleanups {
             cleanup();
         }
+    }
+
+    fn dispose(&self, id: Id) {
+        let Some(owner) = node(&self.slots.borrow(), id).map(|node| node.owner) else {
+            return;
+        };
+        self.clear(id);
         self.unsubscribe(id);
         let mut slots = self.slots.borrow_mut();
         if let Some(owner) = owner.and_then(|owner| node_mut(&mut slots, owner)) {

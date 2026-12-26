@@ -6,4 +6,5 @@ mod expression;
 pub mod field;
 pub mod knob;
 pub mod list;
+pub mod palette;
 pub mod timeline;

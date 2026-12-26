@@ -74,7 +74,7 @@ pub const TYPING_LASTS: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub use interact::Dragging;
 use interact::Interaction;
-pub use layer::{Along, Layer, Place, Side};
+pub use layer::{Along, Layer, Opens, Place, Side};
 #[cfg(feature = "agents")]
 pub(crate) use meaning::WaitView;
 pub use meaning::{
@@ -743,9 +743,21 @@ pub struct Element {
     /// What its value is of: the `x` of another entity is another value, though the number is the
     /// same ([`Ui::read_mark`]).
     pub value_of: Option<Key>,
+    /// The keys that it sees before what has the focus below it ([`Element::keys`]).
+    pub keys: &'static [slime_input::NamedKey],
 }
 
 impl Element {
+    /// The element, which claims `keys` pressed with no modifier while the focus is below it, or in
+    /// a layer that one below it declares: they reach the program as its
+    /// [`ActionKind::Key`](crate::action::ActionKind::Key), and not what has the focus, unless an
+    /// input method composes there.
+    #[must_use]
+    pub fn keys(mut self, keys: &'static [slime_input::NamedKey]) -> Self {
+        self.keys = keys;
+        self
+    }
+
     /// The element, whose value is that of `of`: an entity, a file.
     #[must_use]
     pub fn value_of(mut self, of: impl Into<Key>) -> Self {
@@ -1039,6 +1051,7 @@ impl Element {
             guard: None,
             runs: None,
             value_of: None,
+            keys: &[],
         }
     }
 
@@ -1445,6 +1458,10 @@ pub(crate) struct Node {
     pub(crate) gone: bool,
     /// The person removed what this row shows: nothing keeps it.
     pub(crate) let_go: bool,
+    /// The layers that it declares and that the person left, until its builder gives them no more.
+    pub(crate) left: Vec<Key>,
+    /// The element active in it while it keeps the focus ([`Ui::set_active`]).
+    pub(crate) active: Option<ElementId>,
 }
 
 /// A place in the arena.
@@ -2411,6 +2428,7 @@ impl Ui {
                 _ => {}
             }
         }
+        self.show_active(t);
         for id in std::mem::take(&mut self.scrolled) {
             match self.target_of(id) {
                 Some(on) if on == t => {
@@ -3306,6 +3324,8 @@ impl Node {
             layer: None,
             gone: false,
             let_go: false,
+            left: Vec::new(),
+            active: None,
         }
     }
 
@@ -3341,6 +3361,8 @@ pub struct Children<'a> {
     given: Vec<ElementId>,
     /// Their keys.
     keys: HashSet<Key>,
+    /// The keys of the layers given.
+    layers: Vec<Key>,
 }
 
 impl<'a> Children<'a> {
@@ -3359,7 +3381,28 @@ impl<'a> Children<'a> {
             before,
             given: Vec::new(),
             keys: HashSet::new(),
+            layers: Vec::new(),
         }
+    }
+
+    /// The element built has the layer `opens` open, named `key` among its layers, whose children
+    /// `children` gives: it stays open as long as the builder gives it, and closes with the element.
+    /// The person leaves it by Escape or a press outside, which tells the element
+    /// ([`ActionKind::LayerLeft`](crate::action::ActionKind::LayerLeft)): given again meanwhile, it
+    /// stays closed until a build gives it no more. The focus goes back as it closes.
+    pub fn layer(
+        &mut self,
+        key: impl Into<Key>,
+        opens: Opens,
+        children: impl FnOnce(&mut Children<'_>),
+    ) {
+        let key = key.into();
+        if let Some(root) = self.ui.declare_layer(self.parent, &key, opens) {
+            let mut below = Children::new(self.ui, root, self.owner);
+            children(&mut below);
+            below.finish();
+        }
+        self.layers.push(key);
     }
 
     /// Adds the child `element` under `key`, its own children given by `children`: the child of
@@ -3559,8 +3602,10 @@ impl<'a> Children<'a> {
             parent,
             before,
             mut given,
+            layers,
             ..
         } = self;
+        ui.keep_layers(parent, &layers);
         let mut removed = !before.is_empty();
         let busy = ui.busy_rows(parent);
         for (_, child) in before {

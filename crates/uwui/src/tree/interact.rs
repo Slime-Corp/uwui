@@ -835,10 +835,13 @@ impl Ui {
                 _ => {}
             }
         }
+        let half = self.half_typed(t);
         let taken = self.press_key(t, event);
-        // A character that the person typed, whoever took it: a terminal, which commits each at once,
-        // as a field.
-        if taken && event.text.as_deref().is_some_and(|text| !text.is_empty()) {
+        // What a widget says of a text under way tells when the person is done with it. A character
+        // typed in one that says nothing, a terminal, which commits each at once, counts a while.
+        if half || self.half_typed(t) {
+            self.interaction.of_mut(t).typed_at = None;
+        } else if taken && event.text.as_deref().is_some_and(|text| !text.is_empty()) {
             self.interaction.of_mut(t).typed_at = Some(self.now);
         }
         // The element that the keys gave the focus shows its tooltip.
@@ -970,7 +973,7 @@ impl Ui {
             return true;
         }
         // The palette's field chooses among the commands found by the arrows and Enter.
-        if self.palette_key(t, event) {
+        if self.claimed_key(t, event) || self.palette_key(t, event) {
             return true;
         }
         let modal = !self.interaction.of(t).modals.is_empty();
@@ -1141,7 +1144,13 @@ impl Ui {
     /// them, which close first, and the tooltip. Gives whether such a place is open, the key taken
     /// then.
     fn next_root(&mut self, t: TargetId, back: bool) -> bool {
-        while self.dismiss_top(t) {}
+        // One that asks first stays.
+        loop {
+            let open = self.layers().len();
+            if !self.dismiss_top(t) || self.layers().len() == open {
+                break;
+            }
+        }
         let tooltip = self.interaction.of(t).tooltip;
         let places: Vec<(ElementId, ElementId)> = self
             .roots_on(t)
@@ -1358,6 +1367,8 @@ impl Ui {
             ActionKind::Intent(intent) => self.move_focus(t, intent),
             // The host's alone ([`Ui::resumed`]): nothing that a person or an agent does.
             ActionKind::Resumed { .. } => {}
+            // Told by the interface alone.
+            ActionKind::Key(_) | ActionKind::LayerLeft { .. } => {}
         }
     }
 
@@ -1487,13 +1498,15 @@ impl Ui {
     /// interface keeps its focus from an agent ([`Ui::as_origin`]), and the program, what would take
     /// the field away.
     ///
-    /// A character typed in the last five seconds counts too, whatever took it: a terminal, which
-    /// commits each at once, says nothing of its own.
+    /// A character typed in the last five seconds counts too where the widget that took it says
+    /// nothing of a text under way: a terminal, which commits each at once.
     pub fn typing_in(&self, target: TargetId) -> bool {
         let typed = self.interaction.of(target).typed_at;
-        if typed.is_some_and(|at| self.now < at + super::TYPING_LASTS) {
-            return true;
-        }
+        typed.is_some_and(|at| self.now < at + super::TYPING_LASTS) || self.half_typed(target)
+    }
+
+    /// Whether what has the focus of `target` says that a text is under way there.
+    fn half_typed(&self, target: TargetId) -> bool {
         let focus = self.focus_in(target).and_then(|focus| self.node(focus));
         focus.is_some_and(|node| {
             node.field
