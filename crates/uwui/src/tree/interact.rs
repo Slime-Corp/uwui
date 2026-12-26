@@ -1098,6 +1098,10 @@ impl Ui {
     /// Gives the first element below `root`, which `by` opened, that `by` may give the focus to, the
     /// focus.
     pub(super) fn focus_first_of(&mut self, t: TargetId, root: ElementId, by: Origin) {
+        // What an agent opened takes no focus: nothing of it falls under the person's next key.
+        if by.is_agent() {
+            return;
+        }
         self.as_origin(by, |ui| {
             let mut below = ui.focusables(root).into_iter();
             if let Some(first) = below.find(|&id| ui.agent_reaches(id)) {
@@ -1458,7 +1462,14 @@ impl Ui {
     /// once, never counts. What a program does for an agent then leaves that field as it is: the
     /// interface keeps its focus from an agent ([`Ui::as_origin`]), and the program, what would take
     /// the field away.
+    ///
+    /// A character typed in the last five seconds counts too, whatever took it: a terminal, which
+    /// commits each at once, says nothing of its own.
     pub fn typing_in(&self, target: TargetId) -> bool {
+        let typed = self.interaction.of(target).typed_at;
+        if typed.is_some_and(|at| self.now < at + super::TYPING_LASTS) {
+            return true;
+        }
         let focus = self.focus_in(target).and_then(|focus| self.node(focus));
         focus.is_some_and(|node| {
             node.field

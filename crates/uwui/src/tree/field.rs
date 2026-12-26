@@ -531,7 +531,8 @@ impl Ui {
             return false;
         };
         if node.living.is_some() {
-            return self
+            return self.may_ask(id, "set_value").is_ok()
+                && self
                 .behaviour_act(id, &crate::behaviour::Act::SetValue(text))
                 .is_ok();
         }

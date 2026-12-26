@@ -635,7 +635,11 @@ impl Ui {
             matches!(
                 node.element.kind,
                 Kind::Button { .. } | Kind::MenuItem { .. }
-            )
+            ) || node
+                .element
+                .kind
+                .behaviour()
+                .is_some_and(|behaviour| behaviour.0.kind().press)
         })
     }
 

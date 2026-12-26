@@ -1187,7 +1187,7 @@ impl Field {
         let end = inside.x + inside.width;
         if self.is_search() {
             let inset = size * 0.3;
-            let mut mark = |cx: &mut DrawCx<'_>, glyph: &str, place: Rect| {
+            let mark = |cx: &mut DrawCx<'_>, glyph: &str, place: Rect| {
                 if !cx.icon(glyph, place, size, control.mark) {
                     let dot = Rect::new(
                         place.x + inset,

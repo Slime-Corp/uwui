@@ -513,6 +513,11 @@ fn an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in() {
     assert_eq!(committed[0].0, Origin::Person);
     assert!(committed[0].1.contains("56"), "{committed:?}");
     ui.as_origin(agent, |ui| ui.set_focus(Some(beside)));
+    assert_eq!(ui.focus(), None, "a character typed a moment ago");
+    let later = crate::time::Instant::from_nanos(6_000_000_000);
+    ui.set_frame_shown(TargetId::MAIN, crate::time::FrameShown::simulated(later));
+    ui.frame(TargetId::MAIN);
+    ui.as_origin(agent, |ui| ui.set_focus(Some(beside)));
     assert_eq!(ui.focus(), Some(beside), "done with the field");
     run(&mut ui, "view.move", &moving, None, AGENT).expect("done with the field");
 }

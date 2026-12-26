@@ -12,7 +12,7 @@ use slime_input::{CursorShape, KeyEvent};
 
 use super::{ElementId, Key, Kind, Node, Ui};
 use crate::Rect;
-use crate::action::{ActionKind, Origin};
+use crate::action::ActionKind;
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Event, Facts, GivenCx, Handled, InputCx, LaidCx,
     Meant, MeaningCx, Measured, MeasureCx, MountCx, Reads, Refused, Room, RowsTable, ShownText,
@@ -69,8 +69,6 @@ pub(super) struct Behaviours {
     touched: Vec<ElementId>,
     /// Those that asked to be woken.
     waking: Vec<ElementId>,
-    /// Those that drew by the clock at the last frame.
-    clocked: Vec<ElementId>,
     calls: Calls,
     /// Whether each frame makes everything again beside itself, and compares.
     check: bool,
@@ -438,13 +436,13 @@ impl Ui {
         .unwrap_or(Err(Refused::Unavailable))
     }
 
-    /// Asks `id`'s behaviour for its action `name`, in the name of who the interface acts for: a
-    /// screen reader's request is the person's, an agent's its own ([`Ui::as_origin`]).
+    /// Whether the origin of what the interface does now may ask `id`'s behaviour for its action
+    /// `name`: a kind's actions are the person's but those that it declares for agents.
     ///
     /// # Errors
     ///
-    /// [`Refused`], which says why: nothing was done.
-    pub fn ask(&mut self, id: ElementId, name: &str) -> Result<(), Refused> {
+    /// [`Refused`], which says why not.
+    pub(super) fn may_ask(&self, id: ElementId, name: &str) -> Result<(), Refused> {
         let spec = self
             .node(id)
             .and_then(|node| node.element.kind.behaviour())
@@ -457,13 +455,65 @@ impl Ui {
             if !spec.agents || self.kept_from_agents(id) {
                 return Err(Refused::ThePersons);
             }
-            if self.person_types(self.input_target(id)) {
+            if self.typing_in(self.input_target(id)) {
                 return Err(Refused::PersonTyping);
             }
         }
         if !self.may_change(id) {
             return Err(Refused::ThePersons);
         }
+        Ok(())
+    }
+
+    /// What an agent that reads `id` now is given with its answer, and gives back with what it asks
+    /// ([`Ui::as_read`]): it changes with the element's role, name, value, what that value is of
+    /// ([`Element::value_of`](super::Element::value_of)) and its states but those of the pointer
+    /// and the focus. None for an element that does not show.
+    pub fn read_mark(&self, id: ElementId) -> Option<u64> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let meaning = self.meaning_of(id)?;
+        let node = self.node(id)?;
+        let moves = self.meant(id).is_some_and(|meant| meant.moves);
+        let state = meaning.state;
+        let mut hasher = DefaultHasher::new();
+        (id.index, id.generation, meaning.role, &meaning.name).hash(&mut hasher);
+        (!moves).then_some(&meaning.value).hash(&mut hasher);
+        (&node.element.value_of).hash(&mut hasher);
+        (
+            state.shows_disabled(),
+            state.checked,
+            state.expanded,
+            state.selected,
+        )
+            .hash(&mut hasher);
+        Some(hasher.finish())
+    }
+
+    /// Does `act` on `id` if what it means is still what `mark` was given of.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::Changed`] when it changed: who asks reads again.
+    pub fn as_read<R>(
+        &mut self,
+        id: ElementId,
+        mark: u64,
+        act: impl FnOnce(&mut Self) -> R,
+    ) -> Result<R, Refused> {
+        if self.read_mark(id) != Some(mark) {
+            return Err(Refused::Changed);
+        }
+        Ok(act(self))
+    }
+
+    /// Asks `id`'s behaviour for its action `name`, in the name of who the interface acts for: a
+    /// screen reader's request is the person's, an agent's its own ([`Ui::as_origin`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], which says why: nothing was done.
+    pub fn ask(&mut self, id: ElementId, name: &str) -> Result<(), Refused> {
+        self.may_ask(id, name)?;
         self.behaviour_act(id, &Act::Named(name))
     }
 
@@ -817,6 +867,7 @@ impl Ui {
             {
                 faults.push(format!("{path}: drawn otherwise once made again"));
             }
+            faults.extend(self.leaks(id).map(|how| format!("{path}: {how}")));
             let rooms = self
                 .node(id)
                 .and_then(|node| node.living.as_ref()?.measured.as_ref())
@@ -836,6 +887,27 @@ impl Ui {
             }
         }
         assert!(faults.is_empty(), "kept what changed: {}", faults.join("; "));
+    }
+
+    /// How `id` shows the secret that it holds, if it does: a drawing or a meaning that holds more
+    /// of it than its mask. One of less than four characters says too little to tell.
+    fn leaks(&self, id: ElementId) -> Option<&'static str> {
+        let node = self.node(id)?;
+        let view = node.text_view().filter(|view| view.secret)?;
+        if view.text.chars().count() < 4 {
+            return None;
+        }
+        let drawn = node.living.as_ref()?.primitives.iter().any(|(primitive, _)| {
+            matches!(primitive, Primitive::Text(text) if text.layout.text().contains(&*view.text))
+        });
+        let meant = self.meant(id)?;
+        let mut said = [&meant.name, &meant.value, &meant.placeholder].into_iter().flatten();
+        if drawn {
+            Some("draws its secret")
+        } else {
+            said.any(|said| said.contains(&*view.text))
+                .then_some("says its secret")
+        }
     }
 
     /// The behaviour of `node`, which left the tree, is told so; what it tells the program goes
@@ -873,22 +945,6 @@ impl Ui {
     pub(super) fn behaviour_left(&mut self, id: ElementId) {
         self.commit(id);
         self.behaviour_input(id, &Event::FocusLost);
-    }
-
-    /// Whether the person is at work on `t`, which an agent then only scrolls.
-    pub(super) fn person_types(&self, t: TargetId) -> bool {
-        self.typing_in(t)
-            || self
-                .interaction
-                .of(t)
-                .typed_at
-                .is_some_and(|at| self.now < at + super::TYPING_LASTS)
-    }
-
-    /// Whether what the interface does now may change `id`, the person typing or not
-    /// ([`Origin::Agent`]).
-    pub(super) fn agent_waits(&self, id: ElementId, origin: Origin) -> bool {
-        origin.is_agent() && self.person_types(self.input_target(id))
     }
 
     // Rows.

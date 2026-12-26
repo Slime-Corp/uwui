@@ -708,9 +708,19 @@ pub struct Element {
     /// The action that a press of it runs ([`Element::runs`]); `None` for an element whose press
     /// the program reads itself.
     pub runs: Option<Box<Call>>,
+    /// What its value is of: the `x` of another entity is another value, though the number is the
+    /// same ([`Ui::read_mark`]).
+    pub value_of: Option<Key>,
 }
 
 impl Element {
+    /// The element, whose value is that of `of`: an entity, a file.
+    #[must_use]
+    pub fn value_of(mut self, of: impl Into<Key>) -> Self {
+        self.value_of = Some(of.into());
+        self
+    }
+
     /// An element whose code `behaviour` is, uwui's or anyone's ([`crate::behaviour`]).
     pub fn behaviour(behaviour: impl crate::behaviour::Behaviour) -> Self {
         Self::of(Kind::Behaviour(crate::behaviour::AnyBehaviour::new(
@@ -996,6 +1006,7 @@ impl Element {
             pane: false,
             guard: None,
             runs: None,
+            value_of: None,
         }
     }
 
@@ -2054,6 +2065,22 @@ impl Ui {
             self.changed_on(drawn_on);
             self.update_rows(id);
         }
+    }
+
+    /// Gives the label `id` the text `text` without its builder run again: what a signal that a
+    /// label shows does. Nothing happens for an element that is no label.
+    pub fn change_text(&mut self, id: ElementId, text: impl Into<String>) {
+        let text = text.into();
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        match &mut node.element.kind {
+            Kind::Label(held) if *held != text => *held = text,
+            _ => return,
+        }
+        self.mark_paint(id);
+        self.mark_layout(id);
+        self.mark_meaning(id);
     }
 
     /// The state of `id`.

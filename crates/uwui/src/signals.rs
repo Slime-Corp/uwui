@@ -1,6 +1,9 @@
 //! Signals, brought from the prototypes of the branch `m6d1c-bench` and given what E1's contract
-//! asks: every write notes who caused it, and what a change wakes, a memo, a binding, a task or a
-//! timer, runs under the least trusted of the causes that woke it.
+//! asks: every write notes who caused it, and what waits, the memos and the bindings, runs under the
+//! least trusted cause of all that was written since anything last ran. The rule asks nothing of
+//! which signal a binding reads: one that was not run yet, or that reads another signal than
+//! before, follows no change of it, and would run an agent's under the person's name. What one
+//! cause did runs before another's begins, so that they seldom meet. A task keeps its own.
 //!
 //! One thread, one graph for each program ([`Signals`]). A read inside a memo or a binding
 //! subscribes it; a signal that changes marks its memos stale and queues its bindings, which
@@ -55,8 +58,6 @@ struct Node {
     queued: bool,
     /// Moves at each change of its value.
     version: u64,
-    /// The least trusted of the causes that woke it since it last ran.
-    cause: Option<Origin>,
     /// The elements whose drawing, measure or meaning read it, each with its interface's number.
     watchers: Vec<(u64, ElementId)>,
     /// Where it was made, which a read of it once it is gone tells.
@@ -80,6 +81,8 @@ pub(crate) struct Runtime {
     root: Id,
     /// Who causes what runs now.
     cause: Cell<Origin>,
+    /// The least trusted cause of what was written, or made to wait, since what waits last ran.
+    written: Cell<Option<Origin>>,
     /// Whether causes are carried: turned off only to measure what they cost.
     causes: Cell<bool>,
     /// The elements whose reads changed, for their interfaces' next frames.
@@ -127,6 +130,7 @@ impl Signals {
             queue: RefCell::default(),
             root,
             cause: Cell::new(Origin::Program),
+            written: Cell::new(None),
             causes: Cell::new(true),
             told: RefCell::default(),
             handlers: RefCell::default(),
@@ -176,6 +180,8 @@ impl Signals {
                 left.push(action);
                 continue;
             }
+            // What another cause left waiting runs first, in its own name.
+            self.enter(|| self.0.turn_to(action.origin, ui));
             for handler in handlers {
                 self.caused_by(action.origin, || {
                     ui.as_origin(action.origin, |ui| handler(ui, &action));
@@ -191,7 +197,7 @@ impl Signals {
         self.enter(|| {
             self.0.tasks.advance(now);
             loop {
-                let polled = self.0.poll_tasks();
+                let polled = self.0.poll_tasks(ui);
                 let ran = self.0.flush(ui);
                 if !polled && !ran {
                     break;
@@ -324,8 +330,8 @@ impl<T: 'static> Signal<T> {
                 .downcast_mut()
                 .expect("a value of its type"),
         );
-        let cause = runtime.cause.get();
-        runtime.changed(self.id, cause);
+        runtime.wrote(runtime.cause.get());
+        runtime.changed(self.id);
     }
 
     /// Gives it `value`: nothing runs where it is the one that it holds.
@@ -385,7 +391,7 @@ pub fn effect(run: impl FnMut(&mut Ui) + 'static) {
         Location::caller(),
     );
     node.queued = true;
-    node.cause = Some(runtime.cause.get());
+    runtime.wrote(runtime.cause.get());
     let id = runtime.insert(node);
     runtime.queue.borrow_mut().push_back(id);
 }
@@ -611,7 +617,7 @@ impl Runtime {
     }
 
     fn work_out(&self, id: Id) {
-        let (compute, cause) = {
+        let compute = {
             let mut slots = self.slots.borrow_mut();
             let Some(node) = node_mut(&mut slots, id) else {
                 return;
@@ -620,19 +626,31 @@ impl Runtime {
             let Kind::Memo(compute) = &node.kind else {
                 return;
             };
-            (Rc::clone(compute), node.cause.take())
+            Rc::clone(compute)
         };
         self.runs.set(self.runs.get() + 1);
-        let cause = cause.unwrap_or(self.cause.get());
-        if self.under(cause, || self.run_tracked(id, || compute())) {
-            self.changed(id, cause);
+        if self.run_tracked(id, || compute()) {
+            self.changed(id);
         }
     }
 
-    /// Tells what reads `id` that it changed by `cause`: its memos are stale, its bindings wait to
+    /// Notes that `cause` wrote something, or made something wait.
+    fn wrote(&self, cause: Origin) {
+        let least = |before: Origin| before.least(cause);
+        self.written
+            .set(Some(self.written.get().map_or(cause, least)));
+    }
+
+    /// `cause` is about to act: what another one left waiting runs first.
+    fn turn_to(&self, cause: Origin, ui: &mut Ui) {
+        if self.written.get().is_some_and(|written| written != cause) {
+            self.flush(ui);
+        }
+    }
+
+    /// Tells what reads `id` that it changed: its memos are stale, its bindings wait to
     /// run, and the elements that read it are checked at their next frame.
-    fn changed(&self, id: Id, cause: Origin) {
-        let causes = self.causes.get();
+    fn changed(&self, id: Id) {
         let mut slots = self.slots.borrow_mut();
         let Some(node) = node_mut(&mut slots, id) else {
             return;
@@ -645,9 +663,6 @@ impl Runtime {
             let Some(node) = node_mut(&mut slots, subscriber) else {
                 continue;
             };
-            if causes {
-                node.cause = Some(node.cause.map_or(cause, |before| before.least(cause)));
-            }
             match node.kind {
                 Kind::Memo(_) if !node.stale => {
                     node.stale = true;
@@ -668,7 +683,12 @@ impl Runtime {
     /// Runs what waits, the memos first, until nothing does; gives whether anything ran.
     fn flush(&self, ui: &mut Ui) -> bool {
         let mut ran = false;
+        let mut cause = self.written.take().unwrap_or(Origin::Program);
         loop {
+            // What runs may write in another's name.
+            if let Some(written) = self.written.take() {
+                cause = cause.least(written);
+            }
             let memo = self.stale.borrow_mut().pop_front();
             if let Some(memo) = memo {
                 if node(&self.slots.borrow(), memo).is_some_and(|node| node.stale) {
@@ -680,7 +700,7 @@ impl Runtime {
             let Some(binding) = self.queue.borrow_mut().pop_front() else {
                 return ran;
             };
-            let (run, cause) = {
+            let run = {
                 let mut slots = self.slots.borrow_mut();
                 let Some(node) = node_mut(&mut slots, binding) else {
                     continue;
@@ -689,17 +709,18 @@ impl Runtime {
                 let Kind::Binding(run) = &node.kind else {
                     continue;
                 };
-                (Rc::clone(run), node.cause.take())
+                Rc::clone(run)
             };
             ran = true;
             self.runs.set(self.runs.get() + 1);
-            match cause {
-                Some(cause) if self.causes.get() => self.under(cause, || {
+            if self.causes.get() {
+                self.under(cause, || {
                     ui.as_origin(cause, |ui| {
                         self.run_tracked(binding, || (run.borrow_mut())(ui));
                     });
-                }),
-                _ => self.run_tracked(binding, || (run.borrow_mut())(ui)),
+                });
+            } else {
+                self.run_tracked(binding, || (run.borrow_mut())(ui));
             }
         }
     }
@@ -733,7 +754,7 @@ impl Runtime {
         self.free.borrow_mut().push(id.index);
     }
 
-    fn poll_tasks(self: &Rc<Self>) -> bool {
+    fn poll_tasks(self: &Rc<Self>, ui: &mut Ui) -> bool {
         let mut polled = false;
         while let Ok(id) = self.tasks.ready.try_recv() {
             let taken = {
@@ -750,6 +771,7 @@ impl Runtime {
                 continue;
             };
             polled = true;
+            self.turn_to(cause, ui);
             let outer = self.owner.replace(owner);
             let before = self.cause.replace(cause);
             let done = future
@@ -796,7 +818,6 @@ impl Node {
             stale: false,
             queued: false,
             version: 0,
-            cause: None,
             watchers: Vec::new(),
             made,
         }

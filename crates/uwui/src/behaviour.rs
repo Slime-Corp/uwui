@@ -886,6 +886,7 @@ pub(crate) struct Meant {
     pub(crate) value: Option<String>,
     pub(crate) range: Option<ValueRange>,
     pub(crate) placeholder: Option<String>,
+    pub(crate) moves: bool,
 }
 
 /// What [`Behaviour::meaning`] reaches, no size nor drawing among it.
@@ -918,6 +919,12 @@ impl MeaningCx<'_> {
     /// Its value; a [`Text`]'s is its text.
     pub fn value(&mut self, value: impl Into<String>) {
         self.meant.value = Some(value.into());
+    }
+
+    /// Its value moves by itself, a song's position: it does not count as changed for who asks an
+    /// action of what it read ([`Ui::as_read`](crate::tree::Ui::as_read)).
+    pub fn moves_alone(&mut self) {
+        self.meant.moves = true;
     }
 
     /// The bounds and the step of its value.

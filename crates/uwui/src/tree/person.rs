@@ -204,6 +204,9 @@ impl Ui {
     /// for the person, once its half second has passed, which the window's focus does not count
     /// again for one of a root that takes a right away.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
+        if origin.is_agent() && self.typing_in(self.input_target(id)) {
+            return false;
+        }
         let mut guards = self.guards_of(id).peekable();
         if guards.peek().is_some() {
             let acts = |guard: &Guard| {
