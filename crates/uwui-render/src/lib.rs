@@ -62,6 +62,9 @@ pub struct UiStats {
     pub missing_images: usize,
     /// The memory that the atlas's pages take.
     pub atlas_bytes: u64,
+    /// What each part of the draw took of the CPU: the glyphs looked up, the canvas filled, and its
+    /// items written and its pass recorded.
+    pub cpu: [std::time::Duration; 3],
 }
 
 impl UiRenderer {
@@ -98,6 +101,12 @@ impl UiRenderer {
         })
     }
 
+    /// Draws nothing out of `area` from now on, `[x, y, width, height]` in pixels of the target; none
+    /// for the whole target.
+    pub fn draw_in(&mut self, area: Option<[u32; 4]>) {
+        self.canvas.draw_in(area);
+    }
+
     /// Records `list`, drawn over what `target` holds, or over its window's color where it draws a
     /// window ([`DisplayList::window`]), into `context`'s encoder, through its
     /// canvas ([`CanvasRenderer::draw`]): its texts' glyphs from the atlas, rasterized with `fonts`,
@@ -127,6 +136,11 @@ impl UiRenderer {
     ) -> Result<UiStats, Error> {
         // The atlas first, which rasterizes and writes what the texts lack, then the canvas, which
         // reads its pages.
+        let mut since = std::time::Instant::now();
+        let mut lap = || {
+            let now = std::time::Instant::now();
+            now - std::mem::replace(&mut since, now)
+        };
         self.atlas.begin();
         let mut placed = Placed::default();
         let mut places = Vec::new();
@@ -146,6 +160,7 @@ impl UiRenderer {
             }
         }
         let looked_up = places.len();
+        let looking = lap();
         let atlas = &self.atlas;
         let mut canvas = Canvas::new();
         // The images that the canvas's quads name by their index: the atlas's pages, then those
@@ -271,7 +286,9 @@ impl UiRenderer {
                 _ => {}
             }
         }
+        let filling = lap();
         let canvas_stats = self.canvas.draw(context, &canvas, &canvas_images, target)?;
+        let drawing = lap();
         Ok(UiStats {
             canvas: canvas_stats,
             looked_up,
@@ -280,6 +297,7 @@ impl UiRenderer {
             left_out_glyphs: placed.left_out,
             missing_images,
             atlas_bytes: atlas.bytes(),
+            cpu: [looking, filling, drawing],
         })
     }
 

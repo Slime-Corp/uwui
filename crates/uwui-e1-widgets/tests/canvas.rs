@@ -2,16 +2,20 @@
 //! agent reach of them, what a sheet sets of them, and a clip dragged while its box moves.
 
 use std::rc::Rc;
+use std::task::Waker;
 
 use slime_color::LinearColor;
 use slime_input::{ButtonState, MouseButton};
 use uwui::Rect;
 use uwui::action::{ActionKind, FieldValue, Origin};
+use uwui::behaviour::{Behaviour, Boxed, DrawCx, KindSpec, MeaningCx, MountCx, World};
 use uwui::display::Primitive;
 use uwui::host::{Person, TargetId, TargetSize};
-use uwui::style::Dimension;
+use uwui::signals::{self, Signal, Signals};
+use uwui::style::{Dimension, FlexDirection, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
+use uwui::time::Instant;
 use uwui::tree::{Element, ElementAction, ElementId, Key, RootSettings, Ui, ValueRange};
 use uwui_accesskit::ScreenReaderTree;
 use uwui_accesskit::accesskit::{
@@ -437,4 +441,69 @@ fn what_an_element_of_a_foreign_kind_takes_is_read_as_any_others() {
     let knob = app.ui.meaning_of(app.id("knob")).expect("shown");
     assert!(knob.actions.contains(&ElementAction::Own("reset")));
     assert!(knob.actions.contains(&ElementAction::SetValue));
+}
+
+/// A light that a signal moves in its box.
+#[derive(Clone, Debug, PartialEq)]
+struct Indicator {
+    at: Signal<f32>,
+}
+
+static INDICATOR: KindSpec = KindSpec::new("test.indicator");
+
+impl Behaviour for Indicator {
+    type State = ();
+    const KIND: &'static KindSpec = &INDICATOR;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
+        let (content, at) = (cx.content(), cx.read(self.at));
+        let bar = Rect::new(content.x + at, content.y, 10.0, content.height);
+        cx.fill(bar, 0.0, RED);
+    }
+
+    fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
+        cx.role(uwui::tree::Role::ProgressIndicator);
+    }
+}
+
+#[test]
+fn an_indicator_that_moves_draws_one_element_and_sends_what_shows() {
+    let mut app = App::new();
+    let signals = Signals::new(Waker::noop().clone());
+    let at = signals.enter(|| signals::signal(0.0));
+    let root = app.root;
+    app.ui.build(root, 1_000, |children| {
+        let sized = |s: StyleBuilder| {
+            s.width(Dimension::Pixels(100.0))
+                .height(Dimension::Pixels(10.0))
+                .shrink(0.0)
+        };
+        children.add("indicator", Element::behaviour(Indicator { at }).style(sized), |_| {});
+        let panel = Element::scroll().style(|s| {
+            s.direction(FlexDirection::Column)
+                .width(Dimension::Pixels(100.0))
+                .height(Dimension::Pixels(100.0))
+        });
+        children.add("panel", panel, |children| {
+            for row in 0..200_u64 {
+                children.add(row, Element::label("A row").style(sized), |_| {});
+            }
+        });
+    });
+    signals.enter(|| app.ui.frame(MAIN));
+    app.ui.take_calls();
+    for step in 1..4 {
+        signals.enter(|| at.set(step as f32));
+        signals.update(&mut app.ui, Instant::from_nanos(step));
+        let (list, stats) = signals.enter(|| app.ui.frame(MAIN));
+        assert_eq!((stats.painted, stats.layouts, stats.styled), (1, 0, 0));
+        assert!(list.items().len() < 20, "{} items sent", list.items().len());
+        let bars = list.items().iter().filter_map(|item| match &item.primitive {
+            Primitive::Box(drawn) if drawn.fill == RED => Some(drawn.rect.x),
+            _ => None,
+        });
+        assert_eq!(bars.collect::<Vec<_>>(), [step as f32]);
+    }
 }

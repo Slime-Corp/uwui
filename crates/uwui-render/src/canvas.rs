@@ -882,9 +882,16 @@ pub struct CanvasRenderer {
     /// times through a channel.
     timer: Option<Mutex<Timer>>,
     warned_of_items: bool,
+    /// The part of the target drawn, in pixels; none for all of it.
+    area: Option<[u32; 4]>,
 }
 
 impl CanvasRenderer {
+    /// Draws nothing out of `area` from now on; none for the whole target.
+    pub fn draw_in(&mut self, area: Option<[u32; 4]>) {
+        self.area = area;
+    }
+
     /// What draws canvases into targets of `format`, with `device`, its embedded shader,
     /// [`SHADER`], compiled; `queue` writes its first values. Its passes are timed where the device
     /// has wgpu's `TIMESTAMP_QUERY`. It keeps its items in a storage buffer where the device's
@@ -995,6 +1002,7 @@ impl CanvasRenderer {
             }
         };
         Ok(Self {
+            area: None,
             frame_layout,
             image_layout,
             pipeline_layout,
@@ -1281,6 +1289,9 @@ impl CanvasRenderer {
                     multiview_mask: None,
                 });
             pass.set_bind_group(0, &frame_group, &[]);
+            if let Some([x, y, width, height]) = self.area {
+                pass.set_scissor_rect(x, y, width, height);
+            }
             for ((range, _), group) in batches.iter().zip(&groups) {
                 pass.set_pipeline(match &self.replacing {
                     Some(replacing) if range.start < canvas.replacing => replacing,

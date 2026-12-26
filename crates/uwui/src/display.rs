@@ -135,7 +135,7 @@ impl Primitive {
     /// The rectangle it covers, in pixels, before its clip: a box's, the box that casts a shadow,
     /// without the blur that spreads past it, the box that a text's glyphs lie in, empty for an
     /// empty text, an image's.
-    pub(crate) fn bounds(&self) -> Rect {
+    pub fn bounds(&self) -> Rect {
         match self {
             Self::Box(primitive) => primitive.rect,
             Self::Shadow(primitive) => primitive.rect,
