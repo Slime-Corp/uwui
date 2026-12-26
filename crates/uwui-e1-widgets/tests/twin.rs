@@ -134,7 +134,10 @@ impl Twins {
                 .iter()
                 .map(|item| (item.primitive.clone(), item.clip))
                 .collect();
-            let meaning = ui.meaning_of(id).expect("shown");
+            let mut meaning = ui.meaning_of(id).expect("shown");
+            // Giving up what was typed, which uwui's field cannot do.
+            let own = uwui::tree::ElementAction::Own("revert");
+            meaning.actions.retain(|action| *action != own);
             let mut outputs = ui.outputs(TargetId::MAIN);
             outputs.cursor = None;
             self.carets[at] = outputs.input_area.take().or(self.carets[at]);
