@@ -102,7 +102,7 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
     }
 
     /// It leaves the tree: what the person typed and did not commit is told a last time.
-    fn unmount(&self, state: Self::State, cx: &mut ActCx<'_>) {
+    fn unmount(&self, state: &mut Lent<'_, Self::State>, cx: &mut ActCx<'_>) {
         let _ = (state, cx);
     }
 }
@@ -1221,7 +1221,7 @@ pub(crate) trait Erased: fmt::Debug {
         act: &Act<'_>,
         cx: &mut ActCx<'_>,
     ) -> Result<(), Refused>;
-    fn unmount(&self, state: StateBox, cx: &mut ActCx<'_>);
+    fn unmount(&self, state: &mut dyn Any, cx: &mut ActCx<'_>);
 }
 
 fn state<B: Behaviour>(state: &dyn Any) -> &B::State {
@@ -1284,9 +1284,8 @@ impl<B: Behaviour> Erased for B {
     ) -> Result<(), Refused> {
         Behaviour::act(self, &mut lent::<B>(state, written), act, cx)
     }
-    fn unmount(&self, state: StateBox, cx: &mut ActCx<'_>) {
-        let state = state.downcast().expect("the state of its behaviour");
-        Behaviour::unmount(self, *state, cx);
+    fn unmount(&self, state: &mut dyn Any, cx: &mut ActCx<'_>) {
+        Behaviour::unmount(self, &mut lent::<B>(state, &mut false), cx);
     }
 }
 

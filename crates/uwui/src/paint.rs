@@ -350,6 +350,15 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
             within.push(group);
             stack.push((id, Step::Leave(list.enter_group(Some(group))), opacity));
         }
+        // The pointer passes through a tooltip.
+        let layered = node.root.is_some() && !ui.is_tooltip(id);
+        let takes = layered || (node.element.kind.takes_pointer() && !node.state.shows_disabled());
+        if takes {
+            let shown = crate::layout::intersect(node.clip, node.rect);
+            if shown.width > 0.0 && shown.height > 0.0 {
+                list.tell_box(id, node.rect, shown);
+            }
+        }
         for (primitive, own) in &node.primitives {
             let clip = match own {
                 Some(own) => Some(snap(crate::layout::intersect(node.clip, *own))),

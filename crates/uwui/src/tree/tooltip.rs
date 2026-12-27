@@ -65,6 +65,13 @@ impl Ui {
         self.interaction.of(t).rest.on
     }
 
+    /// Whether `root` is a tooltip, which the pointer passes through.
+    pub(crate) fn is_tooltip(&self, root: ElementId) -> bool {
+        self.interaction
+            .targets()
+            .any(|each| self.interaction.of(each).tooltip == Some(root))
+    }
+
     /// The pointer pressed on `t`, or a key went down: its tooltip goes, and resting where the
     /// pointer is shows it no more. Gives whether one showed.
     pub(super) fn input_hides_tooltip(&mut self, t: TargetId) -> bool {

@@ -99,6 +99,51 @@ pub(crate) struct Runtime {
     runs: Cell<usize>,
 }
 
+/// A value put in a cell for as long as this lasts, a panic's unwinding included: then what was
+/// there is back.
+struct Put<'a, T: Copy>(&'a Cell<T>, T);
+
+impl<'a, T: Copy> Put<'a, T> {
+    fn new(cell: &'a Cell<T>, value: T) -> Self {
+        Self(cell, cell.replace(value))
+    }
+}
+
+impl<T: Copy> Drop for Put<'_, T> {
+    fn drop(&mut self) {
+        self.0.set(self.1);
+    }
+}
+
+impl Runtime {
+    /// Drops what the program and its widgets left in the graph, each apart; gives how many
+    /// panicked.
+    fn let_go(&mut self) -> usize {
+        use crate::tree::let_go;
+        let mut panicked = 0;
+        for task in self.tasks.slots.get_mut() {
+            panicked += usize::from(let_go(task.future.take()));
+        }
+        for slot in self.slots.get_mut() {
+            let Some(node) = slot.node.take() else {
+                continue;
+            };
+            panicked += usize::from(let_go(node.kind)) + usize::from(let_go(node.value));
+            panicked += (node.cleanups.into_iter().map(let_go).map(usize::from)).sum::<usize>();
+        }
+        for (_, handlers) in self.handlers.get_mut().drain() {
+            panicked += (handlers.into_iter().map(let_go).map(usize::from)).sum::<usize>();
+        }
+        panicked
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        self.let_go();
+    }
+}
+
 thread_local! {
     static CURRENT: RefCell<Option<Rc<Runtime>>> = const { RefCell::new(None) };
 }
@@ -145,6 +190,12 @@ impl Signals {
             tasks: Tasks::new(waker),
             runs: Cell::new(0),
         }))
+    }
+
+    /// Drops the graph, whatever a panic left of it, and gives how much of what it held panicked
+    /// again as it went, for the host to count: each goes apart. None while a clone of it is left.
+    pub fn close(self) -> Option<usize> {
+        Rc::into_inner(self.0).map(|mut runtime| runtime.let_go())
     }
 
     /// Whether each change carries its cause: on, but where a benchmark measures what it costs.
@@ -461,10 +512,8 @@ impl Scope {
     /// Runs `run`, what it makes the scope's.
     pub fn run<R>(self, run: impl FnOnce() -> R) -> R {
         let runtime = current();
-        let before = runtime.owner.replace(self.0);
-        let done = run();
-        runtime.owner.set(before);
-        done
+        let _owner = Put::new(&runtime.owner, self.0);
+        run()
     }
 
     /// Disposes what it holds: its tasks are cancelled, its bindings run no more.
@@ -519,10 +568,8 @@ impl Runtime {
         if !self.causes.get() {
             return run();
         }
-        let before = self.cause.replace(cause);
-        let done = run();
-        self.cause.set(before);
-        done
+        let _cause = Put::new(&self.cause, cause);
+        run()
     }
 
     fn insert_memo<T: PartialEq + 'static>(
@@ -671,12 +718,9 @@ impl Runtime {
         self.unsubscribe(id);
         // What its last run made, a handler, a task or a signal, goes: each run makes its own.
         self.clear(id);
-        let observer = self.observer.replace(Some(id));
-        let outer = self.owner.replace(id);
-        let done = run();
-        self.owner.set(outer);
-        self.observer.set(observer);
-        done
+        let _observer = Put::new(&self.observer, Some(id));
+        let _owner = Put::new(&self.owner, id);
+        run()
     }
 
     fn work_out(&self, id: Id) {
@@ -692,9 +736,10 @@ impl Runtime {
             Rc::clone(compute)
         };
         self.runs.set(self.runs.get() + 1);
-        let before = self.cause.replace(Origin::Program);
+        let cause = Put::new(&self.cause, Origin::Program);
         let changed = self.run_tracked(id, || compute());
-        let by = self.cause.replace(before);
+        let by = self.cause.get();
+        drop(cause);
         if let Some(node) = node_mut(&mut self.slots.borrow_mut(), id) {
             node.by = by;
             if changed {
@@ -875,17 +920,16 @@ impl Runtime {
             };
             polled = true;
             self.turn_to(cause, ui);
-            let outer = self.owner.replace(owner);
-            let before = self.cause.replace(cause);
-            let outer_began = self.began.replace(Some(began));
+            let outer = Put::new(&self.owner, owner);
+            let before = Put::new(&self.cause, cause);
+            let outer_began = Put::new(&self.began, Some(began));
             let done = future
                 .as_mut()
                 .poll(&mut Context::from_waker(&waker))
                 .is_ready();
             // What it met while it ran, a message of an agent's, lowers it from then on.
-            let cause = self.cause.replace(before);
-            self.began.set(outer_began);
-            self.owner.set(outer);
+            let cause = self.cause.get();
+            drop((outer, before, outer_began));
             let mut slots = self.tasks.slots.borrow_mut();
             let slot = &mut slots[id.index as usize];
             if slot.generation != id.generation {
@@ -1286,11 +1330,11 @@ pub(crate) fn apart<R>(scope: &mut Option<Scope>, run: impl FnOnce() -> R) -> R 
         return run();
     };
     let owner = scope.unwrap_or_else(|| Scope(runtime.insert_scope()));
-    let observer = runtime.observer.replace(None);
-    let before = runtime.owner.replace(owner.0);
-    let done = run();
-    runtime.owner.set(before);
-    runtime.observer.set(observer);
+    let done = {
+        let _observer = Put::new(&runtime.observer, None);
+        let _owner = Put::new(&runtime.owner, owner.0);
+        run()
+    };
     let holds = node(&runtime.slots.borrow(), owner.0)
         .is_some_and(|node| !(node.owned.is_empty() && node.cleanups.is_empty()));
     if holds {
@@ -1362,9 +1406,10 @@ pub(crate) mod watch {
         let _ = Location::caller();
         let runtime = super::current();
         // A drawing follows by the element's reads, not as a binding does.
-        let observer = runtime.observer.replace(None);
-        let value = get(&source);
-        runtime.observer.set(observer);
+        let value = {
+            let _observer = super::Put::new(&runtime.observer, None);
+            get(&source)
+        };
         let id = source.id();
         let mut slots = runtime.slots.borrow_mut();
         let version = node_mut(&mut slots, id).map_or(0, |node| {

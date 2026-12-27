@@ -68,6 +68,7 @@ pub(crate) use size::RootBox;
 mod tooltip;
 
 pub use behaviour::Calls;
+pub(crate) use behaviour::let_go;
 pub use field::MASK;
 /// How long after a person's last character an agent does nothing but scroll their window, a first
 /// figure to try (E1's contract, part 2).
@@ -94,6 +95,11 @@ pub struct ElementId {
 }
 
 impl ElementId {
+    /// Its place in the arena, and which of those that were there it is.
+    pub(crate) fn numbers(self) -> [u32; 2] {
+        [self.index, self.generation]
+    }
+
     /// Its place in the arena, which taffy names it by.
     pub(crate) fn index(self) -> usize {
         self.index as usize
@@ -1551,6 +1557,8 @@ struct Slot {
 /// ```
 pub struct Ui {
     slots: Vec<Slot>,
+    /// By target, how many times the boxes that take a press changed, and what they were.
+    boxes: HashMap<TargetId, (u64, u64)>,
     free: Vec<u32>,
     roots: Vec<ElementId>,
     pub(crate) fonts: Fonts,
@@ -1645,6 +1653,12 @@ pub struct Ui {
     tab_enters: bool,
 }
 
+impl Drop for Ui {
+    fn drop(&mut self) {
+        self.let_all_go();
+    }
+}
+
 impl Ui {
     /// An interface without roots, whose texts are laid out with `fonts`, and kept within
     /// [`TEXT_CACHE_BUDGET`].
@@ -1652,6 +1666,7 @@ impl Ui {
         let declared = theme::core_tokens();
         let mut ui = Self {
             slots: Vec::new(),
+            boxes: HashMap::new(),
             free: Vec::new(),
             roots: Vec::new(),
             fonts,
@@ -2609,6 +2624,7 @@ impl Ui {
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
         stats.visited += self.gather(t, false, &mut list);
+        self.boxes_drawn(t, list.boxes());
         self.drew(t);
         if let_go {
             self.changed_on(t);
@@ -2617,6 +2633,22 @@ impl Ui {
         self.phases = phases;
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();
         (list, stats)
+    }
+
+    /// Moves when a frame of `target` showed a box that takes a press elsewhere, or for the first
+    /// time, or no longer: when it was moved, scrolled, turned, cut, enabled or disabled, or given
+    /// another place among the others, a layer's or a root's box over them included. What only
+    /// draws may move without it. What a host that delays a press which grants something reads
+    /// after each frame.
+    pub fn boxes_shown(&self, target: TargetId) -> u64 {
+        self.boxes.get(&target).map_or(0, |&(number, _)| number)
+    }
+
+    fn boxes_drawn(&mut self, target: TargetId, boxes: u64) {
+        let (number, before) = self.boxes.entry(target).or_default();
+        if std::mem::replace(before, boxes) != boxes {
+            *number += 1;
+        }
     }
 
     /// What each part of the last [`Ui::frame`] took.
@@ -2786,7 +2818,8 @@ impl Ui {
         if slot.generation != id.generation {
             return;
         }
-        let Some(mut node) = slot.node.take() else {
+        let mut leaving = behaviour::Leaving(slot.node.take());
+        let Some(node) = leaving.0.as_mut() else {
             return;
         };
         slot.generation = slot.generation.wrapping_add(1);
@@ -2795,10 +2828,10 @@ impl Ui {
         {
             self.queue(Some(id), crate::action::ActionKind::Committed(value));
         }
-        self.unmount(id, &mut node);
+        self.unmount(id, node);
         self.grouped -= usize::from(node.group.is_some());
         self.free.push(id.index);
-        self.removed_for_waits(id, &node);
+        self.removed_for_waits(id, node);
         self.guard_given(id, None);
         for &child in &node.children {
             self.free_subtree(child);
@@ -2807,6 +2840,20 @@ impl Ui {
         if let Some((scope, _)) = node.composed.take() {
             crate::signals::left(scope);
         }
+        // As any value goes: a panic is its host's to catch.
+        drop(leaving.0.take());
+    }
+
+    /// Drops the interface, whatever a panic left of it, and gives how many of its widgets panicked
+    /// again as they went, for the host to count: each goes apart, and the others all go. A state
+    /// that holds two values which both panic stops the program: nothing contains it.
+    pub fn close(mut self) -> usize {
+        self.let_all_go()
+    }
+
+    fn let_all_go(&mut self) -> usize {
+        let nodes = self.slots.iter_mut().filter_map(|slot| slot.node.take());
+        nodes.map(behaviour::let_go_node).sum()
     }
 
     /// Makes again the styles of `t`'s elements marked to be, and counts those that it made;

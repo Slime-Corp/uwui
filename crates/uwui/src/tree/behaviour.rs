@@ -29,7 +29,7 @@ const ROOMS: usize = 6;
 /// What the tree keeps of a behaviour.
 #[derive(Default)]
 pub(crate) struct Living {
-    /// Its state; none while a call holds it.
+    /// Its state, which never leaves it: a call that panics drops nothing of it.
     state: Option<StateBox>,
     /// Moves when the program gives another description.
     description: u64,
@@ -65,6 +65,35 @@ pub(crate) struct Living {
     seen: Vec<Seen>,
     /// The row to show as soon as its size is known.
     showing: Option<Key>,
+}
+
+/// Drops `value` apart: its panic stops here, and what it had left goes no further. Gives whether
+/// it panicked.
+pub(crate) fn let_go<T>(value: T) -> bool {
+    let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(value)));
+    // What a panic carries may panic in its turn.
+    dropped.map_err(std::mem::forget).is_err()
+}
+
+/// Drops `node`, what a widget's author wrote each apart: its state, then its description. Gives
+/// how many panicked.
+pub(super) fn let_go_node(mut node: Node) -> usize {
+    let state = node
+        .living
+        .take()
+        .and_then(|mut living| living.state.take());
+    usize::from(let_go(state)) + usize::from(let_go(node))
+}
+
+/// An element that leaves the tree, which a panic of its widget's leaves whole.
+pub(super) struct Leaving(pub(super) Option<Node>);
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        if let Some(node) = self.0.take() {
+            let_go_node(node);
+        }
+    }
 }
 
 impl std::fmt::Debug for Living {
@@ -233,8 +262,7 @@ impl Ui {
             .flatten()?;
         let behaviour = node.element.kind.behaviour()?.clone();
         let living = node.living.as_mut()?;
-        let mut state = living.state.take()?;
-        let mut scope = living.scope.take();
+        let state = living.state.as_mut()?;
         let core = Core {
             fonts: &mut self.fonts,
             texts: &mut self.texts,
@@ -249,12 +277,10 @@ impl Ui {
         };
         let mut written = false;
         let (done, core) = crate::signals::no_more_trusted_than(origin, || {
-            crate::signals::apart(&mut scope, || {
-                run(&behaviour, &mut *state, &mut written, core)
+            crate::signals::apart(&mut living.scope, || {
+                run(&behaviour, &mut **state, &mut written, core)
             })
         });
-        living.state = Some(state);
-        living.scope = scope;
         if written {
             living.version += 1;
             living.written_by = living.written_by.least(origin);
@@ -1101,7 +1127,10 @@ impl Ui {
         let half_typed = node
             .text_view()
             .is_some_and(|view| view.uncommitted || view.composition.is_some());
-        let Some(state) = node.living.as_mut().and_then(|living| living.state.take()) else {
+        let Some(living) = node.living.as_mut() else {
+            return;
+        };
+        let Some(state) = living.state.as_mut() else {
             return;
         };
         let origin = self.acting();
@@ -1118,11 +1147,12 @@ impl Ui {
             origin,
         };
         let mut cx = ActCx(core);
-        let mut scope = node.living.as_mut().and_then(|living| living.scope.take());
         crate::signals::no_more_trusted_than(origin, || {
-            crate::signals::apart(&mut scope, || behaviour.0.unmount(state, &mut cx));
+            crate::signals::apart(&mut living.scope, || {
+                behaviour.0.unmount(&mut **state, &mut cx);
+            });
         });
-        crate::signals::left(scope);
+        crate::signals::left(living.scope.take());
         // Its last words alone: it can be given nothing more. What it holds and did not commit is the
         // person's, who alone leaves a text half typed, whoever takes it away.
         let by = if half_typed { Origin::Person } else { origin };

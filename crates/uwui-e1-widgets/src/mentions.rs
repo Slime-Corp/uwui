@@ -180,8 +180,8 @@ impl Behaviour for Mentions {
         done
     }
 
-    fn unmount(&self, state: State, cx: &mut ActCx<'_>) {
-        self.field.unmount(state.field, cx);
+    fn unmount(&self, state: &mut Lent<'_, State>, cx: &mut ActCx<'_>) {
+        self.field.unmount(&mut state.part(field), cx);
     }
 }
 

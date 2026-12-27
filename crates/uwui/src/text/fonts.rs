@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use icu_properties::CodePointMapData;
 use icu_properties::props::Script;
@@ -27,6 +28,8 @@ use super::layout::GlyphRun;
 /// language is named for that writing system's characters from then on, after the stack's own, so
 /// that the system's fallback, slow for some scripts, is asked once for each.
 pub struct Fonts {
+    /// Its number among those of the process.
+    number: u32,
     pub(crate) context: FontContext,
     pub(crate) layouts: LayoutContext<()>,
     /// The faces that laid-out text uses, by [`FontId`]: a few, one per font and weight drawn,
@@ -48,7 +51,11 @@ type Found = HashMap<(Script, Option<String>), String>;
 /// variations, a variable font's weight among them. Two runs of text in the same face have the same
 /// `FontId`; a `FontId` is valid with the [`Fonts`] that gave it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FontId(pub(crate) u32);
+pub struct FontId {
+    /// Which `Fonts` of the process: two interfaces, each with its own, share a renderer.
+    fonts: u32,
+    pub(crate) face: u32,
+}
 
 /// What a [`FontId`] names.
 pub(crate) struct Face {
@@ -145,7 +152,9 @@ impl Fonts {
             system_fonts: system,
         });
         drop(span);
+        static NEXT: AtomicU32 = AtomicU32::new(0);
         Self {
+            number: NEXT.fetch_add(1, Ordering::Relaxed),
             context: FontContext {
                 collection,
                 source_cache: SourceCache::default(),
@@ -223,7 +232,7 @@ impl Fonts {
     }
 
     pub(crate) fn face(&self, font: FontId) -> &Face {
-        &self.faces[font.0 as usize]
+        &self.faces[font.face as usize]
     }
 
     /// Warns, once for each, of the families of `stack` that these fonts do not have: they are
@@ -273,7 +282,7 @@ impl Fonts {
         };
         let scripts = CodePointMapData::<Script>::new();
         for run in runs {
-            let family = &self.faces[run.font.0 as usize].family;
+            let family = &self.faces[run.font.face as usize].family;
             if stack.contains(family) {
                 continue;
             }
@@ -321,7 +330,10 @@ impl Fonts {
                 self.faces.len() - 1
             }
         };
-        FontId(u32::try_from(index).expect("fewer than 2³² faces"))
+        FontId {
+            fonts: self.number,
+            face: u32::try_from(index).expect("fewer than 2³² faces"),
+        }
     }
 }
 
@@ -399,6 +411,13 @@ mod tests {
     /// Every glyph of the tests' faces draws within its face's reach: thin and black for Noto Sans,
     /// the only one whose weight varies; and each as if its box were empty, or told of narrow glyphs
     /// alone, as that of a wide glyph's thin face does.
+    fn first(fonts: &Fonts) -> FontId {
+        FontId {
+            fonts: fonts.number,
+            face: 0,
+        }
+    }
+
     #[test]
     fn no_glyph_draws_past_its_face_s_reach() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fonts");
@@ -429,7 +448,7 @@ mod tests {
                     ..TextStyle::default()
                 };
                 fonts.lay_out("a", &style, 1.0, TextBounds::default());
-                let face = fonts.face(FontId(0));
+                let face = fonts.face(first(&fonts));
                 let font = swash::FontRef::from_index(face.data.data(), face.index as usize)
                     .expect("a font");
                 let glyphs = font.metrics(&[]).glyph_count;
@@ -444,7 +463,7 @@ mod tests {
                 let within = |past: i32, reach: f32| past as f32 <= reach * SIZE + 1.0;
                 for glyph in 0..glyphs {
                     let (key, _) =
-                        GlyphKey::at(FontId(0), u32::from(glyph), SIZE, 0.0, representation);
+                        GlyphKey::at(first(&fonts), u32::from(glyph), SIZE, 0.0, representation);
                     let Some(image) = rasterizer.rasterize(&fonts, key) else {
                         continue;
                     };

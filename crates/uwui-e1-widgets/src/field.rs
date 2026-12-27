@@ -1265,11 +1265,11 @@ impl Behaviour for Field {
         }
     }
 
-    fn unmount(&self, mut state: State, cx: &mut ActCx<'_>) {
+    fn unmount(&self, state: &mut Lent<'_, State>, cx: &mut ActCx<'_>) {
         if state.compose.is_some() || state.edited {
             state.keep_composed();
             state.edited = false;
-            if let Some(value) = self.value(&state) {
+            if let Some(value) = self.value(state) {
                 cx.committed(value);
             }
         }

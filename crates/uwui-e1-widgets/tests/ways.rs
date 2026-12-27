@@ -297,7 +297,7 @@ impl Behaviour for Tells {
         }
         Ok(())
     }
-    fn unmount(&self, _: Kept, _: &mut ActCx<'_>) {
+    fn unmount(&self, _: &mut Lent<'_, Kept>, _: &mut ActCx<'_>) {
         self.tell(In::Unmount);
     }
 }

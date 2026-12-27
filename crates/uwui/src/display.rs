@@ -7,6 +7,7 @@ use slime_color::LinearColor;
 
 use crate::Rect;
 use crate::text::TextLayout;
+use crate::tree::ElementId;
 
 /// What an interface draws in a frame: boxes, their shadows, texts and images, in the order they
 /// are pushed, each over those before it; an interface pushes none that its clip hides whole
@@ -43,6 +44,8 @@ pub struct DisplayList {
     within: Option<(Rect, [f32; 4])>,
     groups: Vec<PlacedGroup>,
     group: u32,
+    /// The boxes that take a press, in their order: a sum that any change of one changes.
+    boxes: u64,
 }
 
 impl DisplayList {
@@ -78,6 +81,47 @@ impl DisplayList {
     /// Has the items that follow placed as `before` says.
     pub(crate) fn leave_group(&mut self, before: TransformId) {
         self.group = before.0;
+    }
+
+    /// Notes that `id` takes a press in `shown`, a part of its box `rect`, placed as what follows.
+    pub(crate) fn tell_box(&mut self, id: ElementId, rect: Rect, shown: Rect) {
+        let mut add = |word: u32| {
+            // FNV's sum, a word at a time.
+            self.boxes = (self.boxes ^ u64::from(word))
+                .wrapping_mul(0x0100_0000_01b3)
+                .rotate_left(5);
+        };
+        let [index, generation] = id.numbers();
+        add(index);
+        add(generation);
+        let mut sides = |rect: Rect| {
+            for side in [rect.x, rect.y, rect.width, rect.height] {
+                add(side.to_bits());
+            }
+        };
+        sides(rect);
+        sides(shown);
+        let placed = (self.group as usize)
+            .checked_sub(1)
+            .map(|at| self.groups[at]);
+        if let Some(PlacedGroup {
+            placed,
+            shape,
+            outer,
+        }) = placed
+        {
+            sides(shape.map_or(rect, |(shape, _)| shape));
+            sides(outer.unwrap_or(rect));
+            let radii = shape.map_or([0.0; 4], |(_, radii)| radii);
+            for number in placed.by.iter().chain(&placed.to).chain(&radii) {
+                add(number.to_bits());
+            }
+        }
+    }
+
+    /// The boxes told, as one number.
+    pub(crate) fn boxes(&self) -> u64 {
+        self.boxes
     }
 
     /// The groups that its items' transforms name, the first by 1.
@@ -127,7 +171,7 @@ impl DisplayList {
 
 /// An item of a [`DisplayList`]: what it draws, the rectangle it is cut to, its transform and its
 /// layer.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DisplayItem {
     /// What it draws.
     pub primitive: Primitive,
