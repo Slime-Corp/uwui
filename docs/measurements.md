@@ -2907,3 +2907,33 @@ The second lasts under two minutes. It reads the power of the graphics card wher
 and that of the battery.
 
 Not measured: that laptop; memory.
+
+## wgpu beside Vulkan alone (2026-12-27)
+
+What wgpu costs, for SlimeEngine's ADR-0400: two small programs draw the same image off screen, 1024 × 2304, 2,000
+rounded rectangles in 40 draws, their items sent whole at each frame. One is on wgpu 30.0.2, set as uwui's host sets
+it, its items through `write_buffer`; the other calls Vulkan through `ash` 0.38 and writes them itself into the
+GPU's memory. Same shader, same options of compiling, `lto` whole. The two images are the same, byte for byte, on
+each GPU. The programs are on the branch
+[`wgpu-cost-trial`](https://github.com/Slime-Corp/uwui/tree/wgpu-cost-trial).
+
+The PC: Ryzen 7 7800X3D, its integrated GPU and an RX 9070 XT, RADV, other sessions at work, so that only its large
+gaps count. The phone: a Pixel 10, PowerVR DXT-48, Android 17, on its cable, screen not used. Medians, of 12 starts
+on the PC and 8 on the phone, of 1,500 frames without a pause and 600 at 120 a second, each run two or three times:
+
+| | PC, wgpu | PC, Vulkan | Pixel, wgpu | Pixel, Vulkan |
+|---|---|---|---|---|
+| Start, to the first image drawn | 44 ms | 39 ms | 228 ms | 170 ms |
+| To record and submit a frame, without a pause, RX 9070 XT or phone | 35–59 µs | 19–32 µs | 3.5–4.1 ms | 0.67 ms |
+| The same, integrated GPU | 47–53 µs | 27–37 µs | — | — |
+| The same, at 120 frames a second | 103–336 µs | 113–261 µs | 4.5–4.7 ms | 1.7 ms |
+| Memory, resident | 52 MB | 47 MB | 55 MB | 44 MB |
+| The program, stripped | 4.2 MB | 0.4 MB | 3.7 MB | 0.4 MB |
+
+- On the phone, half of wgpu's time is in `finish`, which records the driver's commands, half in `submit`. Its other
+  hint of memory and its staging belt changed neither.
+- There, `Device::poll`, asked to wait without a limit, answered `Timeout` before the work was done in about half
+  of the runs. The program then asked again. Waits on the same kind of semaphore through `ash`, over 2,100 frames,
+  never ended early. The cause was not looked for further.
+
+Not measured: a window, power, another phone.
