@@ -1415,10 +1415,10 @@ pub(crate) struct Node {
     /// The rows that a list built.
     pub(crate) rows_built: Range<usize>,
     /// How far its content is scrolled, in logical pixels, for a box that scrolls or a list.
-    pub(crate) scroll: [f32; 2],
+    pub(crate) scroll: [f64; 2],
     /// How far its content was scrolled as it was last laid out, which the boxes of its content
     /// were placed by.
-    pub(crate) laid_scroll: [f32; 2],
+    pub(crate) laid_scroll: [f64; 2],
     pub(crate) changed: Changed,
     /// What flexbox and grid know of it.
     pub(crate) taffy: taffy::Style,
@@ -1464,6 +1464,8 @@ pub(crate) struct Node {
     pub(crate) left: Vec<Key>,
     /// The element active in it while it keeps the focus ([`Ui::set_active`]).
     pub(crate) active: Option<ElementId>,
+    /// Its place among the rows of its behaviour, and how many there are.
+    pub(crate) stands: Option<(usize, usize)>,
 }
 
 /// A place in the arena.
@@ -2153,6 +2155,12 @@ impl Ui {
     /// its builder run again at the next [`Ui::build`]. Nothing happens for an id that names
     /// nothing.
     pub fn scroll_to(&mut self, id: ElementId, offset: [f32; 2]) {
+        self.scroll_far(id, offset.map(f64::from));
+    }
+
+    /// Does what [`Ui::scroll_to`] does, to a place as exact as the longest content asks: a pixel
+    /// of a content of some millions is less than an `f32` tells.
+    pub fn scroll_far(&mut self, id: ElementId, offset: [f64; 2]) {
         let Some(node) = self.node(id) else {
             return;
         };
@@ -2168,6 +2176,7 @@ impl Ui {
         if node.scroll != offset {
             node.scroll = offset;
             let drawn_on = node.drawn_on;
+            self.shows_no_more(id);
             if !self.scrolled.contains(&id) {
                 self.scrolled.push(id);
             }
@@ -2199,6 +2208,11 @@ impl Ui {
 
     /// How far the content of `id` is scrolled, in logical pixels.
     pub fn scroll(&self, id: ElementId) -> Option<[f32; 2]> {
+        self.scrolled(id).map(|at| at.map(|at| at as f32))
+    }
+
+    /// What [`Ui::scroll`] gives, as exact as [`Ui::scroll_far`] takes it.
+    pub fn scrolled(&self, id: ElementId) -> Option<[f64; 2]> {
         self.node(id).map(|node| node.scroll)
     }
 
@@ -2220,7 +2234,7 @@ impl Ui {
         let scale = self.scale_of(list);
         let row_height = self.row_pixels(list).unwrap_or(0.0) / scale;
         let height = node.rect.height / scale;
-        let [x, y] = node.scroll;
+        let [x, y] = node.scroll.map(|at| at as f32);
         let top = row as f32 * row_height;
         // A list not laid out yet shows the row at its top.
         let offset = if top < y || height <= 0.0 {
@@ -2254,8 +2268,8 @@ impl Ui {
             // The content placed as it was last laid out, moved by the scroll asked since.
             let scale = self.scale_of(ancestor);
             let [x, y] = node.scroll;
-            rect.x -= (x - node.laid_scroll[0]) * scale;
-            rect.y -= (y - node.laid_scroll[1]) * scale;
+            rect.x -= (x - node.laid_scroll[0]) as f32 * scale;
+            rect.y -= (y - node.laid_scroll[1]) as f32 * scale;
             // How far the element is out of the view along an axis, in pixels of the screen.
             let along = |start: f32, size: f32, view_start: f32, view_size: f32| {
                 if start < view_start || size > view_size {
@@ -2271,7 +2285,8 @@ impl Ui {
             if dx == 0.0 && dy == 0.0 {
                 continue;
             }
-            self.scroll_to(ancestor, [x + dx / scale, y + dy / scale]);
+            let by = [dx, dy].map(|by| f64::from(by) / f64::from(scale));
+            self.scroll_far(ancestor, [x + by[0], y + by[1]]);
             // The element moved within its ancestor, as the ancestors further out see it.
             rect.x -= dx;
             rect.y -= dy;
@@ -2406,6 +2421,8 @@ impl Ui {
         stats.styled += self.restyle_marked(t);
         ended(&mut phases.styles);
         self.settle_behaviours(t);
+        // What a behaviour of rows chose is styled.
+        stats.styled += self.restyle_marked(t);
         ended(&mut phases.behaviours);
         let mut laid_out = Vec::new();
         let mut lists = Vec::new();
@@ -3185,7 +3202,7 @@ impl Ui {
             return 0..0;
         }
         let scale = self.scale_of(id);
-        let top = node.scroll[1] * scale - node.layout.padding.top;
+        let top = node.scroll[1] as f32 * scale - node.layout.padding.top;
         let bottom = top + node.layout.size.height;
         let first = ((top / pixels).floor().max(0.0) as usize).min(rows);
         let last = ((bottom / pixels).ceil().max(0.0) as usize).min(rows);
@@ -3346,6 +3363,7 @@ impl Node {
             let_go: false,
             left: Vec::new(),
             active: None,
+            stands: None,
         }
     }
 
@@ -3666,6 +3684,7 @@ impl<'a> Children<'a> {
         {
             living.rows_built = wanted;
         }
+        ui.stand_rows(parent);
         if !busy.is_empty() {
             ui.hold(parent);
         }

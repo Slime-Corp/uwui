@@ -129,7 +129,7 @@ pub trait Text: Behaviour {
 /// graph of nodes. Lengths are logical pixels of its content.
 pub trait Rows: Behaviour {
     /// The keys of the children to build for the part `view` of its content, in their order.
-    fn wanted(&self, state: &Self::State, view: Rect, cx: &mut MeaningCx<'_>) -> Vec<Key>;
+    fn wanted(&self, state: &Self::State, view: View, cx: &mut MeaningCx<'_>) -> Vec<Key>;
 
     /// Where the child `key` lies in its content, whose part in view is `room` large, in logical
     /// pixels; none for one that it does not know, which is not shown.
@@ -139,10 +139,24 @@ pub trait Rows: Behaviour {
         key: &Key,
         room: [f32; 2],
         cx: &mut MeaningCx<'_>,
-    ) -> Option<Rect>;
+    ) -> Option<Place>;
+
+    /// The child `key`, whose place leaves a side to its content, is this large, in logical pixels:
+    /// told once it is laid out, where that differs from what was told before. What the person looks
+    /// at does not move for it: the tree moves the scroll by as much as the rows above changed.
+    fn sized(&self, state: &mut Lent<'_, Self::State>, key: &Key, size: [f64; 2]) {
+        let _ = (state, key, size);
+    }
+
+    /// Where the child `key` stands among all of them, built or not, for who does not see them, and
+    /// whether it is among those chosen.
+    fn stands(&self, state: &Self::State, key: &Key, cx: &mut MeaningCx<'_>) -> Stands {
+        let _ = (state, key, cx);
+        Stands::default()
+    }
 
     /// The size of its whole content, which it scrolls through.
-    fn extent(&self, state: &Self::State, room: [f32; 2], cx: &mut MeaningCx<'_>) -> [f32; 2];
+    fn extent(&self, state: &Self::State, room: [f32; 2], cx: &mut MeaningCx<'_>) -> [f64; 2];
 
     /// The entry `old` is `new` from now on, a task that a server numbered: whatever its state says
     /// of it follows.
@@ -151,6 +165,44 @@ pub trait Rows: Behaviour {
     /// The person is done with the row `key`, whose entry its program gave no more
     /// ([`GivenCx::held`]): it is there no longer.
     fn dropped(&self, state: &mut Lent<'_, Self::State>, key: &Key);
+}
+
+/// The part of a content of [`Rows`] that shows, in logical pixels: where it starts, as exact as a
+/// content of any length asks, and its size.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct View {
+    /// Its top left corner.
+    pub at: [f64; 2],
+    /// Its width and height.
+    pub size: [f32; 2],
+}
+
+/// Where a child of [`Rows`] lies, in logical pixels of its content, and how large it is: as told,
+/// or as its own content where a side is left to it ([`Rows::sized`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Place {
+    /// Its top left corner.
+    pub at: [f64; 2],
+    /// Its width and height; none for its content's.
+    pub size: [Option<f32>; 2],
+}
+
+impl From<Rect> for Place {
+    fn from(rect: Rect) -> Self {
+        Self {
+            at: [rect.x, rect.y].map(f64::from),
+            size: [Some(rect.width), Some(rect.height)],
+        }
+    }
+}
+
+/// Where a child of [`Rows`] stands among the others ([`Rows::stands`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stands {
+    /// Its place, from 1, and how many there are, for one that counts them.
+    pub of: Option<(usize, usize)>,
+    /// Whether it is chosen; none for rows that are not chosen among.
+    pub chosen: Option<bool>,
 }
 
 /// `keys`, those equal told apart by their ranks ([`Key::Again`]), in their order, with a message
@@ -199,6 +251,7 @@ pub struct KindSpec {
     pub(crate) focus: bool,
     pub(crate) press: bool,
     pub(crate) wheel: bool,
+    pub(crate) keys: bool,
     pub(crate) acts: &'static [ActSpec],
     pub(crate) text: Option<&'static TextTable>,
     pub(crate) rows: Option<&'static RowsTable>,
@@ -245,6 +298,7 @@ impl KindSpec {
             focus: false,
             press: false,
             wheel: false,
+            keys: false,
             acts: &[],
             text: None,
             rows: None,
@@ -281,6 +335,15 @@ impl KindSpec {
     pub const fn press(mut self) -> Self {
         self.focus = true;
         self.press = true;
+        self
+    }
+
+    /// The focus that a press gives it takes the keys, as a list's or a terminal's, where a button's
+    /// leaves them to the program.
+    #[must_use]
+    pub const fn keys(mut self) -> Self {
+        self.focus = true;
+        self.keys = true;
         self
     }
 
@@ -536,7 +599,7 @@ pub struct Facts {
     pub(crate) size: [f32; 2],
     pub(crate) content: Rect,
     pub(crate) view: Rect,
-    pub(crate) scroll: [f32; 2],
+    pub(crate) scroll: [f64; 2],
     pub(crate) now: Instant,
     pub(crate) reduced_motion: bool,
 }
@@ -607,7 +670,8 @@ pub(crate) enum Ask {
     Copy { cut: bool },
     Paste,
     WakeAt(Instant),
-    Show(Rect),
+    Show(Place),
+    ShowRow(Key),
 }
 
 /// What each context holds.
@@ -750,7 +814,7 @@ pub trait Boxed: World {
     }
 
     /// How far its content is scrolled, in logical pixels, for a behaviour of [`Rows`].
-    fn scrolled(&mut self) -> [f32; 2] {
+    fn scrolled(&mut self) -> [f64; 2] {
         self.noted(bit::SCROLL).scroll
     }
 }
@@ -829,8 +893,14 @@ macro_rules! asks {
 
             /// Asks for `place`, a box in its content, to be scrolled into view, for a behaviour
             /// of [`Rows`].
-            pub fn show(&mut self, place: Rect) {
-                self.0.asks.push(Ask::Show(place));
+            pub fn show(&mut self, place: impl Into<Place>) {
+                self.0.asks.push(Ask::Show(place.into()));
+            }
+
+            /// Asks for the child `key` to be scrolled into view, built or not, whatever its size
+            /// comes to be once it is, for a behaviour of [`Rows`].
+            pub fn show_row(&mut self, key: Key) {
+                self.0.asks.push(Ask::ShowRow(key));
             }
 
             /// Who asks this.
@@ -1218,9 +1288,12 @@ impl TextTable {
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity, reason = "a table of calls")]
 pub(crate) struct RowsTable {
-    pub(crate) wanted: fn(&dyn Erased, &dyn Any, Rect, &mut MeaningCx<'_>) -> Vec<Key>,
-    pub(crate) place: fn(&dyn Erased, &dyn Any, &Key, [f32; 2], &mut MeaningCx<'_>) -> Option<Rect>,
-    pub(crate) extent: fn(&dyn Erased, &dyn Any, [f32; 2], &mut MeaningCx<'_>) -> [f32; 2],
+    pub(crate) wanted: fn(&dyn Erased, &dyn Any, View, &mut MeaningCx<'_>) -> Vec<Key>,
+    pub(crate) place:
+        fn(&dyn Erased, &dyn Any, &Key, [f32; 2], &mut MeaningCx<'_>) -> Option<Place>,
+    pub(crate) sized: fn(&dyn Erased, &mut dyn Any, &mut bool, &Key, [f64; 2]),
+    pub(crate) stands: fn(&dyn Erased, &dyn Any, &Key, &mut MeaningCx<'_>) -> Stands,
+    pub(crate) extent: fn(&dyn Erased, &dyn Any, [f32; 2], &mut MeaningCx<'_>) -> [f64; 2],
     pub(crate) renamed: fn(&dyn Erased, &mut dyn Any, &mut bool, &Key, &Key),
     pub(crate) dropped: fn(&dyn Erased, &mut dyn Any, &mut bool, &Key),
 }
@@ -1233,6 +1306,12 @@ impl RowsTable {
             },
             place: |behaviour, held, key, room, cx| {
                 this::<B>(behaviour).place(state::<B>(held), key, room, cx)
+            },
+            sized: |behaviour, state, written, key, size| {
+                this::<B>(behaviour).sized(&mut lent::<B>(state, written), key, size)
+            },
+            stands: |behaviour, held, key, cx| {
+                this::<B>(behaviour).stands(state::<B>(held), key, cx)
             },
             extent: |behaviour, held, room, cx| {
                 this::<B>(behaviour).extent(state::<B>(held), room, cx)

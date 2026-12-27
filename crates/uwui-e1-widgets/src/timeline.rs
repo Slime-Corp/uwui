@@ -8,7 +8,7 @@ use uwui::Rect;
 use uwui::action::FieldValue;
 use uwui::behaviour::{
     Act, ActCx, ActSpec, Behaviour, Boxed, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec,
-    LayOut, Lent, MeaningCx, MountCx, Refused, Rows, World,
+    LayOut, Lent, MeaningCx, MountCx, Place, Refused, Rows, View, World,
 };
 use uwui::text::TextBounds;
 use uwui::theme::{Color, Fallback, Token, Tokens};
@@ -121,6 +121,7 @@ impl Behaviour for Timeline {
 
     fn draw(&self, _: &State, cx: &mut DrawCx<'_>) {
         let (content, scale, [scroll, _]) = (cx.content(), cx.scale(), cx.scrolled());
+        let scroll = scroll as f32;
         let color = cx.own(&LINES);
         let bar = 4.0 * self.beat;
         cx.clipped(content, |cx| {
@@ -145,12 +146,10 @@ impl Behaviour for Timeline {
 }
 
 impl Rows for Timeline {
-    fn wanted(&self, state: &State, view: Rect, _: &mut MeaningCx<'_>) -> Vec<Key> {
+    fn wanted(&self, state: &State, view: View, _: &mut MeaningCx<'_>) -> Vec<Key> {
+        let ([left, above], [width, height]) = (view.at, view.size.map(f64::from));
         let beat = f64::from(self.beat);
-        let (left, right) = (
-            f64::from(view.x) / beat,
-            f64::from(view.x + view.width) / beat,
-        );
+        let (left, right) = (left / beat, (left + width) / beat);
         let first = state
             .order
             .partition_point(|clip| clip.start < left - state.longest);
@@ -158,29 +157,36 @@ impl Rows for Timeline {
             .iter()
             .take_while(|clip| clip.start < right)
             .filter(|clip| {
-                let top = clip.track as f32 * self.track;
+                let (top, track) = (f64::from(clip.track as f32 * self.track), f64::from(self.track));
                 clip.start + clip.length > left
-                    && top + self.track > view.y
-                    && top < view.y + view.height
+                    && top + track > above
+                    && top < above + height
             })
             .map(|clip| clip.key.clone())
             .collect()
     }
 
-    fn place(&self, state: &State, key: &Key, _: [f32; 2], _: &mut MeaningCx<'_>) -> Option<Rect> {
+    fn place(
+        &self,
+        state: &State,
+        key: &Key,
+        _: [f32; 2],
+        _: &mut MeaningCx<'_>,
+    ) -> Option<Place> {
         let clip = &state.order[*state.at.get(key)?];
-        Some(Rect::new(
+        let place = Rect::new(
             (clip.start * f64::from(self.beat)) as f32,
             clip.track as f32 * self.track,
             (clip.length * f64::from(self.beat)) as f32,
             self.track,
-        ))
+        );
+        Some(place.into())
     }
 
-    fn extent(&self, state: &State, _: [f32; 2], _: &mut MeaningCx<'_>) -> [f32; 2] {
+    fn extent(&self, state: &State, _: [f32; 2], _: &mut MeaningCx<'_>) -> [f64; 2] {
         [
-            (state.end * f64::from(self.beat)) as f32,
-            self.tracks as f32 * self.track,
+            state.end * f64::from(self.beat),
+            f64::from(self.tracks as f32 * self.track),
         ]
     }
 

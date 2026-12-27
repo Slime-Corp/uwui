@@ -410,6 +410,10 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
     ) {
         element.set_selected(meaning.state.selected);
     }
+    if let Some((place, count)) = meaning.stands {
+        element.set_position_in_set(place);
+        element.set_size_of_set(count);
+    }
     if meaning.role == Role::RadioButton {
         element.set_toggled(if meaning.state.selected {
             Toggled::True

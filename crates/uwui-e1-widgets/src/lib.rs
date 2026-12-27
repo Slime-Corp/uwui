@@ -3,6 +3,7 @@
 
 pub mod button;
 mod expression;
+pub mod feed;
 pub mod field;
 pub mod knob;
 pub mod list;

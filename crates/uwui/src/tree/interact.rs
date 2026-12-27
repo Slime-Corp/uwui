@@ -697,8 +697,8 @@ impl Ui {
             Some(LayoutDirection::RightToLeft) => -x,
             _ => x,
         };
-        let [at_x, at_y] = self.scroll(target).unwrap_or_default();
-        self.scroll_to(target, [at_x - x, at_y - y]);
+        let [at_x, at_y] = self.scrolled(target).unwrap_or_default();
+        self.scroll_far(target, [at_x - f64::from(x), at_y - f64::from(y)]);
         true
     }
 
@@ -1104,7 +1104,8 @@ impl Ui {
         if self.asks_through_an_agent(focus) {
             return false;
         }
-        if node.state.focus_visible || node.holds_text() {
+        let keys = |kind: &Kind| kind.behaviour().is_some_and(|b| b.0.kind().keys);
+        if node.state.focus_visible || node.holds_text() || keys(&node.element.kind) {
             return true;
         }
         let root = self.root_of(focus).and_then(|root| self.node(root));

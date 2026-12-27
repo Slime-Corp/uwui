@@ -666,7 +666,7 @@ fn the_list_takes_the_arrows_and_a_press_and_shows_what_it_chose() {
         "as little as it can"
     );
     let Rect { x, y, width, .. } = app.ui.rect(list).expect("laid out");
-    app.ui.pointer_moved(x + width - 5.0, y + ROW * 1.5);
+    app.ui.pointer_moved(x + width - 30.0, y + ROW * 1.5);
     app.ui
         .pointer_button(slime_input::MouseButton::Left, ButtonState::Pressed);
     app.ui

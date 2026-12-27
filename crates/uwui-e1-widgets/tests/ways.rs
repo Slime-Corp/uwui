@@ -16,6 +16,7 @@ use std::time::Duration;
 use slime_input::{ButtonState, Ime, Key as Pressed, KeyCode, KeyEvent, NamedKey};
 use uwui::Rect;
 use uwui::action::{Action, ActionKind, FieldValue, Origin};
+use uwui::behaviour::{Place, View};
 use uwui::behaviour::{
     Act, ActCx, ActSpec, Behaviour, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec, LaidCx,
     LayOut, Lent, MeaningCx, MountCx, Refused, Rows, ShownText, Text, TextEdit, TextView, World,
@@ -904,7 +905,7 @@ impl Behaviour for TellsDropped {
 }
 
 impl Rows for TellsDropped {
-    fn wanted(&self, state: &list::State, view: Rect, cx: &mut MeaningCx<'_>) -> Vec<Key> {
+    fn wanted(&self, state: &list::State, view: View, cx: &mut MeaningCx<'_>) -> Vec<Key> {
         self.list.wanted(state, view, cx)
     }
     fn place(
@@ -913,10 +914,10 @@ impl Rows for TellsDropped {
         key: &Key,
         room: [f32; 2],
         cx: &mut MeaningCx<'_>,
-    ) -> Option<Rect> {
+    ) -> Option<Place> {
         self.list.place(state, key, room, cx)
     }
-    fn extent(&self, state: &list::State, room: [f32; 2], cx: &mut MeaningCx<'_>) -> [f32; 2] {
+    fn extent(&self, state: &list::State, room: [f32; 2], cx: &mut MeaningCx<'_>) -> [f64; 2] {
         self.list.extent(state, room, cx)
     }
     fn renamed(&self, state: &mut Lent<'_, list::State>, old: &Key, new: &Key) {

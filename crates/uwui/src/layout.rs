@@ -16,7 +16,7 @@ use taffy::{
 };
 
 use crate::Rect;
-use crate::behaviour::Room;
+use crate::behaviour::{Place, Room};
 use crate::style::{
     Align, Dimension, Display, FlexDirection, GridPlace, Justify, LayoutStyle, Sides, Track,
 };
@@ -341,10 +341,15 @@ fn field_room(ui: &mut Ui, id: ElementId, scale: f32) -> Option<[f32; 2]> {
 }
 
 /// Gives `row`, a child of a behaviour of rows, the size of its `place`.
-fn size_row(ui: &mut Ui, row: ElementId, place: Rect, scale: f32) {
+fn size_row(ui: &mut Ui, row: ElementId, place: Place, scale: f32) {
+    let side = |side: Option<f32>| {
+        side.map_or(TaffyDimension::auto(), |side| {
+            TaffyDimension::length(side * scale)
+        })
+    };
     let size = Size {
-        width: TaffyDimension::length(place.width * scale),
-        height: TaffyDimension::length(place.height * scale),
+        width: side(place.size[0]),
+        height: side(place.size[1]),
     };
     if let Some(node) = ui.node_mut(row)
         && node.taffy.size != size
@@ -359,21 +364,38 @@ fn lay_out_rows(ui: &mut Ui, list: ElementId, settings: RootBox) {
     if let Some(places) = ui.row_places(list) {
         let scale = settings.scale;
         for &(row, place) in &places {
-            size_row(ui, row, place.unwrap_or_default(), scale);
+            let place = place.unwrap_or_else(|| Rect::default().into());
+            size_row(ui, row, place, scale);
         }
         let mut tree = Tree { ui, scale };
-        for (row, place) in places {
-            let place = place.unwrap_or_default();
+        let mut sizes = Vec::new();
+        for &(row, place) in &places {
+            let place = place.unwrap_or_else(|| Rect::default().into());
             let row_node = NodeId::from(row.index());
+            let side = |side: Option<f32>| {
+                side.map_or(AvailableSpace::MaxContent, |side| {
+                    AvailableSpace::Definite(side * scale)
+                })
+            };
             compute_root_layout(
                 &mut tree,
                 row_node,
                 Size {
-                    width: AvailableSpace::Definite(place.width * scale),
-                    height: AvailableSpace::Definite(place.height * scale),
+                    width: side(place.size[0]),
+                    height: side(place.size[1]),
                 },
             );
             round_layout(&mut tree, row_node);
+            if place.size.contains(&None)
+                && let Some(node) = tree.ui.node(row)
+            {
+                let size = node.layout.size;
+                let size = [size.width, size.height];
+                sizes.push((row, size.map(|side| f64::from(side) / f64::from(scale))));
+            }
+        }
+        if !sizes.is_empty() {
+            ui.rows_laid_out(list, &places, &sizes);
         }
         return;
     }
@@ -494,7 +516,8 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
             (rect.height - 2.0 * border).max(0.0),
         );
         // The content scrolls by whole pixels, so that it is drawn as sharp as it stands.
-        let scroll = node.scroll.map(|offset| (offset * scale).round());
+        let far = node.scroll.map(|offset| (offset * f64::from(scale)).round());
+        let scroll = far.map(|offset| offset as f32);
         let (content_x, content_y, inner) = match node.element.kind {
             Kind::Scroll => (
                 left - scroll[0],
@@ -545,8 +568,9 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                     continue;
                 };
                 let place = place.unwrap_or_default();
-                row.layout.location.x = layout.padding.left + (place.x * scale).round() - scroll[0];
-                row.layout.location.y = layout.padding.top + (place.y * scale).round() - scroll[1];
+                let [x, y] = place.at.map(|at| whole(at * f64::from(scale)));
+                row.layout.location.x = layout.padding.left + (x - far[0]) as f32;
+                row.layout.location.y = layout.padding.top + (y - far[1]) as f32;
             }
         }
         // Each row of a list at its place, from its number.
@@ -582,38 +606,44 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
 
 /// `offset`, a scroll in logical pixels of `id`, kept within its content as last laid out: none
 /// for an element that does not scroll.
-pub(crate) fn within(ui: &Ui, id: ElementId, offset: [f32; 2]) -> [f32; 2] {
-    let scale = ui.scale_of(id);
+pub(crate) fn within(ui: &Ui, id: ElementId, offset: [f64; 2]) -> [f64; 2] {
+    let scale = f64::from(ui.scale_of(id));
     let most = scroll_most(ui, id);
     [0, 1].map(|axis| offset[axis].clamp(0.0, most[axis] / scale))
 }
 
 /// How far the content of `id` scrolls at most, along x and y, in pixels of the screen, as it was
 /// last laid out: 0 for an element that does not scroll, or whose content fits.
-pub(crate) fn scroll_most(ui: &Ui, id: ElementId) -> [f32; 2] {
+pub(crate) fn scroll_most(ui: &Ui, id: ElementId) -> [f64; 2] {
     let Some(node) = ui.node(id) else {
         return [0.0; 2];
     };
     let layout = &node.layout;
     match node.element.kind {
-        Kind::Scroll => [layout.scroll_width(), layout.scroll_height()],
+        Kind::Scroll => [layout.scroll_width(), layout.scroll_height()].map(f64::from),
         Kind::List { rows, .. } => {
             let row_pixels = ui.row_pixels(id).unwrap_or(0.0);
             let height = rows as f32 * row_pixels + layout.padding.top + layout.padding.bottom;
-            [0.0, (height - layout.size.height).max(0.0)]
+            [0.0, f64::from((height - layout.size.height).max(0.0))]
         }
         Kind::Behaviour(_) => match ui.rows_extent(id) {
             Some([width, height]) => {
-                let scale = ui.scale_of(id);
+                let scale = f64::from(ui.scale_of(id));
                 [
-                    (width * scale - layout.content_box_width()).max(0.0),
-                    (height * scale - layout.content_box_height()).max(0.0),
+                    (width * scale - f64::from(layout.content_box_width())).max(0.0),
+                    (height * scale - f64::from(layout.content_box_height())).max(0.0),
                 ]
             }
             None => [0.0; 2],
         },
         _ => [0.0; 2],
     }
+}
+
+/// The whole pixel nearest to `at`, a sum of sizes in logical pixels brought back to those of the
+/// screen: two that differ by a whole number of pixels stay so, though each is a hair off a half.
+pub(crate) fn whole(at: f64) -> f64 {
+    (at + 0.5 + 1.0 / 1024.0).floor()
 }
 
 /// `rect` cut to `clip`, when there is one.

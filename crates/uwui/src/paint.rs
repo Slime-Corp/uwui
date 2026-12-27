@@ -324,7 +324,7 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
                 push(&primitive.clone().moved([x, y]), opacity, clip);
             }
         }
-        if matches!(node.element.kind, Kind::Scroll | Kind::List { .. }) {
+        if matches!(node.element.kind, Kind::Scroll) || ui.lays_rows(id) {
             stack.push((id, false, opacity));
         }
         stack.extend(

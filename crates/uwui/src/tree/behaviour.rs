@@ -15,8 +15,8 @@ use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Event, Facts, GivenCx, Handled, InputCx, LaidCx,
-    MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused, Room, RowsTable, ShownText,
-    StateBox, TextEdit, TextTable, TextView,
+    MeaningCx, Meant, MeasureCx, Measured, MountCx, Place, Reads, Refused, Room, RowsTable, ShownText,
+    Stands, StateBox, View, TextEdit, TextTable, TextView,
 };
 use crate::display::Primitive;
 use crate::host::{TargetId, TextCause};
@@ -57,11 +57,33 @@ pub(crate) struct Living {
     told_input: Option<(bool, bool)>,
     /// The rows that its builder last gave, of those that it wanted.
     pub(crate) rows_built: Vec<Key>,
+    /// Where each row built lay in its content when last laid out, in logical pixels, for rows as
+    /// large as their contents.
+    seen: Vec<Seen>,
+    /// The row to show as soon as its size is known.
+    showing: Option<Key>,
 }
 
 impl std::fmt::Debug for Living {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Living({})", self.version)
+    }
+}
+
+/// A row as last laid out: where it lay in its content, and its size, in logical pixels.
+#[derive(Clone)]
+struct Seen {
+    key: Key,
+    at: [f64; 2],
+    size: [f64; 2],
+}
+
+impl Seen {
+    fn place(&self) -> Place {
+        Place {
+            at: self.at,
+            size: self.size.map(|side| Some(side as f32)),
+        }
     }
 }
 
@@ -366,6 +388,7 @@ impl Ui {
                 Ask::Copy { cut } => self.clipboard_key(id, if cut { "x" } else { "c" }),
                 Ask::Paste => self.clipboard_key(id, "v"),
                 Ask::Show(place) => self.show_place(id, place),
+                Ask::ShowRow(key) => self.show_key(id, key),
                 Ask::WakeAt(at) => {
                     let origin = self.acting();
                     let node = self.node(id);
@@ -417,6 +440,7 @@ impl Ui {
             behaviour.0.given(state, written, &mut cx);
             ((), cx.0)
         });
+        self.rows_given(id);
         let now = kind(self);
         if told != now {
             if told.is_some() {
@@ -1053,7 +1077,7 @@ impl Ui {
 
     /// Where each child of `id`, a behaviour of rows, lies in its content, in logical pixels; none
     /// for one that its behaviour does not know.
-    pub(crate) fn row_places(&self, id: ElementId) -> Option<Vec<(ElementId, Option<Rect>)>> {
+    pub(crate) fn row_places(&self, id: ElementId) -> Option<Vec<(ElementId, Option<Place>)>> {
         let node = self.node(id)?;
         node.element.kind.rows_table()?;
         let place = |&child: &ElementId| {
@@ -1064,7 +1088,7 @@ impl Ui {
     }
 
     /// Where the row `key` of `id` lies, whether built or not.
-    fn row_place(&self, id: ElementId, key: &Key) -> Option<Rect> {
+    fn row_place(&self, id: ElementId, key: &Key) -> Option<Place> {
         let node = self.node(id)?;
         let table = node.element.kind.rows_table()?;
         let state = node.living.as_ref()?.state.as_ref()?;
@@ -1085,7 +1109,7 @@ impl Ui {
     }
 
     /// The size of the whole content of `id`'s rows, in logical pixels.
-    pub(crate) fn rows_extent(&self, id: ElementId) -> Option<[f32; 2]> {
+    pub(crate) fn rows_extent(&self, id: ElementId) -> Option<[f64; 2]> {
         let node = self.node(id)?;
         let table = node.element.kind.rows_table()?;
         let state = node.living.as_ref()?.state.as_ref()?;
@@ -1104,8 +1128,10 @@ impl Ui {
         let node = self.node(id)?;
         let table = node.element.kind.rows_table()?;
         let state = node.living.as_ref()?.state.as_ref()?;
-        let [width, height] = self.rows_room(id);
-        let view = Rect::new(node.scroll[0], node.scroll[1], width, height);
+        let view = View {
+            at: node.scroll,
+            size: self.rows_room(id),
+        };
         let mut cx = self.meaning_cx(id)?;
         let behaviour = node.element.kind.behaviour()?;
         let mut wanted = (table.wanted)(&*behaviour.0, &**state, view, &mut cx);
@@ -1118,7 +1144,8 @@ impl Ui {
                 continue;
             };
             let first = wanted.first().and_then(|first| self.row_place(id, first));
-            if first.is_some_and(|first| (place.y, place.x) < (first.y, first.x)) {
+            let along = |place: Place| (place.at[1], place.at[0]);
+            if first.is_some_and(|first| along(place) < along(first)) {
                 wanted.insert(0, key.clone());
             } else {
                 wanted.push(key.clone());
@@ -1133,7 +1160,209 @@ impl Ui {
         if let Some(node) = self.node_mut(id) {
             node.changed.layout = true;
         }
+        self.stand_rows(id);
         self.relay(id);
+    }
+
+    /// Each row of `id` learns where it stands among all, and whether it is chosen.
+    pub(super) fn stand_rows(&mut self, id: ElementId) {
+        let Some(table) = self
+            .node(id)
+            .and_then(|node| node.element.kind.rows_table())
+        else {
+            return;
+        };
+        for row in self.children(id).to_vec() {
+            let stands = (|| {
+                let (list, key) = (self.node(id)?, &self.node(row)?.key);
+                let state = list.living.as_ref()?.state.as_ref()?;
+                let mut cx = self.meaning_cx(id)?;
+                let behaviour = list.element.kind.behaviour()?;
+                Some((table.stands)(&*behaviour.0, &**state, key, &mut cx))
+            })();
+            let Some(Stands { of, chosen }) = stands else {
+                continue;
+            };
+            if let Some(node) = self.node_mut(row)
+                && std::mem::replace(&mut node.stands, of) != of
+            {
+                self.mark_meaning(row);
+            }
+            if let Some(chosen) = chosen {
+                self.change_state(row, |state| state.selected = chosen);
+            }
+        }
+    }
+
+    /// The rows of `id` were laid out, `sizes` those of the ones as large as their contents, in
+    /// logical pixels, `before` where each lay by what its behaviour knew: tells it their sizes,
+    /// then moves the scroll by as much as the row that the person looks at moved, or shows the one
+    /// asked.
+    pub(crate) fn rows_laid_out(
+        &mut self,
+        id: ElementId,
+        before: &[(ElementId, Option<Place>)],
+        sizes: &[(ElementId, [f64; 2])],
+    ) {
+        let key = |ui: &Self, row: ElementId| ui.node(row).map(|node| node.key.clone());
+        let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) else {
+            return;
+        };
+        let seen = std::mem::take(&mut living.seen);
+        let written_by = living.written_by;
+        let known = |key: &Key| seen.iter().find(|row| row.key == *key);
+        let new: Vec<Seen> = before
+            .iter()
+            .filter_map(|&(row, place)| {
+                let (key, at) = (key(self, row)?, place?.at);
+                let size = [0.0; 2];
+                known(&key).is_none().then_some(Seen { key, at, size })
+            })
+            .collect();
+        let mut corrected = false;
+        let mut now = Vec::with_capacity(sizes.len());
+        for &(row, size) in sizes {
+            let Some(key) = key(self, row) else {
+                continue;
+            };
+            if known(&key).is_none_or(|row| row.size != size) {
+                corrected = true;
+                self.as_origin(self.acting().least(written_by), |ui| {
+                    ui.lend(id, By::Other, |behaviour, state, written, core| {
+                        if let Some(table) = behaviour.0.kind().rows {
+                            (table.sized)(&*behaviour.0, state, written, &key, size);
+                        }
+                        ((), core)
+                    });
+                });
+            }
+            now.push((key, size));
+        }
+        let now: Vec<Seen> = now
+            .into_iter()
+            .filter_map(|(key, size)| {
+                let at = self.row_place(id, &key)?.at;
+                Some(Seen { key, at, size })
+            })
+            .collect();
+        let living = self.node(id).and_then(|node| node.living.as_ref());
+        let showing = living.and_then(|living| living.showing.clone());
+        let asked = showing
+            .as_ref()
+            .and_then(|key| now.iter().find(|row| row.key == *key));
+        if let Some(row) = asked {
+            self.show_place(id, row.place());
+        } else {
+            self.keep_in_place(id, &seen, &new);
+        }
+        // The rows around the one asked may be corrected still.
+        let showing = showing.filter(|_| asked.is_none() || corrected);
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            living.showing = showing;
+            living.seen = now;
+        }
+    }
+
+    /// The rows of `id` may lie elsewhere in its content: moves the scroll by as much as the one
+    /// that the person looks at moved, by whole pixels of the screen, as both are placed. At the
+    /// content's start, what comes before the first row shows.
+    fn keep_in_place(&mut self, id: ElementId, seen: &[Seen], new: &[Seen]) {
+        let Some(Seen { key, at: from, .. }) = self.looked_at(id, seen, new).cloned() else {
+            return;
+        };
+        let scale = f64::from(self.scale_of(id));
+        let to = self.row_place(id, &key);
+        if let (Some(to), Some(node)) = (to, self.node_mut(id)) {
+            for (axis, (to, from)) in to.at.into_iter().zip(from).enumerate() {
+                let by = crate::layout::whole(to * scale) - crate::layout::whole(from * scale);
+                if by != 0.0 && node.scroll[axis] > 0.0 {
+                    node.scroll[axis] = ((node.scroll[axis] * scale).round() + by) / scale;
+                }
+            }
+        }
+    }
+
+    /// The row of `id` that the person looks at, and where it lay: the one that they are busy in
+    /// while it shows, else the first that starts in view, else the first in view, of those `seen`;
+    /// where none is, as after a jump, the first of those `new`.
+    fn looked_at<'s>(
+        &self,
+        id: ElementId,
+        seen: &'s [Seen],
+        new: &'s [Seen],
+    ) -> Option<&'s Seen> {
+        let view = self.node(id)?.scroll;
+        let room = self.rows_room(id);
+        // Still there: a row that left keeps nothing in place.
+        let shows = |row: &&Seen| {
+            (0..2).all(|axis| {
+                row.at[axis] < view[axis] + f64::from(room[axis])
+                    && row.at[axis] + row.size[axis] > view[axis]
+            }) && self.row_place(id, &row.key).is_some()
+        };
+        let busy: Vec<&Key> = self
+            .busy_rows(id)
+            .into_iter()
+            .filter_map(|row| Some(&self.node(row)?.key))
+            .collect();
+        let starts = |row: &&Seen| row.at[0] >= view[0] && row.at[1] >= view[1];
+        let mut busy = seen.iter().filter(|row| busy.contains(&&row.key));
+        busy.find(shows)
+            .or_else(|| seen.iter().filter(shows).find(starts))
+            .or_else(|| seen.iter().find(shows))
+            .or_else(|| new.iter().rfind(|row| row.at[1] <= view[1]))
+            .or(new.first())
+    }
+
+    /// The program gave the rows of `id` again: those that it built are where the person looked
+    /// before it is asked which it wants.
+    fn rows_given(&mut self, id: ElementId) {
+        let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) else {
+            return;
+        };
+        let mut seen = std::mem::take(&mut living.seen);
+        if seen.is_empty() {
+            return;
+        }
+        if living.showing.is_none() {
+            self.keep_in_place(id, &seen, &[]);
+        }
+        seen.retain_mut(|row| {
+            let place = self.row_place(id, &row.key);
+            if let Some(Place { at, .. }) = place {
+                row.at = at;
+            }
+            place.is_some()
+        });
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            living.seen = seen;
+        }
+    }
+
+    /// Shows the row `key` of `id`, where its behaviour says that it lies, then again once its size
+    /// is known.
+    fn show_key(&mut self, id: ElementId, key: Key) {
+        let Some(place) = self.row_place(id, &key) else {
+            return;
+        };
+        let living = self.node(id).and_then(|node| node.living.as_ref());
+        let known = living.and_then(|living| living.seen.iter().find(|row| row.key == key));
+        let place = Place {
+            size: known.map_or(place.size, |row| row.place().size),
+            ..place
+        };
+        self.show_place(id, place);
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            living.showing = Some(key);
+        }
+        self.relay(id);
+    }
+
+    /// The person, or the program, scrolled `id` elsewhere: what was to be shown is no more.
+    pub(super) fn shows_no_more(&mut self, id: ElementId) {
+        if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
+            living.showing = None;
+        }
     }
 
     /// Asks the builder of `id` again when it wants other rows than those built.
@@ -1366,12 +1595,13 @@ impl Ui {
     }
 
     /// Scrolls `list` as little as it can so that `place`, in its content, shows whole.
-    fn show_place(&mut self, list: ElementId, place: Rect) {
-        let Some(mut offset) = self.scroll(list) else {
+    fn show_place(&mut self, list: ElementId, place: Place) {
+        let Some(mut offset) = self.scrolled(list) else {
             return;
         };
-        let room = self.rows_room(list);
-        let along = [(place.x, place.width), (place.y, place.height)];
+        let room = self.rows_room(list).map(f64::from);
+        let size = place.size.map(|side| f64::from(side.unwrap_or(0.0)));
+        let along = place.at.into_iter().zip(size);
         for ((at, room), (start, size)) in offset.iter_mut().zip(room).zip(along) {
             if start < *at || size > room {
                 *at = start;
@@ -1379,7 +1609,7 @@ impl Ui {
                 *at = start + size - room;
             }
         }
-        self.scroll_to(list, offset);
+        self.scroll_far(list, offset);
     }
 
     /// Scrolls the row that holds the focus of `t` back into view if none of what has the focus
@@ -1398,8 +1628,8 @@ impl Ui {
         let scale = self.scale_of(list);
         // The rows placed as they were last laid out, moved by the scroll asked since.
         let moved = Rect::new(
-            at.x - (node.scroll[0] - node.laid_scroll[0]) * scale,
-            at.y - (node.scroll[1] - node.laid_scroll[1]) * scale,
+            at.x - (node.scroll[0] - node.laid_scroll[0]) as f32 * scale,
+            at.y - (node.scroll[1] - node.laid_scroll[1]) as f32 * scale,
             at.width,
             at.height,
         );
@@ -1415,6 +1645,6 @@ impl Ui {
         // What no scroll brings back, out of the content or in a list of no height, takes its keys.
         let before = node.scroll;
         self.scroll_into_view(focus);
-        self.scroll(list) != Some(before)
+        self.scrolled(list) != Some(before)
     }
 }

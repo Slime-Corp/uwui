@@ -298,6 +298,9 @@ pub struct Meaning {
     /// The number of the element that is active in it while it keeps the focus
     /// ([`Ui::set_active`]).
     pub active: Option<u64>,
+    /// Its place among the rows of its behaviour, from 1, and how many there are, built or not
+    /// ([`Rows::stands`](crate::behaviour::Rows::stands)).
+    pub stands: Option<(usize, usize)>,
 }
 
 /// What changed in what one target's part of the tree means since its reader last took its changes
@@ -676,6 +679,7 @@ impl Ui {
         .filter(|rect| rect.width > 0.0 && rect.height > 0.0);
         let active = node.active.and_then(|row| Some(self.node(row)?.number));
         Some(Meaning {
+            stands: node.stands,
             id,
             active,
             path,

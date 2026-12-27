@@ -8,7 +8,7 @@ use uwui::Rect;
 use uwui::action::FieldValue;
 use uwui::behaviour::{
     Act, ActCx, ActSpec, Behaviour, Boxed, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec,
-    Lent, MeaningCx, MountCx, Refused, Rows, World, distinct,
+    Lent, MeaningCx, MountCx, Place, Refused, Rows, View, World, distinct,
 };
 use uwui::tree::{Element, Key, Role};
 
@@ -138,6 +138,7 @@ impl Behaviour for List {
             return;
         };
         let (content, scale, [_, scroll]) = (cx.content(), cx.scale(), cx.scrolled());
+        let scroll = scroll as f32;
         let row = self.box_of(at, 0.0);
         let top = content.y + ((row.y - scroll) * scale).round();
         let color = cx.text_look().selection;
@@ -157,7 +158,7 @@ impl Behaviour for List {
             Event::Pressed { at } => {
                 cx.take_focus();
                 let (content, scale, [_, scroll]) = (cx.content(), cx.scale(), cx.scrolled());
-                let row = ((at[1] - content.y) / scale + scroll) / self.row;
+                let row = ((at[1] - content.y) / scale + scroll as f32) / self.row;
                 let Some(key) = state.order.get(row.max(0.0) as usize).cloned() else {
                     return Handled::Yes;
                 };
@@ -215,11 +216,12 @@ impl Behaviour for List {
 }
 
 impl Rows for List {
-    fn wanted(&self, state: &State, view: Rect, _: &mut MeaningCx<'_>) -> Vec<Key> {
+    fn wanted(&self, state: &State, view: View, _: &mut MeaningCx<'_>) -> Vec<Key> {
+        let (top, height) = (view.at[1] as f32, view.size[1]);
         let count = state.order.len();
         let row = |y: f32| (y / self.row).max(0.0);
-        let first = (row(view.y).floor() as usize).min(count);
-        let last = (row(view.y + view.height).ceil() as usize).min(count);
+        let first = (row(top).floor() as usize).min(count);
+        let last = (row(top + height).ceil() as usize).min(count);
         state.order[first..last.max(first)].to_vec()
     }
 
@@ -229,12 +231,12 @@ impl Rows for List {
         key: &Key,
         room: [f32; 2],
         _: &mut MeaningCx<'_>,
-    ) -> Option<Rect> {
-        Some(self.box_of(*state.at.get(key)?, room[0]))
+    ) -> Option<Place> {
+        Some(self.box_of(*state.at.get(key)?, room[0]).into())
     }
 
-    fn extent(&self, state: &State, room: [f32; 2], _: &mut MeaningCx<'_>) -> [f32; 2] {
-        [room[0], state.order.len() as f32 * self.row]
+    fn extent(&self, state: &State, room: [f32; 2], _: &mut MeaningCx<'_>) -> [f64; 2] {
+        [room[0], state.order.len() as f32 * self.row].map(f64::from)
     }
 
     fn renamed(&self, state: &mut Lent<'_, State>, old: &Key, new: &Key) {

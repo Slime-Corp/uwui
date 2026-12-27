@@ -35,10 +35,10 @@ impl Ui {
         let Some(node) = self.node(id) else {
             return [None; 2].into_iter().flatten();
         };
-        if !matches!(node.element.kind, Kind::Scroll | Kind::List { .. }) {
+        if !matches!(node.element.kind, Kind::Scroll) && !self.lays_rows(id) {
             return [None; 2].into_iter().flatten();
         }
-        let most = layout::scroll_most(self, id);
+        let most = layout::scroll_most(self, id).map(|most| most as f32);
         let thickness = node.style.control.size * scale / 2.0;
         let border = node.style.paint.border_width * scale;
         let rect = node.rect;
@@ -88,7 +88,7 @@ impl Ui {
             let length = (along * shown / (shown + most[axis]))
                 .max(2.0 * thickness)
                 .min(along);
-            let offset = node.scroll[axis] * scale;
+            let offset = node.scroll[axis] as f32 * scale;
             let mut start = (along - length) * (offset / most[axis]).clamp(0.0, 1.0);
             // From right to left, the content starts at the right, and so does the thumb.
             if axis == 0 && rtl {
@@ -166,8 +166,8 @@ impl Ui {
         // Before the thumb on screen is towards the content's start, but from right to left.
         let towards_start = (at < start) != rtl;
         let mut offset = node.scroll;
-        offset[bar.axis] += if towards_start { -page } else { page };
-        self.scroll_to(id, offset);
+        offset[bar.axis] += f64::from(if towards_start { -page } else { page });
+        self.scroll_far(id, offset);
     }
 
     /// The pointer moved to `x` and `y` while it holds a thumb: the content scrolls as far as the
@@ -198,8 +198,8 @@ impl Ui {
             share = 1.0 - share;
         }
         let mut offset = node.scroll;
-        offset[held.axis] = share * most / scale;
-        self.scroll_to(held.element, offset);
+        offset[held.axis] = f64::from(share) * most / f64::from(scale);
+        self.scroll_far(held.element, offset);
     }
 
     /// What the scroll bars of `id` draw, over its content: their tracks and their thumbs.
