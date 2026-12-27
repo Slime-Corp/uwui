@@ -706,9 +706,9 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
     // moving it: an agent would act on what the person holds, or take it away.
     let moves_focus = id.is_none() || matches!(action, AgentAction::Focus);
     if moves_focus
-        && ui
-            .focus_in(target)
-            .is_some_and(|focus| ui.kept_from_agents(focus))
+        && ui.focus_in(target).is_some_and(|focus| {
+            ui.keeps_focus(focus) || id.is_none() && ui.kept_from_agents(focus)
+        })
     {
         return Err(
             "the person's focus is on what is the person's alone: no agent moves it or acts \

@@ -994,6 +994,26 @@ impl Ui {
             .of(t)
             .focus
             .filter(|&focus| self.takes_keys(focus));
+        let moves = matches!(
+            event.logical,
+            Key::Named(
+                NamedKey::ArrowUp
+                    | NamedKey::ArrowDown
+                    | NamedKey::ArrowLeft
+                    | NamedKey::ArrowRight
+                    | NamedKey::Home
+                    | NamedKey::End
+                    | NamedKey::PageUp
+                    | NamedKey::PageDown
+            )
+        );
+        if let Some(focus) = focus
+            && moves
+            && self.takes_events(focus)
+            && !self.may_change(focus)
+        {
+            return true;
+        }
         if let Some(focus) = focus
             && (self.takes_events(focus)
                 && self.may_change(focus)
@@ -1455,7 +1475,7 @@ impl Ui {
             .interaction
             .of(t)
             .focus
-            .is_some_and(|focus| !self.agent_reaches(focus))
+            .is_some_and(|focus| self.acting().is_agent() && self.keeps_focus(focus))
         {
             return;
         }

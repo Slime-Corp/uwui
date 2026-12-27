@@ -51,6 +51,8 @@ pub(crate) struct Living {
     /// When it asked to be woken.
     wake: Option<Instant>,
     woken_for: Origin,
+    /// The least trusted of those who wrote its state since it was last told its box.
+    written_by: Origin,
     /// What its input was last told as, a secret or not, of several lines or not.
     told_input: Option<(bool, bool)>,
     /// The rows that its builder last gave, of those that it wanted.
@@ -226,6 +228,7 @@ impl Ui {
         living.state = Some(state);
         if written {
             living.version += 1;
+            living.written_by = living.written_by.least(origin);
         }
         let Core {
             asks, reads, drawn, ..
@@ -264,7 +267,7 @@ impl Ui {
             origin,
         };
         let mut cx = MountCx(core);
-        let state = behaviour.0.mount(&mut cx);
+        let state = crate::signals::no_more_trusted_than(origin, || behaviour.0.mount(&mut cx));
         let asks = cx.0.asks;
         if let Some(node) = self.node_mut(id) {
             node.living = Some(Box::new(Living {
@@ -365,9 +368,18 @@ impl Ui {
                 Ask::Show(place) => self.show_place(id, place),
                 Ask::WakeAt(at) => {
                     let origin = self.acting();
+                    let node = self.node(id);
+                    // A text under way is the person's, who types over what an agent did.
+                    let typed = node
+                        .and_then(Node::text_view)
+                        .is_some_and(|view| view.uncommitted || view.composition.is_some());
                     if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
-                        living.wake = Some(at);
-                        living.woken_for = origin;
+                        let waits = living.wake.replace(at).is_some();
+                        living.woken_for = if waits && !typed {
+                            living.woken_for.least(origin)
+                        } else {
+                            origin
+                        };
                         if !self.behaviours.waking.contains(&id) {
                             self.behaviours.waking.push(id);
                         }
@@ -419,10 +431,17 @@ impl Ui {
     /// Gives `event` to the behaviour of `id`.
     pub(super) fn behaviour_input(&mut self, id: ElementId, event: &Event<'_>) -> Handled {
         self.tell_box(id);
-        self.lend(id, By::Other, |behaviour, state, written, core| {
-            let mut cx = InputCx(core);
-            let handled = behaviour.0.input(state, written, event, &mut cx);
-            (handled, cx.0)
+        // What it does once woken, it does of itself.
+        let by = match event {
+            Event::Woken => Origin::Program,
+            _ => self.acting(),
+        };
+        crate::signals::in_the_name_of(by, || {
+            self.lend(id, By::Other, |behaviour, state, written, core| {
+                let mut cx = InputCx(core);
+                let handled = behaviour.0.input(state, written, event, &mut cx);
+                (handled, cx.0)
+            })
         })
         .unwrap_or(Handled::No)
     }
@@ -461,10 +480,12 @@ impl Ui {
     /// Has the behaviour of `id` do `act`, whose rules the caller checked.
     pub(super) fn behaviour_act(&mut self, id: ElementId, act: &Act<'_>) -> Result<(), Refused> {
         self.tell_box(id);
-        self.lend(id, By::Program, |behaviour, state, written, core| {
-            let mut cx = ActCx(core);
-            let done = behaviour.0.act(state, written, act, &mut cx);
-            (done, cx.0)
+        crate::signals::in_the_name_of(self.acting(), || {
+            self.lend(id, By::Program, |behaviour, state, written, core| {
+                let mut cx = ActCx(core);
+                let done = behaviour.0.act(state, written, act, &mut cx);
+                (done, cx.0)
+            })
         })
         .unwrap_or(Err(Refused::Unavailable))
     }
@@ -572,10 +593,12 @@ impl Ui {
         let table = self.node(id)?.element.kind.text_table()?;
         self.tell_box(id);
         let before = self.node(id)?.living.as_ref()?.changed_by;
-        let changed = self.lend(id, by, |behaviour, state, written, core| {
-            let mut cx = ActCx(core);
-            let changed = (table.edit)(&*behaviour.0, state, written, edit, &mut cx);
-            (changed, cx.0)
+        let changed = crate::signals::in_the_name_of(self.acting(), || {
+            self.lend(id, by, |behaviour, state, written, core| {
+                let mut cx = ActCx(core);
+                let changed = (table.edit)(&*behaviour.0, state, written, edit, &mut cx);
+                (changed, cx.0)
+            })
         })?;
         if by == By::Method
             && let Some(living) = self.node_mut(id)?.living.as_mut()
@@ -796,10 +819,13 @@ impl Ui {
         if living.laid.as_ref().is_some_and(|reads| reads.hold(&facts)) {
             return;
         }
-        let Some(called) = self.call(id, facts, |behaviour, state, written, core| {
-            let mut cx = LaidCx(core);
-            behaviour.0.laid_out(state, written, &mut cx);
-            ((), cx.0)
+        let by = self.acting().least(living.written_by);
+        let Some(called) = self.as_origin(by, |ui| {
+            ui.call(id, facts, |behaviour, state, written, core| {
+                let mut cx = LaidCx(core);
+                behaviour.0.laid_out(state, written, &mut cx);
+                ((), cx.0)
+            })
         }) else {
             return;
         };
@@ -809,6 +835,7 @@ impl Ui {
         if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
             reads.wrote(living.version);
             living.laid = Some(reads);
+            living.written_by = Origin::Person;
         }
         if written {
             self.touch(id);
@@ -1002,7 +1029,7 @@ impl Ui {
             origin,
         };
         let mut cx = ActCx(core);
-        behaviour.0.unmount(state, &mut cx);
+        crate::signals::no_more_trusted_than(origin, || behaviour.0.unmount(state, &mut cx));
         // Its last words alone: it can be given nothing more. What it holds and did not commit is the
         // person's, who alone leaves a text half typed, whoever takes it away.
         let by = if half_typed { Origin::Person } else { origin };
@@ -1204,19 +1231,23 @@ impl Ui {
                 .filter(|&row| self.node(row).is_some_and(|node| node.gone))
                 .collect();
             for &row in &done {
-                let Some(key) = self.node(row).map(|node| node.key.clone()) else {
+                let Some((key, by)) = self.node(row).map(|node| (node.key.clone(), node.gone_by))
+                else {
                     continue;
                 };
+                let by = self.acting().least(by);
                 self.free_subtree(row);
                 self.forget(row);
                 if let Some(node) = self.node_mut(list) {
                     node.children.retain(|&child| child != row);
                 }
-                self.lend(list, By::Other, |behaviour, state, written, core| {
-                    if let Some(table) = behaviour.0.kind().rows {
-                        (table.dropped)(&*behaviour.0, state, written, &key);
-                    }
-                    ((), core)
+                self.as_origin(by, |ui| {
+                    ui.lend(list, By::Other, |behaviour, state, written, core| {
+                        if let Some(table) = behaviour.0.kind().rows {
+                            (table.dropped)(&*behaviour.0, state, written, &key);
+                        }
+                        ((), core)
+                    });
                 });
             }
             if !done.is_empty() {

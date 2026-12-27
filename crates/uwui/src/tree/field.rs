@@ -817,9 +817,9 @@ impl Ui {
                 _ => return true,
             };
             self.behaviour_edit(focus, By::Method, &edit);
-            let typed = matches!(ime, Ime::Commit(text) if !text.is_empty());
-            self.interaction.of_mut(t).typed_at =
-                (typed && !self.half_typed(t)).then_some(self.now);
+            if matches!(ime, Ime::Commit(text) if !text.is_empty()) {
+                self.interaction.of_mut(t).typed_at = (!self.half_typed(t)).then_some(self.now);
+            }
             return true;
         }
         self.edit_by_method(focus, |field| match ime {

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use slime_input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey, ScrollDelta};
+use slime_input::{ButtonState, Ime, Key, KeyCode, KeyEvent, MouseButton, NamedKey, ScrollDelta};
 use uwui::action::{ActionKind, FieldValue};
 use uwui::host::{Input, Person, TargetId, TargetSize};
 use uwui::style::Dimension;
@@ -201,6 +201,28 @@ fn a_field_of_the_other_crate_that_waits_keeps_what_was_typed() {
     shown.key(Key::Named(NamedKey::Enter), None);
     let typed = FieldValue::Text("typed".to_owned());
     assert_eq!(shown.told(), vec![ActionKind::Committed(typed)], "later");
+}
+
+/// `a_field_that_waits_keeps_what_was_composed_as_the_focus_leaves`.
+#[test]
+fn a_field_of_the_other_crate_that_waits_keeps_what_was_composed_as_the_focus_leaves() {
+    for control in [Element::text_field(""), field::text_field("")] {
+        let mut shown = Shown::of(control);
+        let it = shown.it();
+        shown.ui.set_focus(Some(it));
+        assert!(shown.ui.ime(&Ime::Preedit {
+            text: "か".to_owned(),
+            cursor: None,
+        }));
+        shown.ui.set_focus(None);
+        assert_eq!(shown.told(), vec![], "too early");
+        assert_eq!(shown.ui.field_text(it), Some("か"));
+        shown.after(PERSON_ROOT_DELAY);
+        shown.ui.set_focus(Some(it));
+        shown.key(Key::Named(NamedKey::Enter), None);
+        let kept = FieldValue::Text("か".to_owned());
+        assert_eq!(shown.told(), vec![ActionKind::Committed(kept)], "later");
+    }
 }
 
 /// The same of a field of numbers, whose arrows change the number.

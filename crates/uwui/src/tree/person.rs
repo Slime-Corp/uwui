@@ -160,10 +160,16 @@ impl Ui {
             ) => self.children(bar).get(*place).copied(),
             _ => None,
         };
-        if chosen
-            .or(element)
-            .is_some_and(|id| !self.takes_action(id, origin))
-        {
+        let told = matches!(kind, ActionKind::Changed(_) | ActionKind::Committed(_))
+            && element.is_some_and(|id| self.node(id).is_some_and(|node| node.living.is_some()));
+        let taken = |id| {
+            if told {
+                self.open_to(id, origin)
+            } else {
+                self.takes_action(id, origin)
+            }
+        };
+        if chosen.or(element).is_some_and(|id| !taken(id)) {
             return;
         }
         let action = Action {
@@ -215,6 +221,11 @@ impl Ui {
         if origin.is_agent() && (self.is_gone(id) || self.typing_in(self.input_target(id))) {
             return false;
         }
+        self.open_to(id, origin)
+    }
+
+    /// The same, whatever the person does beside it.
+    fn open_to(&self, id: ElementId, origin: Origin) -> bool {
         let mut guards = self.guards_of(id).peekable();
         if guards.peek().is_some() {
             let acts = |guard: &Guard| {
@@ -244,7 +255,12 @@ impl Ui {
     /// Whether no agent acts on `id`: it lies in a person's root or is guarded, or in a layer that is
     /// about to close, which may have been guarded.
     pub(crate) fn kept_from_agents(&self, id: ElementId) -> bool {
-        self.is_persons(id) || self.is_guarded(id) || self.opener_gone(id) || self.is_gone(id)
+        self.keeps_focus(id) || self.is_gone(id)
+    }
+
+    /// Whether no agent takes the focus from `id`.
+    pub(crate) fn keeps_focus(&self, id: ElementId) -> bool {
+        self.is_persons(id) || self.is_guarded(id) || self.opener_gone(id)
     }
 
     /// Whether `id` lies in a layer whose opener is gone, which the next frame closes: nothing says

@@ -62,6 +62,8 @@ struct Node {
     watchers: Vec<(u64, ElementId)>,
     /// Who last wrote its value, a memo's the least trusted of those that it read.
     by: Origin,
+    /// Which write gave it its value.
+    written: u64,
     /// Where it was made, which a read of it once it is gone tells.
     made: &'static Location<'static>,
 }
@@ -82,6 +84,10 @@ pub(crate) struct Runtime {
     queue: RefCell<VecDeque<Id>>,
     /// Who causes what runs now.
     cause: Cell<Origin>,
+    /// How many writes were made.
+    writes: Cell<u64>,
+    /// How many were, as the task that runs began; none outside one.
+    began: Cell<Option<u64>>,
     /// The least trusted cause of what was written, or made to wait, since what waits last ran.
     written: Cell<Option<Origin>>,
     /// Whether causes are carried: turned off only to measure what they cost.
@@ -130,6 +136,8 @@ impl Signals {
             stale: RefCell::default(),
             queue: RefCell::default(),
             cause: Cell::new(Origin::Program),
+            writes: Cell::new(0),
+            began: Cell::new(None),
             written: Cell::new(None),
             causes: Cell::new(true),
             told: RefCell::default(),
@@ -146,15 +154,22 @@ impl Signals {
 
     /// Runs `run` with this graph as the thread's.
     pub fn enter<R>(&self, run: impl FnOnce() -> R) -> R {
-        struct Restore(Option<Rc<Runtime>>);
+        struct Restore(Option<Rc<Runtime>>, Option<(Rc<Runtime>, Origin)>);
         impl Drop for Restore {
             fn drop(&mut self) {
                 let before = self.0.take();
                 CURRENT.with(|current| *current.borrow_mut() = before);
+                if let Some((runtime, cause)) = self.1.take() {
+                    runtime.cause.set(cause);
+                }
             }
         }
         let before = CURRENT.with(|current| current.borrow_mut().replace(Rc::clone(&self.0)));
-        let _restore = Restore(before);
+        let within = before
+            .as_ref()
+            .is_some_and(|before| Rc::ptr_eq(before, &self.0));
+        let cause = (!within).then(|| (Rc::clone(&self.0), self.0.cause.get()));
+        let _restore = Restore(before, cause);
         run()
     }
 
@@ -315,6 +330,16 @@ impl<T: 'static> Signal<T> {
     #[track_caller]
     pub fn update(&self, change: impl FnOnce(&mut T)) {
         let runtime = current();
+        if runtime.causes.get() && runtime.cause.get() == Origin::Program {
+            let by = node(&runtime.slots.borrow(), self.id).map_or(Origin::Program, |node| node.by);
+            runtime.cause.set(Origin::Program.least(by));
+        }
+        self.write(change);
+    }
+
+    #[track_caller]
+    fn write(&self, change: impl FnOnce(&mut T)) {
+        let runtime = current();
         if !runtime.alive(self.id) {
             tracing::warn!(
                 made = %runtime.made(self.id),
@@ -333,6 +358,8 @@ impl<T: 'static> Signal<T> {
         let cause = runtime.cause.get();
         if let Some(node) = node_mut(&mut runtime.slots.borrow_mut(), self.id) {
             node.by = cause;
+            node.written = runtime.writes.get() + 1;
+            runtime.writes.set(node.written);
         }
         runtime.wrote(cause);
         runtime.changed(self.id);
@@ -348,10 +375,16 @@ impl<T: 'static> Signal<T> {
         if runtime.alive(self.id) {
             let held = runtime.value(self.id);
             if held.borrow().downcast_ref::<T>() == Some(&value) {
+                let cause = runtime.cause.get();
+                if let Some(node) = node_mut(&mut runtime.slots.borrow_mut(), self.id)
+                    && node.by.is_agent()
+                {
+                    node.by = cause;
+                }
                 return;
             }
         }
-        self.update(|held| *held = value);
+        self.write(|held| *held = value);
     }
 }
 
@@ -360,13 +393,15 @@ impl<T: 'static> Signal<T> {
 pub fn signal<T: 'static>(value: T) -> Signal<T> {
     let cell: Value = Rc::new(RefCell::new(value));
     let runtime = current();
+    let mut node = Node::new(
+        Kind::Signal,
+        Some(cell),
+        Some(runtime.owner.get()),
+        Location::caller(),
+    );
+    node.by = runtime.cause.get();
     Signal {
-        id: runtime.insert(Node::new(
-            Kind::Signal,
-            Some(cell),
-            Some(runtime.owner.get()),
-            Location::caller(),
-        )),
+        id: runtime.insert(node),
         of: PhantomData,
     }
 }
@@ -395,6 +430,7 @@ pub fn effect(run: impl FnMut(&mut Ui) + 'static) {
         Location::caller(),
     );
     node.queued = true;
+    node.by = runtime.cause.get();
     runtime.wrote(runtime.cause.get());
     let id = runtime.insert(node);
     runtime.queue.borrow_mut().push_back(id);
@@ -579,9 +615,13 @@ impl Runtime {
             self.work_out(id);
         }
         // What the program does of itself on what an agent wrote, however long ago, is the agent's.
-        if self.causes.get() && self.cause.get() == Origin::Program {
-            let by = node(&self.slots.borrow(), id).map_or(Origin::Program, |node| node.by);
-            self.cause.set(Origin::Program.least(by));
+        if self.causes.get() && !self.cause.get().is_agent() {
+            let (by, written) = node(&self.slots.borrow(), id)
+                .map_or((Origin::Program, 0), |node| (node.by, node.written));
+            let since = self.began.get().is_some_and(|began| written > began);
+            if self.cause.get() == Origin::Program || since {
+                self.cause.set(self.cause.get().least(by));
+            }
         }
         if let Some(observer) = self.observer.get() {
             self.subscribe(observer, id);
@@ -644,6 +684,9 @@ impl Runtime {
         let by = self.cause.replace(before);
         if let Some(node) = node_mut(&mut self.slots.borrow_mut(), id) {
             node.by = by;
+            if changed {
+                node.written = self.writes.get();
+            }
         }
         if changed {
             self.changed(id);
@@ -719,7 +762,7 @@ impl Runtime {
             let Some(binding) = self.queue.borrow_mut().pop_front() else {
                 return ran;
             };
-            let run = {
+            let (run, made_by) = {
                 let mut slots = self.slots.borrow_mut();
                 let Some(node) = node_mut(&mut slots, binding) else {
                     continue;
@@ -728,7 +771,12 @@ impl Runtime {
                 let Kind::Binding(run) = &node.kind else {
                     continue;
                 };
-                Rc::clone(run)
+                (Rc::clone(run), node.by)
+            };
+            let cause = if cause == Origin::Program {
+                cause.least(made_by)
+            } else {
+                cause
             };
             ran = true;
             self.runs.set(self.runs.get() + 1);
@@ -795,22 +843,25 @@ impl Runtime {
                             slot.waker.1.clone(),
                             slot.owner,
                             slot.cause,
+                            slot.began,
                         ))
                     })
             };
-            let Some((mut future, waker, owner, cause)) = taken else {
+            let Some((mut future, waker, owner, cause, began)) = taken else {
                 continue;
             };
             polled = true;
             self.turn_to(cause, ui);
             let outer = self.owner.replace(owner);
             let before = self.cause.replace(cause);
+            let outer_began = self.began.replace(Some(began));
             let done = future
                 .as_mut()
                 .poll(&mut Context::from_waker(&waker))
                 .is_ready();
             // What it met while it ran, a message of an agent's, lowers it from then on.
             let cause = self.cause.replace(before);
+            self.began.set(outer_began);
             self.owner.set(outer);
             let mut slots = self.tasks.slots.borrow_mut();
             let slot = &mut slots[id.index as usize];
@@ -851,6 +902,7 @@ impl Node {
             version: 0,
             watchers: Vec::new(),
             by: Origin::Program,
+            written: 0,
             made,
         }
     }
@@ -909,6 +961,8 @@ struct TaskSlot {
     /// The least trusted of the cause that started it and of those it met since: what follows an
     /// `await` is the work of who caused what precedes it.
     cause: Origin,
+    /// How many writes were made as it started.
+    began: u64,
 }
 
 /// The time of the last update and the timers that wait on it.
@@ -988,6 +1042,7 @@ pub fn spawn(future: impl Future<Output = ()> + 'static) {
         waker: (Arc::clone(&waker), Waker::from(waker)),
         owner: runtime.owner.get(),
         cause: runtime.cause.get(),
+        began: runtime.writes.get(),
     };
     match reused {
         Some(index) => slots[index as usize] = slot,
@@ -1107,7 +1162,14 @@ impl<T> Sender<T> {
             .messages
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        held.0.push_back((self.cause, message));
+        let running = CURRENT.with(|current| {
+            let current = current.borrow();
+            current.as_ref().map(|runtime| runtime.cause.get())
+        });
+        let cause = running
+            .filter(|running| running.is_agent())
+            .unwrap_or(self.cause);
+        held.0.push_back((cause, message));
         if let Some(waker) = held.1.take() {
             waker.wake();
         }
@@ -1179,10 +1241,25 @@ impl<T: 'static> Receiver<T> {
 pub(crate) fn no_more_trusted_than<R>(cause: Origin, run: impl FnOnce() -> R) -> R {
     let runtime = CURRENT.with(|current| current.borrow().clone());
     match runtime {
-        Some(runtime) if cause.is_agent() => {
-            let least = runtime.cause.get().least(cause);
+        Some(runtime) => {
+            let now = runtime.cause.get();
+            let least = if cause.is_agent() {
+                now.least(cause)
+            } else {
+                now
+            };
             runtime.under(least, run)
         }
+        None => run(),
+    }
+}
+
+/// Runs `run`, what `cause` asks of a widget now, as `cause` did it, but where what runs is an
+/// agent's already.
+pub(crate) fn in_the_name_of<R>(cause: Origin, run: impl FnOnce() -> R) -> R {
+    let runtime = CURRENT.with(|current| current.borrow().clone());
+    match runtime {
+        Some(runtime) if !runtime.cause.get().is_agent() => runtime.under(cause, run),
         _ => run(),
     }
 }

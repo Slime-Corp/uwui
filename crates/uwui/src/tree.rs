@@ -1456,6 +1456,8 @@ pub(crate) struct Node {
     pub(crate) layer: Option<Box<layer::Held>>,
     /// A row whose builder gives it no more, kept while a person is busy in it.
     pub(crate) gone: bool,
+    /// Who had it given no more.
+    pub(crate) gone_by: crate::action::Origin,
     /// The person removed what this row shows: nothing keeps it.
     pub(crate) let_go: bool,
     /// The layers that it declares and that the person left, until its builder gives them no more.
@@ -3340,6 +3342,7 @@ impl Node {
             reveal: None,
             layer: None,
             gone: false,
+            gone_by: crate::action::Origin::Person,
             let_go: false,
             left: Vec::new(),
             active: None,
@@ -3635,7 +3638,11 @@ impl<'a> Children<'a> {
                     .rev()
                     .find_map(|before| given.iter().position(|each| each == before));
                 given.insert(after.map_or(0, |after| after + 1), child);
-                ui.node_mut(child).expect("kept").gone = true;
+                let by = ui.acting();
+                let node = ui.node_mut(child).expect("kept");
+                if !std::mem::replace(&mut node.gone, true) {
+                    node.gone_by = by;
+                }
                 removed = true;
                 continue;
             }
