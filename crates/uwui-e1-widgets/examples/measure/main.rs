@@ -2,7 +2,9 @@
 //! labels`, one name for each of the contract's steps that asks for figures.
 
 mod allocations;
+mod cases;
 mod clips;
+mod draws;
 mod labels;
 
 use std::time::{Duration, Instant};
@@ -17,6 +19,7 @@ fn main() {
         match asked.as_str() {
             "labels" => labels::run(),
             "clips" => clips::run(),
+            "cases" => cases::run(),
             other => println!("no figures called {other}"),
         }
     }
@@ -37,6 +40,13 @@ fn shares(times: &mut [Duration]) -> [f64; 2] {
         let at = ((times.len() - 1) as f64 * share).round() as usize;
         times[at].as_secs_f64() * 1e3
     })
+}
+
+/// Gives each text its font by a sheet, as a program does: a root's does not reach what it holds.
+fn set_font(ui: &mut uwui::tree::Ui) {
+    let text = "everything {\n    select\n    text { style { fonts \"Noto Sans\"; }; }\n}\n";
+    let sheet = uwui::theme::StyleSheet::from_text("measure.style.kdl", text);
+    ui.set_style(&[sheet], &[]).expect("a sheet");
 }
 
 fn fonts() -> uwui::text::Fonts {

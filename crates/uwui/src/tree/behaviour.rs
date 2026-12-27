@@ -12,7 +12,7 @@ use slime_input::{CursorShape, KeyEvent};
 
 use super::{ElementId, Key, Kind, Node, Ui};
 use crate::Rect;
-use crate::action::ActionKind;
+use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Event, Facts, GivenCx, Handled, InputCx, LaidCx,
     MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused, Room, RowsTable, ShownText,
@@ -50,6 +50,7 @@ pub(crate) struct Living {
     pub(super) was_secret: bool,
     /// When it asked to be woken.
     wake: Option<Instant>,
+    woken_for: Origin,
     /// What its input was last told as, a secret or not, of several lines or not.
     told_input: Option<(bool, bool)>,
     /// The rows that its builder last gave, of those that it wanted.
@@ -198,7 +199,7 @@ impl Ui {
     ) -> Option<Called<R>> {
         let t = self.input_target(id);
         let (modifiers, platform) = (self.interaction.of(t).modifiers, self.interaction.platform);
-        let origin = self.interaction.origin;
+        let origin = self.acting();
         let slot = self.slots.get_mut(id.index as usize)?;
         let node = (slot.generation == id.generation)
             .then_some(slot.node.as_mut())
@@ -219,7 +220,9 @@ impl Ui {
             origin,
         };
         let mut written = false;
-        let (done, core) = run(&behaviour, &mut *state, &mut written, core);
+        let (done, core) = crate::signals::no_more_trusted_than(origin, || {
+            run(&behaviour, &mut *state, &mut written, core)
+        });
         living.state = Some(state);
         if written {
             living.version += 1;
@@ -247,6 +250,7 @@ impl Ui {
         let Some(facts) = self.facts(id) else {
             return;
         };
+        let origin = self.acting();
         let core = Core {
             fonts: &mut self.fonts,
             texts: &mut self.texts,
@@ -257,7 +261,7 @@ impl Ui {
             held: Vec::new(),
             modifiers: slime_input::Modifiers::default(),
             platform: self.interaction.platform,
-            origin: self.interaction.origin,
+            origin,
         };
         let mut cx = MountCx(core);
         let state = behaviour.0.mount(&mut cx);
@@ -360,8 +364,10 @@ impl Ui {
                 Ask::Paste => self.clipboard_key(id, "v"),
                 Ask::Show(place) => self.show_place(id, place),
                 Ask::WakeAt(at) => {
+                    let origin = self.acting();
                     if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
                         living.wake = Some(at);
+                        living.woken_for = origin;
                         if !self.behaviours.waking.contains(&id) {
                             self.behaviours.waking.push(id);
                         }
@@ -437,7 +443,19 @@ impl Ui {
 
     /// Gives a key to the behaviour of `id`.
     pub(super) fn behaviour_key(&mut self, id: ElementId, event: &KeyEvent) -> bool {
-        self.behaviour_input(id, &Event::Key(event)) == Handled::Yes
+        let version = |ui: &Self| Some(ui.node(id)?.living.as_ref()?.version);
+        let before = version(self);
+        let taken = self.behaviour_input(id, &Event::Key(event)) == Handled::Yes;
+        // Neither a press by Enter or Space nor Tab types anything.
+        let text = event.text.as_deref();
+        let text = text.is_some_and(|text| text.chars().any(|typed| !typed.is_control()));
+        let kind = self.node(id).and_then(|node| node.element.kind.behaviour());
+        let presses = kind.is_some_and(|behaviour| behaviour.0.kind().press);
+        if text && !presses && (taken || version(self) != before) {
+            let t = self.input_target(id);
+            self.interaction.of_mut(t).typed_at = Some(self.now);
+        }
+        taken
     }
 
     /// Has the behaviour of `id` do `act`, whose rules the caller checked.
@@ -466,12 +484,12 @@ impl Ui {
         if !self.focusable(id) || !self.in_scope(id) {
             return Err(Refused::Unavailable);
         }
-        if self.interaction.origin.is_agent() {
-            if !spec.agents || self.kept_from_agents(id) {
-                return Err(Refused::ThePersons);
-            }
+        if self.acting().is_agent() {
             if self.is_gone(id) {
                 return Err(Refused::Unavailable);
+            }
+            if !spec.agents || self.kept_from_agents(id) {
+                return Err(Refused::ThePersons);
             }
             if self.typing_in(self.input_target(id)) {
                 return Err(Refused::PersonTyping);
@@ -748,10 +766,12 @@ impl Ui {
                 self.behaviours.waking.push(id);
                 continue;
             }
+            let mut origin = Origin::Person;
             if let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) {
                 living.wake = None;
+                origin = living.woken_for;
             }
-            self.behaviour_input(id, &Event::Woken);
+            self.as_origin(origin, |ui| ui.behaviour_input(id, &Event::Woken));
         }
     }
 
@@ -962,9 +982,13 @@ impl Ui {
             return;
         };
         let facts = self.facts_of(id, node, self.laid_out_size(node.drawn_on).scale(), false);
+        let half_typed = node
+            .text_view()
+            .is_some_and(|view| view.uncommitted || view.composition.is_some());
         let Some(state) = node.living.as_mut().and_then(|living| living.state.take()) else {
             return;
         };
+        let origin = self.acting();
         let core = Core {
             fonts: &mut self.fonts,
             texts: &mut self.texts,
@@ -975,16 +999,21 @@ impl Ui {
             held: Vec::new(),
             modifiers: slime_input::Modifiers::default(),
             platform: self.interaction.platform,
-            origin: self.interaction.origin,
+            origin,
         };
         let mut cx = ActCx(core);
         behaviour.0.unmount(state, &mut cx);
-        for ask in cx.0.asks {
-            // Its last words alone: it can be given nothing more.
-            if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
-                self.queue(Some(id), kind);
+        // Its last words alone: it can be given nothing more. What it holds and did not commit is the
+        // person's, who alone leaves a text half typed, whoever takes it away.
+        let by = if half_typed { Origin::Person } else { origin };
+        let asks = cx.0.asks;
+        self.as_origin(by, |ui| {
+            for ask in asks {
+                if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
+                    ui.queue(Some(id), kind);
+                }
             }
-        }
+        });
     }
 
     /// The focus leaves the behaviour `id`: it commits, then is told.

@@ -680,3 +680,79 @@ fn the_list_takes_the_arrows_and_a_press_and_shows_what_it_chose() {
     app.frames(Origin::Person);
     assert_eq!(value(&app).as_deref(), Some("e5"));
 }
+
+#[test]
+fn a_row_filtered_out_by_its_own_new_name_while_the_person_composes() {
+    let mut app = App::new();
+    app.filter = "task".to_owned();
+    app.changed(Origin::Person);
+    let field = app.at("e2/name").expect("in view");
+    app.ui.set_focus(Some(field));
+    app.key(Pressed::Character("a".to_owned()), None);
+    let selected = app.ui.field_text(field).map(str::len);
+    assert_eq!(selected, Some(6));
+    for _ in 0..6 {
+        app.named(NamedKey::Backspace);
+    }
+    app.typed("milk");
+    app.named(NamedKey::Enter);
+    app.frames(Origin::Person);
+    app.ui.ime(&Ime::Preedit {
+        text: "ni".to_owned(),
+        cursor: Some((2, 2)),
+    });
+    app.frames(Origin::Person);
+    let _ = app.ui.outputs(MAIN);
+    let around = app.around();
+    assert_eq!(around, ("milkni".to_owned(), 6, 6));
+    app.committed();
+    app.entries[2].1 = "milk".to_owned();
+    app.changed(Origin::Person);
+    assert_eq!(app.ui.focus(), Some(field));
+    assert_eq!(app.around(), around);
+    let outputs = app.ui.outputs(MAIN);
+    assert_eq!((outputs.input_method, outputs.text_changed), (None, None));
+    app.ui.ime(&Ime::Commit("你".to_owned()));
+    assert_eq!(app.around().0, "milk你");
+    app.ui.set_focus(None);
+    app.frames(Origin::Person);
+    assert!(app.at("e2").is_none());
+}
+
+#[test]
+fn an_agent_is_refused_in_a_row_whose_entry_left() {
+    use uwui_agent::interface::{Action as AgentAction, Request};
+    use uwui_agent::page::Page;
+    let mut app = App::new();
+    let field = app.at("e2/name").expect("in view");
+    app.ui.set_focus(Some(field));
+    app.frames(Origin::Person);
+    app.entries.remove(2);
+    app.changed(Origin::Program);
+    let done = app.at("e2/done").expect("held");
+    assert!(app.ui.is_gone(done) && !app.ui.typing_in(MAIN));
+    app.actions.clear();
+    let request = Request::Act {
+        element: "main/list/e2/done".to_owned(),
+        action: AgentAction::Press,
+    };
+    let answer = uwui::agents::answer(&mut app.ui, &request, 7, Page::new(100, 1 << 20), || false);
+    let told = app.ui.take_actions();
+    assert!(
+        answer.is_err() && told.is_empty(),
+        "{:?}, {told:?}",
+        answer.map(|_| ())
+    );
+}
+
+#[test]
+fn a_space_typed_in_a_held_row_out_of_view_is_typed() {
+    let mut edit = edit(Busy::Typing);
+    let app = &mut edit.app;
+    app.ui.scroll_to(app.list(), [0.0, 400.0]);
+    app.frames(Origin::Person);
+    app.key(Pressed::Named(NamedKey::Space), Some(" "));
+    app.frames(Origin::Person);
+    assert_eq!(app.around().0, "task 2s !");
+    assert_eq!(app.row_of(edit.field), 0.0, "shown again");
+}

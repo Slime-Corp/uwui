@@ -545,3 +545,22 @@ fn an_indicator_that_moves_draws_one_element_and_sends_what_shows() {
         assert_eq!(bars.collect::<Vec<_>>(), [step as f32]);
     }
 }
+
+#[test]
+fn a_clip_dragged_without_the_focus_is_held_until_let_go() {
+    let mut app = App::new();
+    let clip = app.id("song/c1");
+    let at = app.rect("song/c1");
+    app.ui.pointer_moved(at.x + 10.0, at.y + 10.0);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
+    app.ui.set_focus(None);
+    let song = app.id("song");
+    app.ui.scroll_to(song, [1200.0, 0.0]);
+    app.frames();
+    assert_eq!(app.id("song/c1"), clip);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Released);
+    app.frames();
+    assert!(app.ui.element_by_path("main/song/c1").is_none());
+}

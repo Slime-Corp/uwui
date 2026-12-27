@@ -10,7 +10,8 @@ use uwui::time::Instant;
 use uwui::tree::{Element, RootSettings, Ui};
 
 use crate::allocations::counted;
-use crate::{fonts, shares, timed};
+use crate::draws::Draws;
+use crate::{fonts, set_font, shares, timed};
 
 const LABELS: usize = 1_000;
 
@@ -19,11 +20,11 @@ const FRAMES: usize = 1_500;
 
 pub fn run() {
     let mut ui = Ui::new(fonts());
+    set_font(&mut ui);
     let size = TargetSize::new([1920, 1080], 1.0).expect("a size");
     ui.set_target_size(TargetId::MAIN, size);
     let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
         s.direction(FlexDirection::Row)
-            .fonts(vec!["Noto Sans".to_owned()])
     });
     let mut labels = Vec::new();
     ui.build(root, 0, |children| {
@@ -47,6 +48,7 @@ pub fn run() {
         });
         bound.collect()
     });
+    let mut draws = Draws::new([1920, 1080]);
     let mut at = 0u64;
     let mut frame = |ui: &mut Ui, causes: bool| {
         at += 1;
@@ -61,7 +63,8 @@ pub fn run() {
             signals.update(ui, Instant::from_nanos(at));
         });
         let ((list, stats), framing) = timed(|| ui.frame(TargetId::MAIN));
-        (changing, changing + framing, (stats, list.items().len()))
+        let (drawing, items) = draws.draw(ui, &list);
+        (changing, changing + framing + drawing, (stats, items))
     };
     // Each text laid out once, and the graph's vectors grown.
     for _ in 0..50 {

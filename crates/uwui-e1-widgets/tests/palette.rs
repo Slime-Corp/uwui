@@ -422,6 +422,35 @@ fn a_key_claimed_in_a_layer_where_an_agent_wrote_is_the_agents() {
     }
 }
 
+#[test]
+fn a_key_claimed_in_a_layer_that_an_agent_built_again_is_the_agents() {
+    for by in [Origin::Program, AGENT] {
+        let mut app = App::new();
+        let other = app.id("main/other");
+        for (revision, origin) in [(1, Origin::Person), (2, by)] {
+            app.ui.as_origin(origin, |ui| {
+                ui.build(other, revision, |children| {
+                    children.layer("sheet", Opens::top(20.0).focus(), |children| {
+                        let claims = Element::container().keys(&[NamedKey::Enter]);
+                        children.add("around", claims, |children| {
+                            children.add("field", field::text_field(""), |_| {});
+                            children.add("said", Element::label(format!("{revision}")), |_| {});
+                        });
+                    });
+                });
+            });
+            app.frame();
+        }
+        app.left.clear();
+        app.key(NamedKey::Enter);
+        app.frame();
+        let around = app.id("sheet/around");
+        let mut told = app.left.iter();
+        let told = told.find(|action| action.element == Some(around));
+        assert_eq!(told.expect("claimed").origin.is_agent(), by == AGENT);
+    }
+}
+
 /// A layer open from the button *Other* while a counter is above 0, which only goes down when the
 /// layer is left: a program slow to answer.
 fn layered(app: &mut App, opens: Opens) -> Signal<u32> {

@@ -13,7 +13,8 @@ use uwui::tree::{Element, ElementId, Key, Role, RootSettings, Ui};
 use uwui_e1_widgets::timeline::{Clip, Placed, Timeline};
 
 use crate::allocations::counted;
-use crate::{fonts, shares, timed};
+use crate::draws::Draws;
+use crate::{fonts, set_font, shares, timed};
 
 const SIZE: [u32; 2] = [3840, 2160];
 const FRAMES: usize = 400;
@@ -79,11 +80,10 @@ struct Song {
 impl Song {
     fn new(tracks: u32, columns: u32, flat: bool) -> Self {
         let mut ui = Ui::new(fonts());
+        set_font(&mut ui);
         let size = TargetSize::new(SIZE, 1.0).expect("a size");
         ui.set_target_size(TargetId::MAIN, size);
-        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
-            s.fonts(vec!["Noto Sans".to_owned()])
-        });
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
         let clips = (0..tracks * columns * 2).map(|at| Placed {
             key: Key::from(u64::from(at)),
             track: at / (columns * 2),
@@ -181,6 +181,7 @@ pub fn run() {
         "a timeline at {} x {}, {FRAMES} frames of each kind; budget 1.5 ms",
         SIZE[0], SIZE[1]
     );
+    let mut draws = Draws::new(SIZE);
     for (tracks, columns) in SHOWN {
         for flat in [false, true] {
             let mut song = Song::new(tracks, columns, flat);
@@ -206,22 +207,17 @@ pub fn run() {
                     }
                     let ((), building) = timed(|| song.build());
                     let ((list, stats), framing) = timed(|| song.ui.frame(TargetId::MAIN));
-                    (
-                        building,
-                        framing,
-                        song.ui.phases(),
-                        stats,
-                        list.items().len(),
-                    )
+                    let (drawing, items) = draws.draw(&song.ui, &list);
+                    (building, framing, drawing, song.ui.phases(), stats, items)
                 };
                 for at in 0..50 {
                     frame(at);
                 }
                 let mut wholes = Vec::new();
-                let mut parts: [Vec<Duration>; 6] = Default::default();
+                let mut parts: [Vec<Duration>; 7] = Default::default();
                 for at in 0..FRAMES {
-                    let (building, framing, phases, ..) = frame(50 + at);
-                    wholes.push(building + framing);
+                    let (building, framing, drawing, phases, ..) = frame(50 + at);
+                    wholes.push(building + framing + drawing);
                     let each = [
                         building,
                         phases.styles,
@@ -229,6 +225,7 @@ pub fn run() {
                         phases.layout,
                         phases.paint,
                         phases.gather,
+                        drawing,
                     ];
                     parts
                         .iter_mut()
@@ -236,13 +233,13 @@ pub fn run() {
                         .for_each(|(part, took)| part.push(took));
                 }
                 let whole = shares(&mut wholes);
-                let [build, styles, asked, layout, paint, gather] =
+                let [build, styles, asked, layout, paint, gather, drawing] =
                     parts.each_mut().map(|part| shares(part)[0]);
-                let ((_, _, _, stats, items), taken) = counted(|| frame(50 + FRAMES));
+                let ((_, _, _, _, stats, items), taken) = counted(|| frame(50 + FRAMES));
                 println!(
                     "  {kind}: {:.3} ms, 90th percentile {:.3} (build {build:.3}, styles \
                      {styles:.3}, behaviours {asked:.3}, layout {layout:.3}, paint {paint:.3}, \
-                     gather {gather:.3}); {} drawn, {items} items, {} allocations",
+                     gather {gather:.3}, renderer {drawing:.3}); {} drawn, {items} items, {} allocations",
                     whole[0], whole[1], stats.painted, taken.calls
                 );
             }

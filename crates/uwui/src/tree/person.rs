@@ -134,7 +134,7 @@ impl Ui {
     /// does not declare, or that asks the person and that an agent runs, by whatever way it came
     /// ([`Ui::may_run`]).
     pub(super) fn queue(&mut self, element: Option<ElementId>, kind: ActionKind) {
-        let origin = self.interaction.origin;
+        let origin = self.acting();
         if let ActionKind::Run(call) = &kind
             && !self.may_run(call, origin)
         {
@@ -186,6 +186,11 @@ impl Ui {
         std::mem::take(&mut self.persons.actions)
     }
 
+    /// Who acts now ([`crate::signals::acting`]).
+    pub(super) fn acting(&self) -> Origin {
+        crate::signals::acting(self.interaction.origin)
+    }
+
     /// Does `act` as `origin` did it: every action that it queues carries that origin, and an
     /// agent's moves no focus from what is the person's alone, nor chooses in the palette what the
     /// person's next key would run. What it opens, a menu or a dialog, takes the focus in the same
@@ -207,7 +212,7 @@ impl Ui {
     /// for the person, once its half second has passed, which the window's focus does not count
     /// again for one of a root that takes a right away.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
-        if origin.is_agent() && self.typing_in(self.input_target(id)) {
+        if origin.is_agent() && (self.is_gone(id) || self.typing_in(self.input_target(id))) {
             return false;
         }
         let mut guards = self.guards_of(id).peekable();
@@ -233,13 +238,13 @@ impl Ui {
     /// Whether an agent may give `id` the focus: any element but those of a person's root, those
     /// guarded, and those of a layer about to close.
     pub(super) fn agent_reaches(&self, id: ElementId) -> bool {
-        !self.interaction.origin.is_agent() || !self.kept_from_agents(id)
+        !self.acting().is_agent() || !self.kept_from_agents(id)
     }
 
     /// Whether no agent acts on `id`: it lies in a person's root or is guarded, or in a layer that is
     /// about to close, which may have been guarded.
     pub(crate) fn kept_from_agents(&self, id: ElementId) -> bool {
-        self.is_persons(id) || self.is_guarded(id) || self.opener_gone(id)
+        self.is_persons(id) || self.is_guarded(id) || self.opener_gone(id) || self.is_gone(id)
     }
 
     /// Whether `id` lies in a layer whose opener is gone, which the next frame closes: nothing says
@@ -269,7 +274,7 @@ impl Ui {
     /// ([`Ui::takes_action`]): a control asks it before it writes what it holds, so that nothing
     /// shows what the program is never told.
     pub(super) fn may_change(&self, id: ElementId) -> bool {
-        self.takes_action(id, self.interaction.origin)
+        self.takes_action(id, self.acting())
     }
 
     /// Whether `id` is guarded, or lies under an element that is, in the layers that stand beside

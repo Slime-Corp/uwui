@@ -247,7 +247,7 @@ impl Ui {
             .unwrap_or(RootSettings::on(self.interaction.active()));
         let t = settings.target;
         let before = self.focused(t);
-        let by = self.interaction.origin;
+        let by = self.acting();
         // A floating panel stands beside the work rather than over it: F6 reaches it.
         let focus_first =
             !self.interaction.of(t).by_pointer && !matches!(layer.place, Place::Floating { .. });
@@ -329,7 +329,7 @@ impl Ui {
             return None;
         }
         let place = opens.place(owner);
-        let by = self.interaction.origin;
+        let by = self.acting();
         let open = self.declared_layers(owner).into_iter();
         let open = open
             .into_iter()
@@ -434,7 +434,7 @@ impl Ui {
                 let root = self.root_of(id).and_then(|root| self.node(root));
                 let held = root.and_then(|node| node.layer.as_ref());
                 hand = hand.or(held.and_then(|held| held.touched));
-                let origin = hand.unwrap_or(self.interaction.origin);
+                let origin = hand.unwrap_or(self.acting());
                 let kind = ActionKind::Key(*named);
                 // Told in the agent's name, but not as its act: it reaches what is typed in.
                 self.interaction.actions.push(crate::action::Action {
@@ -762,7 +762,7 @@ impl Ui {
         // the person from answering, again and again.
         let tooltip = input.tooltip;
         if tooltip != Some(root) {
-            if left && !self.interaction.origin.is_agent() {
+            if left && !self.acting().is_agent() {
                 let menus = match self.layer_place(root) {
                     Some(Place::Beside { element, .. }) if self.is_menu_item(element) => {
                         self.menus_to(element)

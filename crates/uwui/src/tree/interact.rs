@@ -642,7 +642,7 @@ impl Ui {
                     self.perform(Action {
                         element: Some(captured),
                         kind: ActionKind::Press,
-                        origin: self.interaction.origin,
+                        origin: self.acting(),
                     });
                 }
                 true
@@ -843,8 +843,6 @@ impl Ui {
         // typed in one that says nothing, a terminal, which commits each at once, counts a while.
         if half || self.half_typed(t) {
             self.interaction.of_mut(t).typed_at = None;
-        } else if taken && event.text.as_deref().is_some_and(|text| !text.is_empty()) {
-            self.interaction.of_mut(t).typed_at = Some(self.now);
         }
         // The element that the keys gave the focus shows its tooltip.
         if let Some(focus) = self.interaction.of(t).focus
@@ -997,7 +995,9 @@ impl Ui {
             .focus
             .filter(|&focus| self.takes_keys(focus));
         if let Some(focus) = focus
-            && (self.takes_events(focus) && self.behaviour_key(focus, event)
+            && (self.takes_events(focus)
+                && self.may_change(focus)
+                && self.behaviour_key(focus, event)
                 || self.slider_key(focus, event)
                 || self.part_key(focus, event)
                 || self.tab_key(focus, event)
@@ -1022,7 +1022,7 @@ impl Ui {
                 Ok(call) => self.act(Action {
                     element,
                     kind: ActionKind::Run(call),
-                    origin: self.interaction.origin,
+                    origin: self.acting(),
                 }),
                 // A table read before the program declared other actions may name one that is gone.
                 Err(refused) => tracing::warn!("a shortcut runs nothing: {refused}"),
@@ -1066,7 +1066,7 @@ impl Ui {
             _ => self.act(Action {
                 element: focus,
                 kind: ActionKind::Intent(intent),
-                origin: self.interaction.origin,
+                origin: self.acting(),
             }),
         }
         focus.is_some() || self.interaction.of(t).focus.is_some() || modal
@@ -1116,7 +1116,7 @@ impl Ui {
             Some((id, by)) => self.as_origin(by, |ui| ui.focus_on(t, Some(id))),
             None => self.focus_on(t, None),
         }
-        if self.interaction.origin.is_agent()
+        if self.acting().is_agent()
             && let Some(focus) = self.interaction.of(t).focus
         {
             self.guards_wait_for_focus(focus);
@@ -1271,7 +1271,9 @@ impl Ui {
     pub fn act(&mut self, action: Action) {
         let t = self.action_target(&action);
         self.interaction.of_mut(t).by_pointer = false;
-        self.as_origin(action.origin, |ui| ui.perform(action));
+        let by = self.acting();
+        let origin = if by.is_agent() { by } else { action.origin };
+        self.as_origin(origin, |ui| ui.perform(action));
     }
 
     /// The target that `action` acts on: its element's, or the active one without one.
@@ -1288,7 +1290,7 @@ impl Ui {
         let t = self.action_target(&action);
         match action.kind {
             ActionKind::Press => {
-                let origin = self.interaction.origin;
+                let origin = self.acting();
                 let Some(id) = action.element.filter(|&id| {
                     self.pressable(id) && self.in_scope(id) && self.takes_action(id, origin)
                 }) else {
@@ -1445,10 +1447,7 @@ impl Ui {
         }
         // Nor does it take the focus from a field that the person is typing in: what it holds would be
         // committed half typed, and the keys that follow would go elsewhere.
-        if self.interaction.origin.is_agent()
-            && self.interaction.of(t).focus != id
-            && self.typing_in(t)
-        {
+        if self.acting().is_agent() && self.interaction.of(t).focus != id && self.typing_in(t) {
             return;
         }
         // An agent never takes the focus from a person's root.
@@ -1482,7 +1481,7 @@ impl Ui {
             // The focus that the keyboard, an agent or the program gave shows; the pointer's does
             // not, as browsers show it.
             let visible = !self.interaction.of(t).by_pointer;
-            let by = self.interaction.origin;
+            let by = self.acting();
             let input = self.interaction.of_mut(t);
             input.focus = Some(id);
             input.focus_by = by;
@@ -1508,7 +1507,7 @@ impl Ui {
     }
 
     /// Whether what has the focus of `target` says that a text is under way there.
-    fn half_typed(&self, target: TargetId) -> bool {
+    pub(super) fn half_typed(&self, target: TargetId) -> bool {
         let focus = self.focus_in(target).and_then(|focus| self.node(focus));
         focus.is_some_and(|node| {
             node.field

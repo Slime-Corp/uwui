@@ -1726,7 +1726,7 @@ impl Ui {
         self.changed_on(settings.target);
         self.top_changed_on(settings.target);
         if settings.modal {
-            self.opened_modal(id, self.interaction.origin);
+            self.opened_modal(id, self.acting());
         }
         id
     }

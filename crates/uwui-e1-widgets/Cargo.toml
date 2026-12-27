@@ -16,6 +16,8 @@ slime-input.workspace = true
 uwui.workspace = true
 
 [dev-dependencies]
+# The renderer's part of the frames that `examples/measure` times.
+slime-app.workspace = true
 slime-gfx.workspace = true
 uwui-accesskit.workspace = true
 uwui-render.workspace = true

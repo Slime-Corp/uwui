@@ -166,6 +166,10 @@ pub fn distinct(keys: &[Key], held: &[Key]) -> Vec<Key> {
     keys.iter()
         .map(|key| {
             let count = counts[key];
+            // Alone and held by nobody, as nearly all are: nothing to tell apart.
+            if count == 1 && !held.iter().any(|held| held.entry() == key) {
+                return key.at_rank(1);
+            }
             let ranks = ranks.entry(key).or_insert_with(|| {
                 let mut kept: Vec<u32> = held
                     .iter()

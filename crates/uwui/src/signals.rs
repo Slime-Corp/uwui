@@ -60,6 +60,8 @@ struct Node {
     version: u64,
     /// The elements whose drawing, measure or meaning read it, each with its interface's number.
     watchers: Vec<(u64, ElementId)>,
+    /// Who last wrote its value, a memo's the least trusted of those that it read.
+    by: Origin,
     /// Where it was made, which a read of it once it is gone tells.
     made: &'static Location<'static>,
 }
@@ -328,7 +330,11 @@ impl<T: 'static> Signal<T> {
                 .downcast_mut()
                 .expect("a value of its type"),
         );
-        runtime.wrote(runtime.cause.get());
+        let cause = runtime.cause.get();
+        if let Some(node) = node_mut(&mut runtime.slots.borrow_mut(), self.id) {
+            node.by = cause;
+        }
+        runtime.wrote(cause);
         runtime.changed(self.id);
     }
 
@@ -572,6 +578,11 @@ impl Runtime {
         if stale {
             self.work_out(id);
         }
+        // What the program does of itself on what an agent wrote, however long ago, is the agent's.
+        if self.causes.get() && self.cause.get() == Origin::Program {
+            let by = node(&self.slots.borrow(), id).map_or(Origin::Program, |node| node.by);
+            self.cause.set(Origin::Program.least(by));
+        }
         if let Some(observer) = self.observer.get() {
             self.subscribe(observer, id);
         }
@@ -628,7 +639,13 @@ impl Runtime {
             Rc::clone(compute)
         };
         self.runs.set(self.runs.get() + 1);
-        if self.run_tracked(id, || compute()) {
+        let before = self.cause.replace(Origin::Program);
+        let changed = self.run_tracked(id, || compute());
+        let by = self.cause.replace(before);
+        if let Some(node) = node_mut(&mut self.slots.borrow_mut(), id) {
+            node.by = by;
+        }
+        if changed {
             self.changed(id);
         }
     }
@@ -833,6 +850,7 @@ impl Node {
             queued: false,
             version: 0,
             watchers: Vec::new(),
+            by: Origin::Program,
             made,
         }
     }
@@ -1154,6 +1172,33 @@ impl<T: 'static> Receiver<T> {
             runtime.under(cause, || handle(message));
         }
     }
+}
+
+/// Runs `run` as the less trusted of `cause` and of what runs now, in the graph of the thread if it
+/// has one.
+pub(crate) fn no_more_trusted_than<R>(cause: Origin, run: impl FnOnce() -> R) -> R {
+    let runtime = CURRENT.with(|current| current.borrow().clone());
+    match runtime {
+        Some(runtime) if cause.is_agent() => {
+            let least = runtime.cause.get().least(cause);
+            runtime.under(least, run)
+        }
+        _ => run(),
+    }
+}
+
+/// `origin`, but where the program acts of itself: then the cause of what runs in the thread's
+/// graph, which what it read may have lowered.
+pub(crate) fn acting(origin: Origin) -> Origin {
+    if origin != Origin::Program {
+        return origin;
+    }
+    CURRENT.with(|current| {
+        let runtime = current.borrow();
+        runtime
+            .as_ref()
+            .map_or(origin, |runtime| origin.least(runtime.cause.get()))
+    })
 }
 
 /// What an interface asks of the graph for the elements whose calls read it.

@@ -96,7 +96,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
             return true;
         }
@@ -207,7 +207,7 @@ impl Ui {
             NamedKey::ArrowDown | NamedKey::ArrowUp => self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             }),
             NamedKey::Escape => {
                 let back = self.interaction.of_mut(t).bar_before.take();
@@ -235,7 +235,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(next),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
         }
     }
@@ -252,7 +252,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
         }
     }
