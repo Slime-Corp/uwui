@@ -36,10 +36,10 @@ A cell changes with the code or the test that changes it.
 | The window's bar | Available | Experimental (4) | Available | Available (5) |
 | Text copied and pasted | Available | Available | Available | Planned |
 | Input methods, for Chinese, Japanese or Korean | Available (6) | — (7) | Available | Planned |
-| Screen readers | Planned | Planned | Planned | Planned |
+| Screen readers | Available (8) | Available (8) | Available (8) | Planned |
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
-| A report left by a crash | Available | Not checked | Available | Experimental (8) |
+| A report left by a crash | Available | Not checked | Available | Experimental (9) |
 | Drawing without Vulkan or Direct3D 12 | Planned | Planned | Planned | — |
 
 1. What the system sends is translated by code that tests cover, but no test sends it to a window.
@@ -51,14 +51,15 @@ A cell changes with the code or the test that changes it.
 6. Tested in Yuna, sway and KWin. GNOME takes no other input method than its own: tried there by hand.
 7. Left out until a person asks for it
    ([ADR-0380](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
-8. A test checks how the program ends after a panic, not the report that it leaves.
+8. A test reads the window and acts in it as a screen reader does, through the system's own service: AT-SPI
+   on Linux, UI Automation on Windows. No test runs Orca, Narrator or another screen reader itself.
+9. A test checks how the program ends after a panic, not the report that it leaves.
 
 ## What is planned
 
-- **Screen readers**, on Linux and Windows: SlimeEngine's milestone M6d.8d, before the code moves here.
 - **Gestures**: [Stage 1](ROADMAP.md#stage-1-writing-an-application).
-- **The rest of macOS**, and **drawing without Vulkan or Direct3D 12**, on the processor by uwui's own means:
-  [after the 1.0](ROADMAP.md#after-the-10).
+- **The rest of macOS**, its screen readers among it, and **drawing without Vulkan or Direct3D 12**, on the
+  processor by uwui's own means: [after the 1.0](ROADMAP.md#after-the-10).
 
 ## The tests
 
@@ -103,6 +104,9 @@ In `crates/uwui-desktop/tests`: `rest.rs` for Linux, `windows.rs`, `macos.rs`; t
 - **Input methods**
   - Wayland: `an_input_method_writes_in_a_field`
   - Windows: `microsofts_japanese_method_writes_in_the_fields`
+- **Screen readers**
+  - Linux: no test of these files, but `scripts/screen-reader-check.sh application`
+  - Windows: `a_screen_reader_reads_the_application_and_acts_in_it`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
   - macOS: `it_draws_again_after_its_device_and_its_surface_are_lost`
