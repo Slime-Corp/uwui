@@ -12,10 +12,11 @@ agents. It is the base of the interfaces of
 
 ## State
 
-- uwui is in development and not usable yet. Nothing is announced; the version 0.0.0 on crates.io
-  only keeps its name.
-- Its code still lives in SlimeEngine, in `crates/uwui` and `crates/uwui-render`. SlimeEngine's
-  Stage 6d moves it here, with its history.
+- uwui is in development and not usable yet. Nothing is announced; the versions 0.0.0 on
+  crates.io, `uwui` and `uwui-…`, only keep its crates' names.
+- Its code still lives in SlimeEngine, in the crates that
+  [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)
+  lists. SlimeEngine's Stage 6d moves it here, with its history.
 - Its 1.0 is for its owner's own projects. It is announced after, and outside contributions open
   then; until then, issues and pull requests from others are not taken. A vulnerability is reported privately, as [`SECURITY.md`](SECURITY.md) says.
 

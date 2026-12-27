@@ -2,7 +2,7 @@
 
 uwui's direction: what it is, the quality bar it is held to, the decisions still open, and its
 stages. Its code still lives in [SlimeEngine](https://github.com/HoneySlatt/SlimeEngine), in
-`crates/uwui` and `crates/uwui-render`, until SlimeEngine's Stage 6d moves it here
+`crates/uwui` and its other `crates/uwui-*`, until SlimeEngine's Stage 6d moves it here
 ([ADR-0194](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0194-stage-6d-uwui-leaving-the-engine.md)).
 Until then, uwui's decisions are SlimeEngine's ADRs, linked below by their numbers.
 What works today, platform by platform, is in [`platforms.md`](platforms.md).
@@ -380,9 +380,9 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngi
   uwui's own widgets moved onto it. An item's state follows its key; a change draws again only what it touches.
   The contract leaves room to keep the display list across frames: on a large still tree, what is sent again
   unchanged is some half to nearly two thirds of a frame ([figures](measurements.md#an-indicator-that-moves)).
-- An application started in one call, `uwui::run`, under an attribute that writes each platform's entry,
-  from the one crate that an application names, its *facade*; the engine and libraries of components
-  name the core. Each root given its target and its look, replaced while it runs with its state kept;
+- An application started in one call, `uwui_app::run`, under an attribute that writes each platform's entry,
+  from the one crate that an application names, its *facade*, `uwui-app`; the engine and libraries of components
+  name the core, `uwui` ([ADR-0408](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0408-uwui-names-the-core-that-its-1-0-freezes-the-facade-is-uwui-app.md)). Each root given its target and its look, replaced while it runs with its state kept;
   the application's themes, sheets and parts stacked over it
   ([ADR-0226](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
 - State that changes the interface through signals, and the frame's values through live values,
@@ -672,7 +672,8 @@ core frozen.
   checked; the audit.
 
 **Exit.** Opium's desktop runs on uwui at least as well as today; no program asked a break of the core for
-four weeks after that; the core, the crate `uwui`, then keeps semantic versioning: elements and their contract,
+four weeks after that; the core, the crates `uwui` and `uwui-types`
+([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)), then keeps semantic versioning: elements and their contract,
 state, tasks, text, styles, focus and input, motion, roots and clocks, meaning. The renderer, the hosts
 and the components keep versions of their own.
 
