@@ -17,7 +17,8 @@ What is being worked on now. Direction beyond it: [`ROADMAP.md`](ROADMAP.md).
 - The stages to the 1.0 were designed again with the owner on 2026-12-24: [the
   roadmap](ROADMAP.md#4-stages), [ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)
   to [ADR-0357](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md);
-  their order on 2026-12-27, Pluto first: [ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md).
+  their order on 2026-12-27, Pluto on its three platforms before SlimeEngine's editor and Yuna:
+  [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md).
 - SlimeEngine's E1, the element's contract, designed before M6d.10a2 on a prototype thrown away and
   cut in three
   ([ADR-0388](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0388-e1-cut-in-three-centred-on-what-is-wrong-today-speed-measured-only.md)),
@@ -48,7 +49,7 @@ Each in a session of its own.
 
 ## Written down for later
 
-- The editor's look, named Pro until now, is reworked with the owner, from mock-ups, as the editor's
-  panels move onto Stage 1: SlimeEngine's
+- The editor's look, named Pro until now, is reworked with the owner, from mock-ups, as the editor
+  is ported to uwui, after Pluto: SlimeEngine's
   [Stage 6c](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/stage-6c.md) holds it.
 - Slatty's, Opium's and Pluto's own plans follow the new order.

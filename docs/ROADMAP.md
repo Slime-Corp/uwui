@@ -13,7 +13,7 @@ Update this file when a stage is reshaped, a budget changes, or an open decision
 
 A UI framework in Rust, GPU-rendered, under MIT OR Apache-2.0. Its 1.0 is for its owner's own
 projects, on Linux, Windows, Android phones and the web; the public launch, macOS whole, televisions,
-iOS and tvOS come after it ([ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md),
+iOS and tvOS come after it ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md),
 [ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 
 - The base of its owner's applications, and of the editor and games of SlimeEngine, which
@@ -341,27 +341,31 @@ scale and frames drawn just in time come at M6d.7a2, then X11, Windows and macOS
 
 ### The stages to the 1.0
 
-Decided on 2026-12-24 ([ADR-0354](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)), their order on 2026-12-27: Pluto first
-([ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md)). The
+Decided on 2026-12-24 ([ADR-0354](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)), their order on 2026-12-27: Pluto first, on its
+three platforms
+([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md)). The
 stages keep their numbers and run in the order of this table. A stage ends when a program runs on it. Sizes are
 estimates in milestones, a program's own port apart; Stage 6d did 94 in 48 days, several sessions at once.
 
 | Stage | It ends when | Size |
 |---|---|---|
 | Before: the end of SlimeEngine's Stage 6d | uwui's code is here; the contract with Yuna is written, [ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md); the owner's machine is calibrated | planned there, and 2 |
-| 1. Writing an application | the engine's editor runs whole on it | 16 |
-| Then: uwui hosted by Yuna | a real interface shows in Yuna | 3 |
-| 4. Pluto on the desktop | it holds no egui, at least as good as today | 10, and what it takes from 2 and 3 |
-| 5. Pluto on Android phones, uwui tried first on the Pixel | at least as good as its Kotlin application | 12, and the trial |
+| 1. Writing an application | "Hello, World!" and Slatty's library take no more code than with GPUI, and one value changed draws one element again | 16 |
+| 4. Pluto on the desktop | it holds no egui, at least as good as today | 10, 3 for its effects, and what else it takes from 2 and 3 |
+| 5. Pluto on Android phones, uwui tried first on the Pixel | at least as good as its Kotlin application | 12, 3 for its effects, and the trial |
 | 5b. Pluto on the web | the desktop's interface runs in a browser, on Pluto's server | not estimated |
+| Then: SlimeEngine ported, in its repository | its editor runs whole on uwui | not estimated |
+| Beside it: uwui hosted by Yuna | a real interface shows in Yuna | 3 |
 | 2. A game's interface | a HUD and a pause menu by gamepad alone, within their budgets; the owner judges the menu | 29, less what 4 took |
 | Then: a trial, thrown away: a plane under glass | its report | with the Pixel's, 4 |
 | 3. Slatty | it runs on uwui on Linux and Windows, at least as well as today | 12, less what 4 took |
 | 6. Opium on the desktop, then the 1.0 | it runs on uwui, and no program asked a break of the core for four weeks | 8 |
 
-At each stage's end SlimeEngine moves its editor, its games and its examples to it. The three costliest
-things to change after the freeze come first: the element's contract, the boundary between the tree and
-the renderer, and styles.
+SlimeEngine moves its editor, its games and its examples to uwui once, after Stage 5b, then at each later stage's
+end; until then it keeps the uwui of its move, and takes only the fixes that it needs.
+
+The three costliest things to change after the freeze come first: the element's contract, the boundary between
+the tree and the renderer, and styles.
 
 ### Stage 1: writing an application
 
@@ -477,16 +481,9 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngi
   these figures. The path of WebGL2 and OpenGL ES removed first.
 
 **Exit.** "Hello, World!" and Slatty's library, written on it, take no more lines nor concepts than with
-GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; SlimeEngine's editor and dev overlay hold no panel on the old way; one value of the inspector
-changed draws one element again, the items sent to the GPU within the number that E1 writes; Stage 2's
+GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; no widget of uwui's is left on the old way; one value changed in an
+inspector written on uwui alone draws one element again, the items sent to the GPU within the number that E1 writes; Stage 2's
 budgets are written.
-
-**Then, uwui hosted by Yuna:** drawn on the Vulkan device that Yuna lends, by the contract of
-[ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md);
-Yuna owns the loop, the images, the clock and the focus, uwui never waits, says when it next wants a
-frame, draws with fewer effects when asked, and a fault of its own leaves Yuna running. Live windows
-inside an interface come later, with Yuna's overview. Exit: the choice of what to share, Yuna's first interface, shown in Yuna on a
-list of windows made for the test.
 
 ### Stage 4: Pluto on the desktop
 
@@ -496,7 +493,11 @@ list of windows made for the test.
 - Text styled by ranges.
 - Images read from files or received, decoded away from the interface's thread, in a cache bounded by memory that
   frees the GPU's; textures updated at each frame.
-- Short motion: a place, a size or an opacity that moves and stops without a jump; the rest of motion at Stage 2.
+- Short motion: a place, a size or an opacity that moves and stops without a jump.
+- Three effects that Pluto draws, built before its screens, so that none is taken up again for its look: gradients of
+  several stops, straight and radial, dithered, with a grain; a straight fade at the edge of what scrolls, over a
+  ground that is not one colour; motion that lasts, at a capped rate, still while saving power. Each has a plain
+  form for a modest machine, for saving power, and for less motion or transparency. The rest at Stage 2.
 - The system: notifications with an image, the tray, choosing files, one instance, an adapter for tokio; each a
   crate apart from the core.
 - Text selected and found across a long list's rows, built or not; text with elements within its lines,
@@ -515,12 +516,14 @@ display's rate at the 99th percentile.
 ### Stage 5: Pluto on Android phones
 
 **Goal.** One interface's code for the desktop and the phone, a phone's screens apart. First, a trial thrown
-away, with its report: uwui on the owner's Pixel, in an Android view that a Kotlin activity holds.
+away, with its report: uwui on the owner's Pixel, in an Android view that a Kotlin activity holds, a blur timed on it.
 
 - The host, an Android view, which Opium's Kotlin application can hold too; the surface lost and made
   again; the system's keyboard; Back, predicted; TalkBack; one pane or two; notifications.
 - Fonts given as bytes and loaded when a text first needs them, with a fallback for each writing system.
 - The physics of scrolling, the handles of a selection and the vibrations that Android's users expect.
+- Two effects that Pluto draws, each with its plain form: what lies behind a held element blurred, the element kept as
+  an image and scaled; motion that follows the finger, let go without a jump.
 
 **Exit.** Pluto's Android application on uwui, on the Pixel, at least as good as its Kotlin one on its
 start, its frames, its memory and its power.
@@ -540,20 +543,36 @@ start, its frames, its memory and its power.
 **Exit.** Pluto's desktop interface runs in a browser, on its server, within the web's budgets, which this stage
 sets first.
 
+### Then: SlimeEngine's editor, and Yuna
+
+Once Pluto runs on the desktop, on Android and on the web
+([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md)).
+
+**SlimeEngine ported,** by milestones of its own: its editor, its games and its examples on uwui as it is then,
+with the versions of wgpu, accesskit and rmcp that it uses. Exit: its editor and dev overlay hold no panel on the
+old way, within their budgets.
+
+**uwui hosted by Yuna,** beside it: drawn on the Vulkan device that Yuna lends, by the contract of
+[ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md);
+Yuna owns the loop, the images, the clock and the focus, uwui never waits, says when it next wants a
+frame, draws with fewer effects when asked, and a fault of its own leaves Yuna running. Live windows
+inside an interface come later, with Yuna's overview. Exit: the choice of what to share, Yuna's first interface, shown in Yuna on a
+list of windows made for the test.
+
 ### Stage 2: a game's interface
 
 **Goal.** Menus and HUDs as strong as the four families of reference, at a cost that the game does not
 feel, by gamepad alone. On a scene that stands for the game's, in this repository, which lends its
 device and its pass, so that uwui waits for no game.
 
-**First half, drawing and motion:**
+**First half, drawing and motion,** on the gradients, the fade, the blur and the motion that Stages 4 and 5 built:
 
 - Drawing in the host's pass, at every frame; what lies behind read from the host's image.
 - Transforms, of a group as of one letter; masks of any shape, animated; paths, and vector shapes that
-  morph; blend modes; several shadows, gradients of several stops and radial ones, dithered; an outline
+  morph; blend modes; several shadows; an outline
   and a gradient on text.
-- Groups drawn apart into images of their own, kept while they do not change; what lies behind an
-  element blurred, bent, tinted and lit: glass, a material of uwui's. The canvas draws them in passes,
+- Any group drawn apart into an image of its own, kept while it does not change; what lies behind an
+  element bent, tinted and lit, beside blurred: glass, a material of uwui's. The canvas draws them in passes,
   keeps its items across frames and writes what changed
   ([ADR-0243](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)). Its
   prototype's glass, four panels, kept 0.5 ms at 3840 × 2160 on what it adds to the frame; at 1280 ×
@@ -563,8 +582,8 @@ device and its pass, so that uwui waits for no game.
   [measured](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d4a-the-canvass-prototype)).
 - The fifth screen of reference.
 - Motion: transforms animated, curves and springs, delays in cascade, animations driven by
-  scrolling and by gestures, interrupted without a jump, an element that becomes another, variable
-  fonts whose axes move; a rate capped for each animation, effects stopped while the window has
+  scrolling, an element that becomes another, variable
+  fonts whose axes move; effects stopped while the window has
   lost the focus, nothing drawn at rest.
 - A motion's target named for good, and its time set from outside: SlimeEngine's timeline without code
   comes on it, at its Stage 9b.
