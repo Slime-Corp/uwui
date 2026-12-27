@@ -12,8 +12,9 @@ Update this file when a stage is reshaped, a budget changes, or an open decision
 ## 1. What uwui is
 
 A UI framework in Rust, GPU-rendered, under MIT OR Apache-2.0. Its 1.0 is for its owner's own
-projects, on Linux, Windows and Android phones; the public launch, macOS whole, the web, televisions,
-iOS and tvOS come after it ([ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
+projects, on Linux, Windows, Android phones and the web; the public launch, macOS whole, televisions,
+iOS and tvOS come after it ([ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md),
+[ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 
 - The base of its owner's applications, and of the editor and games of SlimeEngine, which
   depends on uwui, never the reverse; and of the owner's desktop: its shell, Hollow, its login and
@@ -167,8 +168,8 @@ Zed's file, Zed itself:
 - The modest tier: the class of an RTX 3060 or an RX 6600, half the RX 6900 XT's GPU, 1920 × 1080; no machine
   of it at hand.
 - The handheld tier: the owner's Steam Deck, 1280 × 800, a tenth of the RX 6900 XT's GPU.
-- After the 1.0: a computer without Vulkan nor Direct3D 12, drawn on the CPU; the web, on the laptop
-  and the phone in a browser, the first load over Chrome's "slow 4G" profile.
+- After the 1.0: a computer without Vulkan nor Direct3D 12, drawn on the CPU.
+- The web: the laptop and the phone in a browser, the first load over Chrome's "slow 4G" profile.
 - Televisions, after the 1.0: a Xiaomi TV Box S of the third generation (Amlogic, 2 GB, a Mali-G310, Google TV),
   the lowest box supported, not yet at hand; the owner's Apple TV 4K of 2022 (A15) for tvOS
   ([ADR-0233](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)).
@@ -219,8 +220,8 @@ uwui.
   chips, never in a virtual machine, come with the rest of it
   ([ADR-0196](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0196-checks-by-hand-on-macos.md),
   [ADR-0233](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)).
-- uwui's core built for the web in CI, so that nothing closes the way to it; the web itself after the
-  1.0, through WebGPU alone.
+- uwui's core built for the web in CI, so that nothing closes the way to it; the web itself at Stage 5b,
+  through WebGPU alone.
 - Colour: one way to blend, in sRGB's encoding, on every target; SDR white at 1.0, the display's
   headroom applied at the end; a colour description on every surface, image and plane; floats
   only while content asks; headroom and floats come with HDR images, after the 1.0 ([ADR-0234](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md)).
@@ -340,20 +341,22 @@ scale and frames drawn just in time come at M6d.7a2, then X11, Windows and macOS
 
 ### The stages to the 1.0
 
-Decided on 2026-12-24 ([ADR-0354](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)). A stage ends when a program runs on it. Sizes
-are estimates in milestones, a program's own port apart; Stage 6d did 94 in 48 days, several sessions
-at once.
+Decided on 2026-12-24 ([ADR-0354](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)), their order on 2026-12-27: Pluto first
+([ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md)). The
+stages keep their numbers and run in the order of this table. A stage ends when a program runs on it. Sizes are
+estimates in milestones, a program's own port apart; Stage 6d did 94 in 48 days, several sessions at once.
 
 | Stage | It ends when | Size |
 |---|---|---|
 | Before: the end of SlimeEngine's Stage 6d | uwui's code is here; the contract with Yuna is written, [ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md); the owner's machine is calibrated | planned there, and 2 |
 | 1. Writing an application | the engine's editor runs whole on it | 16 |
 | Then: uwui hosted by Yuna | a real interface shows in Yuna | 3 |
-| 2. A game's interface | a HUD and a pause menu by gamepad alone, within their budgets; the owner judges the menu | 29 |
-| Then: two trials, thrown away | their reports | 4 |
-| 3. Slatty | it runs on uwui on Linux and Windows, at least as well as today | 12 |
-| 4. Pluto on the desktop, begun beside 3 | it holds no egui, at least as good as today | 10 |
-| 5. Pluto on Android phones | at least as good as its Kotlin application | 12 |
+| 4. Pluto on the desktop | it holds no egui, at least as good as today | 10, and what it takes from 2 and 3 |
+| 5. Pluto on Android phones, uwui tried first on the Pixel | at least as good as its Kotlin application | 12, and the trial |
+| 5b. Pluto on the web | the desktop's interface runs in a browser, on Pluto's server | not estimated |
+| 2. A game's interface | a HUD and a pause menu by gamepad alone, within their budgets; the owner judges the menu | 29, less what 4 took |
+| Then: a trial, thrown away: a plane under glass | its report | with the Pixel's, 4 |
+| 3. Slatty | it runs on uwui on Linux and Windows, at least as well as today | 12, less what 4 took |
 | 6. Opium on the desktop, then the 1.0 | it runs on uwui, and no program asked a break of the core for four weeks | 8 |
 
 At each stage's end SlimeEngine moves its editor, its games and its examples to it. The three costliest
@@ -485,6 +488,58 @@ frame, draws with fewer effects when asked, and a fault of its own leaves Yuna r
 inside an interface come later, with Yuna's overview. Exit: the choice of what to share, Yuna's first interface, shown in Yuna on a
 list of windows made for the test.
 
+### Stage 4: Pluto on the desktop
+
+**Goal.** The owner's daily tool. The first program after Stage 1; the heavy components are Pluto's own
+([ADR-0355](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0355-a-heavy-component-built-by-the-program-that-asks-it-on-uwuis-public-contract.md)).
+
+- Text styled by ranges.
+- Images read from files or received, decoded away from the interface's thread, in a cache bounded by memory that
+  frees the GPU's; textures updated at each frame.
+- Short motion: a place, a size or an opacity that moves and stops without a jump; the rest of motion at Stage 2.
+- The system: notifications with an image, the tray, choosing files, one instance, an adapter for tokio; each a
+  crate apart from the core.
+- Text selected and found across a long list's rows, built or not; text with elements within its lines,
+  a dialogue of a game's among its uses; a grid of glyphs drawn fast; popups anchored to a range of
+  text; the same view shown twice.
+- An image from outside that takes the pointer, the keyboard and an input method, and gives its own
+  tree of meaning.
+- A sidebar, tabs, stacked screens; forms; settings, and a window's state kept; dragging between
+  programs, links, a start with the session.
+- A view that pans and zooms, for graphs and trees of skills; one simple chart.
+
+**Exit.** Pluto's native client holds no egui, and is at least as good as today on each figure measured
+before its port; a conversation of 5,000 messages scrolls within the
+display's rate at the 99th percentile.
+
+### Stage 5: Pluto on Android phones
+
+**Goal.** One interface's code for the desktop and the phone, a phone's screens apart. First, a trial thrown
+away, with its report: uwui on the owner's Pixel, in an Android view that a Kotlin activity holds.
+
+- The host, an Android view, which Opium's Kotlin application can hold too; the surface lost and made
+  again; the system's keyboard; Back, predicted; TalkBack; one pane or two; notifications.
+- Fonts given as bytes and loaded when a text first needs them, with a fallback for each writing system.
+- The physics of scrolling, the handles of a selection and the vibrations that Android's users expect.
+
+**Exit.** Pluto's Android application on uwui, on the Pixel, at least as good as its Kotlin one on its
+start, its frames, its memory and its power.
+
+### Stage 5b: Pluto on the web
+
+**Goal.** The desktop's interface in a browser, from the same views.
+
+- uwui's host in a page, through WebGPU alone: a trial first, then the keyboard and input methods, the clipboard,
+  a wake when the network speaks, nothing drawn at rest.
+- Dictionaries of words loaded apart, which take 1.93 MB of the core's 2.35 MB compressed
+  ([measured](measurements.md#the-package-for-the-web-measured-again-2026-11-11)); a budget of 1 MB, provisional.
+- Pluto's own part: its connection and its data through the browser, its server serving the page.
+- WebGPU in each browser read again as the stage begins. On 2026-12-26, Chrome on Linux had it behind options with
+  an AMD GPU, and Firefox on Linux in its nightly builds alone.
+
+**Exit.** Pluto's desktop interface runs in a browser, on its server, within the web's budgets, which this stage
+sets first.
+
 ### Stage 2: a game's interface
 
 **Goal.** Menus and HUDs as strong as the four families of reference, at a cost that the game does not
@@ -522,10 +577,8 @@ device and its pass, so that uwui waits for no game.
   a frame when its drawing changes visibly, under a cap of one frame in n refreshes, halved for
   lasting motion while saving power; `now`, `shown_at` and `next_frame` in place of a signal of the
   frame's time; the civil time, its zone and offset, through the timer at a granularity.
-- Text styled by ranges, revealed letter by letter after it is shaped, measured whole before.
-- Images read from files, decoded away from the interface's thread, in a cache bounded by memory that
-  frees the GPU's; cropped to cover, cross-faded, textures updated at each frame; an element that shows
-  a 3D image of the game's.
+- Text revealed letter by letter after it is shaped, measured whole before.
+- Images cropped to cover and cross-faded; an element that shows a 3D image of the game's.
 - A switch for each effect, by tier and by the player, from the start.
 
 **Second half, in the hands:**
@@ -563,9 +616,8 @@ steady; the power of each effect measured, at rest and in motion; the owner judg
 interfaces on uwui's core are then confirmed, or not; an inventory and a dialogue come later, held to the
 same criteria.
 
-**Then, two trials thrown away,** each with its report: a plane of video under glass, on Linux
-([ADR-0236](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0236-one-trial-of-content-from-outside-for-aerith-and-magnolia.md)); uwui on the
-owner's Pixel, in an Android view that a Kotlin activity holds.
+**Then, a trial thrown away,** with its report: a plane of video under glass, on Linux
+([ADR-0236](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0236-one-trial-of-content-from-outside-for-aerith-and-magnolia.md)).
 
 ### Stage 3: Slatty
 
@@ -575,42 +627,11 @@ owner's Pixel, in an Android view that a Kotlin activity holds.
   gamepad, on the same grid as its covers.
 - A keyboard on screen driven by a gamepad; a radial menu.
 - Translation through Fluent; every writing system, layouts mirrored for right-to-left.
-- The system: notifications with an image, the tray, choosing files, one instance, a window blurred over
-  the desktop, an adapter for tokio; each a crate apart from the core.
+- A window blurred over the desktop, a crate apart from the core.
 - A secret's memory cleared after use and kept out of dumps, before the freeze.
 
 **Exit.** Slatty on uwui in place of today's, on Linux and Windows, at least as good on each figure of its
 screen of reference.
-
-### Stage 4: Pluto on the desktop
-
-**Goal.** The owner's daily tool. Begun beside Stage 3; the heavy components are Pluto's own
-([ADR-0355](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0355-a-heavy-component-built-by-the-program-that-asks-it-on-uwuis-public-contract.md)).
-
-- Text selected and found across a long list's rows, built or not; text with elements within its lines,
-  a dialogue of a game's among its uses; a grid of glyphs drawn fast; popups anchored to a range of
-  text; the same view shown twice.
-- An image from outside that takes the pointer, the keyboard and an input method, and gives its own
-  tree of meaning.
-- A sidebar, tabs, stacked screens; forms; settings, and a window's state kept; dragging between
-  programs, links, a start with the session.
-- A view that pans and zooms, for graphs and trees of skills; one simple chart.
-
-**Exit.** Pluto's native client holds no egui, and is at least as good as today on each figure measured
-before its port; a conversation of 5,000 messages scrolls within the
-display's rate at the 99th percentile.
-
-### Stage 5: Pluto on Android phones
-
-**Goal.** One interface's code for the desktop and the phone, a phone's screens apart.
-
-- The host, an Android view, which Opium's Kotlin application can hold too; the surface lost and made
-  again; the system's keyboard; Back, predicted; TalkBack; one pane or two; notifications.
-- Fonts given as bytes and loaded when a text first needs them, with a fallback for each writing system.
-- The physics of scrolling, the handles of a selection and the vibrations that Android's users expect.
-
-**Exit.** Pluto's Android application on uwui, on the Pixel, at least as good as its Kotlin one on its
-start, its frames, its memory and its power.
 
 ### Stage 6: Opium, then the 1.0
 
@@ -640,10 +661,6 @@ and the components keep versions of their own.
   ([ADR-0266](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0266-uwui-targets-the-owners-shell-its-lock-and-login-screens-and-what-yuna-draws.md)).
 - **macOS's rest:** the keyboard, a window's life, the bar, the clipboard, input methods and VoiceOver,
   the menu bar, packages signed.
-- **The web:** its trial, then its host, through WebGPU alone; dictionaries of words loaded apart, which
-  take 1.93 MB of the core's 2.35 MB compressed
-  ([measured](measurements.md#the-package-for-the-web-measured-again-2026-11-11)); a budget of 1 MB,
-  provisional.
 - **With Aerith:** Android TV, iOS, tvOS, each with its trial; media keys and the system's player.
 - The element for content from outside the tree: a plane by default, composed by uwui while an
   effect needs its frames, in step with the interface where the platform allows it, input, focus
