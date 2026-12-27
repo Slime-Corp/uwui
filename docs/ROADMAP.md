@@ -25,15 +25,13 @@ iOS and tvOS come after it ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine
   first decision).
 - Embedded in a host that calls it: its core never owns the event loop, and runs without a window
   or a GPU.
-- Drawn with its host's wgpu device: `uwui-render` takes the device, its queue, an encoder that
-  the host submits and a target, and never sets a callback or a handler on a device that it is
-  lent; SlimeEngine lends its own through a guarded door, since its milestone M6d.4b1b
-  ([ADR-0244](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
-  A host that opens its own device, as uwui's desktop host does since SlimeEngine's M6d.7a1,
-  handles its loss: wgpu cannot be asked, and raises errors for what the host makes after the loss,
-  which it ignores then. wgpu is leaving uwui for each system's own graphics interface, Vulkan first,
-  then Direct3D 12, Metal and the browser's WebGPU: a host then lends its device by the system's own handles, and still
-  either submits what uwui records, or takes the images that uwui draws and submits itself ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)).
+- Drawn with its host's GPU, by each system's own graphics interface: Vulkan on Linux, Direct3D 12 on Windows,
+  Metal on macOS, the browser's WebGPU ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)).
+  A host lends its device by the system's own handles, and either submits what uwui records, or takes the images
+  that uwui draws and submits itself. uwui never sets a callback or a handler on a device that it is lent. A host
+  that opens its own device, as uwui's desktop host does, handles its loss. SlimeEngine alone still draws uwui with
+  wgpu, by a half that it keeps, until just before its editor's port
+  ([ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md)).
 - The same look on every platform; the behaviours that each platform's users expect. uwui ships one
   sober look, a start, and its components work with none; every other look is its program's
   ([ADR-0356](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
@@ -484,8 +482,9 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngi
 - Fuzzing under guidance of coverage in CI, of the reader of KDL first.
 - Paths, a mask and a blur timed on the high tier and on the Steam Deck: Stage 2's budgets are set from
   these figures. The path of WebGL2 and OpenGL ES removed first.
-- Its windows drawn by Vulkan on Linux, Direct3D 12 on Windows and Metal on macOS, without wgpu, by a track of its
-  own that began before this stage, with WebGPU's drawing ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)); what is left of it opens Stage 4.
+- Its windows drawn by Vulkan on Linux, Direct3D 12 on Windows and Metal on macOS, and its canvas by WebGPU, are done
+  before this stage ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md));
+  a graphics card, a phone or a Mac that shows a fault is mended here.
 
 **Exit.** "Hello, World!" and Slatty's library, written on it, take no more lines nor concepts than with
 GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; no widget of uwui's is left on the old way; one value changed in an
