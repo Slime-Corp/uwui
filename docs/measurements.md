@@ -2737,3 +2737,173 @@ The same to the byte, before and after:
 
 Not measured: a modest laptop; the GPU's time, which draws the same items; memory. A glyph that shows
 only once scrolled to is now rasterized then, not at the first frame: that cost was not timed.
+
+## The element's contract, on its prototype (2026-12-27)
+
+What the contract of uwui's elements costs, on the prototype of SlimeEngine's milestone E1b
+([its card](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/stage-6d.md#e1b--the-prototypes-four-first-cases)).
+The prototype is thrown away once the contract is decided: these figures choose between designs, they
+are not those of uwui.
+
+**What was measured.** SlimeEngine's branch `e1b-prototype`, at
+[`e9c3656e`](https://github.com/Slime-Corp/SlimeEngine/commit/e9c3656e), a release build. The commit
+after it closes more ways around the contract's rules: the labels, the rows and the palette were measured
+on it again, the clips and the indicator not.
+
+```sh
+cargo run --release -p uwui-e1-widgets --example measure -- labels cases clips
+cargo run --release -p slime-benches -- ui.indicator
+cargo run --release -p slime-benches -- ui.indicator.power
+```
+
+A frame is timed from the program's change to the commands handed to the GPU, the renderer's part
+included; the GPU is left idle before each. Each text names its font by a style sheet.
+
+**The machine.** Ryzen 7 7800X3D, governor `powersave`, Radeon RX 9070 XT on RADV (Mesa 26.3.2), its
+clock left to itself but where `profile_peak` is written, Linux 7.3.9. Each run waited for five seconds
+under 12 % of the processor, and was made twice, *A* and *B*; just after, other programs used 6 to 15 %.
+The budget, 1.5 ms of the processor a frame, is 1.30 ms on this machine, whose ratio for a frame of the
+interface is 1.15.
+
+**The renderer's part moves by two** from one run to another, or from one case to the next, 0.74 or
+1.56 ms for the same 1,000 clips, as U1 saw above. Why was not looked for: where both were seen, both are
+given.
+
+### Who caused a change, carried through signals
+
+1,000 labels, all changed at each frame by signals, 1,500 frames with causes and as many without, in
+turn:
+
+| Medians, A and B | Without causes | With causes |
+|---|---|---|
+| The frame | 4.163, 4.287 ms | 4.181, 4.298 ms |
+| Its 90th percentile | 4.569, 5.080 ms | 4.555, 5.058 ms |
+| Its signals | 0.196, 0.197 ms | 0.199, 0.200 ms |
+| Allocations | 32,607 | 32,607 |
+
+The rule was 5 % of the frame at most: causes cost 0.4 and 0.3 %, less than what separates two runs.
+At the later commit, 0.3 and 0.03 %, of 4.33 and 4.30 ms; a third run, disturbed by another program, is
+left out.
+
+### Rows and a palette
+
+At 3840 × 2160 and a scale of 2, medians of 400 frames, A and B:
+
+| A frame | Time | Elements drawn | Items sent | Allocations |
+|---|---|---|---|---|
+| A list of 10,000 rows, 45 in view, each a field and a button; nothing changed | 0.101, 0.103 ms | 0 | 482 | 226 |
+| The same, a letter typed in a row | 0.143, 0.147 ms | 1 | 483 | 414 |
+| The same, a row moved across the one where the person is | 0.701, 0.720 ms | 22 | 483 | 1,026 |
+| A palette of 100 commands, open; nothing changed | 0.066, 0.069 ms | 0 | 39 | 419 |
+| The same, an arrow | 0.156, 0.162 ms | 100 | 43 | 1,507 |
+| The same, a letter typed or erased | 0.105, 0.111 ms | 1 | 41 | 776 |
+
+At the later commit, two runs give the same within 0.016 ms.
+
+### A timeline's clips
+
+A timeline written outside uwui, at 3840 × 2160, each clip an element with its name, its actions and its
+own part of the drawing; beside it, one element that draws them all, which gives nothing to a screen
+reader. Medians of 400 frames, a range where A and B are far apart:
+
+| Clips in view | Still | All changed | Scrolled | One element: still | All changed |
+|---|---|---|---|---|---|
+| 100 | 0.14–0.17 ms | 0.31–0.34 ms | 0.20–0.22 ms | 0.14 ms | 0.17 ms |
+| 500 | 0.82 ms | 1.78 ms | 0.88–0.92 ms | 0.49 ms | 0.63 ms |
+| 1,000 | 1.77 ms | 2.52 ms | 1.75 ms | 0.96 ms | 1.23 ms |
+| 2,000 | 3.77 ms | 5.35 ms | 2.2–2.4 ms | 1.92 ms | 2.43 ms |
+| 3,000 | 2.59 ms | 8.2 ms | 5.3 ms | 2.82 ms | 3.77 ms |
+| 5,000 | 4.31 ms | 15.0–15.9 ms | 10.9–11.3 ms | 4.53 ms | 5.9 ms |
+
+The renderer was slow in the still frames of 500 to 2,000 clips, and at 500 in the two other kinds. A run just
+before, the processor less quiet, had it fast there: 0.44, 0.87 and 1.80 ms still, and 1.29 ms all
+changed.
+
+- **Still**, the budget is passed between some 750 clips and some 1,450, by the renderer's pace. It takes
+  80 to 90 % of the frame, sending again what did not change; the tree's part is 0.20 ms at 1,000, with no
+  element drawn and some 250 allocations.
+- **All changed in one frame**, between some 350 and 500. At 1,000, the builder takes 0.70 ms, the renderer
+  0.72, the drawing 0.53, the layout 0.29.
+- **Scrolled**, a frame that brings no new clip in costs what a still one does; one that does builds and
+  lays out the whole list in view again. The median falls on one kind or the other.
+- **One element that draws them all** passes it at some 1,350 still and 1,050 all changed: it gains
+  nothing on a still view but what the renderer's pace gives, two to three times on one that changes.
+
+### An indicator that moves
+
+A bar moved at each frame by a signal, on the synthetic tree of
+[the sections above](#one-value-of-the-inspector-changed-2026-12-26), 12,488 elements with it, at
+3840 × 2160 and a scale of 2. The same at each run:
+
+| Of a frame | |
+|---|---|
+| Elements drawn again | 1 |
+| Items of the display list, all that shows | 414 |
+| Items sent to the GPU, a glyph each | 3,234 |
+| Bytes written to it | 465,696 |
+
+What each part takes of the processor, medians of 600 frames, A and B:
+
+| Part | |
+|---|---|
+| The signal, styles, behaviours asked, layout | 2 µs in all |
+| The walk that finds what to draw, and its drawing | 82, 80 µs |
+| The walk that gathers what shows | 370, 368 µs |
+| The glyphs looked up | 168, 153 µs |
+| The canvas's items made | 222, 86 µs |
+| The items written, the pass recorded | 302, 176 µs |
+
+What drawing the changed area alone would save, 401 × 17 pixels:
+
+| Drawn | Processor, median (90th percentile) | GPU |
+|---|---|---|
+| The window whole | 1.29 (1.62), 0.95 (1.12) ms | 89, 65 µs |
+| The area, every item sent | 1.27 (1.46), 0.95 (1.13) ms | 6.6, 6.6 µs |
+| The area, its 2 items sent | 0.50 (0.52), 0.51 (0.56) ms | 3.5, 3.5 µs |
+| The window whole, nothing changed | 1.26 (1.48), 0.94 (1.06) ms | — |
+
+At a fixed clock, `profile_peak`, 2,376 MHz, in two runs more, where the processor took what it did in A,
+1.28 and 1.27 ms for the window whole:
+
+| Drawn | GPU |
+|---|---|
+| The window whole | 45.1, 45.0 µs |
+| The area, every item sent | 4.8, 4.8 µs |
+| The area, its 2 items sent | 2.6, 2.6 µs |
+
+The card's power at 240 frames a second, from its own sensor, each kind held for some ten seconds, two
+rounds in turn. The run with the clock left to itself came before the last changes to the prototype,
+which do not touch this frame:
+
+| Drawn | Clock left to itself | At `profile_peak` |
+|---|---|---|
+| Nothing | 42.5–42.7 W | 143.2–143.4 W |
+| The window whole | 52.8, 53.0 W | 146.2, 146.2 W |
+| The area, every item sent | 51.1, 51.5 W | 144.4, 144.8 W |
+| The area, its 2 items sent | 51.0, 51.0 W | 144.1, 144.1 W |
+
+### What they say
+
+- One element changed, one is drawn again; the rest of the frame is walks over the whole tree, and what
+  shows sent whole again. A frame with nothing changed costs as much.
+- On the processor, drawing the area alone saves nothing unless its items alone are sent, which saves
+  0.45 to 0.8 ms of a frame.
+- On the GPU, it saves nine tenths of its time, and some 2 W: of the 10 that this frame costs with the
+  clock left to itself, of the 3 at a fixed one.
+- What would lower a still timeline, a still editor and this frame alike is the part of the list that did
+  not change, kept from one frame to the next.
+
+### On the lowest machine
+
+To be run by the owner on the very modest laptop, before the prototype is thrown away; no agent measures
+there. In a clone of SlimeEngine, on the branch `e1b-prototype`, on battery for the power:
+
+```sh
+nix develop -c cargo run --release -p slime-benches -- ui.indicator
+nix develop -c cargo run --release -p slime-benches -- ui.indicator.power
+```
+
+The second lasts under two minutes. It reads the power of the graphics card where the system gives it,
+and that of the battery.
+
+Not measured: that laptop; memory.

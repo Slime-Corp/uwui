@@ -132,7 +132,8 @@ the move brings uwui's rows here.
 ## Where nothing runs yet
 
 - **Android**, phones: at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones).
-- **The web**, through WebGPU alone, **televisions**, **iOS** and **tvOS**:
+- **The web**, through WebGPU alone: at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).
+- **Televisions**, **iOS** and **tvOS**:
   [after the 1.0](ROADMAP.md#after-the-10).
 
 Each has its column once uwui's host runs on it.

@@ -4,8 +4,8 @@
 
 # uwui
 
-uwui is a UI framework in Rust, drawn by the GPU, for Linux, Windows and Android phones at its 1.0;
-macOS whole, the web, televisions, iOS and tvOS come after it. It is embedded in a host that calls it, runs
+uwui is a UI framework in Rust, drawn by the GPU, for Linux, Windows, Android phones and the web at its
+1.0; macOS whole, televisions, iOS and tvOS come after it. It is embedded in a host that calls it, runs
 without a window or a GPU when tested, looks the same on every platform, and is read and driven by
 agents. It is the base of the interfaces of
 [SlimeEngine](https://github.com/HoneySlatt/SlimeEngine), its editor and games, and of applications.
