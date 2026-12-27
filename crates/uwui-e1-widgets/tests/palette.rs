@@ -685,3 +685,123 @@ fn an_agents_search_waits_while_the_person_types_there() {
             .any(|action| action.kind == ActionKind::Changed(kept.clone()))
     );
 }
+
+/// ADR-0382: "The palette that an agent opened, or whose field it wrote in, gives the person's Enter no
+/// such action". ADR-0403, rule 3: the row that the person saw after their last key is theirs.
+#[test]
+fn review_the_persons_enter_in_a_palette_that_an_agent_opened_or_searched() {
+    let mut told = Vec::new();
+    for searched in [false, true] {
+        for arrows in [false, true] {
+            let mut app = App::new();
+            if searched {
+                app.opened();
+                let search = app.id(SEARCH);
+                app.ui.as_origin(AGENT, |ui| ui.set_value(search, "era"));
+            } else {
+                app.open_by(AGENT);
+                app.ui.set_focus(Some(app.id(SEARCH)));
+            }
+            app.frame();
+            if arrows {
+                for key in [NamedKey::ArrowDown, NamedKey::ArrowUp] {
+                    app.key(key);
+                    app.frame();
+                    app.frame();
+                }
+            }
+            app.key(NamedKey::Enter);
+            app.frame();
+            told.push((searched, arrows, app.ran()));
+        }
+    }
+    println!(
+        "(searched by the agent, else opened by it; the person moved first; what ran) {told:#?}"
+    );
+    let theirs = vec![("erase".to_owned(), Origin::Person)];
+    for (searched, arrows, ran) in told {
+        let expected = if arrows { theirs.clone() } else { Vec::new() };
+        assert_eq!(ran, expected, "searched: {searched}, arrows: {arrows}");
+    }
+}
+
+/// ADR-0404: "Escape and a press outside close it and tell its owner, unless declared to ask first".
+#[test]
+fn review_a_modal_layer_stays_at_a_press_outside_and_nobody_is_told() {
+    // For comparison, the same press outside the same layer, not modal.
+    let mut app = App::new();
+    layered(&mut app, Opens::top(20.0).focus());
+    app.frame();
+    app.left.clear();
+    app.click(700.0, 500.0);
+    app.frame();
+    app.frame();
+    assert!(app.ui.element_by_path("sheet").is_none(), "closed");
+    let left = |action: &Action| matches!(action.kind, ActionKind::LayerLeft { .. });
+    assert!(app.left.iter().any(left), "its owner told");
+
+    let mut app = App::new();
+    layered(&mut app, Opens::top(20.0).modal().focus());
+    app.frame();
+    app.left.clear();
+    app.click(700.0, 500.0);
+    app.frame();
+    app.frame();
+    assert!(app.ui.element_by_path("sheet").is_some(), "still open");
+    let left = |action: &Action| matches!(action.kind, ActionKind::LayerLeft { .. });
+    assert!(!app.left.iter().any(left), "nobody told");
+    app.key(NamedKey::Escape);
+    app.frame();
+    assert!(
+        app.ui.element_by_path("sheet").is_none(),
+        "Escape closes it"
+    );
+    assert!(app.left.iter().any(left), "its owner told");
+}
+
+/// `docs/debt.md`: "A guard does not follow a layer opened over a person's root". ADR-0403, rule 5.
+#[test]
+fn review_an_agent_and_the_layer_that_a_persons_root_opens() {
+    use uwui_agent::interface::{Action as AgentAction, Request};
+    use uwui_agent::page::Page;
+    // The same tree in a root of the program's, then in one of the person's.
+    for person in [false, true] {
+        let mut app = App::new();
+        let settings = RootSettings {
+            person,
+            ..RootSettings::on(MAIN)
+        };
+        let asked = app.ui.add_root("asked", settings, |s| s);
+        app.ui.build(asked, 1, |children| {
+            children.add("who", button("Who"), |children| {
+                children.layer(
+                    "agents",
+                    Opens::beside(Side::Below, Along::Start),
+                    |layer| {
+                        layer.add("all", button("All"), |_| {});
+                    },
+                );
+            });
+        });
+        app.frame();
+        app.frame();
+        app.after(PERSON_ROOT_DELAY);
+        app.after(PERSON_ROOT_DELAY);
+        let pressed = ["asked/who", "agents/all"].map(|path| {
+            assert!(app.ui.element_by_path(path).is_some(), "{path} is there");
+            let request = Request::Act {
+                element: path.to_owned(),
+                action: AgentAction::Press,
+            };
+            let ui = &mut app.ui;
+            let answer = app
+                .signals
+                .enter(|| uwui::agents::answer(ui, &request, 7, Page::new(100, 1 << 20), || false));
+            answer.is_ok()
+        });
+        println!(
+            "a person's root: {person}; an agent presses what opened the layer, what is in it: {pressed:?}"
+        );
+        assert_eq!(pressed, [!person; 2]);
+    }
+}

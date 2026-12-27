@@ -2028,3 +2028,30 @@ fn a_child_s_builder_runs_again_with_what_it_reads_and_a_panel_with_its_counter(
     let shown = meaning.iter().find(|each| each.id == shown);
     assert_eq!(shown.expect("shown").name, "1");
 }
+
+/// ADR-0401: "A builder runs again when a signal that it read changes".
+#[test]
+fn review_a_child_that_builds_itself_keeps_the_builder_of_the_first_time() {
+    let mut app = App::new(|_| {});
+    for given in ["one", "two"] {
+        app.build(Origin::Person, |children| {
+            children.live(
+                "child",
+                Element::container().style(sized),
+                move |children| {
+                    children.add("value", Element::label(given), |_| {});
+                },
+            );
+        });
+        app.after(FRAME);
+        app.after(FRAME);
+    }
+    let shown = app.id("child/value");
+    let meaning = app.ui.meaning();
+    let shown = meaning.iter().find(|each| each.id == shown);
+    assert_eq!(
+        shown.expect("shown").name,
+        "one",
+        "the second one is dropped"
+    );
+}

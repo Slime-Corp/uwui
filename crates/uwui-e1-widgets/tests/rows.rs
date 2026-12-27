@@ -756,3 +756,24 @@ fn a_space_typed_in_a_held_row_out_of_view_is_typed() {
     assert_eq!(app.around().0, "task 2s !");
     assert_eq!(app.row_of(edit.field), 0.0, "shown again");
 }
+
+/// ADR-0402: "The program is told once".
+#[test]
+fn review_each_other_text_that_waits_is_told_and_the_first_one_given_again_takes_it_back() {
+    let mut edit = edit(Busy::Typing);
+    let app = &mut edit.app;
+    for text in ["from afar", "from further"] {
+        app.entries[2].1 = text.to_owned();
+        app.changed(Origin::Program);
+    }
+    assert_eq!(app.told_waits().len(), 2, "told for each");
+    app.entries[2].1 = "task 2".to_owned();
+    app.changed(Origin::Program);
+    assert_eq!(
+        app.told_waits().len(),
+        2,
+        "nothing says that none waits any more"
+    );
+    assert_eq!(app.ui.ask(edit.field, "revert"), Ok(()));
+    assert_eq!(app.ui.field_text(edit.field), Some("task 2"));
+}

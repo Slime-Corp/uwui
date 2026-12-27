@@ -48,13 +48,10 @@ impl Chosen {
         }
     }
 
-    /// How many of `count` entries are.
-    pub fn count(&self, count: usize) -> usize {
-        if self.all {
-            count - self.named.len()
-        } else {
-            self.named.len()
-        }
+    /// How many of `count` entries are, those that `known` says are among them.
+    pub fn count(&self, count: usize, known: impl Fn(&Key) -> bool) -> usize {
+        let named = self.named.iter().filter(|key| known(key)).count();
+        if self.all { count - named } else { named }
     }
 }
 
@@ -258,8 +255,11 @@ impl Behaviour for Feed {
         state.given = Rc::clone(&self.entries);
         state.kept = kept;
         state.ordered(order, self.guess);
-        // What left is named no more: what comes back later was not chosen again, nor left out.
-        let left = |chosen: &Chosen| chosen.named.iter().any(|key| !state.at.contains_key(key));
+        // What left is chosen no more: it was not chosen again if it comes back. What the person left out
+        // of all stays so: a page unloaded or a sync does not choose it.
+        let left = |chosen: &Chosen| {
+            !chosen.all && chosen.named.iter().any(|key| !state.at.contains_key(key))
+        };
         if self.chosen.with(left) {
             self.chosen
                 .update(|chosen| chosen.named.retain(|key| state.at.contains_key(key)));
@@ -313,7 +313,9 @@ impl Behaviour for Feed {
 
     fn meaning(&self, state: &State, cx: &mut MeaningCx<'_>) {
         cx.role(Role::List);
-        let chosen = cx.read(self.chosen).count(state.order.len());
+        let chosen = cx
+            .read(self.chosen)
+            .count(state.order.len(), |key| state.at.contains_key(key));
         cx.value(format!("{chosen} of {} chosen", state.order.len()));
     }
 

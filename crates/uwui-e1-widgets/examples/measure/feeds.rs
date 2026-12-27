@@ -137,7 +137,7 @@ pub fn run() {
                 })
                 .0,
             );
-            let held = signals.enter(|| chosen.with(|chosen| chosen.count(ROWS)));
+            let held = signals.enter(|| chosen.with(|chosen| chosen.count(ROWS, |_| true)));
             assert_eq!(held, *count, "chosen");
             for _ in 0..6 {
                 frame(&mut ui, &|_| {});

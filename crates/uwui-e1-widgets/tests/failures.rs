@@ -670,3 +670,113 @@ fn every_move_of_a_box_that_takes_a_press_is_told() {
     build(&mut ui, 11.0, false, "b");
     moved(&mut ui, "one goes");
 }
+
+/// ADR-0405, its first rule, which no test of the prototype tries.
+#[test]
+fn review_a_signal_whose_scope_is_gone() {
+    let graph = Signals::new(Waker::noop().clone());
+    let scope = graph.enter(signals::Scope::new);
+    let gone = graph.enter(|| scope.run(|| signals::signal(1)));
+    graph.enter(|| scope.dispose());
+    assert_eq!(graph.enter(|| gone.try_get()), None);
+    graph.enter(|| gone.set(2));
+    assert_eq!(graph.enter(|| gone.try_get()), None);
+    let read = catch_unwind(AssertUnwindSafe(|| graph.enter(|| gone.get())));
+    let what = read.expect_err("it panics");
+    let what = what.downcast_ref::<String>().expect("a message");
+    println!("{what}");
+    assert_eq!(
+        what.matches("failures.rs:").count(),
+        2,
+        "where made, where read"
+    );
+}
+
+/// ADR-0405: "A box that another covers or uncovers is not told as moved."
+#[test]
+fn review_what_covers_a_box_that_takes_a_press() {
+    use slime_color::LinearColor;
+    use uwui::tree::Opens;
+    let mut ui = Ui::new(fonts());
+    ui.set_target_size(MAIN, TargetSize::new([400, 300], 1.0).expect("a size"));
+    let root = ui.add_root("main", RootSettings::on(MAIN), |s| {
+        s.direction(FlexDirection::Column)
+    });
+    let mut built = 0;
+    let mut shown = |drawn_over: bool, layer: bool| {
+        built += 1;
+        ui.build(root, built, |children| {
+            children.add("allow", button("Allow").style(low), |_| {});
+            let cover = Element::container()
+                .style(|s| {
+                    s.width(Dimension::Pixels(200.0))
+                        .height(Dimension::Pixels(60.0))
+                        .shrink(0.0)
+                        .background(LinearColor::WHITE)
+                })
+                .group(Group {
+                    shift: [0.0, if drawn_over { -60.0 } else { 0.0 }],
+                    ..Group::default()
+                });
+            children.add("cover", cover, |_| {});
+            if layer {
+                children.layer("sheet", Opens::top(0.0), |sheet| {
+                    let note = Element::label("over it").style(|s| {
+                        s.width(Dimension::Pixels(400.0))
+                            .height(Dimension::Pixels(200.0))
+                    });
+                    sheet.add("note", note, |_| {});
+                });
+            }
+        });
+        for _ in 0..3 {
+            let _ = ui.frame(MAIN);
+        }
+        ui.boxes_shown(MAIN)
+    };
+    let alone = shown(false, false);
+    assert_eq!(shown(false, false), alone);
+    let drawn = shown(true, false);
+    let layered = shown(true, true);
+    let uncovered = shown(true, false);
+    println!(
+        "alone {alone}, drawn over {drawn}, a layer over {layered}, the layer gone {uncovered}"
+    );
+    assert_eq!(drawn, alone, "what only draws over it tells nothing");
+    assert_ne!(layered, drawn, "a layer over it is told");
+    assert_ne!(uncovered, layered, "and as it goes");
+}
+
+/// ADR-0404: "one item for each box and image, one for each glyph".
+#[test]
+fn review_a_box_with_a_shadow_sends_two_items() {
+    use slime_color::LinearColor;
+    use uwui::style::Shadow;
+    let mut ui = Ui::new(fonts());
+    ui.set_target_size(MAIN, TargetSize::new([400, 300], 1.0).expect("a size"));
+    let root = ui.add_root("main", RootSettings::on(MAIN), |s| s);
+    let mut sent = |shadow: Option<Shadow>, revision: u64| {
+        ui.build(root, revision, |children| {
+            let card = Element::container().style(|s| {
+                s.width(Dimension::Pixels(100.0))
+                    .height(Dimension::Pixels(60.0))
+                    .background(LinearColor::WHITE)
+                    .shadow(shadow)
+            });
+            children.add("card", card, |_| {});
+        });
+        ui.frame(MAIN).0.items().len()
+    };
+    let shadow = Shadow {
+        color: LinearColor::BLACK,
+        offset: [0.0, 4.0],
+        blur: 8.0,
+        spread: 0.0,
+    };
+    let items = [sent(None, 1), sent(Some(shadow), 2)];
+    println!(
+        "one box: {} item; the same with a shadow: {}",
+        items[0], items[1]
+    );
+    assert_eq!(items, [1, 2]);
+}

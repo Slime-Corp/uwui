@@ -474,3 +474,20 @@ fn far_down_a_long_feed_nothing_moves_either() {
         }
     }
 }
+
+/// ADR-0404: "all but these".
+#[test]
+fn an_entry_left_out_that_goes_and_comes_back_stays_left_out() {
+    let mut app = App::new(100, 1.0, 95.0);
+    app.press(1);
+    app.holding(true, false);
+    app.key(Pressed::Character("a".to_owned()));
+    app.press(1);
+    app.holding(false, false);
+    assert!(!app.chosen().contains(&1), "left out");
+    let gone = app.entries.remove(1);
+    app.changed();
+    app.entries.insert(1, gone);
+    app.changed();
+    assert!(!app.chosen().contains(&1), "gone, back, still left out");
+}
