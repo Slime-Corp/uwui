@@ -31,8 +31,9 @@ iOS and tvOS come after it ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine
   ([ADR-0244](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
   A host that opens its own device, as uwui's desktop host does since SlimeEngine's M6d.7a1,
   handles its loss: wgpu cannot be asked, and raises errors for what the host makes after the loss,
-  which it ignores then. wgpu leaves uwui for each system's own graphics interface, Vulkan first, then Direct3D 12,
-  the browser's WebGPU and Metal ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)).
+  which it ignores then. wgpu is leaving uwui for each system's own graphics interface, Vulkan first,
+  then Direct3D 12, Metal and the browser's WebGPU: a host then lends its device by the system's own handles, and still
+  either submits what uwui records, or takes the images that uwui draws and submits itself ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)).
 - The same look on every platform; the behaviours that each platform's users expect. uwui ships one
   sober look, a start, and its components work with none; every other look is its program's
   ([ADR-0356](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
@@ -216,9 +217,8 @@ uwui.
   ([ADR-0195](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0195-a-series-of-headless-compositors.md),
   [ADR-0395](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0395-the-engine-keeps-its-series-of-compositors-on-its-own-copy-of-the-tools.md)).
 - Variable refresh rates, checked by hand: no headless compositor emulates them.
-- macOS built and tested in CI on Apple's chips. Once wgpu has left, no window opens there until Metal is written,
-  after the 1.0, and the 1.0's documents say so ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md),
-  [ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)). Its checks by hand, on a Mac with Apple's
+- macOS built and tested in CI on Apple's chips, its window alone at the 1.0: no key is read there, and
+  the 1.0's documents say so ([ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)). Its checks by hand, on a Mac with Apple's
   chips, never in a virtual machine, come with the rest of it
   ([ADR-0196](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0196-checks-by-hand-on-macos.md),
   [ADR-0233](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)).
@@ -481,8 +481,8 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngi
 - Fuzzing under guidance of coverage in CI, of the reader of KDL first.
 - Paths, a mask and a blur timed on the high tier and on the Steam Deck: Stage 2's budgets are set from
   these figures. The path of WebGL2 and OpenGL ES removed first.
-- Its windows drawn by Vulkan on Linux and Direct3D 12 on Windows, without wgpu, by a track of its own that began
-  before this stage ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)); what is left of Direct3D 12 opens Stage 4.
+- Its windows drawn by Vulkan on Linux, Direct3D 12 on Windows and Metal on macOS, without wgpu, by a track of its
+  own that began before this stage, with WebGPU's drawing ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)); what is left of it opens Stage 4.
 
 **Exit.** "Hello, World!" and Slatty's library, written on it, take no more lines nor concepts than with
 GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; no widget of uwui's is left on the old way; one value changed in an
@@ -682,7 +682,7 @@ and the components keep versions of their own.
 - **Hollow:** surfaces of the layer shell and of the session's lock, their popups, an input method's
   client, a calendar, suggestions
   ([ADR-0266](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0266-uwui-targets-the-owners-shell-its-lock-and-login-screens-and-what-yuna-draws.md)).
-- **macOS's rest:** drawing through Metal, the keyboard, a window's life, the bar, the clipboard, input methods and VoiceOver,
+- **macOS's rest:** the keyboard, a window's life, the bar, the clipboard, input methods and VoiceOver,
   the menu bar, packages signed.
 - **With Aerith:** Android TV, iOS, tvOS, each with its trial; media keys and the system's player.
 - The element for content from outside the tree: a plane by default, composed by uwui while an
