@@ -160,8 +160,7 @@ static KIND: KindSpec = KindSpec::new("e1.choice")
 
 impl Choice {
     fn layout(&self, label: &str, cx: &mut impl LayOut) -> Arc<TextLayout> {
-        let style = cx.text_style().clone();
-        cx.lay_out(label, &style, TextBounds::default())
+        cx.lay_out_own(label, TextBounds::default())
     }
 
     /// Chooses `place`, one of its options; gives what the program is told, if it changed.
@@ -199,7 +198,9 @@ impl Behaviour for Choice {
         } else {
             self.given
         };
-        **state = self.given;
+        if **state != self.given {
+            **state = self.given;
+        }
         if now.min(last) != chosen {
             self.shared.chosen.set(now.min(last));
         }

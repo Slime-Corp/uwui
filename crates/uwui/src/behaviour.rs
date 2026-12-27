@@ -817,6 +817,13 @@ pub trait LayOut: World {
     /// `text` laid out in `style`, kept by the interface from one call to the next.
     fn lay_out(&mut self, text: &str, style: &TextStyle, bounds: TextBounds) -> Arc<TextLayout>;
 
+    /// `text` laid out in the element's own style, which [`World::text_style`] would lend for too
+    /// short a time to give it to [`LayOut::lay_out`] without a copy.
+    fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout> {
+        let style = Arc::clone(&self.noted(bit::TEXT_STYLE).style);
+        self.lay_out(text, &style.text.style, bounds)
+    }
+
     /// `text` laid out around elements that stand in its lines ([`Fonts::lay_out_around`]).
     fn lay_out_around(
         &mut self,

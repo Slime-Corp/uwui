@@ -14,6 +14,10 @@ use super::style::{TextBounds, TextStyle};
 /// characters, 90 of Chinese.
 pub const TEXT_CACHE_BUDGET: usize = 32 << 20;
 
+/// How many boxes a text is kept in, beside its last: a measure asks for it in one or two, a drawing
+/// in another.
+const BOXES: usize = 3;
+
 /// Laid-out texts, kept by their text, style and scale within a budget of memory: those used
 /// least recently leave first. A text asked for again in another box keeps its shaping: its lines
 /// are broken again, and, if that box cuts it, its start laid out again with the ellipsis
@@ -168,6 +172,8 @@ impl Eq for Key {}
 
 struct Entry {
     layout: Arc<TextLayout>,
+    /// The same text in the other boxes that it was last asked in, the latest last.
+    others: Vec<Arc<TextLayout>>,
     memory: usize,
     used: u64,
     /// Its key, which its use names too.
@@ -233,12 +239,29 @@ impl TextCache {
             self.uses.remove(&entry.used);
             entry.used = clock;
             self.uses.insert(clock, Arc::clone(&entry.key));
-            // A layout that a display list holds is copied only to be laid out in another box.
             if entry.layout.bounds() != bounds {
-                let before = entry.memory;
-                Arc::make_mut(&mut entry.layout).set_bounds(fonts, bounds);
-                entry.memory = entry.layout.memory();
-                self.used = self.used - before + entry.memory;
+                let kept = (entry.others.iter()).position(|layout| layout.bounds() == bounds);
+                let layout = if let Some(at) = kept {
+                    entry.others.remove(at)
+                } else {
+                    let mut layout = TextLayout::clone(&entry.layout);
+                    layout.set_bounds(fonts, bounds);
+                    Arc::new(layout)
+                };
+                if entry.others.len() == BOXES {
+                    entry.others.remove(0);
+                }
+                entry
+                    .others
+                    .push(std::mem::replace(&mut entry.layout, layout));
+                // Short of room, a text of its own is worth more than another box of this one.
+                if self.used + entry.layout.memory() > self.budget {
+                    entry.others.clear();
+                }
+                let all = entry.others.iter().chain([&entry.layout]);
+                let memory = all.map(|layout| layout.memory()).sum();
+                self.used = self.used - entry.memory + memory;
+                entry.memory = memory;
             }
             Arc::clone(&entry.key)
         } else {
@@ -251,6 +274,7 @@ impl TextCache {
                 Arc::clone(&key),
                 Entry {
                     layout,
+                    others: Vec::new(),
                     memory,
                     used: clock,
                     key: Arc::clone(&key),

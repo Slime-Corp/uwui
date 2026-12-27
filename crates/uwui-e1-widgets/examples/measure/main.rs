@@ -5,7 +5,9 @@ mod allocations;
 mod cases;
 mod clips;
 mod draws;
+mod feeds;
 mod labels;
+mod moved;
 
 use std::time::{Duration, Instant};
 
@@ -20,6 +22,8 @@ fn main() {
             "labels" => labels::run(),
             "clips" => clips::run(),
             "cases" => cases::run(),
+            "feeds" => feeds::run(),
+            "moved" => moved::run(),
             other => println!("no figures called {other}"),
         }
     }

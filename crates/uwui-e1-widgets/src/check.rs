@@ -38,11 +38,11 @@ static KIND: KindSpec = KindSpec::new("e1.check_box").press();
 
 impl Check {
     fn layout(&self, width: Option<f32>, cx: &mut impl LayOut) -> Arc<TextLayout> {
-        let (style, scale) = (cx.text_style().clone(), cx.scale());
+        let scale = cx.scale();
         let bounds = width.map_or(TextBounds::default(), |width| {
             TextBounds::width(width / scale)
         });
-        cx.lay_out(&self.label, &style, bounds)
+        cx.lay_out_own(&self.label, bounds)
     }
 }
 

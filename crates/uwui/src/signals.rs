@@ -80,6 +80,8 @@ pub(crate) struct Runtime {
     free: RefCell<Vec<u32>>,
     observer: Cell<Option<Id>>,
     owner: Cell<Id>,
+    /// An element's scope that its call left empty, for the next call.
+    spare: Cell<Option<Id>>,
     stale: RefCell<VecDeque<Id>>,
     queue: RefCell<VecDeque<Id>>,
     /// Who causes what runs now.
@@ -178,6 +180,7 @@ impl Signals {
             free: RefCell::default(),
             observer: Cell::new(None),
             owner: Cell::new(root),
+            spare: Cell::new(None),
             stale: RefCell::default(),
             queue: RefCell::default(),
             cause: Cell::new(Origin::Program),
@@ -597,13 +600,12 @@ impl Runtime {
         self.insert(node)
     }
 
-    /// A scope of nothing else's but the graph's.
+    /// A scope that nothing owns, an element's: its element disposes it, else the graph's end. The
+    /// one that the last call left empty, if there is one.
     fn insert_scope(&self) -> Id {
-        let root = Id {
-            index: 0,
-            generation: 0,
-        };
-        self.insert(Node::new(Kind::Scope, None, Some(root), Location::caller()))
+        self.spare
+            .take()
+            .unwrap_or_else(|| self.insert(Node::new(Kind::Scope, None, None, Location::caller())))
     }
 
     fn insert(&self, node: Node) -> Id {
@@ -1337,12 +1339,10 @@ pub(crate) fn apart<R>(scope: &mut Option<Scope>, run: impl FnOnce() -> R) -> R 
     };
     let holds = node(&runtime.slots.borrow(), owner.0)
         .is_some_and(|node| !(node.owned.is_empty() && node.cleanups.is_empty()));
-    if holds {
+    if holds || scope.is_some() {
         *scope = Some(owner);
-    } else if scope.take().is_none() {
-        runtime.dispose(owner.0);
-    } else {
-        *scope = Some(owner);
+    } else if let Some(before) = runtime.spare.replace(Some(owner.0)) {
+        runtime.dispose(before);
     }
     done
 }
