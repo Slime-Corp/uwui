@@ -1317,6 +1317,7 @@ fn draw(
             modal: false,
             target: crate::host::TargetId::MAIN,
             person: false,
+            seat: crate::host::Seat::FIRST,
         },
         |s| s,
     );

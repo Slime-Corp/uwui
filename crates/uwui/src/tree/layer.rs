@@ -247,7 +247,7 @@ impl Ui {
             .root_of(layer.place.anchor())
             .and_then(|root| self.node(root)?.root)
             .unwrap_or(RootSettings::on(self.interaction.active()));
-        let t = settings.target;
+        let t = settings.target.heard_by(settings.seat);
         let before = self.focused(t);
         let by = self.acting();
         // A floating panel stands beside the work rather than over it: F6 reaches it.
@@ -562,9 +562,11 @@ impl Ui {
                 continue;
             };
             // A layer placed over another target's root moves there, with what stands over it.
-            if base.target != settings.target {
+            let to = base.target.heard_by(base.seat);
+            let from = settings.target.heard_by(settings.seat);
+            if from != to {
                 let group = self.with_layers_over(root);
-                self.move_to_target(&group, settings.target, base.target);
+                self.move_to_target(&group, from, to);
             }
             let Some(settings) = self.node(root).and_then(|node| node.root) else {
                 continue;
@@ -667,7 +669,7 @@ impl Ui {
     pub(crate) fn dismiss_outside(&mut self, t: TargetId, x: f32, y: f32) {
         let hit = self.element_at(t, x, y);
         let hit_root = hit.and_then(|id| self.root_of(id));
-        let roots = self.roots_on(t);
+        let roots = self.roots_heard(t);
         let below = hit_root
             .and_then(|root| roots.iter().position(|&each| each == root))
             .unwrap_or(0);
@@ -707,7 +709,7 @@ impl Ui {
     /// person's alone.
     pub(crate) fn dismiss_top(&mut self, t: TargetId) -> bool {
         let focus = self.interaction.of(t).focus;
-        for root in self.roots_on(t).into_iter().rev() {
+        for root in self.roots_heard(t).into_iter().rev() {
             let Some(held) = self.node(root).and_then(|node| node.layer.as_ref()) else {
                 if self
                     .node(root)
@@ -771,7 +773,7 @@ impl Ui {
         for &layer in closing.iter().rev() {
             self.picker_closing(layer);
         }
-        let t = self.root_target(root);
+        let t = self.input_target(root);
         let input = self.interaction.of(t);
         let focused = input.focus.and_then(|focus| self.root_of(focus));
         let left = dismissed || focused.is_some_and(|focused| closing.contains(&focused));
@@ -815,7 +817,7 @@ impl Ui {
                 self.take_layer_away(other, dismissed);
             }
         }
-        let t = self.root_target(root);
+        let t = self.input_target(root);
         let focused_inside = self
             .interaction
             .of(t)
@@ -878,7 +880,7 @@ impl Ui {
             if let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut()) {
                 held.focus_first = false;
             }
-            self.focus_first_of(self.root_target(root), root, by);
+            self.focus_first_of(self.input_target(root), root, by);
         }
     }
 

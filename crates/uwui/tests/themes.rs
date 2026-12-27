@@ -34,6 +34,7 @@ fn styled(themes: &[(&str, &str)], fill: bool) -> Result<(Ui, ElementId), Docume
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| {
         s.padding_top(GAP)
@@ -359,6 +360,7 @@ fn a_whole_number_of_a_theme_sets_a_field_of_whole_numbers_and_a_fraction_is_ref
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {

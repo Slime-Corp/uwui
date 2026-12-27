@@ -49,6 +49,7 @@ impl Fields {
             modal: false,
             target: MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |s| s);
         let mut made = Self {

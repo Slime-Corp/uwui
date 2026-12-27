@@ -203,6 +203,7 @@ fn drawn(
             modal: false,
             target: crate::host::TargetId::MAIN,
             person: false,
+            seat: crate::host::Seat::FIRST,
         },
         |s| s,
     );
@@ -419,6 +420,7 @@ fn kinds_of_other_bases_share_no_style() {
                 modal: false,
                 target: crate::host::TargetId::MAIN,
                 person: false,
+                seat: crate::host::Seat::FIRST,
             },
             |s| s,
         );

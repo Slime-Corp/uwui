@@ -38,6 +38,7 @@ fn interface() -> (Ui, ElementId, ElementId) {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s.direction(FlexDirection::Column));
     let (mut field, mut surface) = (None, None);
@@ -216,6 +217,7 @@ fn alt_pressed_while_a_surface_holds_the_pointer_opens_no_menu() {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     // Its bar below the interface's field and surface, as a root placed there.
     let root = ui.add_root("bar", settings, |s| s.padding_top(300.0));

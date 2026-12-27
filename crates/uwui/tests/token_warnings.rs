@@ -86,6 +86,7 @@ fn with_elements(ui: &mut Ui, elements: usize) {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
@@ -110,6 +111,7 @@ fn with_the_gap(ui: &mut Ui) {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     ui.add_root("main", settings, |s| s.padding(GAP));
     ui.frame(TargetId::MAIN);

@@ -60,7 +60,7 @@ impl Ui {
     /// The size that `target`'s next frame lays its roots out at: the one its host last gave, or the
     /// one they were last laid out at.
     pub(crate) fn coming_size(&self, target: TargetId) -> TargetSize {
-        self.target_size(target)
+        self.target_size(target.window())
             .unwrap_or_else(|| self.laid_out_size(target))
     }
 
@@ -68,6 +68,7 @@ impl Ui {
     /// size given and the frame that lays them out: what a program reads to turn a box into
     /// logical pixels. One pixel at scale 1 before its first frame.
     pub fn laid_out_size(&self, target: TargetId) -> TargetSize {
+        let target = target.window();
         self.frames
             .iter()
             .find(|each| each.target == target)

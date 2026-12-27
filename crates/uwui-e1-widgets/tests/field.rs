@@ -71,6 +71,7 @@ fn interface(element: Element) -> (Ui, ElementId, ElementId, ElementId) {
         modal: false,
         target: TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     let (mut field, mut button) = (None, None);

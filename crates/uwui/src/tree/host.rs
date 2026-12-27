@@ -14,7 +14,7 @@ use crate::Rect;
 use crate::action::ActionKind;
 #[cfg(feature = "test-input")]
 use crate::host::Person;
-use crate::host::{Answer, Event, Input, InputMethod, Outputs, TargetId, TextInput};
+use crate::host::{Answer, Event, Input, InputMethod, Outputs, Seat, TargetId, TextInput};
 #[cfg(feature = "test-input")]
 use crate::time::EventTime;
 
@@ -75,7 +75,7 @@ impl Ui {
     /// (`docs/adr/0257-targets-known-from-their-first-root-a-moved-root-below-its-new-targets-modal-root.md`).
     pub fn event(&mut self, event: Event<'_>) -> Answer {
         self.now = self.now.max(event.time.at);
-        let t = event.target;
+        let t = event.target.heard_by(event.seat);
         if let Input::ClipboardText { read, text } = event.input {
             return Answer::of(self.clipboard_answer(read, text));
         }
@@ -107,7 +107,10 @@ impl Ui {
             }
             return Answer::NotTaken;
         }
-        if matches!(event.input, Input::Key(_) | Input::PointerButton { .. }) {
+        if matches!(
+            event.input,
+            Input::Key(_) | Input::Intent(_) | Input::PointerButton { .. }
+        ) {
             self.interaction.activate(t);
         }
         let taken = match event.input {
@@ -144,6 +147,7 @@ impl Ui {
                 }
                 taken
             }
+            Input::Intent(intent) => self.intent_input(t, intent),
             Input::InputMethod(ime) => self.ime_input(t, ime),
             Input::EditAround {
                 before,
@@ -170,6 +174,13 @@ impl Ui {
     /// target that the interface does not know has none. They are the host's alone: what another
     /// reader takes, the host is not told.
     pub fn outputs(&mut self, target: TargetId) -> Outputs {
+        self.outputs_for(target, Seat::FIRST)
+    }
+
+    /// What `target` shows of `seat`'s input, as [`Ui::outputs`] says: its pointer's shape, its
+    /// input method, its clipboard.
+    pub fn outputs_for(&mut self, target: TargetId, seat: Seat) -> Outputs {
+        let target = target.heard_by(seat);
         if !self.interaction.knows(target) {
             return Outputs::default();
         }

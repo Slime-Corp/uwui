@@ -267,7 +267,7 @@ impl Ui {
         let open = self
             .layers()
             .into_iter()
-            .find(|&layer| self.root_target(layer) == t && self.bar_item_of(layer).is_some());
+            .find(|&layer| self.input_target(layer) == t && self.bar_item_of(layer).is_some());
         let on_bar = self
             .interaction
             .of(t)
@@ -285,7 +285,7 @@ impl Ui {
             }
             return true;
         }
-        let bar = self.roots_on(t).into_iter().rev().find_map(|root| {
+        let bar = self.roots_heard(t).into_iter().rev().find_map(|root| {
             if self.layer_place(root).is_some() {
                 return None;
             }

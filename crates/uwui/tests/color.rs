@@ -38,6 +38,7 @@ impl Well {
             modal: false,
             target: uwui::host::TargetId::MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |s| {
             s.direction(FlexDirection::Column)

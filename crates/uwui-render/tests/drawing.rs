@@ -624,6 +624,7 @@ fn a_tree_of_elements_is_drawn_where_its_layout_places_it_and_mirrored_from_righ
             modal: false,
             target: uwui::host::TargetId::MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |s| {
             s.padding_start(10.0)

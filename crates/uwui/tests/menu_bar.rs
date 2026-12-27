@@ -48,6 +48,7 @@ impl Window {
             modal: false,
             target: uwui::host::TargetId::MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |s| style(s, true));
         let (mut items, mut button) = (Vec::new(), None);

@@ -71,6 +71,35 @@ impl TargetId {
     /// notification among them, goes to it until a key, a button or the focus names another
     /// ([`Ui::active_target`](crate::tree::Ui::active_target)).
     pub const MAIN: Self = Self(0);
+
+    /// The target as `seat` hears it: what an input is kept by. In the prototype the seat takes the
+    /// eight upper bits of the number, which no host uses.
+    pub(crate) fn heard_by(self, seat: Seat) -> Self {
+        Self(self.window().0 | u32::from(seat.0) << 24)
+    }
+
+    /// The host's target, whoever hears it.
+    pub(crate) fn window(self) -> Self {
+        Self(self.0 & 0x00ff_ffff)
+    }
+
+    /// Whose input it names.
+    pub(crate) fn seat(self) -> Seat {
+        Seat((self.0 >> 24) as u8)
+    }
+}
+
+/// Who gives an input before a screen that several persons share: a keyboard and a mouse, a gamepad,
+/// numbered by the host, which says which device is whose. Each has its own focus, pointer,
+/// modifiers and modal roots, among the roots given to it
+/// ([`RootSettings::seat`](crate::tree::RootSettings::seat)). A host of one person never names any:
+/// everything is [`Seat::FIRST`]'s.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Seat(pub u8);
+
+impl Seat {
+    /// The seat of a host that names none.
+    pub const FIRST: Self = Self(0);
 }
 
 /// The size of a target's image, in physical pixels, and its scale, the physical pixels per logical
@@ -149,6 +178,8 @@ pub struct Event<'a> {
     /// When it came, on the host's clock, and where that time comes from. The interface's time
     /// moves to it, and never back: an event older than the latest time given moves nothing.
     pub time: EventTime,
+    /// Who gives it.
+    pub seat: Seat,
     /// What it is.
     pub input: Input<'a>,
 }
@@ -159,8 +190,14 @@ impl<'a> Event<'a> {
         Self {
             target,
             time,
+            seat: Seat::FIRST,
             input,
         }
+    }
+
+    /// The same, given by `seat`.
+    pub const fn by(self, seat: Seat) -> Self {
+        Self { seat, ..self }
     }
 }
 
@@ -264,6 +301,10 @@ pub enum Input<'a> {
     /// which Escape does alone then, and the element that it gives the focus shows its tooltip
     /// ([`Element::tooltip`](crate::tree::Element::tooltip)).
     Key(&'a KeyEvent),
+    /// A gamepad's button or stick, which its host reads as what it means: it does what the key
+    /// that means it does, an arrow, Tab, Enter or Escape, so that every widget that the keys steer
+    /// is steered by a gamepad. Taken as that key is.
+    Intent(crate::action::Intent),
     /// An input method turned on or off, composed or committed text: the field that holds the
     /// focus shows what it composes, under a line, in place of its selection, which a composition
     /// deletes as it starts, and takes what it commits as typed text. The cursor that a composition

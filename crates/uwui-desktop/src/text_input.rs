@@ -206,6 +206,7 @@ mod tests {
             modal: false,
             target: AT,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |style| style);
         let mut id = None;

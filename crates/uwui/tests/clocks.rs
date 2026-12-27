@@ -72,6 +72,7 @@ fn interface(sheet: &str, element: Element) -> (Ui, ElementId, ElementId) {
         modal: false,
         target: TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s.direction(FlexDirection::Column));
     let mut added = None;

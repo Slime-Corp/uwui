@@ -43,6 +43,7 @@ fn interface() -> (Ui, [ElementId; 5]) {
         modal: false,
         target: TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s.direction(FlexDirection::Column));
     let mut ids = Vec::new();

@@ -26,6 +26,7 @@ fn interface(direction: LayoutDirection, top: f32) -> (Ui, ElementId, ElementId)
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| {
         s.direction(FlexDirection::Column).padding_top(top)
@@ -445,6 +446,7 @@ fn a_layer_over_a_root_whose_content_lies_within_the_window_is_placed_within_the
             modal: false,
             target: uwui::host::TargetId::MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         },
         |s| {
             s.direction(FlexDirection::Column).padding(Sides {

@@ -693,7 +693,7 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
         path => Some(element(ui, path)?),
     };
     // While the person is asked on a target, the host takes nothing that an agent sends there.
-    let target = id.map_or_else(|| ui.active_target(), |id| ui.input_target(id));
+    let target = id.map_or_else(|| ui.active_input(), |id| ui.input_target(id));
     if ui.asks_person(target) {
         return Err(ASKS_PERSON.to_owned());
     }
@@ -718,7 +718,9 @@ fn act(ui: &mut Ui, path: &str, action: &AgentAction, origin: Origin) -> Result<
     }
     // Nor while the person types there, but to see more of the interface: a value may be for that
     // very field, and what a press or a drop changes may take it away.
-    if !matches!(action, AgentAction::Scroll { .. }) && ui.typing_in(target) {
+    // What names no element says not whose: nobody there may be typing.
+    let typed = ui.typing_by(target) || id.is_none() && ui.typing_in(target);
+    if !matches!(action, AgentAction::Scroll { .. }) && typed {
         return Err(PERSON_TYPES.to_owned());
     }
     // The element of an action that needs one, which it takes now.

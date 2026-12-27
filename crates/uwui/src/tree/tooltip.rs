@@ -75,6 +75,14 @@ impl Ui {
     /// How long `t`'s pointer must rest still before a tooltip shows or a submenu opens where it
     /// rests, on the host's clock; none when it rests where neither will.
     pub(crate) fn rest_remaining(&self, t: TargetId) -> Option<Duration> {
+        let heard = self.interaction.targets();
+        heard
+            .filter(|each| each.window() == t)
+            .filter_map(|each| self.seat_rest_remaining(each))
+            .min()
+    }
+
+    fn seat_rest_remaining(&self, t: TargetId) -> Option<Duration> {
         let rest = &self.interaction.of(t).rest;
         let on = rest.on?;
         let rested = self.now - rest.since;
@@ -89,7 +97,17 @@ impl Ui {
     /// What `t`'s pointer resting does once it has rested long enough on the host's clock: an
     /// item of a menu opens its submenu, or closes the others' in its menu; the tooltip of the
     /// element, or of its nearest ancestor that has one, shows. Run before `t`'s frame lays out.
-    pub(crate) fn settle_rest(&mut self, t: TargetId) {
+    pub(crate) fn settle_rest(&mut self, target: TargetId) {
+        let mut index = 0;
+        while let Some(t) = self.interaction.target_at(index) {
+            index += 1;
+            if t.window() == target {
+                self.settle_seat_rest(t);
+            }
+        }
+    }
+
+    fn settle_seat_rest(&mut self, t: TargetId) {
         let Some(on) = self.interaction.of(t).rest.on else {
             return;
         };

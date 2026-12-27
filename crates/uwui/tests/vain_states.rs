@@ -61,6 +61,7 @@ fn a_hover_written_for_a_kind_that_the_pointer_never_reaches_is_warned_of_once()
             modal: false,
             target: uwui::host::TargetId::MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |s| s);
         ui.build(root, 0, |children| {

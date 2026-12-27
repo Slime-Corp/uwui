@@ -52,6 +52,7 @@ fn rooted_fields(texts: &[&str]) -> (Ui, ElementId, Vec<ElementId>) {
         modal: false,
         target: TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();

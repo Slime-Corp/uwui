@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
 use slime_input::{
-    ButtonState, Key, KeyEvent, Modifiers, MouseButton, NamedKey, Pointer, PointerDevice,
+    ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey, Pointer, PointerDevice,
     PointerId, ScrollDelta,
 };
 
@@ -17,7 +17,7 @@ use crate::DocumentErrors;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
 use crate::behaviour::Event as Given;
 use crate::declaration::{Actions, Call, Declaration};
-use crate::host::TargetId;
+use crate::host::{Seat, TargetId};
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
 use crate::style::Display;
 
@@ -111,7 +111,7 @@ impl Interaction {
 
     /// Whether `target` was removed.
     pub(super) fn is_removed(&self, target: TargetId) -> bool {
-        self.removed.contains(&target)
+        self.removed.contains(&target.window())
     }
 
     /// The active target: that of the last key, button or focus given.
@@ -129,12 +129,12 @@ impl Interaction {
     /// Forgets `target`'s input and refuses it from then on: the active target, if it was, becomes
     /// the latest active of those left, else the first known of those left.
     pub(super) fn remove(&mut self, target: TargetId) {
-        self.targets.retain(|(each, _)| *each != target);
-        self.recent.retain(|&each| each != target);
+        self.targets.retain(|(each, _)| each.window() != target);
+        self.recent.retain(|&each| each.window() != target);
         if !self.is_removed(target) {
             self.removed.push(target);
         }
-        if self.active == target {
+        if self.active.window() == target {
             // One removed has an input again where something was asked of it while none was left.
             let mut known = self.targets.iter().map(|(each, _)| *each);
             let left = self
@@ -856,6 +856,46 @@ impl Ui {
         taken
     }
 
+    /// What [`Input::Intent`](crate::host::Input::Intent) does: what the key that means it does,
+    /// with no modifier held but Shift for the element before.
+    pub(super) fn intent_input(&mut self, t: TargetId, intent: Intent) -> bool {
+        let named = match intent {
+            Intent::Next | Intent::Previous => NamedKey::Tab,
+            Intent::Up => NamedKey::ArrowUp,
+            Intent::Down => NamedKey::ArrowDown,
+            Intent::Left => NamedKey::ArrowLeft,
+            Intent::Right => NamedKey::ArrowRight,
+            Intent::Accept => NamedKey::Enter,
+            Intent::Cancel => NamedKey::Escape,
+        };
+        let mut modifiers = Modifiers::default();
+        modifiers.shift = intent == Intent::Previous;
+        let held = std::mem::replace(&mut self.interaction.of_mut(t).modifiers, modifiers);
+        let taken = self.key_input(
+            t,
+            &KeyEvent {
+                physical: KeyCode::Unidentified,
+                logical: Key::Named(named),
+                text: None,
+                state: ButtonState::Pressed,
+                repeat: false,
+            },
+        );
+        self.interaction.of_mut(t).modifiers = held;
+        taken
+    }
+
+    /// The input of `target` whose focus a reader of meaning is told, which has one: the active
+    /// one's where it is that target's, else the first seat's.
+    pub(super) fn meant_input(&self, target: TargetId) -> TargetId {
+        let active = self.interaction.active();
+        if active.window() == target {
+            active
+        } else {
+            target
+        }
+    }
+
     /// Gives a button of the mouse to the surface that holds the pointer, or that it goes down
     /// over, as [`Kind::Surface`] says; gives whether a surface took it.
     fn surface_button(&mut self, t: TargetId, button: MouseButton, state: ButtonState) -> bool {
@@ -1176,7 +1216,7 @@ impl Ui {
         }
         let tooltip = self.interaction.of(t).tooltip;
         let places: Vec<(ElementId, ElementId)> = self
-            .roots_on(t)
+            .roots_heard(t)
             .into_iter()
             .rev()
             .filter(|&root| Some(root) != tooltip && !self.window_frames.holds(root))
@@ -1301,7 +1341,7 @@ impl Ui {
     fn action_target(&self, action: &Action) -> TargetId {
         action
             .element
-            .and_then(|id| self.target_of(id))
+            .and_then(|id| self.heard_on(id))
             .unwrap_or(self.interaction.active())
     }
 
@@ -1433,7 +1473,22 @@ impl Ui {
     /// on which no root can be added. A focus that the program gives does not change it
     /// (`docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md`).
     pub fn active_target(&self) -> TargetId {
+        self.interaction.active().window()
+    }
+
+    /// The active target as its seat hears it.
+    pub(crate) fn active_input(&self) -> TargetId {
         self.interaction.active()
+    }
+
+    /// Who gave the last key, button or intent ([`Ui::active_target`]).
+    pub fn active_seat(&self) -> Seat {
+        self.interaction.active().seat()
+    }
+
+    /// The element that holds `seat`'s focus on `target`.
+    pub fn focus_of(&self, target: TargetId, seat: Seat) -> Option<ElementId> {
+        self.focus_in(target.heard_by(seat))
     }
 
     /// Gives the focus to `id`, a button, a field or a widget that is not disabled and is drawn, or
@@ -1444,7 +1499,7 @@ impl Ui {
     /// takes the active target's ([`Ui::active_target`]).
     pub fn set_focus(&mut self, id: Option<ElementId>) {
         let t = match id {
-            Some(id) => match self.target_of(id) {
+            Some(id) => match self.heard_on(id) {
                 Some(t) => t,
                 None => return,
             },
@@ -1461,14 +1516,14 @@ impl Ui {
         if let Some(id) = id
             && (!self.focusable(id)
                 || !self.in_scope(id)
-                || self.target_of(id) != Some(t)
+                || self.heard_on(id) != Some(t)
                 || !self.agent_reaches(id))
         {
             return;
         }
         // Nor does it take the focus from a field that the person is typing in: what it holds would be
         // committed half typed, and the keys that follow would go elsewhere.
-        if self.acting().is_agent() && self.interaction.of(t).focus != id && self.typing_in(t) {
+        if self.acting().is_agent() && self.interaction.of(t).focus != id && self.typing_by(t) {
             return;
         }
         // An agent never takes the focus from a person's root.
@@ -1523,6 +1578,13 @@ impl Ui {
     /// A character typed in the last five seconds counts too where the widget that took it says
     /// nothing of a text under way: a terminal, which commits each at once.
     pub fn typing_in(&self, target: TargetId) -> bool {
+        let inputs = self.interaction.targets();
+        let mut inputs = inputs.filter(|each| each.window() == target.window());
+        inputs.any(|each| self.typing_by(each))
+    }
+
+    /// Whether the person of `target`'s seat is typing there.
+    pub(crate) fn typing_by(&self, target: TargetId) -> bool {
         let typed = self.interaction.of(target).typed_at;
         typed.is_some_and(|at| self.now < at + super::TYPING_LASTS) || self.half_typed(target)
     }
@@ -1858,6 +1920,13 @@ impl Ui {
     /// (`docs/adr/0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md`).
     /// Roots on other targets are not reached.
     pub fn element_at(&self, target: TargetId, x: f32, y: f32) -> Option<ElementId> {
+        self.element_for(target, x, y)
+            .filter(|&hit| self.heard_on(hit) == Some(target) || self.in_frame(hit))
+    }
+
+    /// The element at a point, whoever it hears: what a pointer of `heard` meets first.
+    fn element_for(&self, heard: TargetId, x: f32, y: f32) -> Option<ElementId> {
+        let target = heard.window();
         // The window's frame takes its bar and edges where no layer lies over them, whatever modal
         // root is open.
         if let Some(frame) = self.frame_root(target)
@@ -1866,7 +1935,7 @@ impl Ui {
         {
             return self.hit(frame, x, y).or(Some(frame));
         }
-        let tooltip = self.interaction.of(target).tooltip;
+        let tooltip = self.interaction.of(heard).tooltip;
         // The deepest box of the top root that let the point through.
         let mut through = None;
         for (at, &root) in self.roots.iter().enumerate().rev() {
@@ -1882,6 +1951,9 @@ impl Ui {
             };
             let modal = node.root.is_some_and(|root| root.modal);
             let hit = self.hit(root, x, y);
+            // Another person's modal root keeps this one's pointer from what lies below its own box
+            // alone.
+            let modal = modal && node.seat == heard.seat();
             if node.layer.is_some() || modal {
                 if hit.is_some() {
                     return hit;
@@ -2139,7 +2211,7 @@ impl Ui {
                 // after the program's, so that Tab enters the program first.
                 None => {
                     let (person, program): (Vec<ElementId>, Vec<ElementId>) = self
-                        .roots_on(t)
+                        .roots_heard(t)
                         .into_iter()
                         .rev()
                         .filter(|&root| !self.window_frames.holds(root))
@@ -2194,7 +2266,7 @@ impl Ui {
         if !self.interaction.any_modal() || self.in_frame(id) {
             return true;
         }
-        let Some(t) = self.target_of(id) else {
+        let Some(t) = self.heard_on(id) else {
             return true;
         };
         match self.interaction.of(t).modals.last() {
@@ -2323,7 +2395,7 @@ impl Ui {
     /// Takes the focus from the roots below when `root`, a modal one, opens: on its own target,
     /// whose roots below it take no input while it is there.
     pub(super) fn opened_modal(&mut self, root: ElementId, by: Origin) {
-        let Some(t) = self.target_of(root) else {
+        let Some(t) = self.heard_on(root) else {
             return;
         };
         // A modal root of the program's, opened while the person is asked, waits below the
@@ -2436,7 +2508,8 @@ impl Ui {
             // Its elements leave the old target's readers for waits, which no other mark tells.
             self.mark_below_on(root, from, Mark::Left);
             if let Some(settings) = self.node_mut(root).and_then(|node| node.root.as_mut()) {
-                settings.target = to;
+                settings.target = to.window();
+                settings.seat = to.seat();
             }
             self.draw_on(root, to);
             if rescaled {
@@ -2559,10 +2632,17 @@ impl Ui {
     /// a focus that its element can no longer hold is dropped, the top modal root takes the focus
     /// when nothing of its own holds it, but a person's, and the hover follows what moved under
     /// the pointer.
-    pub(super) fn settle_input(&mut self, t: TargetId) {
-        if !self.interaction.knows(t) {
-            return;
+    pub(super) fn settle_input(&mut self, target: TargetId) {
+        let mut index = 0;
+        while let Some(t) = self.interaction.target_at(index) {
+            index += 1;
+            if t.window() == target && self.interaction.knows(t) {
+                self.settle_seat(t);
+            }
         }
+    }
+
+    fn settle_seat(&mut self, t: TargetId) {
         if let Some(focus) = self.interaction.of(t).focus
             && !self.focusable(focus)
         {
@@ -2592,8 +2672,10 @@ impl Ui {
     /// Marks what lies under `t`'s pointer to be found again as its next frame begins: its roots
     /// were laid out or scrolled.
     pub(super) fn moved(&mut self, t: TargetId) {
-        if self.interaction.knows(t) {
-            self.interaction.of_mut(t).moved = true;
+        for (each, input) in self.interaction.each_mut() {
+            if each.window() == t.window() {
+                input.moved = true;
+            }
         }
     }
 }

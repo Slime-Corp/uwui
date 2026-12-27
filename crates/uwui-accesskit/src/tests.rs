@@ -77,6 +77,7 @@ fn empty() -> (Ui, ElementId) {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     (ui, root)
@@ -418,6 +419,7 @@ fn a_modal_root_gives_a_whole_update_that_the_tree_takes() {
         modal: true,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let dialog = ui.add_root("dialog", settings, |s| s);
     ui.build(dialog, 0, |children| {
@@ -494,6 +496,7 @@ fn a_selection_spans_lines_and_scrolls_follow_the_direction_of_their_root() {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     let (mut area, mut scroll) = (None, None);

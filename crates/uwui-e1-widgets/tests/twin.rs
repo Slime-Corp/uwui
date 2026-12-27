@@ -66,6 +66,7 @@ impl Twins {
                 modal: false,
                 target: TargetId::MAIN,
                 person: false,
+                seat: uwui::host::Seat::FIRST,
             };
             let root = ui.add_root("main", settings, |s| {
                 s.align_items(uwui::style::Align::Start)

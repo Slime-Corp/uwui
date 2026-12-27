@@ -147,7 +147,7 @@ impl Ui {
     pub fn notify(&mut self, notification: Notification) -> NotificationId {
         let id = NotificationId(self.notices.next);
         self.notices.next += 1;
-        let target = self.interaction.active();
+        let target = self.active_target();
         let since = (!self.interaction.is_removed(target)).then_some(self.now);
         self.notices.shown.push(Shown {
             id,
@@ -177,7 +177,7 @@ impl Ui {
     /// layer went with the target's roots.
     pub(super) fn move_notices(&mut self, target: TargetId) {
         self.notices.stacks.retain(|stack| stack.target != target);
-        let to = self.interaction.active();
+        let to = self.active_target();
         let left = !self.interaction.is_removed(to);
         let mut moved = false;
         for shown in &mut self.notices.shown {

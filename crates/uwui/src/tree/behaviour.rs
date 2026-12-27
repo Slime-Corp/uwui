@@ -547,7 +547,7 @@ impl Ui {
             if !spec.agents || self.kept_from_agents(id) {
                 return Err(Refused::ThePersons);
             }
-            if self.typing_in(self.input_target(id)) {
+            if self.typing_by(self.input_target(id)) {
                 return Err(Refused::PersonTyping);
             }
         }

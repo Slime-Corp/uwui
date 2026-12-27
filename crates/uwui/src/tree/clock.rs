@@ -100,6 +100,7 @@ impl Ui {
     /// The time that `target`'s frames show, which its motions read: the latest given for it, or
     /// the interface's own for a target given none.
     pub(crate) fn frame_time(&self, target: TargetId) -> Instant {
+        let target = target.window();
         self.frames
             .iter()
             .find(|each| each.target == target && each.shown.is_some())
@@ -117,6 +118,7 @@ impl Ui {
 
     /// Notes that `target` holds a change that its next frame would draw.
     pub(crate) fn changed_on(&mut self, target: TargetId) {
+        let target = target.window();
         match self.frames.iter_mut().find(|each| each.target == target) {
             Some(record) => record.changed = true,
             None => self.frame_record(target).changed = true,

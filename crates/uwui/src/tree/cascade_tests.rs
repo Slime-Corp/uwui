@@ -142,6 +142,7 @@ fn own_styles_that_differ_by_a_signed_zero_share_no_style() {
             modal: false,
             target: crate::host::TargetId::MAIN,
             person: false,
+            seat: crate::host::Seat::FIRST,
         },
         |s| s,
     );

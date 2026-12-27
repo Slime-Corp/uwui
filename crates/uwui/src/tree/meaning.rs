@@ -961,7 +961,7 @@ impl Ui {
                 .collect()
         });
         let focus = self
-            .focus_in(target)
+            .focus_in(self.meant_input(target))
             .filter(|&focus| self.meaning_of(focus).is_some())
             .and_then(|focus| self.node(focus).map(|node| node.number));
         Some(MeaningChanges {
@@ -1142,6 +1142,7 @@ impl Ui {
     /// Makes the next changes of `target`'s readers whole: what every element there takes changed.
     /// Readers for waits pass over it: no wait reads what an element takes.
     pub(crate) fn meaning_whole_on(&mut self, target: TargetId) {
+        let target = target.window();
         for slot in 0..self.readers.len() {
             if self.readers[slot]
                 .reader
@@ -1155,6 +1156,7 @@ impl Ui {
 
     /// Tells `target`'s readers that the elements that mean something at its top changed.
     pub(crate) fn top_changed_on(&mut self, target: TargetId) {
+        let target = target.window();
         for slot in &mut self.readers {
             if let Some(reader) = slot
                 .reader

@@ -218,7 +218,7 @@ impl Ui {
     /// for the person, once its half second has passed, which the window's focus does not count
     /// again for one of a root that takes a right away.
     pub(super) fn takes_action(&self, id: ElementId, origin: Origin) -> bool {
-        if origin.is_agent() && (self.is_gone(id) || self.typing_in(self.input_target(id))) {
+        if origin.is_agent() && (self.is_gone(id) || self.typing_by(self.input_target(id))) {
             return false;
         }
         self.open_to(id, origin)
@@ -396,7 +396,7 @@ impl Ui {
     /// Lets go of a press of the pointer held on what `guard`, a guarded element, holds: begun for
     /// what it asked before, it acts at no release, nor drops what it dragged.
     fn drop_press_in(&mut self, guard: ElementId) {
-        let Some(t) = self.target_of(guard) else {
+        let Some(t) = self.heard_on(guard) else {
             return;
         };
         let holds = |&held: &ElementId| self.guards_of(held).any(|each| each.element == guard);
@@ -429,7 +429,7 @@ impl Ui {
         let again = self.now + PERSON_ROOT_DELAY;
         for at in 0..self.persons.guards.len() {
             let Guard { element, rect, .. } = self.persons.guards[at];
-            if !super::interact::inside(rect, x, y) || self.target_of(element) != Some(t) {
+            if !super::interact::inside(rect, x, y) || self.target_of(element) != Some(t.window()) {
                 continue;
             }
             let held = pressed.filter(|&id| self.holding(id).any(|(each, _)| each == element));
@@ -447,7 +447,7 @@ impl Ui {
     /// this frame shows it first, elsewhere, with another answer asked, or once what lay over it
     /// went or moved. Gives whether a press held was let go, which the next frame shows.
     pub(super) fn guards_laid_out(&mut self, target: TargetId) -> bool {
-        let held = self.interaction.of(target).captured;
+        let held = self.held_on(target);
         let ready = self.frame_time(target).max(self.now) + PERSON_ROOT_DELAY;
         for at in 0..self.persons.guards.len() {
             let Guard {
@@ -479,7 +479,16 @@ impl Ui {
                 guard.uncovered = Some(ready);
             }
         }
-        held.is_some() && self.interaction.of(target).captured.is_none()
+        self.held_on(target) < held
+    }
+
+    /// How many pointers hold something on `target`.
+    fn held_on(&self, target: TargetId) -> usize {
+        let inputs = self.interaction.targets();
+        inputs
+            .filter(|each| each.window() == target)
+            .filter(|&each| self.interaction.of(each).captured.is_some())
+            .count()
     }
 
     /// The box of `rect`, where `element` shows on `t`, that the roots above its own hide, tooltips
@@ -516,6 +525,7 @@ impl Ui {
     /// brought the window forward or closed a menu, or a second press of Enter, answers nothing; but
     /// what `menus` hold, where the person goes on.
     pub(super) fn guards_wait_again(&mut self, target: TargetId, menus: &[ElementId]) {
+        let target = target.window();
         let again = self.now + PERSON_ROOT_DELAY;
         for at in 0..self.persons.guards.len() {
             if self.target_of(self.persons.guards[at].element) != Some(target) {
@@ -622,7 +632,7 @@ impl Ui {
         self.persons.roots.iter().any(|each| {
             self.node(each.root)
                 .and_then(|node| node.root)
-                .is_some_and(|settings| settings.modal && settings.target == target)
+                .is_some_and(|settings| settings.modal && settings.target == target.window())
         })
     }
 
@@ -748,7 +758,7 @@ impl Ui {
             .filter(|each| {
                 self.node(each.root)
                     .and_then(|node| node.root)
-                    .is_some_and(|settings| settings.modal && settings.target == target)
+                    .is_some_and(|settings| settings.modal && settings.target == target.window())
             })
             .filter_map(|each| each.from)
             .filter(|&from| from > self.now)
@@ -801,6 +811,7 @@ impl Ui {
     /// again, but for what takes a right away, so that the click that brought the window forward
     /// answers no prompt and gives nothing.
     pub(super) fn person_roots_focused(&mut self, target: TargetId) {
+        let target = target.window();
         let again = self.now + PERSON_ROOT_DELAY;
         for at in 0..self.persons.roots.len() {
             if self.root_target(self.persons.roots[at].root) == target

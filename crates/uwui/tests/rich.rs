@@ -51,6 +51,7 @@ fn interface() -> (Ui, ElementId) {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     (ui, root)
@@ -395,6 +396,7 @@ fn from_right_to_left_a_fields_prefix_and_marks_stand_at_its_right_and_left() {
         modal: false,
         target: uwui::host::TargetId::MAIN,
         person: false,
+        seat: uwui::host::Seat::FIRST,
     };
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();
@@ -585,6 +587,7 @@ fn a_sections_header_holds_its_box_at_its_end_whose_presses_do_not_fold_it() {
             modal: false,
             target: uwui::host::TargetId::MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |s| s);
         let mut ids = (None, None);
@@ -698,6 +701,7 @@ fn a_sections_title_keeps_beside_its_mark_and_leaves_the_room_of_its_headers_box
             modal: false,
             target: uwui::host::TargetId::MAIN,
             person: false,
+            seat: uwui::host::Seat::FIRST,
         };
         let root = ui.add_root("main", settings, |s| s);
         let build = |ui: &mut Ui, revision: u64, button: Option<f32>| {

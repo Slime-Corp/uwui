@@ -15,7 +15,7 @@ use crate::DocumentErrors;
 use crate::Rect;
 use crate::declaration::Call;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
-use crate::host::TargetId;
+use crate::host::{Seat, TargetId};
 use crate::layout;
 use crate::paint;
 use crate::preferences::Preferences;
@@ -1313,6 +1313,10 @@ pub struct RootSettings {
     /// and draw them
     /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
     pub person: bool,
+    /// Whose it is, before a screen that several persons share: it hears this seat alone, whose
+    /// focus moves among its elements; a layer is its opener's. Another's pointer over it reaches
+    /// nothing, and passes through to nothing below.
+    pub seat: Seat,
 }
 
 impl RootSettings {
@@ -1323,6 +1327,7 @@ impl RootSettings {
             modal: false,
             target,
             person: false,
+            seat: Seat::FIRST,
         }
     }
 }
@@ -1406,6 +1411,8 @@ pub(crate) struct Node {
     /// without walking up to each element's root. A root's settings name it too; a move to another
     /// target changes both (`Ui::move_to_target`).
     pub(crate) drawn_on: TargetId,
+    /// Whose it is, its root's, as the target.
+    pub(crate) seat: Seat,
     /// The revision its children were last built for, for an element that a builder fills.
     pub(crate) built: Option<u64>,
     /// Whether its builder runs again whatever the revision: a list below it shows other rows.
@@ -1724,11 +1731,13 @@ impl Ui {
         let key = self.free_root_key(key);
         let mut node = Node::new(key, element, settings.target);
         node.root = Some(settings);
+        node.seat = settings.seat;
         let id = self.insert(node);
         self.roots.push(id);
         self.person_root_added(id, settings);
         // A target's input is kept from its first root, so that what its host was told outlives it.
-        self.interaction.of_mut(settings.target);
+        self.interaction
+            .of_mut(settings.target.heard_by(settings.seat));
         self.leave_removed_active(settings.target);
         self.restyled.push(id);
         self.changed_on(settings.target);
@@ -1796,20 +1805,22 @@ impl Ui {
         let from = self
             .node(root)
             .and_then(|node| node.root)
-            .expect("a root of this interface")
-            .target;
+            .map(|root| root.target.heard_by(root.seat))
+            .expect("a root of this interface");
         let is_layer = self.node(root).is_some_and(|node| node.layer.is_some());
         let settings = if is_layer {
             RootSettings {
-                target: from,
+                target: from.window(),
+                seat: from.seat(),
                 ..settings
             }
         } else {
             settings
         };
-        if from != settings.target {
+        let to = settings.target.heard_by(settings.seat);
+        if from != to {
             let group = self.with_layers_over(root);
-            self.move_to_target(&group, from, settings.target);
+            self.move_to_target(&group, from, to);
         }
         let node = self.node_mut(root).expect("a root of this interface");
         let before = node.root.expect("a root of this interface");
@@ -3300,7 +3311,8 @@ impl Ui {
             let Some(node) = self.node_mut(id) else {
                 continue;
             };
-            node.drawn_on = to;
+            node.drawn_on = to.window();
+            node.seat = to.seat();
             let moves = node.motion.is_some() || node.reveal.is_some();
             stack.extend(node.children.iter().copied());
             if moves {
@@ -3312,7 +3324,21 @@ impl Ui {
     /// The target whose input `id` follows: its own, or the active target for an element that is
     /// in no root, whose input changes nothing.
     pub(crate) fn input_target(&self, id: ElementId) -> TargetId {
-        self.target_of(id).unwrap_or(self.interaction.active())
+        self.heard_on(id).unwrap_or(self.interaction.active())
+    }
+
+    /// The input that reaches `id`: its target, as its root's seat hears it.
+    pub(crate) fn heard_on(&self, id: ElementId) -> Option<TargetId> {
+        self.node(id).map(|node| node.drawn_on.heard_by(node.seat))
+    }
+
+    /// The roots that `t`'s input reaches, those of its seat, from the bottom.
+    pub(crate) fn roots_heard(&self, t: TargetId) -> Vec<ElementId> {
+        self.roots
+            .iter()
+            .copied()
+            .filter(|&root| self.heard_on(root) == Some(t))
+            .collect()
     }
 
     /// The target that the root `root` draws on; [`TargetId::MAIN`] for an id that names no root.
@@ -3350,6 +3376,7 @@ impl Node {
             state,
             root: None,
             drawn_on,
+            seat: Seat::FIRST,
             built: None,
             rebuild: false,
             owner: None,
@@ -3639,11 +3666,12 @@ impl<'a> Children<'a> {
                 id
             }
             None => {
-                let drawn_on = self
+                let (drawn_on, seat) = self
                     .ui
                     .node(self.parent)
-                    .map_or(TargetId::MAIN, |parent| parent.drawn_on);
+                    .map_or_else(Default::default, |parent| (parent.drawn_on, parent.seat));
                 let mut node = Node::new(key, element, drawn_on);
+                node.seat = seat;
                 node.parent = Some(self.parent);
                 node.owner = Some(self.owner);
                 let id = self.ui.insert(node);

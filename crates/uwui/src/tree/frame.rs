@@ -84,11 +84,13 @@ struct Frame {
 
 impl Frames {
     fn of(&self, t: TargetId) -> Option<&Frame> {
-        self.list.iter().find(|frame| frame.target == t)
+        self.list.iter().find(|frame| frame.target == t.window())
     }
 
     fn of_mut(&mut self, t: TargetId) -> Option<&mut Frame> {
-        self.list.iter_mut().find(|frame| frame.target == t)
+        self.list
+            .iter_mut()
+            .find(|frame| frame.target == t.window())
     }
 
     /// Whether `root` is a frame's root.

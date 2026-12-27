@@ -265,7 +265,8 @@ impl Ui {
         self.roots.iter().copied().find(|&root| {
             !self.window_frames.holds(root)
                 && self.node(root).is_some_and(|node| {
-                    node.layer.is_none() && node.root.is_some_and(|r| r.target == t)
+                    node.layer.is_none() && node.root.is_some_and(|r| r.target == t.window())
+                        && node.seat == t.seat()
                 })
         })
     }
@@ -383,7 +384,7 @@ impl Ui {
         ]
         .map(|root| root.filter(|&root| self.root_target(root) == t));
         for root in roots.into_iter().flatten() {
-            if let Some(place) = self.own_place(self.root_target(root))
+            if let Some(place) = self.own_place(self.input_target(root))
                 && self.layer_place(root) != Some(place)
             {
                 self.set_layer_place(root, place);
