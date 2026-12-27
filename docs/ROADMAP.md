@@ -351,8 +351,8 @@ estimates in milestones, a program's own port apart; Stage 6d did 94 in 48 days,
 |---|---|---|
 | Before: the end of SlimeEngine's Stage 6d | uwui's code is here; the contract with Yuna is written, [ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md); the owner's machine is calibrated | planned there, and 2 |
 | 1. Writing an application | "Hello, World!" and Slatty's library take no more code than with GPUI, and one value changed draws one element again | 16 |
-| 4. Pluto on the desktop | it holds no egui, at least as good as today | 10, and what it takes from 2 and 3 |
-| 5. Pluto on Android phones, uwui tried first on the Pixel | at least as good as its Kotlin application | 12, and the trial |
+| 4. Pluto on the desktop | it holds no egui, at least as good as today | 10, 3 for its effects, and what else it takes from 2 and 3 |
+| 5. Pluto on Android phones, uwui tried first on the Pixel | at least as good as its Kotlin application | 12, 3 for its effects, and the trial |
 | 5b. Pluto on the web | the desktop's interface runs in a browser, on Pluto's server | not estimated |
 | Then: SlimeEngine ported, in its repository | its editor runs whole on uwui | not estimated |
 | Beside it: uwui hosted by Yuna | a real interface shows in Yuna | 3 |
@@ -493,7 +493,11 @@ budgets are written.
 - Text styled by ranges.
 - Images read from files or received, decoded away from the interface's thread, in a cache bounded by memory that
   frees the GPU's; textures updated at each frame.
-- Short motion: a place, a size or an opacity that moves and stops without a jump; the rest of motion at Stage 2.
+- Short motion: a place, a size or an opacity that moves and stops without a jump.
+- Three effects that Pluto draws, built before its screens, so that none is taken up again for its look: gradients of
+  several stops, straight and radial, dithered, with a grain; a straight fade at the edge of what scrolls, over a
+  ground that is not one colour; motion that lasts, at a capped rate, still while saving power. Each has a plain
+  form for a modest machine, for saving power, and for less motion or transparency. The rest at Stage 2.
 - The system: notifications with an image, the tray, choosing files, one instance, an adapter for tokio; each a
   crate apart from the core.
 - Text selected and found across a long list's rows, built or not; text with elements within its lines,
@@ -512,12 +516,14 @@ display's rate at the 99th percentile.
 ### Stage 5: Pluto on Android phones
 
 **Goal.** One interface's code for the desktop and the phone, a phone's screens apart. First, a trial thrown
-away, with its report: uwui on the owner's Pixel, in an Android view that a Kotlin activity holds.
+away, with its report: uwui on the owner's Pixel, in an Android view that a Kotlin activity holds, a blur timed on it.
 
 - The host, an Android view, which Opium's Kotlin application can hold too; the surface lost and made
   again; the system's keyboard; Back, predicted; TalkBack; one pane or two; notifications.
 - Fonts given as bytes and loaded when a text first needs them, with a fallback for each writing system.
 - The physics of scrolling, the handles of a selection and the vibrations that Android's users expect.
+- Two effects that Pluto draws, each with its plain form: what lies behind a held element blurred, the element kept as
+  an image and scaled; motion that follows the finger, let go without a jump.
 
 **Exit.** Pluto's Android application on uwui, on the Pixel, at least as good as its Kotlin one on its
 start, its frames, its memory and its power.
@@ -559,14 +565,14 @@ list of windows made for the test.
 feel, by gamepad alone. On a scene that stands for the game's, in this repository, which lends its
 device and its pass, so that uwui waits for no game.
 
-**First half, drawing and motion:**
+**First half, drawing and motion,** on the gradients, the fade, the blur and the motion that Stages 4 and 5 built:
 
 - Drawing in the host's pass, at every frame; what lies behind read from the host's image.
 - Transforms, of a group as of one letter; masks of any shape, animated; paths, and vector shapes that
-  morph; blend modes; several shadows, gradients of several stops and radial ones, dithered; an outline
+  morph; blend modes; several shadows; an outline
   and a gradient on text.
-- Groups drawn apart into images of their own, kept while they do not change; what lies behind an
-  element blurred, bent, tinted and lit: glass, a material of uwui's. The canvas draws them in passes,
+- Any group drawn apart into an image of its own, kept while it does not change; what lies behind an
+  element bent, tinted and lit, beside blurred: glass, a material of uwui's. The canvas draws them in passes,
   keeps its items across frames and writes what changed
   ([ADR-0243](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)). Its
   prototype's glass, four panels, kept 0.5 ms at 3840 × 2160 on what it adds to the frame; at 1280 ×
@@ -576,8 +582,8 @@ device and its pass, so that uwui waits for no game.
   [measured](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d4a-the-canvass-prototype)).
 - The fifth screen of reference.
 - Motion: transforms animated, curves and springs, delays in cascade, animations driven by
-  scrolling and by gestures, interrupted without a jump, an element that becomes another, variable
-  fonts whose axes move; a rate capped for each animation, effects stopped while the window has
+  scrolling, an element that becomes another, variable
+  fonts whose axes move; effects stopped while the window has
   lost the focus, nothing drawn at rest.
 - A motion's target named for good, and its time set from outside: SlimeEngine's timeline without code
   comes on it, at its Stage 9b.
