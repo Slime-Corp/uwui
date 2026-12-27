@@ -13,7 +13,7 @@ Update this file when a stage is reshaped, a budget changes, or an open decision
 
 A UI framework in Rust, GPU-rendered, under MIT OR Apache-2.0. Its 1.0 is for its owner's own
 projects, on Linux, Windows, Android phones and the web; the public launch, macOS whole, televisions,
-iOS and tvOS come after it ([ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md),
+iOS and tvOS come after it ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md),
 [ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 
 - The base of its owner's applications, and of the editor and games of SlimeEngine, which
@@ -341,27 +341,31 @@ scale and frames drawn just in time come at M6d.7a2, then X11, Windows and macOS
 
 ### The stages to the 1.0
 
-Decided on 2026-12-24 ([ADR-0354](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)), their order on 2026-12-27: Pluto first
-([ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md)). The
+Decided on 2026-12-24 ([ADR-0354](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)), their order on 2026-12-27: Pluto first, on its
+three platforms
+([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md)). The
 stages keep their numbers and run in the order of this table. A stage ends when a program runs on it. Sizes are
 estimates in milestones, a program's own port apart; Stage 6d did 94 in 48 days, several sessions at once.
 
 | Stage | It ends when | Size |
 |---|---|---|
 | Before: the end of SlimeEngine's Stage 6d | uwui's code is here; the contract with Yuna is written, [ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md); the owner's machine is calibrated | planned there, and 2 |
-| 1. Writing an application | the engine's editor runs whole on it | 16 |
-| Then: uwui hosted by Yuna | a real interface shows in Yuna | 3 |
+| 1. Writing an application | "Hello, World!" and Slatty's library take no more code than with GPUI, and one value changed draws one element again | 16 |
 | 4. Pluto on the desktop | it holds no egui, at least as good as today | 10, and what it takes from 2 and 3 |
 | 5. Pluto on Android phones, uwui tried first on the Pixel | at least as good as its Kotlin application | 12, and the trial |
 | 5b. Pluto on the web | the desktop's interface runs in a browser, on Pluto's server | not estimated |
+| Then: SlimeEngine ported, in its repository | its editor runs whole on uwui | not estimated |
+| Beside it: uwui hosted by Yuna | a real interface shows in Yuna | 3 |
 | 2. A game's interface | a HUD and a pause menu by gamepad alone, within their budgets; the owner judges the menu | 29, less what 4 took |
 | Then: a trial, thrown away: a plane under glass | its report | with the Pixel's, 4 |
 | 3. Slatty | it runs on uwui on Linux and Windows, at least as well as today | 12, less what 4 took |
 | 6. Opium on the desktop, then the 1.0 | it runs on uwui, and no program asked a break of the core for four weeks | 8 |
 
-At each stage's end SlimeEngine moves its editor, its games and its examples to it. The three costliest
-things to change after the freeze come first: the element's contract, the boundary between the tree and
-the renderer, and styles.
+SlimeEngine moves its editor, its games and its examples to uwui once, after Stage 5b, then at each later stage's
+end; until then it keeps the uwui of its move, and takes only the fixes that it needs.
+
+The three costliest things to change after the freeze come first: the element's contract, the boundary between
+the tree and the renderer, and styles.
 
 ### Stage 1: writing an application
 
@@ -477,16 +481,9 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngi
   these figures. The path of WebGL2 and OpenGL ES removed first.
 
 **Exit.** "Hello, World!" and Slatty's library, written on it, take no more lines nor concepts than with
-GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; SlimeEngine's editor and dev overlay hold no panel on the old way; one value of the inspector
-changed draws one element again, the items sent to the GPU within the number that E1 writes; Stage 2's
+GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; no widget of uwui's is left on the old way; one value changed in an
+inspector written on uwui alone draws one element again, the items sent to the GPU within the number that E1 writes; Stage 2's
 budgets are written.
-
-**Then, uwui hosted by Yuna:** drawn on the Vulkan device that Yuna lends, by the contract of
-[ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md);
-Yuna owns the loop, the images, the clock and the focus, uwui never waits, says when it next wants a
-frame, draws with fewer effects when asked, and a fault of its own leaves Yuna running. Live windows
-inside an interface come later, with Yuna's overview. Exit: the choice of what to share, Yuna's first interface, shown in Yuna on a
-list of windows made for the test.
 
 ### Stage 4: Pluto on the desktop
 
@@ -539,6 +536,22 @@ start, its frames, its memory and its power.
 
 **Exit.** Pluto's desktop interface runs in a browser, on its server, within the web's budgets, which this stage
 sets first.
+
+### Then: SlimeEngine's editor, and Yuna
+
+Once Pluto runs on the desktop, on Android and on the web
+([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md)).
+
+**SlimeEngine ported,** by milestones of its own: its editor, its games and its examples on uwui as it is then,
+with the versions of wgpu, accesskit and rmcp that it uses. Exit: its editor and dev overlay hold no panel on the
+old way, within their budgets.
+
+**uwui hosted by Yuna,** beside it: drawn on the Vulkan device that Yuna lends, by the contract of
+[ADR-0359](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md);
+Yuna owns the loop, the images, the clock and the focus, uwui never waits, says when it next wants a
+frame, draws with fewer effects when asked, and a fault of its own leaves Yuna running. Live windows
+inside an interface come later, with Yuna's overview. Exit: the choice of what to share, Yuna's first interface, shown in Yuna on a
+list of windows made for the test.
 
 ### Stage 2: a game's interface
 
