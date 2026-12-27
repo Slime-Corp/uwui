@@ -2601,6 +2601,7 @@ impl Ui {
             }
         }
         self.show_active(t);
+        self.see_row(t);
         for id in std::mem::take(&mut self.scrolled) {
             match self.target_of(id) {
                 Some(on) if on == t => {
@@ -3685,6 +3686,26 @@ impl<'a> Children<'a> {
     /// Two siblings of one key are told apart as there.
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
         self.place(key.into(), element)
+    }
+
+    /// Adds the child `element` under `key`, whose own children `build` gives, and gives again each time
+    /// a signal that it read changes. `build` is the one of the first time, as long as the child
+    /// stays: what changes comes to it by signals.
+    pub fn live(
+        &mut self,
+        key: impl Into<Key>,
+        element: Element,
+        build: impl Fn(&mut Children<'_>) + 'static,
+    ) -> ElementId {
+        let slot = self.add_slot(key, element);
+        self.once(slot, |_, slot| {
+            let mut revision = 0;
+            crate::signals::effect(move |ui| {
+                revision += 1;
+                ui.build(slot, revision, &build);
+            });
+        });
+        slot
     }
 
     /// What `make` made once for `id`, a child that this builder gave: the signals, the handlers and

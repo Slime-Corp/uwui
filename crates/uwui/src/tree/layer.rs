@@ -451,7 +451,10 @@ impl Ui {
                 let root = self.root_of(id).and_then(|root| self.node(root));
                 let held = root.and_then(|node| node.layer.as_ref());
                 hand = hand.or(held.and_then(|held| held.touched));
-                let origin = hand.unwrap_or(self.acting());
+                // What the person has seen active since their last key is what this one is for.
+                let seen = &self.interaction.of(t).row_seen;
+                let seen = seen.is_some() && *seen == self.active_row(t);
+                let origin = hand.filter(|_| !seen).unwrap_or(self.acting());
                 let kind = ActionKind::Key(*named);
                 // Told in the agent's name, but not as its act: it reaches what is typed in.
                 self.interaction.actions.push(crate::action::Action {

@@ -243,8 +243,8 @@ impl App {
 
     fn chosen(&self) -> Vec<u64> {
         let chosen = self.signals.enter(|| self.chosen.get());
-        let mut chosen: Vec<u64> = chosen
-            .iter()
+        let mut chosen: Vec<u64> = (self.entries.iter())
+            .filter(|key| chosen.contains(key))
             .map(|key| match key {
                 Key::Index(at) => *at,
                 key => panic!("{key} is no number"),
@@ -414,11 +414,25 @@ fn who_does_not_see_the_rows_is_told_where_each_stands_and_what_is_chosen() {
 }
 
 #[test]
-fn what_leaves_is_chosen_no_more_and_what_comes_is_not_chosen() {
+fn all_is_what_comes_later_too_but_what_the_person_left_out() {
     let mut app = App::new(100, 1.0, 95.0);
     app.press(1);
     app.holding(true, false);
     app.key(Pressed::Character("a".to_owned()));
+    app.press(1);
+    app.holding(false, false);
+    app.entries.push(Key::from(500_usize));
+    app.changed();
+    let expected: Vec<u64> = (0..100).filter(|&at| at != 1).chain([500]).collect();
+    assert_eq!(app.chosen(), expected);
+}
+
+#[test]
+fn what_leaves_is_chosen_no_more_and_what_comes_is_not_chosen() {
+    let mut app = App::new(100, 1.0, 95.0);
+    app.press(0);
+    app.holding(false, true);
+    app.key(Pressed::Named(NamedKey::End));
     app.holding(false, false);
     let gone = app.entries.remove(4);
     app.entries.push(Key::from(500_usize));

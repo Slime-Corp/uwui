@@ -35,6 +35,8 @@ pub struct Field {
     placeholder: Option<String>,
     /// The elements of its text, in the order of its [`OBJECT`]s.
     pub(crate) objects: Vec<Child>,
+    /// Whether it holds a value, which Escape gives back.
+    is_value: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,6 +98,7 @@ impl Field {
             },
             placeholder: None,
             objects: Vec::new(),
+            is_value: false,
         }
     }
 
@@ -131,7 +134,15 @@ impl Field {
             },
             placeholder: None,
             objects: Vec::new(),
+            is_value: true,
         }
+    }
+
+    /// Its text is a value, as a name: Escape gives up what the person typed. A number is one.
+    #[must_use]
+    pub fn a_value(mut self) -> Self {
+        self.is_value = true;
+        self
     }
 
     /// What it shows while it holds nothing.
@@ -332,7 +343,7 @@ impl Field {
         }
         state.edited = false;
         let Some(value) = self.value(state) else {
-            state.revert();
+            state.put_back();
             return None;
         };
         state.waits = None;
@@ -655,6 +666,16 @@ impl State {
 
     /// The person gives up what they typed: what waited is taken, or what the program gave last.
     fn revert(&mut self) {
+        self.keep_composed();
+        self.remember(false);
+        // Ctrl+Z brings it back.
+        let undo = std::mem::take(&mut self.undo);
+        self.put_back();
+        self.undo = undo;
+    }
+
+    /// What it holds cannot be kept: what waited, or what the program gave last, is in its place.
+    fn put_back(&mut self) {
         let given = self.waits.take().unwrap_or_else(|| self.given.clone());
         self.take(given);
     }
@@ -1254,7 +1275,8 @@ impl Behaviour for Field {
                 }
                 Ok(())
             }
-            Act::Named("revert") => {
+            Act::GiveUp if !self.is_value || !state.edited => Err(Refused::Unknown),
+            Act::Named("revert") | Act::GiveUp => {
                 if state.edited || state.compose.is_some() {
                     state.revert();
                     self.tell(state, cx);

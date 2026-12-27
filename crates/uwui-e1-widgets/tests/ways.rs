@@ -1403,11 +1403,16 @@ fn what_the_person_types_just_after_an_agent_s_act_is_saved_as_theirs() {
 }
 
 /// The person's palette, open while the program refreshes, of itself, a list that also holds what an
-/// agent wrote a minute ago: the person's Enter no longer runs what is theirs alone.
+/// agent wrote a minute ago; or while an agent puts its own command under the person's Enter.
 #[test]
-fn limit_a_list_refreshed_with_an_agent_s_old_entry_keeps_the_person_from_what_is_theirs() {
+fn the_person_s_enter_runs_the_row_that_they_saw_and_no_other() {
     use uwui_e1_widgets::palette::{Commands, palette};
-    for (by, runs) in [(Origin::Person, 1), (AGENT, 0)] {
+    for (early, late, expected) in [
+        (false, false, Origin::Person),
+        (true, false, Origin::Person),
+        (false, true, AGENT),
+        (true, true, AGENT),
+    ] {
         let mut app = App::new(|children| {
             children.add_slot("opener", button("Commands").style(sized));
         });
@@ -1420,11 +1425,14 @@ fn limit_a_list_refreshed_with_an_agent_s_old_entry_keeps_the_person_from_what_i
         app.ui.set_actions(actions);
         let opener = app.id("opener");
         let (documents, ticks) = (app.signal(Vec::<String>::new()), app.signal(0));
+        let first = app.signal(None::<String>);
         let erases = erase.clone();
         app.signals.enter(|| {
             let commands = signals::signal(Commands::new());
             signals::effect(move |_| {
-                let mut all = vec![("erase".to_owned(), erases.clone())];
+                let mut all = Vec::new();
+                all.extend(first.get().map(|name| (name, erases.clone())));
+                all.push(("erase".to_owned(), erases.clone()));
                 all.push((format!("server {}", ticks.get()), show.clone()));
                 all.extend(documents.get().into_iter().map(|name| (name, show.clone())));
                 commands.set(all);
@@ -1432,8 +1440,10 @@ fn limit_a_list_refreshed_with_an_agent_s_old_entry_keeps_the_person_from_what_i
             palette(opener, commands);
         });
         app.after(FRAME);
-        app.signals
-            .caused_by(by, || documents.set(vec!["a document".to_owned()]));
+        if early {
+            app.signals
+                .caused_by(AGENT, || documents.set(vec!["a document".to_owned()]));
+        }
         app.after(FRAME);
         app.after(Duration::from_secs(60));
 
@@ -1446,6 +1456,10 @@ fn limit_a_list_refreshed_with_an_agent_s_old_entry_keeps_the_person_from_what_i
         }
         app.signals.caused_by(Origin::Program, || ticks.set(1));
         app.after(FRAME);
+        if late {
+            app.signals
+                .caused_by(AGENT, || first.set(Some("server backup".to_owned())));
+        }
         app.after(FRAME);
         app.key(Pressed::Named(NamedKey::Enter), None);
         let mut ran = app.signals.dispatch(&mut app.ui);
@@ -1455,11 +1469,8 @@ fn limit_a_list_refreshed_with_an_agent_s_old_entry_keeps_the_person_from_what_i
             .filter(|action| action.kind == ActionKind::Run(erase.clone()))
             .map(|action| action.origin)
             .collect();
-        assert_eq!(
-            ran,
-            vec![Origin::Person; runs],
-            "a document named by {by:?}"
-        );
+        let expected: &[Origin] = if expected == AGENT { &[] } else { &[expected] };
+        assert_eq!(ran, expected, "an agent early: {early}, late: {late}");
     }
 }
 
@@ -1910,4 +1921,110 @@ fn limit_a_list_that_the_person_touches_in_place_becomes_theirs_whole() {
     });
     app.after(FRAME);
     assert_eq!(next_key(&mut app), THEIRS);
+}
+
+/// Escape in a value: the text, then the layer; Ctrl+Z brings back what was typed.
+#[test]
+fn escape_gives_up_a_value_before_it_closes_what_holds_it() {
+    let escape = Pressed::Named(NamedKey::Escape);
+    for value in [true, false] {
+        let mut app = App::new(|children| {
+            children.add_slot("opener", button("Rename").style(sized));
+        });
+        let opener = app.id("opener");
+        let open = app.signal(true);
+        app.signals.enter(|| {
+            signals::on_action(opener, move |_, action| {
+                if let ActionKind::LayerLeft { .. } = action.kind {
+                    open.set(false);
+                }
+            });
+            let mut revision = 0;
+            signals::effect(move |ui| {
+                revision += 1;
+                let shown = open.get();
+                ui.build(opener, revision, |children| {
+                    if shown {
+                        children.layer("dialog", Opens::top(20.0).focus(), |dialog| {
+                            let name = field::Field::text("Lamp");
+                            let name = if value { name.a_value() } else { name };
+                            dialog.add("name", Element::from(name).style(sized), |_| {});
+                        });
+                    }
+                });
+            });
+        });
+        app.after(FRAME);
+        app.after(FRAME);
+        let name = app.ui.element_by_path("dialog/name").expect("open");
+        app.ui.set_focus(Some(name));
+        app.typed("x");
+        app.after(FRAME);
+        app.key(escape.clone(), None);
+        app.after(FRAME);
+        app.after(FRAME);
+        let is_open = |app: &App| app.ui.element_by_path("dialog/name").is_some();
+        assert_eq!(is_open(&app), value, "a value: {value}");
+        if !value {
+            continue;
+        }
+        assert_eq!(app.ui.field_text(name), Some("Lamp"));
+        let mut held = slime_input::Modifiers::default();
+        held.control = true;
+        app.ui.modifiers(held);
+        app.key(Pressed::Character("z".to_owned()), None);
+        app.ui.modifiers(slime_input::Modifiers::default());
+        app.after(FRAME);
+        assert_eq!(app.ui.field_text(name), Some("Lampx"));
+        app.key(escape.clone(), None);
+        app.after(FRAME);
+        assert_eq!(app.ui.field_text(name), Some("Lamp"));
+        app.key(escape.clone(), None);
+        app.after(FRAME);
+        app.after(FRAME);
+        assert!(!is_open(&app), "nothing left to give up");
+    }
+}
+
+/// A child that builds itself: what it reads runs its builder again, and no other's.
+#[test]
+fn a_child_s_builder_runs_again_with_what_it_reads_and_a_panel_with_its_counter() {
+    let mut app = App::new(|_| {});
+    let (count, other) = (app.signal(0), app.signal(0));
+    let runs = Rc::new(Cell::new([0; 3]));
+    let ran = |at: usize| {
+        let runs = Rc::clone(&runs);
+        move || {
+            let mut now = runs.get();
+            now[at] += 1;
+            runs.set(now);
+        }
+    };
+    let (outer, inner, beside) = (ran(0), ran(1), ran(2));
+    let inner = Rc::new(inner);
+    app.build(Origin::Person, |children| {
+        let row = || Element::container().style(sized);
+        children.live("counted", row(), move |children| {
+            outer();
+            children.add("label", Element::label("Count"), |_| {});
+            let inner = Rc::clone(&inner);
+            children.live("inner", Element::container(), move |children| {
+                inner();
+                children.add("value", Element::label(count.get().to_string()), |_| {});
+            });
+        });
+        children.live("other", row(), move |children| {
+            beside();
+            children.add("value", Element::label(other.get().to_string()), |_| {});
+        });
+    });
+    app.after(FRAME);
+    assert_eq!(runs.get(), [1, 1, 1]);
+    app.signals.caused_by(Origin::Person, || count.set(1));
+    app.after(FRAME);
+    assert_eq!(runs.get(), [1, 2, 1]);
+    let shown = app.id("counted/inner/value");
+    let meaning = app.ui.meaning();
+    let shown = meaning.iter().find(|each| each.id == shown);
+    assert_eq!(shown.expect("shown").name, "1");
 }

@@ -502,6 +502,9 @@ pub enum Act<'a> {
     },
     /// What it holds and was not told is told.
     Commit,
+    /// Escape, before it closes anything: the person gives up what they typed in a value. Refused as
+    /// unknown where there is nothing to give up, or no value: Escape goes on.
+    GiveUp,
     /// It takes this value, as a person who replaced what it held and committed.
     SetValue(&'a str),
     /// The one of this name that its kind declares.

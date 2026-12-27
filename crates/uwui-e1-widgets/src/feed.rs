@@ -12,8 +12,60 @@ use uwui::behaviour::{
 use uwui::signals::Signal;
 use uwui::tree::{Element, Key, Role};
 
-/// The entries chosen, by their keys, built or not: the program's, which outlasts the list.
-pub type Chosen = HashSet<Key>;
+/// The entries chosen, by their keys, built or not: the program's, which outlasts the list. Those
+/// named, or all but those named, which the list may not know yet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Chosen {
+    all: bool,
+    named: HashSet<Key>,
+}
+
+impl Chosen {
+    /// None.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// All, what comes later too.
+    pub fn all() -> Self {
+        Self {
+            all: true,
+            named: HashSet::new(),
+        }
+    }
+
+    /// Whether `key` is chosen.
+    pub fn contains(&self, key: &Key) -> bool {
+        self.named.contains(key) != self.all
+    }
+
+    /// Chooses `key`, or no more.
+    pub fn set(&mut self, key: &Key, chosen: bool) {
+        if chosen == self.all {
+            self.named.remove(key);
+        } else {
+            self.named.insert(key.clone());
+        }
+    }
+
+    /// How many of `count` entries are.
+    pub fn count(&self, count: usize) -> usize {
+        if self.all {
+            count - self.named.len()
+        } else {
+            self.named.len()
+        }
+    }
+}
+
+impl FromIterator<Key> for Chosen {
+    fn from_iter<I: IntoIterator<Item = Key>>(keys: I) -> Self {
+        Self {
+            all: false,
+            named: keys.into_iter().collect(),
+        }
+    }
+}
 
 /// A feed, as the program describes it: it gives the rows that [`uwui::tree::Children::wanted`]
 /// names, each as its child, as tall as it likes.
@@ -153,16 +205,15 @@ impl Feed {
         state.from = Some(key.clone());
         self.chosen.update(|chosen| {
             if !add {
-                chosen.clear();
+                *chosen = Chosen::new();
             }
-            if !chosen.remove(&key) {
-                chosen.insert(key);
-            }
+            let was = chosen.contains(&key);
+            chosen.set(&key, !was);
         });
     }
 
-    fn choose_all(&self, state: &State) {
-        self.chosen.set(state.order.iter().cloned().collect());
+    fn choose_all(&self) {
+        self.chosen.set(Chosen::all());
     }
 }
 
@@ -207,13 +258,11 @@ impl Behaviour for Feed {
         state.given = Rc::clone(&self.entries);
         state.kept = kept;
         state.ordered(order, self.guess);
-        // What left is chosen no more: what comes back later was not chosen again.
-        if self
-            .chosen
-            .with(|chosen| chosen.iter().any(|key| !state.at.contains_key(key)))
-        {
+        // What left is named no more: what comes back later was not chosen again, nor left out.
+        let left = |chosen: &Chosen| chosen.named.iter().any(|key| !state.at.contains_key(key));
+        if self.chosen.with(left) {
             self.chosen
-                .update(|chosen| chosen.retain(|key| state.at.contains_key(key)));
+                .update(|chosen| chosen.named.retain(|key| state.at.contains_key(key)));
         }
     }
 
@@ -249,7 +298,7 @@ impl Behaviour for Feed {
                 }
                 KeyPressed::Named(NamedKey::End) => self.step(state, isize::MAX, modifiers.shift),
                 KeyPressed::Character(key) if key == "a" && modifiers.control => {
-                    self.choose_all(state);
+                    self.choose_all();
                     return Handled::Yes;
                 }
                 _ => return Handled::No,
@@ -264,7 +313,7 @@ impl Behaviour for Feed {
 
     fn meaning(&self, state: &State, cx: &mut MeaningCx<'_>) {
         cx.role(Role::List);
-        let chosen = cx.read(self.chosen).len();
+        let chosen = cx.read(self.chosen).count(state.order.len());
         cx.value(format!("{chosen} of {} chosen", state.order.len()));
     }
 
@@ -280,7 +329,7 @@ impl Behaviour for Feed {
                     cx.show_row(key);
                 }
             }
-            Act::Named("choose_all") => self.choose_all(state),
+            Act::Named("choose_all") => self.choose_all(),
             Act::Commit => {}
             _ => return Err(Refused::Unknown),
         }
@@ -353,8 +402,8 @@ impl Rows for Feed {
         }
         state.ordered(order, self.guess);
         self.chosen.update(|chosen| {
-            if chosen.remove(old) {
-                chosen.insert(new.clone());
+            if chosen.named.remove(old) {
+                chosen.named.insert(new.clone());
             }
         });
     }

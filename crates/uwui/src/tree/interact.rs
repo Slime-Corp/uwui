@@ -226,6 +226,10 @@ pub(super) struct TargetInput {
     pub(super) bar_before: Option<Focused>,
     /// When a person last typed a character that the interface took.
     pub(super) typed_at: Option<crate::time::Instant>,
+    /// The active row that the person sees since the frame after their last key, as it was given.
+    pub(super) row_seen: Option<(ElementId, String)>,
+    /// Whether that frame is still to come.
+    pub(super) row_due: bool,
     /// Whether Alt went down, and no other key nor button since.
     alt_alone: bool,
     /// The floating panel that the pointer holds by its bar or its corner.
@@ -849,6 +853,7 @@ impl Ui {
         }
         let half = self.half_typed(t);
         let taken = self.press_key(t, event);
+        self.interaction.of_mut(t).row_due = true;
         // What a widget says of a text under way tells when the person is done with it. A character
         // typed in one that says nothing, a terminal, which commits each at once, counts a while.
         if half || self.half_typed(t) {
@@ -992,7 +997,16 @@ impl Ui {
     /// What a key's press does, as [`Input::Key`](crate::host::Input::Key) says, once the tooltip
     /// is hidden.
     fn press_key(&mut self, t: TargetId, event: &KeyEvent) -> bool {
-        // Escape closes the top layer that closes as the user leaves it.
+        // Escape gives up what was typed in a value, then closes the top layer that closes as the user
+        // leaves it.
+        if event.logical == Key::Named(NamedKey::Escape)
+            && let Some(focus) = self.interaction.of(t).focus
+            && self.half_typed(t)
+            && self.may_change(focus)
+            && self.behaviour_act(focus, &Act::GiveUp).is_ok()
+        {
+            return true;
+        }
         if event.logical == Key::Named(NamedKey::Escape) && self.dismiss_top(t) {
             return true;
         }
@@ -1616,6 +1630,20 @@ impl Ui {
     pub(crate) fn typing_by(&self, target: TargetId) -> bool {
         let typed = self.interaction.of(target).typed_at;
         typed.is_some_and(|at| self.now < at + super::TYPING_LASTS) || self.half_typed(target)
+    }
+
+    /// The active row of what has `t`'s focus.
+    pub(super) fn active_row(&self, t: TargetId) -> Option<(ElementId, String)> {
+        let row = self.node(self.interaction.of(t).focus?)?.active?;
+        Some((row, format!("{:?}", self.node(row)?.element)))
+    }
+
+    /// A frame of `t` shows the person the row that their last key made active.
+    pub(super) fn see_row(&mut self, t: TargetId) {
+        if std::mem::take(&mut self.interaction.of_mut(t).row_due) {
+            let row = self.active_row(t);
+            self.interaction.of_mut(t).row_seen = row;
+        }
     }
 
     /// Whether what has the focus of `target` says that a text is under way there.
