@@ -494,6 +494,12 @@ pub enum Event<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Act<'a> {
+    /// A press, of a kind that takes one ([`KindSpec::press`]), by whoever may: refused as unknown,
+    /// it is the program's to read, as a button's.
+    Press {
+        /// Whether the pointer made it: a key or an agent goes on by the focus.
+        pointer: bool,
+    },
     /// What it holds and was not told is told.
     Commit,
     /// It takes this value, as a person who replaced what it held and committed.
@@ -673,6 +679,7 @@ impl Reads {
 /// What a call asked, done once it has ended.
 #[derive(Debug)]
 pub(crate) enum Ask {
+    Checked(bool),
     Tell(ActionKind),
     Focus,
     Commit,
@@ -921,6 +928,12 @@ macro_rules! asks {
                 self.0.asks.push(Ask::Tell(ActionKind::Committed(value)));
             }
 
+            /// Says that it is checked, or no more: what a sheet's rules and its meaning read
+            /// ([`ElementState::checked`]).
+            pub fn checked(&mut self, checked: bool) {
+                self.0.asks.push(Ask::Checked(checked));
+            }
+
             /// Asks to be given [`Event::Woken`] at `at`.
             pub fn wake_at(&mut self, at: Instant) {
                 self.0.asks.push(Ask::WakeAt(at));
@@ -1141,6 +1154,7 @@ pub(crate) struct Meant {
     pub(crate) range: Option<ValueRange>,
     pub(crate) placeholder: Option<String>,
     pub(crate) moves: bool,
+    pub(crate) popup: bool,
 }
 
 /// What [`Behaviour::meaning`] reaches, no size nor drawing among it.
@@ -1179,6 +1193,11 @@ impl MeaningCx<'_> {
     /// action of what it read ([`Ui::as_read`](crate::tree::Ui::as_read)).
     pub fn moves_alone(&mut self) {
         self.meant.moves = true;
+    }
+
+    /// A press on it opens a layer beside it.
+    pub fn opens_popup(&mut self) {
+        self.meant.popup = true;
     }
 
     /// The bounds and the step of its value.

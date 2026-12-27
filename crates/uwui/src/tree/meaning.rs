@@ -543,7 +543,8 @@ impl Ui {
             role,
             name: self.name_in(node),
             state: node.state,
-            popup: opens_popup(&node.element.kind),
+            popup: opens_popup(&node.element.kind)
+                || self.meant_by(node).is_some_and(|meant| meant.popup),
         })
     }
 
@@ -752,7 +753,7 @@ impl Ui {
                     element.kind,
                     Kind::Section { .. } | Kind::FloatingPanel { .. }
                 ),
-            popup: opens_popup(&element.kind),
+            popup: opens_popup(&element.kind) || self.meant(id).is_some_and(|meant| meant.popup),
             actions,
             bounds,
         })

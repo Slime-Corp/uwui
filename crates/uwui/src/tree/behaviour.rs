@@ -413,6 +413,7 @@ impl Ui {
     fn answer(&mut self, id: ElementId, asks: Vec<Ask>) {
         for ask in asks {
             match ask {
+                Ask::Checked(checked) => self.change_state(id, |state| state.checked = checked),
                 Ask::Tell(kind) => self.queue(Some(id), kind),
                 Ask::Focus => {
                     let t = self.input_target(id);
@@ -505,6 +506,12 @@ impl Ui {
             })
         })
         .unwrap_or(Handled::No)
+    }
+
+    /// Whether `id` has a behaviour: the keys reach it, one that is pressed as a button too, before
+    /// they press it.
+    pub(super) fn lives(&self, id: ElementId) -> bool {
+        self.node(id).is_some_and(|node| node.living.is_some())
     }
 
     /// Whether `id` has a behaviour that takes the pointer's events itself, rather than be pressed

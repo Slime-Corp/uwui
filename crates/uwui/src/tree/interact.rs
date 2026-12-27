@@ -16,6 +16,7 @@ use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, N
 use crate::DocumentErrors;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
 use crate::behaviour::Event as Given;
+use crate::behaviour::{Act, Refused};
 use crate::declaration::{Actions, Call, Declaration};
 use crate::host::{Seat, TargetId};
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
@@ -1052,15 +1053,13 @@ impl Ui {
         );
         if let Some(focus) = focus
             && moves
-            && self.takes_events(focus)
+            && self.lives(focus)
             && !self.may_change(focus)
         {
             return true;
         }
         if let Some(focus) = focus
-            && (self.takes_events(focus)
-                && self.may_change(focus)
-                && self.behaviour_key(focus, event)
+            && (self.lives(focus) && self.may_change(focus) && self.behaviour_key(focus, event)
                 || self.slider_key(focus, event)
                 || self.part_key(focus, event)
                 || self.tab_key(focus, event)
@@ -1378,6 +1377,13 @@ impl Ui {
                     Some(Kind::MenuItem { .. }) => self.press_menu_item(id),
                     Some(Kind::Choice { .. }) => self.press_choice(id),
                     Some(Kind::ColorWell { .. }) => self.press_well(id),
+                    Some(Kind::Behaviour(_)) => {
+                        let pointer = self.interaction.of(t).by_pointer;
+                        if self.behaviour_act(id, &Act::Press { pointer }) == Err(Refused::Unknown)
+                        {
+                            self.give_press(id);
+                        }
+                    }
                     _ => self.give_press(id),
                 }
             }

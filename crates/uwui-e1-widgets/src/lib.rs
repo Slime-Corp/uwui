@@ -2,6 +2,8 @@
 //! (`docs/element-contract.md`): what they cannot do, no other crate's can.
 
 pub mod button;
+pub mod check;
+pub mod choice;
 mod expression;
 pub mod feed;
 pub mod field;

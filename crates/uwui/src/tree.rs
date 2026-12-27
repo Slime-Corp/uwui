@@ -1491,7 +1491,7 @@ pub(crate) struct Node {
     /// The element active in it while it keeps the focus ([`Ui::set_active`]).
     pub(crate) active: Option<ElementId>,
     /// What the function that composes it made once for it ([`Children::once`]).
-    pub(crate) composed: Option<(Option<crate::signals::Scope>, Box<dyn std::any::Any>)>,
+    pub(crate) composed: Vec<Composed>,
     /// The binding that built its children.
     pub(crate) binding: Option<crate::signals::Id>,
     /// Its place among the rows of its behaviour, and how many there are.
@@ -2837,7 +2837,7 @@ impl Ui {
             self.free_subtree(child);
         }
         // Last, for what lies below may still read it as it leaves.
-        if let Some((scope, _)) = node.composed.take() {
+        for (scope, _) in node.composed.drain(..) {
             crate::signals::left(scope);
         }
         // As any value goes: a panic is its host's to catch.
@@ -3553,7 +3553,7 @@ impl Node {
             left: Vec::new(),
             active: None,
             stands: None,
-            composed: None,
+            composed: Vec::new(),
             binding: None,
         }
     }
@@ -3577,6 +3577,9 @@ impl Node {
     }
 }
 
+/// What a widget composed of elements made once, and its part of the graph of signals.
+pub(crate) type Composed = (Option<crate::signals::Scope>, Box<dyn std::any::Any>);
+
 /// The children that a builder gives an element ([`Ui::build`]), matched with those it gave
 /// before by their keys.
 pub struct Children<'a> {
@@ -3592,6 +3595,15 @@ pub struct Children<'a> {
     keys: HashSet<Key>,
     /// The keys of the layers given.
     layers: Vec<Key>,
+    /// What was made for children to come, by their keys.
+    made: Vec<(Key, Composed)>,
+}
+
+impl Ui {
+    fn composed<T: Clone + 'static>(&self, id: ElementId) -> Option<T> {
+        let mut held = self.node(id)?.composed.iter();
+        held.find_map(|(_, held)| held.downcast_ref::<T>()).cloned()
+    }
 }
 
 impl<'a> Children<'a> {
@@ -3611,6 +3623,7 @@ impl<'a> Children<'a> {
             given: Vec::new(),
             keys: HashSet::new(),
             layers: Vec::new(),
+            made: Vec::new(),
         }
     }
 
@@ -3669,15 +3682,31 @@ impl<'a> Children<'a> {
         id: ElementId,
         make: impl FnOnce(&mut Ui, ElementId) -> T,
     ) -> T {
-        let held = self.ui.node(id).and_then(|node| node.composed.as_ref());
-        if let Some(held) = held.and_then(|(_, held)| held.downcast_ref::<T>()) {
-            return held.clone();
+        if let Some(held) = self.ui.composed(id) {
+            return held;
         }
         let mut scope = None;
         let made = crate::signals::apart(&mut scope, || make(self.ui, id));
         if let Some(node) = self.ui.node_mut(id) {
-            node.composed = Some((scope, Box::new(made.clone())));
+            node.composed.push((scope, Box::new(made.clone())));
         }
+        made
+    }
+
+    /// As [`Children::once`], for the child that this builder gives next under `key`: the signals
+    /// that its description names, which must be there before it.
+    pub fn once_for<T: Clone + 'static>(
+        &mut self,
+        key: impl Into<Key>,
+        make: impl FnOnce() -> T,
+    ) -> T {
+        let key = key.into();
+        if let Some(held) = self.before.get(&key).and_then(|&id| self.ui.composed(id)) {
+            return held;
+        }
+        let mut scope = None;
+        let made = crate::signals::apart(&mut scope, make);
+        self.made.push((key, (scope, Box::new(made.clone()))));
         made
     }
 
@@ -3695,6 +3724,8 @@ impl<'a> Children<'a> {
             key
         };
         self.keys.insert(key.clone());
+        let made = self.made.iter().position(|(each, _)| *each == key);
+        let made = made.map(|at| self.made.swap_remove(at).1);
         // One of another kind under the key is removed, and another made.
         let kept = self.before.remove(&key).and_then(|before| {
             let same = self.ui.node(before).is_some_and(|node| {
@@ -3827,6 +3858,9 @@ impl<'a> Children<'a> {
                 id
             }
         };
+        if let (Some(made), Some(node)) = (made, self.ui.node_mut(id)) {
+            node.composed.push(made);
+        }
         self.given.push(id);
         id
     }
@@ -3859,8 +3893,13 @@ impl<'a> Children<'a> {
             before,
             mut given,
             layers,
+            made,
             ..
         } = self;
+        // Made for a child that never came.
+        for (_, (scope, _)) in made {
+            crate::signals::left(scope);
+        }
         ui.keep_layers(parent, &layers);
         let mut removed = !before.is_empty();
         let busy = ui.busy_rows(parent);
