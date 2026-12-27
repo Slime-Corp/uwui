@@ -34,7 +34,13 @@ What is being worked on now. Direction beyond it: [`ROADMAP.md`](ROADMAP.md).
   [platforms](platforms.md), its [budgets](ROADMAP.md#budgets), its compositors, its rules for agents
   ([ADR-0391](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0391-an-adr-that-moves-keeps-its-number-uwuis-own-start-at-5001.md)
   to [ADR-0396](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0396-uwuis-rules-for-agents-its-own-and-short-written-as-its-code-arrives.md)).
-- Then: the crates that leave and their names, at SlimeEngine's M6d.10a2, next; then its code, at
+- Decided by SlimeEngine's M6d.10a2: the crates that leave and their names. `uwui` is the core; `uwui-app`,
+  the crate that an application names; `uwui-types`, the input, the times and the colour that the core shares with
+  what stands beside it; `uwui-agent-channel`, today's `uwui-channel`; `uwui-system-preferences`, the reader of the
+  system's. Each name is kept on crates.io by a version without code
+  ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md),
+  [ADR-0408](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0408-uwui-names-the-core-that-its-1-0-freezes-the-facade-is-uwui-app.md)).
+- Next: SlimeEngine's decisions consolidated, its D1; then its code, at
   M6d.11, which keeps the logo already in `logo/` rather than the copy in SlimeEngine's
   `crates/uwui/logo`; then this repository's Stage 1 cut into milestones here, in this file, at M6d.10b
   on E1's figures, before SlimeEngine's audit of Stage 6d

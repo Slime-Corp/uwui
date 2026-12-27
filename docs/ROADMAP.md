@@ -380,9 +380,9 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngi
   uwui's own widgets moved onto it. An item's state follows its key; a change draws again only what it touches.
   The contract leaves room to keep the display list across frames: on a large still tree, what is sent again
   unchanged is some half to nearly two thirds of a frame ([figures](measurements.md#an-indicator-that-moves)).
-- An application started in one call, `uwui::run`, under an attribute that writes each platform's entry,
-  from the one crate that an application names, its *facade*; the engine and libraries of components
-  name the core. Each root given its target and its look, replaced while it runs with its state kept;
+- An application started in one call, `uwui_app::run`, under an attribute that writes each platform's entry,
+  from the one crate that an application names, its *facade*, `uwui-app`; the engine and libraries of components
+  name the core, `uwui` ([ADR-0408](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0408-uwui-names-the-core-that-its-1-0-freezes-the-facade-is-uwui-app.md)). Each root given its target and its look, replaced while it runs with its state kept;
   the application's themes, sheets and parts stacked over it
   ([ADR-0226](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
 - State that changes the interface through signals, and the frame's values through live values,
