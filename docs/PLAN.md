@@ -16,7 +16,8 @@ What is being worked on now. Direction beyond it: [`ROADMAP.md`](ROADMAP.md).
   ([ADR-0202](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 - The stages to the 1.0 were designed again with the owner on 2026-12-24: [the
   roadmap](ROADMAP.md#4-stages), [ADR-0353](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)
-  to [ADR-0357](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md).
+  to [ADR-0357](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md);
+  their order on 2026-12-27, Pluto first: [ADR-0398](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0398-pluto-first-on-uwui-on-the-desktop-on-android-and-on-the-web-before-its-1-0.md).
 - SlimeEngine's E1, the element's contract, designed before M6d.10a2 on a prototype thrown away and
   cut in three
   ([ADR-0388](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0388-e1-cut-in-three-centred-on-what-is-wrong-today-speed-measured-only.md)),
