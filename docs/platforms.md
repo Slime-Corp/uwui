@@ -124,7 +124,8 @@ the move brings uwui's rows here.
 
 - **Windows** 10 or later; CI runs it on Windows Server. **macOS** 15 or later; CI runs it on macOS 26,
   and on macOS 15 each week.
-- uwui draws through Vulkan on Linux, Direct3D 12 on Windows, Metal on macOS.
+- uwui draws through Vulkan on Linux, Direct3D 12 on Windows, Metal on macOS: by wgpu today, soon by itself
+  ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)).
 - Run on AMD's cards, on Linux. CI has none: it draws on the processor, through lavapipe on Linux and
   WARP on Windows, and on macOS through the Metal of GitHub's machines. NVIDIA's and Intel's cards are
   not checked.

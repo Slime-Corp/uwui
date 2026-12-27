@@ -2953,3 +2953,47 @@ The second lasts under two minutes. It reads the power of the graphics card wher
 and that of the battery.
 
 Not measured: that laptop; memory.
+
+## wgpu beside Vulkan alone (2026-12-27)
+
+What wgpu costs, for SlimeEngine's ADR-0400: two small programs draw the same image off screen, 1024 × 2304, 2,000
+rounded rectangles in 40 draws, their items sent whole at each frame, each frame waited for before the next. One is on
+wgpu 30.0.2, set as uwui's host sets it; the other calls Vulkan through `ash` 0.38. The two images are the same, byte
+for byte, on the three GPUs. The programs and their raw output are on the branch
+[`wgpu-cost-trial`](https://github.com/Slime-Corp/uwui/tree/wgpu-cost-trial).
+
+They differ in more than wgpu's own work:
+
+- wgpu reads and translates the shader at each start; the other holds it translated already;
+- wgpu sends the items through a staging buffer, or its staging belt; the other writes them into memory that the GPU
+  reads;
+- wgpu asks the driver to check each access to a buffer; the other does not.
+
+The PC: Ryzen 7 7800X3D, its integrated GPU and an RX 9070 XT, RADV, other sessions at work, so that only large gaps
+count. The phone: a Pixel 10, PowerVR DXT-48, Android 17, on its cable. Medians: of 12 starts on the PC, 8 on the
+phone; of 1,500 frames without a pause and 600 at 120 a second, in two or three runs, whose range is given. Times are
+elapsed, not the processor's:
+
+| | wgpu | Vulkan |
+|---|---|---|
+| **RX 9070 XT**: start, to the first image drawn | 44 ms | 39 ms |
+| To record and submit a frame, without a pause | 35–59 µs | 19–32 µs |
+| The same, at 120 frames a second | 103–336 µs | 113–261 µs |
+| Memory, resident | 52 MB | 47 MB |
+| The program, stripped, x86-64 | 4.2 MB | 0.4 MB |
+| **The integrated GPU**: to record and submit, without a pause | 47–53 µs | 27–37 µs |
+| **Pixel 10**: start, to the first image drawn | 228 ms | 170 ms |
+| To record and submit a frame, without a pause | 3.5–4.1 ms | 0.66–0.67 ms |
+| The same, at 120 frames a second | 4.5–4.7 ms | 1.6–1.7 ms |
+| Memory, resident | 55 MB | 44 MB |
+| The program, stripped, Arm | 3.7 MB | 0.4 MB |
+
+- On the phone, half of wgpu's time is in `finish`, which records the driver's commands, half in `submit`. Its other
+  hint of memory and its staging belt changed neither.
+- There, wgpu's `Device::poll` said `Timeout` before the work was done: without a limit, it stopped 9 runs of 14; with
+  a limit of 5 s and asked again, it said so 47 to 59 times a frame on average. In the other program, 2,101 waits
+  on the same kind of semaphore, with a limit of 5 s, saw no early end. It did not read the semaphore's counter, which
+  wgpu trusts over the wait itself: a counter late in the driver would show in wgpu alone. Which is at fault is not
+  known.
+
+Not measured: a window, power, the GPU's own time, another phone.
