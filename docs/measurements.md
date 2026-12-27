@@ -2893,6 +2893,52 @@ which do not touch this frame:
 - What would lower a still timeline, a still editor and this frame alike is the part of the list that did
   not change, kept from one frame to the next.
 
+### Two of uwui's kinds, written outside it
+
+A check box and a list to choose from, each written again on the contract, the same as uwui's own to the
+pixel. 1,000 of them given again at each frame, all changed or none, at 3840 × 2160 and a scale of 2;
+medians of 400 frames of each, in turn, A and B. This part and the next are on SlimeEngine's branch
+`e1c-prototype`, at
+[`4b54d848`](https://github.com/Slime-Corp/SlimeEngine/commit/4b54d848):
+
+```sh
+cargo run --release -p uwui-e1-widgets --example measure -- moved
+cargo run --release -p uwui-e1-widgets --example measure -- feeds
+```
+
+| 1,000 | uwui's own | Outside | Allocations |
+|---|---|---|---|
+| Check boxes, all changed | 1.702, 1.711 ms | 3.267, 3.264 ms | 6,702 and 7,711 |
+| Check boxes, the same | 0.630, 0.635 ms | 0.853, 0.852 ms | 1,693 and 2,693 |
+| Lists to choose from, all changed | 1.789, 1.782 ms | 3.527, 3.557 ms | 8,704 and 10,713 |
+| Lists to choose from, the same | 0.744, 0.736 ms | 1.070, 1.054 ms | 3,695 each |
+
+So one more costs 1.6 to 1.8 µs where it changes, 0.2 to 0.3 where it does not. The first writing cost 2.7 and
+3.4 times uwui's own, where all changed; most of what came off was the prototype's:
+
+- a place to keep what a call makes was made and thrown away at each call, at a cost that grew with the
+  number of widgets;
+- a list wrote its state at each build, unchanged, and so was drawn again;
+- the cache kept a text in one box alone, and copied it whole at each question for another;
+- a text's style was copied to lay it out in the element's own.
+
+What is left was not looked into, but for one part: a widget whose state changed is measured again, since the tree
+does not know that its size does not depend on it.
+
+### A feed of 100,000 rows of uneven heights
+
+Each row as tall as its content, 50 built; the same frame, medians of 400, A and B, then of 20 gestures:
+
+| A frame | Time |
+|---|---|
+| Still | 0.119, 0.121 ms |
+| Scrolled by 30 pixels | 0.232, 0.241 ms |
+| Scrolled by a screen | 0.485, 0.521 ms |
+| All chosen, Ctrl+A | 15.3, 15.2 ms |
+| From the first to the last chosen, Shift+End | 25.3, 26.1 ms |
+
+The two gestures pass the budget by ten times and more, once each: the selection is a set of keys, filled one by one.
+
 ### On the lowest machine
 
 To be run by the owner on the very modest laptop, before the prototype is thrown away; no agent measures
