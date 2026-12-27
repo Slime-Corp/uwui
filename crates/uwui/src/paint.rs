@@ -332,7 +332,10 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
             let (placed, outer) = match within.last() {
                 Some(about) => {
                     let cut = about.shape.map(|(shape, _)| shape);
-                    let cut = held.outer.map(|outer| crate::layout::intersect(cut, outer)).or(cut);
+                    let cut = held
+                        .outer
+                        .map(|outer| crate::layout::intersect(cut, outer))
+                        .or(cut);
                     let cut = cut.map(|cut| about.placed.around(cut));
                     let outer = cut.map(|cut| crate::layout::intersect(about.outer, cut));
                     (about.placed.after(&own), outer.or(about.outer))

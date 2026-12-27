@@ -4,7 +4,9 @@
 
 use std::task::Waker;
 
-use slime_input::{ButtonState, Ime, Key as Pressed, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer};
+use slime_input::{
+    ButtonState, Ime, Key as Pressed, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer,
+};
 use uwui::action::{Intent, Origin};
 use uwui::declaration::{Actions, Declaration};
 use uwui::host::{Answer, Event, Input, InputMethod, Seat, TargetId, TargetSize};
@@ -40,7 +42,10 @@ fn half(ui: &mut Ui, seat: Seat, commands: Signal<Commands>) -> ElementId {
     let name = if seat == ONE { "one" } else { "two" };
     let start = if seat == ONE { 0.0 } else { 300.0 };
     let root = ui.add_root(name, settings(seat), |s| {
-        s.direction(FlexDirection::Column).padding(Sides { start, ..Sides::default() })
+        s.direction(FlexDirection::Column).padding(Sides {
+            start,
+            ..Sides::default()
+        })
     });
     ui.build(root, 1, |children| {
         let line = |element: Element| {
@@ -157,8 +162,16 @@ impl App {
         let (x, y) = (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
         self.give(seat, Input::PointerMoved { pointer, x, y });
         let button = MouseButton::Left;
-        let [answer, _] = [ButtonState::Pressed, ButtonState::Released]
-            .map(|state| self.give(seat, Input::PointerButton { pointer, button, state }));
+        let [answer, _] = [ButtonState::Pressed, ButtonState::Released].map(|state| {
+            self.give(
+                seat,
+                Input::PointerButton {
+                    pointer,
+                    button,
+                    state,
+                },
+            )
+        });
         answer
     }
 

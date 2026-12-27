@@ -28,7 +28,7 @@ use crate::host::TextUnit;
 use crate::shortcuts::Platform;
 use crate::signals::{self, Read as Source};
 use crate::style::{ControlStyle, Icons, PaintStyle, Style, TextLook};
-use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
+use crate::text::{Fonts, InLine, TextBounds, TextCache, TextLayout, TextStyle};
 use crate::theme::{Token, TokenKind, Tokens};
 use crate::time::Instant;
 use crate::tree::{ElementId, ElementState, Key, Role, ValueRange};
@@ -381,6 +381,16 @@ impl KindSpec {
 pub struct Lent<'a, S> {
     state: &'a mut S,
     written: &'a mut bool,
+}
+
+impl<'a, S> Lent<'a, S> {
+    /// A part of the state, lent on to the behaviour that this one is made of.
+    pub fn part<T>(&mut self, part: impl FnOnce(&mut S) -> &mut T) -> Lent<'_, T> {
+        Lent {
+            state: part(self.state),
+            written: self.written,
+        }
+    }
 }
 
 impl<S> Deref for Lent<'_, S> {
@@ -799,6 +809,15 @@ pub(crate) mod sealed {
 pub trait LayOut: World {
     /// `text` laid out in `style`, kept by the interface from one call to the next.
     fn lay_out(&mut self, text: &str, style: &TextStyle, bounds: TextBounds) -> Arc<TextLayout>;
+
+    /// `text` laid out around elements that stand in its lines ([`Fonts::lay_out_around`]).
+    fn lay_out_around(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        bounds: TextBounds,
+        held: &[InLine],
+    ) -> Arc<TextLayout>;
 }
 
 /// What a context whose element has a box gives besides.
@@ -868,6 +887,22 @@ macro_rules! context {
                 let scale = self.scale();
                 let core = &mut self.0;
                 Arc::clone(core.texts.get(core.fonts, text, style, scale, bounds))
+            }
+
+            fn lay_out_around(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                bounds: TextBounds,
+                held: &[InLine],
+            ) -> Arc<TextLayout> {
+                if held.is_empty() {
+                    return self.lay_out(text, style, bounds);
+                }
+                let scale = self.scale();
+                let core = &mut self.0;
+                core.texts
+                    .get_around(core.fonts, text, style, scale, bounds, held)
             }
         }
     };

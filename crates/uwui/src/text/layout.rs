@@ -7,7 +7,8 @@ use std::ops::Range;
 use parley::{
     Affinity as ParleyAffinity, Alignment as ParleyAlignment, AlignmentOptions, BaseDirection,
     BoundingBox, Cluster, Cursor, FontFamily, FontFamilyName, FontFeatures, FontStyle, FontWeight,
-    Language, Layout, LineHeight, PositionedLayoutItem, Selection, StyleProperty,
+    InlineBox, InlineBoxKind, Language, Layout, LineHeight, PositionedLayoutItem, Selection,
+    StyleProperty, VerticalAlign,
 };
 
 use crate::Rect;
@@ -47,6 +48,8 @@ pub struct TextLayout {
     bounds: TextBounds,
     /// The whole text, shaped, broken into lines for the box's width.
     whole: Layout<()>,
+    /// The elements that stand in its lines.
+    held: Vec<InLine>,
     /// The text cut, when it is: where, and what is shown.
     cut: Option<Cut>,
     lines: Vec<TextLine>,
@@ -62,7 +65,23 @@ impl PartialEq for TextLayout {
             && self.style == other.style
             && self.scale == other.scale
             && self.bounds == other.bounds
+            && self.held == other.held
     }
+}
+
+/// The character that an element in a line of text stands as.
+pub const OBJECT: char = '\u{fffc}';
+
+/// The room that an element takes in a line of text, in place of an [`OBJECT`] of the text, in
+/// pixels of the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InLine {
+    /// The byte of its [`OBJECT`] in the text.
+    pub at: usize,
+    /// Its width and height.
+    pub size: [f32; 2],
+    /// How far below its top it stands on the line's baseline.
+    pub baseline: f32,
 }
 
 /// A text cut to its box.
@@ -182,14 +201,29 @@ impl Fonts {
         scale: f32,
         bounds: TextBounds,
     ) -> TextLayout {
+        self.lay_out_around(text, style, scale, bounds, &[])
+    }
+
+    /// `text` laid out as [`Fonts::lay_out`] says around the elements `held`, in the order of their
+    /// places: each takes its room in its line, which grows as tall as it. Not for a text that its
+    /// box cuts.
+    pub fn lay_out_around(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        scale: f32,
+        bounds: TextBounds,
+        held: &[InLine],
+    ) -> TextLayout {
         self.check(&style.fonts);
-        let whole = self.shape(text, style, scale, direction(style.direction));
+        let whole = self.shape(text, style, scale, direction(style.direction), held);
         let mut layout = TextLayout {
             text: text.to_owned(),
             style: style.clone(),
             scale,
             bounds,
             whole,
+            held: held.to_vec(),
             cut: None,
             lines: Vec::new(),
             runs: Vec::new(),
@@ -214,6 +248,7 @@ impl Fonts {
         style: &TextStyle,
         scale: f32,
         direction: BaseDirection,
+        held: &[InLine],
     ) -> Layout<()> {
         let found = self.found(text, &style.fonts, style.locale.as_deref());
         let names = named(&style.fonts, None);
@@ -255,6 +290,22 @@ impl Fonts {
             builder.push_default(StyleProperty::FontFeatures(FontFeatures::Source(
                 Cow::Owned(features.join(", ")),
             )));
+        }
+        // The character takes the element's width, by the space after it, so that carets, selections
+        // and presses find it as any other; a box without width gives the line its height.
+        for held in held {
+            let range = held.at..held.at + OBJECT.len_utf8();
+            builder.push(StyleProperty::FontSize(0.001), range.clone());
+            builder.push(StyleProperty::LetterSpacing(held.size[0] / scale), range);
+            builder.push_inline_box(InlineBox {
+                id: held.at as u64,
+                kind: InlineBoxKind::InFlow,
+                index: held.at,
+                width: 0.0,
+                height: held.size[1],
+                baseline: Some(held.baseline),
+                vertical_align: VerticalAlign::BASELINE,
+            });
         }
         builder.build(text)
     }
@@ -365,6 +416,26 @@ impl TextLayout {
     /// an origin. None for a text of no glyph.
     pub(crate) fn reach(&self) -> Option<Rect> {
         self.reach
+    }
+
+    /// The elements that it was laid out around.
+    pub fn around(&self) -> &[InLine] {
+        &self.held
+    }
+
+    /// Where the elements that stand in its lines lie, in the order that they were given.
+    pub fn held(&self) -> Vec<Rect> {
+        let place = |held: &InLine| {
+            let end = held.at + OBJECT.len_utf8();
+            let x = self
+                .selection(held.at..end)
+                .first()
+                .map_or(0.0, |rect| rect.x);
+            let line = self.lines.iter().find(|line| line.text.contains(&held.at));
+            let baseline = line.map_or(0.0, |line| line.baseline);
+            Rect::new(x, baseline - held.baseline, held.size[0], held.size[1])
+        };
+        self.held.iter().map(place).collect()
     }
 
     /// The height of its lines together.
@@ -562,7 +633,7 @@ impl TextLayout {
         // since a letter of Arabic before a cut takes its final form.
         let fits = |layout: &mut Self, fonts: &mut Fonts, end: usize| {
             let piece = cut_text(&layout.text[range.start..end], ellipsis);
-            let mut alone = fonts.shape(&piece, &layout.style, layout.scale, direction);
+            let mut alone = fonts.shape(&piece, &layout.style, layout.scale, direction, &[]);
             alone.break_all_lines(None);
             alone.width() <= width + SLACK
         };
@@ -580,7 +651,7 @@ impl TextLayout {
         let mut end = low.checked_sub(1).map_or(range.start, |index| ends[index]);
         loop {
             let text = cut_text(&self.text[..end], ellipsis);
-            let mut layout = fonts.shape(&text, &self.style, self.scale, direction);
+            let mut layout = fonts.shape(&text, &self.style, self.scale, direction, &[]);
             layout.break_all_lines(Some(width));
             layout.align(alignment(self.style.alignment), AlignmentOptions::default());
             // Shaped again, the start may break into more lines than it did in the whole text.
@@ -620,6 +691,11 @@ impl TextLayout {
                     continue;
                 };
                 let run = glyph_run.run();
+                // What an element stands as draws nothing.
+                let from = run.text_range().start;
+                if self.held.iter().any(|held| held.at == from) {
+                    continue;
+                }
                 let coords: Vec<i16> = run
                     .normalized_coords()
                     .iter()
@@ -699,7 +775,7 @@ fn ellipsis(
     direction: BaseDirection,
 ) -> &'static str {
     let mut drawn = |text: &str| {
-        let mut alone = fonts.shape(text, style, scale, direction);
+        let mut alone = fonts.shape(text, style, scale, direction, &[]);
         alone.break_all_lines(None);
         let mut glyphs = alone
             .lines()

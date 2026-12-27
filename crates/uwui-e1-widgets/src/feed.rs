@@ -106,7 +106,10 @@ pub struct State {
 
 impl State {
     fn ordered(&mut self, order: Vec<Key>, guess: f32) {
-        self.at = (0..).zip(&order).map(|(at, key)| (key.clone(), at)).collect();
+        self.at = (0..)
+            .zip(&order)
+            .map(|(at, key)| (key.clone(), at))
+            .collect();
         self.heights = Heights::new(
             order
                 .iter()
@@ -205,8 +208,12 @@ impl Behaviour for Feed {
         state.kept = kept;
         state.ordered(order, self.guess);
         // What left is chosen no more: what comes back later was not chosen again.
-        if self.chosen.with(|chosen| chosen.iter().any(|key| !state.at.contains_key(key))) {
-            self.chosen.update(|chosen| chosen.retain(|key| state.at.contains_key(key)));
+        if self
+            .chosen
+            .with(|chosen| chosen.iter().any(|key| !state.at.contains_key(key)))
+        {
+            self.chosen
+                .update(|chosen| chosen.retain(|key| state.at.contains_key(key)));
         }
     }
 

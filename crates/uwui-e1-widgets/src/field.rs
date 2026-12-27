@@ -15,10 +15,10 @@ use uwui::behaviour::{
 use uwui::host::TextUnit;
 use uwui::shortcuts::{self, Platform};
 use uwui::text::{
-    Affinity, Alignment, TextBounds, TextLayout, TextMove, TextPiece, TextPosition, TextSelection,
-    TextStyle,
+    Affinity, Alignment, InLine, OBJECT, TextBounds, TextLayout, TextMove, TextPiece, TextPosition,
+    TextSelection, TextStyle,
 };
-use uwui::tree::{Element, MASK, Role, Units};
+use uwui::tree::{Element, Key as Child, MASK, Role, Units};
 
 use crate::expression;
 
@@ -33,6 +33,8 @@ const DRAG_THRESHOLD: f32 = 3.0;
 pub struct Field {
     holds: Holds,
     placeholder: Option<String>,
+    /// The elements of its text, in the order of its [`OBJECT`]s.
+    pub(crate) objects: Vec<Child>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +95,7 @@ impl Field {
                 secret,
             },
             placeholder: None,
+            objects: Vec::new(),
         }
     }
 
@@ -127,6 +130,7 @@ impl Field {
                 single_precision: false,
             },
             placeholder: None,
+            objects: Vec::new(),
         }
     }
 
@@ -236,7 +240,7 @@ impl Field {
     }
 
     /// The box of its text, between its marks.
-    fn inside(&self, cx: &mut (impl LayOut + Boxed)) -> Rect {
+    pub(crate) fn inside(&self, cx: &mut (impl LayOut + Boxed)) -> Rect {
         let [before, after] = self.room(cx);
         let content = cx.content();
         let left = if cx.right_to_left() { after } else { before };
@@ -277,7 +281,7 @@ impl Field {
     }
 
     /// Its text as it lays it out, and where, before it scrolls.
-    fn layout(
+    pub(crate) fn layout(
         &self,
         state: &State,
         inside: Rect,
@@ -287,17 +291,18 @@ impl Field {
         let style = cx.text_style().clone();
         if self.is_multiline() {
             let bounds = TextBounds::width(inside.width / scale);
-            let layout = cx.lay_out(&state.shown(), &style, bounds);
+            let layout = cx.lay_out_around(&state.shown(), &style, bounds, &state.held(scale));
             return (layout, [inside.x, inside.y]);
         }
-        let layout = cx.lay_out(&state.shown(), &style, TextBounds::default());
+        let bounds = TextBounds::default();
+        let layout = cx.lay_out_around(&state.shown(), &style, bounds, &state.held(scale));
         let x = aligned(&layout, &style, inside, scale);
         let y = inside.y + (inside.height - layout.height()) / 2.0;
         (layout, [x, y])
     }
 
     /// What `state` holds, as the program reads it.
-    fn value(&self, state: &State) -> Option<FieldValue> {
+    pub(crate) fn value(&self, state: &State) -> Option<FieldValue> {
         let mut text = Cow::Borrowed(state.text.as_str());
         if let Some(range) = &state.compose {
             text.to_mut().replace_range(range.clone(), "");
@@ -336,7 +341,7 @@ impl Field {
         {
             state.hold(number_text(number));
         }
-        state.given = value_text(&value);
+        state.given = (value_text(&value), state.keys());
         Some(value)
     }
 
@@ -570,9 +575,9 @@ fn aligned(layout: &TextLayout, style: &TextStyle, inside: Rect, scale: f32) -> 
 #[derive(Debug)]
 pub struct State {
     text: String,
-    given: String,
+    given: Given,
     /// What the program gave while the person was typing, which waits for them.
-    waits: Option<String>,
+    waits: Option<Given>,
     /// The selection that an edit left, by bytes, until its text is laid out.
     pending: Option<(usize, usize)>,
     compose: Option<Range<usize>>,
@@ -584,14 +589,27 @@ pub struct State {
     edited: bool,
     secret: bool,
     drag: Option<Drag>,
-    settled: Settled,
+    pub(crate) settled: Settled,
+    /// The elements that stand in its text, each in place of an [`OBJECT`], in their order.
+    pub(crate) objects: Vec<Object>,
+}
+
+/// What the program gave: a text, and the elements that stand in it.
+type Given = (String, Vec<Child>);
+
+/// An element in the text.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Object {
+    pub(crate) key: Child,
+    /// As it was last laid out, in logical pixels.
+    pub(crate) size: [f32; 2],
 }
 
 /// What its layout gives it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Settled {
+pub(crate) struct Settled {
     selection: TextSelection,
-    offset: [f32; 2],
+    pub(crate) offset: [f32; 2],
     caret: Rect,
     clause: Option<Rect>,
 }
@@ -599,6 +617,7 @@ struct Settled {
 #[derive(Debug)]
 struct Snapshot {
     text: String,
+    objects: Vec<Object>,
     ends: (usize, usize),
 }
 
@@ -614,9 +633,19 @@ struct Drag {
 impl State {
     /// Holds `text`, its caret at its end.
     /// Takes `text`, which the program gave, in place of what it holds.
-    fn take(&mut self, text: String) {
-        self.given.clone_from(&text);
+    fn take(&mut self, given: Given) {
+        self.given.clone_from(&given);
+        let (text, keys) = given;
         self.hold(text);
+        let before = std::mem::take(&mut self.objects);
+        let size = |key: &Child| before.iter().find(|o| o.key == *key).map(|o| o.size);
+        self.objects = keys
+            .into_iter()
+            .map(|key| Object {
+                size: size(&key).unwrap_or_default(),
+                key,
+            })
+            .collect();
         self.compose = None;
         self.undo.clear();
         self.redo.clear();
@@ -626,8 +655,15 @@ impl State {
 
     /// The person gives up what they typed: what waited is taken, or what the program gave last.
     fn revert(&mut self) {
-        let text = self.waits.take().unwrap_or_else(|| self.given.clone());
-        self.take(text);
+        let given = self.waits.take().unwrap_or_else(|| self.given.clone());
+        self.take(given);
+    }
+
+    fn keys(&self) -> Vec<Child> {
+        self.objects
+            .iter()
+            .map(|object| object.key.clone())
+            .collect()
     }
 
     fn hold(&mut self, text: String) {
@@ -687,6 +723,7 @@ impl State {
         if !(typing && self.typing) && !self.secret {
             self.undo.push(Snapshot {
                 text: self.text.clone(),
+                objects: self.objects.clone(),
                 ends: self.ends(),
             });
             if self.undo.len() > UNDO_DEPTH {
@@ -697,9 +734,34 @@ impl State {
         self.typing = typing;
     }
 
-    fn replace(&mut self, range: Range<usize>, with: &str) {
-        let caret = range.start + with.len();
+    /// Replaces `range` by `with`, which names no element: those in the range go with it.
+    fn splice(&mut self, range: Range<usize>, with: &str) {
+        let count = |text: &str| text.matches(OBJECT).count();
+        let (before, within) = (
+            count(&self.text[..range.start]),
+            count(&self.text[range.clone()]),
+        );
+        self.objects.drain(before..before + within);
         self.text.replace_range(range, with);
+    }
+
+    /// Where its elements stand in its lines.
+    fn held(&self, scale: f32) -> Vec<InLine> {
+        let places = self.text.match_indices(OBJECT).zip(&self.objects);
+        places
+            .map(|((at, _), object)| InLine {
+                at,
+                size: object.size.map(|side| side * scale),
+                // In the middle of the letters: a quarter of it below their line.
+                baseline: (object.size[1] * scale * 0.75).round(),
+            })
+            .collect()
+    }
+
+    fn replace(&mut self, range: Range<usize>, with: &str) {
+        let with = &*own(with);
+        let caret = range.start + with.len();
+        self.splice(range, with);
         self.pending = Some((caret, caret));
         self.edited = true;
     }
@@ -707,7 +769,7 @@ impl State {
     fn uncompose(&mut self) -> Option<usize> {
         let range = self.compose.take()?;
         let start = range.start;
-        self.text.replace_range(range, "");
+        self.splice(range, "");
         self.pending = Some((start, start));
         Some(start)
     }
@@ -755,6 +817,7 @@ impl State {
         };
         to.push(Snapshot {
             text: std::mem::replace(&mut self.text, snapshot.text),
+            objects: std::mem::replace(&mut self.objects, snapshot.objects),
             ends,
         });
         self.compose = None;
@@ -767,6 +830,7 @@ impl State {
     /// An input method composes `text`, its cursor at `cursor`; gives whether the text around
     /// changed.
     fn composing(&mut self, text: &str, cursor: Option<(usize, usize)>) -> bool {
+        let text = &*own(text);
         let mut changed = false;
         let start = match self.uncompose() {
             Some(start) => start,
@@ -819,11 +883,11 @@ impl State {
         let edited = selection || from != kept.start || self.text[kept.end..to] != *write_after;
         if edited {
             self.remember(true);
-            self.text.replace_range(kept.end..to, write_after);
+            self.splice(kept.end..to, &own(write_after));
             if selection {
-                self.text.replace_range(kept.clone(), "");
+                self.splice(kept.clone(), "");
             }
-            self.text.replace_range(from..kept.start, "");
+            self.splice(from..kept.start, "");
             self.edited = true;
         }
         let shift = kept.start - from;
@@ -871,8 +935,13 @@ impl Behaviour for Field {
 
     fn mount(&self, _: &mut MountCx<'_>) -> State {
         let text = self.given_text();
+        let object = |key: &Child| Object {
+            key: key.clone(),
+            size: [0.0; 2],
+        };
         State {
-            given: text.clone(),
+            objects: self.objects.iter().map(object).collect(),
+            given: (text.clone(), self.objects.clone()),
             waits: None,
             pending: Some((text.len(), text.len())),
             text,
@@ -899,19 +968,19 @@ impl Behaviour for Field {
                 state.redo.clear();
             }
         }
-        let text = self.given_text();
-        if state.given == text {
+        let given = (self.given_text(), self.objects.clone());
+        if state.given == given {
             if state.waits.is_some() {
                 state.waits = None;
             }
             return;
         }
-        if state.waits.as_ref() == Some(&text) {
+        if state.waits.as_ref() == Some(&given) {
             return;
         }
-        let same = |value| value_text(&value) == text;
-        if self.value(state).is_some_and(same) {
-            state.given = text;
+        let same = |value| value_text(&value) == given.0;
+        if self.value(state).is_some_and(same) && state.keys() == given.1 {
+            state.given = given;
             state.waits = None;
             return;
         }
@@ -922,14 +991,14 @@ impl Behaviour for Field {
         {
             let value = match &self.holds {
                 Holds::Number { value, .. } => FieldValue::Number(*value),
-                Holds::Text { .. } => FieldValue::Text(text.clone()),
+                Holds::Text { .. } => FieldValue::Text(given.0.clone()),
             };
-            state.waits = Some(text);
+            state.waits = Some(given);
             cx.waits(value);
             return;
         }
         state.waits = None;
-        state.take(text);
+        state.take(given);
     }
 
     fn measure(&self, state: &State, room: Room, cx: &mut MeasureCx<'_>) -> Measured {
@@ -945,7 +1014,7 @@ impl Behaviour for Field {
         // As tall as a line of its text, even empty.
         let shown = state.shown();
         let shown = if shown.is_empty() { " " } else { &*shown };
-        let layout = cx.lay_out(shown, &style, bounds);
+        let layout = cx.lay_out_around(shown, &style, bounds, &state.held(scale));
         Measured {
             size: [
                 layout.width().ceil() + before + after,
@@ -1328,6 +1397,15 @@ impl Text for Field {
             self.tell(state, cx);
         }
         changed
+    }
+}
+
+/// `text` without what stands for an element: one pasted, typed or given by an agent names none.
+fn own(text: &str) -> Cow<'_, str> {
+    if text.contains(OBJECT) {
+        Cow::Owned(text.replace(OBJECT, ""))
+    } else {
+        Cow::Borrowed(text)
     }
 }
 

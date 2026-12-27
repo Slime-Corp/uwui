@@ -16,11 +16,11 @@ use std::time::Duration;
 use slime_input::{ButtonState, Ime, Key as Pressed, KeyCode, KeyEvent, NamedKey};
 use uwui::Rect;
 use uwui::action::{Action, ActionKind, FieldValue, Origin};
-use uwui::behaviour::{Place, View};
 use uwui::behaviour::{
     Act, ActCx, ActSpec, Behaviour, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec, LaidCx,
     LayOut, Lent, MeaningCx, MountCx, Refused, Rows, ShownText, Text, TextEdit, TextView, World,
 };
+use uwui::behaviour::{Place, View};
 use uwui::declaration::{Actions, Declaration};
 use uwui::host::{Person, TargetId, TargetSize};
 use uwui::shortcuts::Shortcuts;

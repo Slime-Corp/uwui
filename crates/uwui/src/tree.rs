@@ -2342,7 +2342,10 @@ impl Ui {
     /// For one that a [`Group`](crate::group::Group) holds, the straight box around what shows.
     pub fn rect(&self, id: ElementId) -> Option<Rect> {
         let rect = self.node(id).map(|node| node.rect)?;
-        Some(self.placement(id).map_or(rect, |placed| placed.around(rect)))
+        Some(
+            self.placement(id)
+                .map_or(rect, |placed| placed.around(rect)),
+        )
     }
 
     /// How the groups that hold `id`, its own included, place it on its surface; none for none.
@@ -2539,6 +2542,7 @@ impl Ui {
         self.settle_behaviours(t);
         // What a behaviour of rows chose is styled.
         stats.styled += self.restyle_marked(t);
+        self.measure_free_rows(t);
         ended(&mut phases.behaviours);
         let mut laid_out = Vec::new();
         let mut lists = Vec::new();

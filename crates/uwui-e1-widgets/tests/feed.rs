@@ -4,7 +4,9 @@
 use std::rc::Rc;
 use std::task::Waker;
 
-use slime_input::{ButtonState, Key as Pressed, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey, ScrollDelta};
+use slime_input::{
+    ButtonState, Key as Pressed, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey, ScrollDelta,
+};
 use uwui::Rect;
 use uwui::action::Origin;
 use uwui::behaviour::Refused;
@@ -99,8 +101,8 @@ impl App {
                     });
                     children.add("feed", feed, |rows| {
                         for key in rows.wanted() {
-                            let row = Element::container()
-                                .style(|s| s.direction(FlexDirection::Column));
+                            let row =
+                                Element::container().style(|s| s.direction(FlexDirection::Column));
                             let height = tall(&key);
                             rows.add(key, row, |row| {
                                 let body = Element::container()
@@ -223,12 +225,18 @@ impl App {
     }
 
     fn press(&mut self, at: usize) {
-        let rect = self.ui.rect(self.row(at).expect("built")).expect("laid out");
+        let rect = self
+            .ui
+            .rect(self.row(at).expect("built"))
+            .expect("laid out");
         self.signals.caused_by(Origin::Person, || {
             // Past the field in it, on the row itself.
-            self.ui.pointer_moved(rect.x + rect.width / 2.0, rect.y + 2.0);
-            self.ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
-            self.ui.pointer_button(MouseButton::Left, ButtonState::Released);
+            self.ui
+                .pointer_moved(rect.x + rect.width / 2.0, rect.y + 2.0);
+            self.ui
+                .pointer_button(MouseButton::Left, ButtonState::Pressed);
+            self.ui
+                .pointer_button(MouseButton::Left, ButtonState::Released);
         });
         self.settles();
     }
@@ -385,7 +393,10 @@ fn who_does_not_see_the_rows_is_told_where_each_stands_and_what_is_chosen() {
         .signals
         .enter(|| reader.update(Some(&mut app.ui), true, window))
         .expect("a whole tree");
-    let list = update.nodes.iter().find(|(_, node)| node.role() == Role::List);
+    let list = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::List);
     assert_eq!(
         list.expect("the feed").1.value(),
         Some("1 of 5000 chosen"),
@@ -423,9 +434,9 @@ fn choosing_all_is_the_persons_alone() {
     let mut app = App::new(100, 1.0, 95.0);
     let feed = app.feed();
     let agent = Origin::Agent(7);
-    let done = app
-        .signals
-        .caused_by(agent, || app.ui.as_origin(agent, |ui| ui.ask(feed, "choose_all")));
+    let done = app.signals.caused_by(agent, || {
+        app.ui.as_origin(agent, |ui| ui.ask(feed, "choose_all"))
+    });
     assert_eq!(done, Err(Refused::ThePersons));
     let done = app
         .signals

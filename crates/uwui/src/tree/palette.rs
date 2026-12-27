@@ -265,7 +265,8 @@ impl Ui {
         self.roots.iter().copied().find(|&root| {
             !self.window_frames.holds(root)
                 && self.node(root).is_some_and(|node| {
-                    node.layer.is_none() && node.root.is_some_and(|r| r.target == t.window())
+                    node.layer.is_none()
+                        && node.root.is_some_and(|r| r.target == t.window())
                         && node.seat == t.seat()
                 })
         })

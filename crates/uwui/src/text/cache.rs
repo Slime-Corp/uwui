@@ -6,7 +6,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use super::fonts::Fonts;
-use super::layout::TextLayout;
+use super::layout::{InLine, TextLayout};
 use super::style::{TextBounds, TextStyle};
 
 /// The memory that a [`TextCache`] keeps its texts in by default, as [`TextLayout::memory`]
@@ -28,6 +28,8 @@ pub struct TextCache {
     texts: HashMap<Arc<Key>, Entry>,
     /// The texts by their last use, oldest first.
     uses: BTreeMap<u64, Arc<Key>>,
+    /// The last texts laid out around elements, the latest first.
+    around: Vec<Arc<TextLayout>>,
 }
 
 /// A text kept and its style: the fields of its style that lay it out, its numbers by their bits,
@@ -183,7 +185,34 @@ impl TextCache {
             clock: 0,
             texts: HashMap::new(),
             uses: BTreeMap::new(),
+            around: Vec::new(),
         }
+    }
+
+    /// The text laid out around the elements `held` ([`Fonts::lay_out_around`]), the last few kept.
+    pub fn get_around(
+        &mut self,
+        fonts: &mut Fonts,
+        text: &str,
+        style: &TextStyle,
+        scale: f32,
+        bounds: TextBounds,
+        held: &[InLine],
+    ) -> Arc<TextLayout> {
+        let same = |layout: &Arc<TextLayout>| {
+            layout.text() == text
+                && layout.style() == style
+                && layout.scale() == scale
+                && layout.bounds() == bounds
+                && layout.around() == held
+        };
+        if let Some(at) = self.around.iter().position(same) {
+            return Arc::clone(&self.around[at]);
+        }
+        let layout = Arc::new(fonts.lay_out_around(text, style, scale, bounds, held));
+        self.around.truncate(15);
+        self.around.insert(0, Arc::clone(&layout));
+        layout
     }
 
     /// The text `text` laid out in `style`, at `scale`, in the box `bounds`: kept from before, in

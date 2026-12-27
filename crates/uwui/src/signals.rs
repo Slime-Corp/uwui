@@ -556,12 +556,7 @@ impl Runtime {
             index: 0,
             generation: 0,
         };
-        self.insert(Node::new(
-            Kind::Scope,
-            None,
-            Some(root),
-            Location::caller(),
-        ))
+        self.insert(Node::new(Kind::Scope, None, Some(root), Location::caller()))
     }
 
     fn insert(&self, node: Node) -> Id {

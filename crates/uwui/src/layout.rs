@@ -7,7 +7,7 @@
 
 use taffy::prelude::{
     AvailableSpace, Dimension as TaffyDimension, Layout, LengthPercentage, LengthPercentageAuto,
-    NodeId, Size,
+    NodeId, Size, TaffyMaxContent,
 };
 use taffy::{
     CacheTree, LayoutInput, LayoutOutput, Overflow, Point, RoundTree, RunMode, TraversePartialTree,
@@ -342,14 +342,17 @@ fn field_room(ui: &mut Ui, id: ElementId, scale: f32) -> Option<[f32; 2]> {
 
 /// Gives `row`, a child of a behaviour of rows, the size of its `place`.
 fn size_row(ui: &mut Ui, row: ElementId, place: Place, scale: f32) {
-    let side = |side: Option<f32>| {
-        side.map_or(TaffyDimension::auto(), |side| {
-            TaffyDimension::length(side * scale)
-        })
+    let Some(own) = ui
+        .node(row)
+        .map(|node| taffy_style(&node.style.layout, scale).size)
+    else {
+        return;
     };
+    let side =
+        |side: Option<f32>, own| side.map_or(own, |side| TaffyDimension::length(side * scale));
     let size = Size {
-        width: side(place.size[0]),
-        height: side(place.size[1]),
+        width: side(place.size[0], own.width),
+        height: side(place.size[1], own.height),
     };
     if let Some(node) = ui.node_mut(row)
         && node.taffy.size != size
@@ -357,6 +360,33 @@ fn size_row(ui: &mut Ui, row: ElementId, place: Place, scale: f32) {
         node.taffy.size = size;
         node.cache.clear();
     }
+}
+
+/// Lays out the rows of `list` as large as their contents in both ways, whatever box holds them, and
+/// gives their sizes, in logical pixels: a behaviour whose text goes around them measures it by
+/// these.
+pub(crate) fn lay_out_free_rows(ui: &mut Ui, list: ElementId) -> Vec<(ElementId, [f64; 2])> {
+    let (Some(settings), Some(places)) = (ui.root_box(list), ui.row_places(list)) else {
+        return Vec::new();
+    };
+    let scale = settings.scale;
+    let mut sizes = Vec::new();
+    for (row, place) in places {
+        let Some(place) = place.filter(|place| place.size == [None; 2]) else {
+            continue;
+        };
+        convert(ui, row, None, settings, false);
+        size_row(ui, row, place, scale);
+        let mut tree = Tree { ui, scale };
+        let node = NodeId::from(row.index());
+        compute_root_layout(&mut tree, node, Size::MAX_CONTENT);
+        round_layout(&mut tree, node);
+        if let Some(node) = ui.node(row) {
+            let size = [node.layout.size.width, node.layout.size.height];
+            sizes.push((row, size.map(|side| f64::from(side) / f64::from(scale))));
+        }
+    }
+    sizes
 }
 
 /// Lays out each row of the list `list` alone, at the list's width and the height of a row.
@@ -524,7 +554,9 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
             (rect.height - 2.0 * border).max(0.0),
         );
         // The content scrolls by whole pixels, so that it is drawn as sharp as it stands.
-        let far = node.scroll.map(|offset| (offset * f64::from(scale)).round());
+        let far = node
+            .scroll
+            .map(|offset| (offset * f64::from(scale)).round());
         let scroll = far.map(|offset| offset as f32);
         let (content_x, content_y, inner) = match node.element.kind {
             Kind::Scroll => (
@@ -568,6 +600,13 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                     held.layout.location.y = top;
                 }
             }
+        }
+        // Its box is known: rows that stand where its text puts them follow it.
+        if ui
+            .node(id)
+            .is_some_and(|node| node.element.kind.rows_table().is_some())
+        {
+            ui.tell_box(id);
         }
         // Each child of a behaviour of rows where it says.
         if let Some(places) = ui.row_places(id) {

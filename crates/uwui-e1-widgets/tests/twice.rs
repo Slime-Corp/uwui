@@ -6,12 +6,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::task::Waker;
 
-use slime_input::{ButtonState, Ime, Key as Pressed, KeyCode, KeyEvent, NamedKey, Pointer};
 use slime_input::MouseButton;
+use slime_input::{ButtonState, Ime, Key as Pressed, KeyCode, KeyEvent, NamedKey, Pointer};
 use uwui::action::{Action, ActionKind, FieldValue, Origin};
-use uwui::behaviour::{
-    Behaviour, DrawCx, GivenCx, KindSpec, Lent, MeaningCx, MountCx, World,
-};
+use uwui::behaviour::{Behaviour, DrawCx, GivenCx, KindSpec, Lent, MeaningCx, MountCx, World};
 use uwui::declaration::{Actions, Declaration};
 use uwui::host::{Event, Input, TargetId, TargetSize};
 use uwui::signals::{self, Signal, Signals};
@@ -62,8 +60,7 @@ fn view(children: &mut Children<'_>, key: &str, album: Album) {
             guess: 30.0,
             chosen: album.chosen,
         };
-        let feed = Element::from(feed)
-            .style(|s| s.height(Dimension::Pixels(120.0)).shrink(0.0));
+        let feed = Element::from(feed).style(|s| s.height(Dimension::Pixels(120.0)).shrink(0.0));
         view.add("songs", feed, |rows| {
             for song in rows.wanted() {
                 rows.add(song, Element::container(), |row| {
@@ -195,7 +192,11 @@ impl App {
     /// The program's builder runs again, for something else.
     fn again(&mut self) {
         let songs = self.signals.enter(|| self.album.songs.get());
-        let more: Vec<Key> = songs.iter().cloned().chain([Key::from("one more")]).collect();
+        let more: Vec<Key> = songs
+            .iter()
+            .cloned()
+            .chain([Key::from("one more")])
+            .collect();
         self.signals
             .caused_by(Origin::Program, || self.album.songs.set(more.into()));
         let runs = self.runs.get();
@@ -204,7 +205,9 @@ impl App {
     }
 
     fn id(&self, path: &str) -> ElementId {
-        self.ui.element_by_path(path).unwrap_or_else(|| panic!("{path}"))
+        self.ui
+            .element_by_path(path)
+            .unwrap_or_else(|| panic!("{path}"))
     }
 
     fn on(&mut self, target: TargetId, input: Input<'_>) {
@@ -223,7 +226,14 @@ impl App {
         self.on(target, Input::PointerMoved { pointer, x, y });
         for state in [ButtonState::Pressed, ButtonState::Released] {
             let button = MouseButton::Left;
-            self.on(target, Input::PointerButton { pointer, button, state });
+            self.on(
+                target,
+                Input::PointerButton {
+                    pointer,
+                    button,
+                    state,
+                },
+            );
         }
         self.frames();
     }
@@ -356,8 +366,8 @@ fn both_are_open_in_two_windows_and_escape_closes_its_own() {
     app.signals
         .enter(|| app.album.commands.set(commands.into_iter().rev().collect()));
     app.frames();
-    let searched = ["left/a", "right/b"]
-        .map(|view| app.value(&format!("{view}/more/palette/around/search")));
+    let searched =
+        ["left/a", "right/b"].map(|view| app.value(&format!("{view}/more/palette/around/search")));
     assert_eq!(searched, ["s", "c"]);
     app.key(SECOND, Pressed::Named(NamedKey::Escape), None);
     assert!(app.open("left/a") && !app.open("right/b"));

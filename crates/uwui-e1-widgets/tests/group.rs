@@ -169,7 +169,11 @@ impl App {
 
     fn button(&mut self, state: ButtonState) {
         let (pointer, button) = (Pointer::MOUSE, MouseButton::Left);
-        self.give(Input::PointerButton { pointer, button, state });
+        self.give(Input::PointerButton {
+            pointer,
+            button,
+            state,
+        });
     }
 }
 
@@ -186,7 +190,9 @@ fn near(a: [f32; 2], b: [f32; 2]) -> bool {
     (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01
 }
 
-const ANGLES: [f32; 10] = [0.0, 11.0, 30.0, 45.0, 77.0, 90.0, 135.0, 180.0, 233.0, 318.0];
+const ANGLES: [f32; 10] = [
+    0.0, 11.0, 30.0, 45.0, 77.0, 90.0, 135.0, 180.0, 233.0, 318.0,
+];
 
 #[test]
 fn a_widget_reads_the_pointer_in_its_own_box_at_ten_angles() {
@@ -272,7 +278,11 @@ fn what_reads_a_box_from_outside_gets_the_straight_box_around_it() {
         let corners = [[0.0, 80.0], [100.0, 80.0], [0.0, 120.0], [100.0, 120.0]]
             .map(|corner| shown(turn, 1.0, corner));
         let edge = |axis: usize, pick: fn(f32, f32) -> f32| {
-            corners.iter().map(|at| at[axis]).reduce(pick).expect("four")
+            corners
+                .iter()
+                .map(|at| at[axis])
+                .reduce(pick)
+                .expect("four")
         };
         let around = app.ui.rect(menu).expect("there");
         let start = [edge(0, f32::min), edge(1, f32::min)];
@@ -282,10 +292,16 @@ fn what_reads_a_box_from_outside_gets_the_straight_box_around_it() {
         assert!(near(last, end), "{turn}: {around:?}");
         // The menu follows, below that box, though nothing was laid out.
         let below = app.ui.rect(layer).expect("open");
-        assert!(below.y >= around.y + around.height - 0.5, "{turn}: {below:?}");
+        assert!(
+            below.y >= around.y + around.height - 0.5,
+            "{turn}: {below:?}"
+        );
         assert!((below.x - around.x).abs() <= 1.0, "{turn}: {below:?}");
         // A screen reader is told it.
-        let meaning = app.signals.enter(|| app.ui.meaning_of(menu)).expect("means");
+        let meaning = app
+            .signals
+            .enter(|| app.ui.meaning_of(menu))
+            .expect("means");
         let bounds = meaning.bounds.expect("shown");
         assert!(near([bounds.x, bounds.y], start), "{turn}: {bounds:?}");
         // The caret of the field, whose window an input method opens there, lies in the field's.

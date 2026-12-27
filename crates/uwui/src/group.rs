@@ -106,10 +106,19 @@ impl Affine {
     /// The straight box around where it puts `rect`.
     pub(crate) fn around(&self, rect: Rect) -> Rect {
         let (right, bottom) = (rect.x + rect.width, rect.y + rect.height);
-        let corners =
-            [[rect.x, rect.y], [right, rect.y], [rect.x, bottom], [right, bottom]].map(|at| self.apply(at));
+        let corners = [
+            [rect.x, rect.y],
+            [right, rect.y],
+            [rect.x, bottom],
+            [right, bottom],
+        ]
+        .map(|at| self.apply(at));
         let edge = |axis: usize, pick: fn(f32, f32) -> f32| {
-            corners.iter().map(|at| at[axis]).reduce(pick).unwrap_or_default()
+            corners
+                .iter()
+                .map(|at| at[axis])
+                .reduce(pick)
+                .unwrap_or_default()
         };
         let (x, y) = (edge(0, f32::min), edge(1, f32::min));
         Rect::new(x, y, edge(0, f32::max) - x, edge(1, f32::max) - y)
@@ -121,7 +130,10 @@ pub(crate) fn shape_holds(rect: Rect, radii: [f32; 4], [x, y]: [f32; 2]) -> bool
     if !crate::tree::inside(rect, x, y) {
         return false;
     }
-    let (left, top) = (x < rect.x + rect.width / 2.0, y < rect.y + rect.height / 2.0);
+    let (left, top) = (
+        x < rect.x + rect.width / 2.0,
+        y < rect.y + rect.height / 2.0,
+    );
     let corner = match (left, top) {
         (true, true) => 0,
         (false, true) => 1,
@@ -130,7 +142,11 @@ pub(crate) fn shape_holds(rect: Rect, radii: [f32; 4], [x, y]: [f32; 2]) -> bool
     };
     let radius = radii[corner].min(rect.width.min(rect.height) / 2.0);
     let past = |at: f32, start: f32, length: f32, first: bool| {
-        let from = if first { at - start } else { start + length - at };
+        let from = if first {
+            at - start
+        } else {
+            start + length - at
+        };
         (radius - from).max(0.0)
     };
     past(x, rect.x, rect.width, left).hypot(past(y, rect.y, rect.height, top)) <= radius

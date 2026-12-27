@@ -157,22 +157,17 @@ impl Rows for Timeline {
             .iter()
             .take_while(|clip| clip.start < right)
             .filter(|clip| {
-                let (top, track) = (f64::from(clip.track as f32 * self.track), f64::from(self.track));
-                clip.start + clip.length > left
-                    && top + track > above
-                    && top < above + height
+                let (top, track) = (
+                    f64::from(clip.track as f32 * self.track),
+                    f64::from(self.track),
+                );
+                clip.start + clip.length > left && top + track > above && top < above + height
             })
             .map(|clip| clip.key.clone())
             .collect()
     }
 
-    fn place(
-        &self,
-        state: &State,
-        key: &Key,
-        _: [f32; 2],
-        _: &mut MeaningCx<'_>,
-    ) -> Option<Place> {
+    fn place(&self, state: &State, key: &Key, _: [f32; 2], _: &mut MeaningCx<'_>) -> Option<Place> {
         let clip = &state.order[*state.at.get(key)?];
         let place = Rect::new(
             (clip.start * f64::from(self.beat)) as f32,

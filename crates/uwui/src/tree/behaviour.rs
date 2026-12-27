@@ -15,8 +15,8 @@ use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Event, Facts, GivenCx, Handled, InputCx, LaidCx,
-    MeaningCx, Meant, MeasureCx, Measured, MountCx, Place, Reads, Refused, Room, RowsTable, ShownText,
-    Stands, StateBox, View, TextEdit, TextTable, TextView,
+    MeaningCx, Meant, MeasureCx, Measured, MountCx, Place, Reads, Refused, Room, RowsTable,
+    ShownText, Stands, StateBox, TextEdit, TextTable, TextView, View,
 };
 use crate::display::Primitive;
 use crate::host::{TargetId, TextCause};
@@ -780,36 +780,85 @@ impl Ui {
             if self.target_of(id) != Some(t) {
                 continue;
             }
-            let Some(facts) = self.facts(id) else {
-                continue;
-            };
-            let Some(node) = self.node_mut(id) else {
-                continue;
-            };
-            if node.element.kind.rows_table().is_some() {
-                self.settle_rows(id);
-                continue;
-            }
-            let Some(living) = node.living.as_mut() else {
-                continue;
-            };
-            if living
-                .measured
-                .as_ref()
-                .is_none_or(|(reads, _)| reads.hold(&facts))
+            if self
+                .node(id)
+                .is_some_and(|node| node.element.kind.rows_table().is_some())
             {
-                continue;
+                self.settle_rows(id);
             }
-            let (_, rooms) = living.measured.take().unwrap_or_else(|| unreachable!());
-            let same = rooms
-                .iter()
-                .all(|&(room, before)| self.measure_behaviour(id, room) == before);
-            if same {
-                self.behaviours.calls.same += 1;
-            } else {
-                self.mark_layout(id);
+            self.settle_measure(id);
+        }
+    }
+
+    /// Marks `id` laid out again if what its measure read changed, and gives another size.
+    fn settle_measure(&mut self, id: ElementId) {
+        let Some(facts) = self.facts(id) else {
+            return;
+        };
+        let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) else {
+            return;
+        };
+        if living
+            .measured
+            .as_ref()
+            .is_none_or(|(reads, _)| reads.hold(&facts))
+        {
+            return;
+        }
+        let (_, rooms) = living.measured.take().unwrap_or_else(|| unreachable!());
+        let same = rooms
+            .iter()
+            .all(|&(room, before)| self.measure_behaviour(id, room) == before);
+        if same {
+            self.behaviours.calls.same += 1;
+        } else {
+            self.mark_layout(id);
+        }
+    }
+
+    /// The rows of `t` that are as large as their contents whatever holds them tell their size
+    /// before anything around them is laid out: what goes around them takes it in the same frame.
+    pub(super) fn measure_free_rows(&mut self, t: TargetId) {
+        let mut lists = self.relaid.clone();
+        for root in self.roots.clone() {
+            if self.node(root).is_some_and(|node| node.changed.layout) {
+                lists.extend(self.lists(root));
             }
         }
+        lists.retain(|&id| self.target_of(id) == Some(t));
+        // One within another's row first: its size is a part of that row's.
+        for list in lists.into_iter().rev() {
+            let sizes = crate::layout::lay_out_free_rows(self, list);
+            if sizes.is_empty() {
+                continue;
+            }
+            let Some(living) = self.node(list).and_then(|node| node.living.as_ref()) else {
+                continue;
+            };
+            let (by, seen) = (living.written_by, living.seen.clone());
+            for (row, size) in sizes {
+                let Some(key) = self.node(row).map(|node| node.key.clone()) else {
+                    continue;
+                };
+                if !seen.iter().any(|row| row.key == key && row.size == size) {
+                    self.tell_size(list, &key, size, by);
+                }
+            }
+            self.settle_measure(list);
+        }
+    }
+
+    /// Tells the behaviour of `list`, whose state was last written by `by`, that its child `key` is
+    /// this large.
+    fn tell_size(&mut self, list: ElementId, key: &Key, size: [f64; 2], by: Origin) {
+        self.as_origin(self.acting().least(by), |ui| {
+            ui.lend(list, By::Other, |behaviour, state, written, core| {
+                if let Some(table) = behaviour.0.kind().rows {
+                    (table.sized)(&*behaviour.0, state, written, key, size);
+                }
+                ((), core)
+            });
+        });
     }
 
     /// Wakes the behaviours whose time has come.
@@ -849,7 +898,7 @@ impl Ui {
     }
 
     /// Tells the behaviour of `id` its box, if what that call read changed since.
-    pub(super) fn tell_box(&mut self, id: ElementId) {
+    pub(crate) fn tell_box(&mut self, id: ElementId) {
         let Some(facts) = self.facts(id) else {
             return;
         };
@@ -1242,21 +1291,13 @@ impl Ui {
         let mut corrected = false;
         let mut now = Vec::with_capacity(sizes.len());
         for &(row, size) in sizes {
-            let Some(key) = key(self, row) else {
-                continue;
-            };
-            if known(&key).is_none_or(|row| row.size != size) {
-                corrected = true;
-                self.as_origin(self.acting().least(written_by), |ui| {
-                    ui.lend(id, By::Other, |behaviour, state, written, core| {
-                        if let Some(table) = behaviour.0.kind().rows {
-                            (table.sized)(&*behaviour.0, state, written, &key, size);
-                        }
-                        ((), core)
-                    });
-                });
+            if let Some(key) = key(self, row) {
+                if known(&key).is_none_or(|row| row.size != size) {
+                    corrected = true;
+                    self.tell_size(id, &key, size, written_by);
+                }
+                now.push((key, size));
             }
-            now.push((key, size));
         }
         let now: Vec<Seen> = now
             .into_iter()
@@ -1305,12 +1346,7 @@ impl Ui {
     /// The row of `id` that the person looks at, and where it lay: the one that they are busy in
     /// while it shows, else the first that starts in view, else the first in view, of those `seen`;
     /// where none is, as after a jump, the first of those `new`.
-    fn looked_at<'s>(
-        &self,
-        id: ElementId,
-        seen: &'s [Seen],
-        new: &'s [Seen],
-    ) -> Option<&'s Seen> {
+    fn looked_at<'s>(&self, id: ElementId, seen: &'s [Seen], new: &'s [Seen]) -> Option<&'s Seen> {
         let view = self.node(id)?.scroll;
         let room = self.rows_room(id);
         // Still there: a row that left keeps nothing in place.

@@ -7,5 +7,6 @@ pub mod feed;
 pub mod field;
 pub mod knob;
 pub mod list;
+pub mod mentions;
 pub mod palette;
 pub mod timeline;
