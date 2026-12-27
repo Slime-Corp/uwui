@@ -212,6 +212,10 @@ impl Signals {
         self.enter(|| {
             self.0.tasks.advance(now);
             loop {
+                // A list scrolled to rows that its builder has not built has that binding run.
+                for builder in ui.bindings_asked() {
+                    self.0.run_again(builder);
+                }
                 let polled = self.0.poll_tasks(ui);
                 let ran = self.0.flush(ui);
                 if !polled && !ran {
@@ -546,6 +550,20 @@ impl Runtime {
         self.insert(node)
     }
 
+    /// A scope of nothing else's but the graph's.
+    fn insert_scope(&self) -> Id {
+        let root = Id {
+            index: 0,
+            generation: 0,
+        };
+        self.insert(Node::new(
+            Kind::Scope,
+            None,
+            Some(root),
+            Location::caller(),
+        ))
+    }
+
     fn insert(&self, node: Node) -> Id {
         let owner = node.owner;
         let made = node.made;
@@ -690,6 +708,16 @@ impl Runtime {
         }
         if changed {
             self.changed(id);
+        }
+    }
+
+    /// Has the binding `id` run again, though nothing that it read changed.
+    fn run_again(&self, id: Id) {
+        let mut slots = self.slots.borrow_mut();
+        if let Some(node) = node_mut(&mut slots, id)
+            && !std::mem::replace(&mut node.queued, true)
+        {
+            self.queue.borrow_mut().push_back(id);
         }
     }
 
@@ -1251,6 +1279,51 @@ pub(crate) fn no_more_trusted_than<R>(cause: Origin, run: impl FnOnce() -> R) ->
             runtime.under(least, run)
         }
         None => run(),
+    }
+}
+
+/// Runs `run`, a widget's call, apart from whoever builds it: what it reads makes no builder run
+/// again, and what it makes, a signal, a task or a handler, is `scope`'s, its element's, which
+/// lasts as long as it does, not that of a builder's one run. The scope is made when it first holds
+/// something.
+pub(crate) fn apart<R>(scope: &mut Option<Scope>, run: impl FnOnce() -> R) -> R {
+    let Some(runtime) = CURRENT.with(|current| current.borrow().clone()) else {
+        return run();
+    };
+    let owner = scope.unwrap_or_else(|| Scope(runtime.insert_scope()));
+    let observer = runtime.observer.replace(None);
+    let before = runtime.owner.replace(owner.0);
+    let done = run();
+    runtime.owner.set(before);
+    runtime.observer.set(observer);
+    let holds = node(&runtime.slots.borrow(), owner.0)
+        .is_some_and(|node| !(node.owned.is_empty() && node.cleanups.is_empty()));
+    if holds {
+        *scope = Some(owner);
+    } else if scope.take().is_none() {
+        runtime.dispose(owner.0);
+    } else {
+        *scope = Some(owner);
+    }
+    done
+}
+
+/// The binding that runs now, if one does.
+pub(crate) fn binding() -> Option<Id> {
+    CURRENT.with(|current| {
+        let runtime = current.borrow();
+        let runtime = runtime.as_ref()?;
+        let id = runtime.observer.get()?;
+        let slots = runtime.slots.borrow();
+        matches!(node(&slots, id)?.kind, Kind::Binding(_)).then_some(id)
+    })
+}
+
+/// Disposes `scope`, an element's that left the tree, if its graph is the thread's.
+pub(crate) fn left(scope: Option<Scope>) {
+    let runtime = CURRENT.with(|current| current.borrow().clone());
+    if let (Some(scope), Some(runtime)) = (scope, runtime) {
+        runtime.dispose(scope.0);
     }
 }
 

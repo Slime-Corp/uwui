@@ -20,6 +20,7 @@ use crate::behaviour::{
 };
 use crate::display::Primitive;
 use crate::host::{TargetId, TextCause};
+use crate::signals::Scope;
 use crate::time::Instant;
 
 /// How many rooms a measure is kept for: a layout asks an element in a few.
@@ -48,6 +49,8 @@ pub(crate) struct Living {
     pub(super) changed_by: Option<TextCause>,
     /// Whether its text was ever a secret.
     pub(super) was_secret: bool,
+    /// What its calls made of the graph of signals.
+    scope: Option<Scope>,
     /// When it asked to be woken.
     wake: Option<Instant>,
     woken_for: Origin,
@@ -231,6 +234,7 @@ impl Ui {
         let behaviour = node.element.kind.behaviour()?.clone();
         let living = node.living.as_mut()?;
         let mut state = living.state.take()?;
+        let mut scope = living.scope.take();
         let core = Core {
             fonts: &mut self.fonts,
             texts: &mut self.texts,
@@ -245,9 +249,12 @@ impl Ui {
         };
         let mut written = false;
         let (done, core) = crate::signals::no_more_trusted_than(origin, || {
-            run(&behaviour, &mut *state, &mut written, core)
+            crate::signals::apart(&mut scope, || {
+                run(&behaviour, &mut *state, &mut written, core)
+            })
         });
         living.state = Some(state);
+        living.scope = scope;
         if written {
             living.version += 1;
             living.written_by = living.written_by.least(origin);
@@ -289,11 +296,15 @@ impl Ui {
             origin,
         };
         let mut cx = MountCx(core);
-        let state = crate::signals::no_more_trusted_than(origin, || behaviour.0.mount(&mut cx));
+        let mut scope = None;
+        let state = crate::signals::no_more_trusted_than(origin, || {
+            crate::signals::apart(&mut scope, || behaviour.0.mount(&mut cx))
+        });
         let asks = cx.0.asks;
         if let Some(node) = self.node_mut(id) {
             node.living = Some(Box::new(Living {
                 state: Some(state),
+                scope,
                 ..Living::default()
             }));
             let told = node.text_view().map(|view| (view.secret, view.multiline));
@@ -1053,7 +1064,11 @@ impl Ui {
             origin,
         };
         let mut cx = ActCx(core);
-        crate::signals::no_more_trusted_than(origin, || behaviour.0.unmount(state, &mut cx));
+        let mut scope = node.living.as_mut().and_then(|living| living.scope.take());
+        crate::signals::no_more_trusted_than(origin, || {
+            crate::signals::apart(&mut scope, || behaviour.0.unmount(state, &mut cx));
+        });
+        crate::signals::left(scope);
         // Its last words alone: it can be given nothing more. What it holds and did not commit is the
         // person's, who alone leaves a text half typed, whoever takes it away.
         let by = if half_typed { Origin::Person } else { origin };

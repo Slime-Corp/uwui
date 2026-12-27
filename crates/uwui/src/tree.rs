@@ -1464,6 +1464,10 @@ pub(crate) struct Node {
     pub(crate) left: Vec<Key>,
     /// The element active in it while it keeps the focus ([`Ui::set_active`]).
     pub(crate) active: Option<ElementId>,
+    /// What the function that composes it made once for it ([`Children::once`]).
+    pub(crate) composed: Option<(Option<crate::signals::Scope>, Box<dyn std::any::Any>)>,
+    /// The binding that built its children.
+    pub(crate) binding: Option<crate::signals::Id>,
     /// Its place among the rows of its behaviour, and how many there are.
     pub(crate) stands: Option<(usize, usize)>,
 }
@@ -1928,13 +1932,26 @@ impl Ui {
             return;
         }
         self.built += 1;
+        let binding = crate::signals::binding();
         let mut children = Children::new(self, parent, parent);
         build(&mut children);
         children.finish();
         let node = self.node_mut(parent).expect("built above");
         node.built = Some(revision);
         node.rebuild = false;
+        node.binding = binding;
         self.asked.retain(|&asked| asked != parent);
+    }
+
+    /// The bindings whose builders are asked again ([`Ui::needs_frame`]).
+    pub(crate) fn bindings_asked(&self) -> Vec<crate::signals::Id> {
+        let asked = self.asked.iter().filter_map(|&id| self.node(id));
+        let mut bindings: Vec<_> = asked
+            .filter(|node| node.rebuild)
+            .filter_map(|node| node.binding)
+            .collect();
+        bindings.dedup();
+        bindings
     }
 
     /// Styles the elements with the rules of `sheets`, in their order and the order of their
@@ -2336,11 +2353,10 @@ impl Ui {
     pub fn find(&self, root: ElementId, path: &[Key]) -> Option<ElementId> {
         let mut at = root;
         for key in path {
-            at = *self
-                .node(at)?
-                .children
-                .iter()
-                .find(|&&child| self.node(child).is_some_and(|node| node.key == *key))?;
+            let named = |&child: &ElementId| self.node(child).is_some_and(|node| node.key == *key);
+            let mut children = self.node(at)?.children.iter().copied();
+            // A layer that the element opened is found through it, as another child.
+            at = children.find(named).or_else(|| self.layer_of(at, key))?;
         }
         Some(at)
     }
@@ -2681,6 +2697,10 @@ impl Ui {
         self.guard_given(id, None);
         for &child in &node.children {
             self.free_subtree(child);
+        }
+        // Last, for what lies below may still read it as it leaves.
+        if let Some((scope, _)) = node.composed.take() {
+            crate::signals::left(scope);
         }
     }
 
@@ -3364,6 +3384,8 @@ impl Node {
             left: Vec::new(),
             active: None,
             stands: None,
+            composed: None,
+            binding: None,
         }
     }
 
@@ -3468,6 +3490,26 @@ impl<'a> Children<'a> {
     /// Two siblings of one key are told apart as there.
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
         self.place(key.into(), element)
+    }
+
+    /// What `make` made once for `id`, a child that this builder gave: the signals, the handlers and
+    /// the tasks of a widget composed of elements, kept as long as `id` is in the tree, whatever
+    /// runs its builder again. The same function shown twice has each its own.
+    pub fn once<T: Clone + 'static>(
+        &mut self,
+        id: ElementId,
+        make: impl FnOnce(&mut Ui, ElementId) -> T,
+    ) -> T {
+        let held = self.ui.node(id).and_then(|node| node.composed.as_ref());
+        if let Some(held) = held.and_then(|(_, held)| held.downcast_ref::<T>()) {
+            return held.clone();
+        }
+        let mut scope = None;
+        let made = crate::signals::apart(&mut scope, || make(self.ui, id));
+        if let Some(node) = self.ui.node_mut(id) {
+            node.composed = Some((scope, Box::new(made.clone())));
+        }
+        made
     }
 
     /// Puts the child `element` under `key` among the children given.

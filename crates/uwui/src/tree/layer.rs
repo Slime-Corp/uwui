@@ -190,6 +190,8 @@ pub(crate) struct Held {
     /// How the element that owns it declares it, for one that is declared
     /// ([`super::Children::layer`]).
     pub(crate) declared: Option<Opens>,
+    /// The key that its owner gave it, whatever its root is named beside another's of that key.
+    pub(crate) named: Option<Key>,
     /// The agent that had a hand in it: that opened it, or changed what it holds.
     pub(crate) touched: Option<Origin>,
 }
@@ -274,6 +276,7 @@ impl Ui {
                 focus_first,
                 quiet: false,
                 declared: None,
+                named: None,
                 touched: by.is_agent().then_some(by),
             }));
         }
@@ -333,7 +336,7 @@ impl Ui {
         let open = self.declared_layers(owner).into_iter();
         let open = open
             .into_iter()
-            .find(|&root| self.node(root).is_some_and(|node| node.key == *key));
+            .find(|&root| self.layer_named(root) == Some(key));
         if let Some(root) = open {
             self.set_layer_place(root, place);
             let held = self.node_mut(root)?.layer.as_mut()?;
@@ -352,6 +355,7 @@ impl Ui {
         let held = self.node_mut(root)?.layer.as_mut()?;
         held.owner = Some(owner);
         held.declared = Some(opens);
+        held.named = Some(key.clone());
         held.focus_first = opens.focus;
         self.change_state(owner, |state| state.expanded = true);
         Some(root)
@@ -368,6 +372,19 @@ impl Ui {
     }
 
     /// The builder of `owner` gave the layers `given`: the others close.
+    /// The key that the owner of `root`, a layer, gave it.
+    pub(crate) fn layer_named(&self, root: ElementId) -> Option<&Key> {
+        self.node(root)?.layer.as_ref()?.named.as_ref()
+    }
+
+    /// The layer that `owner` has open under `key`.
+    pub(crate) fn layer_of(&self, owner: ElementId, key: &Key) -> Option<ElementId> {
+        let layers = self.declared_layers(owner).into_iter();
+        layers
+            .into_iter()
+            .find(|&root| self.layer_named(root) == Some(key))
+    }
+
     pub(super) fn keep_layers(&mut self, owner: ElementId, given: &[Key]) {
         if let Some(node) = self.node_mut(owner)
             && !node.left.is_empty()
@@ -376,8 +393,8 @@ impl Ui {
         }
         for root in self.declared_layers(owner) {
             if self
-                .node(root)
-                .is_some_and(|node| !given.contains(&node.key))
+                .layer_named(root)
+                .is_some_and(|key| !given.contains(key))
             {
                 self.close_layer(root, false);
             }
@@ -734,7 +751,7 @@ impl Ui {
             return;
         };
         let (key, owner) = (
-            node.key.clone(),
+            self.layer_named(root).unwrap_or(&node.key).clone(),
             node.layer.as_ref().and_then(|held| held.owner),
         );
         if owner.is_some_and(|owner| self.node(owner).is_some()) {
@@ -783,7 +800,8 @@ impl Ui {
     fn take_layer_away(&mut self, root: ElementId, dismissed: bool) {
         let declared = self
             .node(root)
-            .and_then(|node| Some((node.layer.as_ref()?.declared?, node.key.clone())));
+            .and_then(|node| node.layer.as_ref())
+            .and_then(|layer| Some((layer.declared?, layer.named.clone()?)));
         let Some(held) = self.node_mut(root).and_then(|node| node.layer.take()) else {
             return;
         };
