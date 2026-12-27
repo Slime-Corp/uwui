@@ -491,7 +491,9 @@ impl Ui {
 
     /// `x` and `y`, in pixels of the surface, from the top left corner of `id`'s box.
     pub(super) fn in_box(&self, id: ElementId, x: f32, y: f32) -> [f32; 2] {
-        let rect = self.rect(id).unwrap_or_default();
+        let rect = self.node(id).map(|node| node.rect).unwrap_or_default();
+        // Flattened, it shows nowhere: the point lies out of it.
+        let [x, y] = self.point_at(id, x, y).unwrap_or([f32::MIN; 2]);
         [x - rect.x, y - rect.y]
     }
 
@@ -666,6 +668,9 @@ impl Ui {
                 |at: f32, size: f32, start: f32, room: f32| at.min(start + room - size).max(start);
             caret.x = kept(caret.x, caret.width, clip.x, clip.width);
             caret.y = kept(caret.y, caret.height, clip.y, clip.height);
+        }
+        if let Some(placed) = self.placement(id) {
+            shown.caret = placed.around(shown.caret);
         }
         Some(shown)
     }
@@ -1637,7 +1642,8 @@ impl Ui {
         else {
             return false;
         };
-        let (Some(at), Some(node)) = (self.rect(focus), self.node(list)) else {
+        let at = self.node(focus).map(|node| node.rect);
+        let (Some(at), Some(node)) = (at, self.node(list)) else {
             return false;
         };
         let scale = self.scale_of(list);

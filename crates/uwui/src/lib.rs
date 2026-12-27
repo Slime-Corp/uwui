@@ -11,6 +11,7 @@ pub mod declaration;
 pub mod display;
 pub mod dock;
 mod document;
+pub mod group;
 pub mod host;
 mod layout;
 #[cfg(feature = "editor-look")]

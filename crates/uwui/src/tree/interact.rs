@@ -339,7 +339,10 @@ impl Ui {
                     if self.takes_events(captured) && self.may_change(captured) {
                         let at = self.in_box(captured, x, y);
                         let [from_x, from_y] = self.interaction.of(t).pressed_at;
-                        let moved = [x - from_x, y - from_y];
+                        // Along its own axes, as it stands now.
+                        let [now, from] = [[x, y], [from_x, from_y]]
+                            .map(|[x, y]| self.point_at(captured, x, y).unwrap_or_default());
+                        let moved = [now[0] - from[0], now[1] - from[1]];
                         self.behaviour_input(captured, &Given::Dragged { at, moved });
                     }
                 }
@@ -2031,6 +2034,24 @@ impl Ui {
         if node.style.layout.display == Display::None {
             return None;
         }
+        let [x, y] = match &node.group {
+            Some(held) => {
+                if held.outer.is_some_and(|outer| !inside(outer, x, y)) {
+                    return None;
+                }
+                let scale = self.scale_of(id);
+                let at = held.group.on(node.rect, scale).inverse()?.apply([x, y]);
+                let cut = held.group.shape.is_some_and(|radii| {
+                    let radii = radii.map(|radius| radius * scale);
+                    !crate::group::shape_holds(node.rect, radii, at)
+                });
+                if cut {
+                    return None;
+                }
+                at
+            }
+            None => [x, y],
+        };
         // Children drawn later lie on top.
         for &child in node.children.iter().rev() {
             if let Some(hit) = self.hit(child, x, y) {
@@ -2103,7 +2124,9 @@ impl Ui {
         if self.bar_from(at, x, y).is_some() {
             return true;
         }
-        while let Some(node) = at.and_then(|id| self.node(id)) {
+        let on = [x, y];
+        while let Some((id, node)) = at.and_then(|id| Some((id, self.node(id)?))) {
+            let [x, y] = self.point_at(id, on[0], on[1]).unwrap_or([f32::MIN; 2]);
             let drawn = node.primitives.iter().any(|(primitive, own)| {
                 let clip = match own {
                     Some(own) => Some(crate::layout::intersect(node.clip, *own)),
@@ -2693,6 +2716,6 @@ fn holds(node: &Node, x: f32, y: f32) -> bool {
 }
 
 /// Whether `rect` holds `x` and `y`.
-pub(super) fn inside(rect: crate::Rect, x: f32, y: f32) -> bool {
+pub(crate) fn inside(rect: crate::Rect, x: f32, y: f32) -> bool {
     x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height
 }

@@ -672,10 +672,7 @@ impl Ui {
             .root_of(id)
             .and_then(|root| self.node(root))
             .map(|root| root.rect);
-        let bounds = Some(layout::intersect(
-            surface,
-            layout::intersect(node.clip, node.rect),
-        ))
+        let bounds = Some(layout::intersect(surface, self.shown_box(id)))
         .filter(|rect| rect.width > 0.0 && rect.height > 0.0);
         let active = node.active.and_then(|row| Some(self.node(row)?.number));
         Some(Meaning {

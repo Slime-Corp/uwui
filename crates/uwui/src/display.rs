@@ -41,6 +41,8 @@ pub struct DisplayList {
     items: Vec<DisplayItem>,
     window: Option<WindowPrimitive>,
     within: Option<(Rect, [f32; 4])>,
+    groups: Vec<PlacedGroup>,
+    group: u32,
 }
 
 impl DisplayList {
@@ -55,9 +57,32 @@ impl DisplayList {
         self.items.push(DisplayItem {
             primitive: primitive.into(),
             clip,
-            transform: TransformId::IDENTITY,
+            transform: TransformId(self.group),
             layer: LayerId::ROOT,
         });
+    }
+
+    /// Has the items that follow placed by `group`, or straight again for none; gives what placed
+    /// them before.
+    pub(crate) fn enter_group(&mut self, group: Option<PlacedGroup>) -> TransformId {
+        let before = TransformId(self.group);
+        self.groups.extend(group);
+        self.group = if group.is_some() {
+            u32::try_from(self.groups.len()).expect("fewer than 2³² groups")
+        } else {
+            0
+        };
+        before
+    }
+
+    /// Has the items that follow placed as `before` says.
+    pub(crate) fn leave_group(&mut self, before: TransformId) {
+        self.group = before.0;
+    }
+
+    /// The groups that its items' transforms name, the first by 1.
+    pub fn groups(&self) -> &[PlacedGroup] {
+        &self.groups
     }
 
     /// Makes the list draw `window` before its items, which then lie within it; none for a list
@@ -384,6 +409,17 @@ pub enum ImageKind {
     Color,
 }
 
+/// How the items of a group are placed and cut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedGroup {
+    /// Where it puts each point, in pixels.
+    pub placed: crate::group::Affine,
+    /// The shape that cuts it, before it is placed: a box and its corners' radii.
+    pub shape: Option<(Rect, [f32; 4])>,
+    /// The box that cuts it once placed.
+    pub outer: Option<Rect>,
+}
+
 /// How an item is placed: the identity alone until Stage 6d gives the interface its transforms
 /// (`docs/adr/0170-applications-on-the-ui-framework.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -392,6 +428,11 @@ pub struct TransformId(u32);
 impl TransformId {
     /// The identity: an item stays where its coordinates put it.
     pub const IDENTITY: Self = Self(0);
+
+    /// Its place among [`DisplayList::groups`], from 1; 0 for the identity.
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
 }
 
 /// The layer an item is drawn in: the root's alone until Stage 7 gives the interface its layers.

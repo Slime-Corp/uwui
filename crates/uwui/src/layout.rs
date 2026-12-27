@@ -442,7 +442,7 @@ pub(crate) fn place_below(ui: &mut Ui, id: ElementId) {
         id,
         left - node.layout.location.x,
         node.rect.y - node.layout.location.y,
-        node.clip,
+        node.group.as_ref().map_or(node.clip, |held| held.outer),
     );
     place(ui, start, settings);
 }
@@ -485,6 +485,14 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
         if direction == LayoutDirection::RightToLeft {
             rect.x = across - rect.x - rect.width;
         }
+        // A group is cut from outside before it is placed; what it holds, by its own shape.
+        let clip = match node.group.as_mut() {
+            Some(held) => {
+                held.outer = clip;
+                held.group.shape.map(|_| rect)
+            }
+            None => clip,
+        };
         if node.rect != rect || node.clip != clip {
             // The section whose header's box moved or changed its size draws its title again,
             // which leaves the box's room.

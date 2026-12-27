@@ -48,6 +48,7 @@ mod guarded_control_tests;
 mod guarded_layer_tests;
 mod host;
 mod interact;
+pub(crate) use interact::inside;
 mod layer;
 mod meaning;
 mod menu;
@@ -731,6 +732,8 @@ pub struct Element {
     pub draggable: bool,
     /// Whether what is dragged drops on it ([`ActionKind::Dropped`](crate::action::ActionKind::Dropped)).
     pub drop_target: bool,
+    /// How it and what it holds are placed as one, once laid out.
+    pub group: Option<crate::group::Group>,
     /// Whether it is a pane, one of the places of its root that F6 moves the focus between
     /// (`docs/adr/0172-regions-of-tabs.md`).
     pub pane: bool,
@@ -1047,6 +1050,7 @@ impl Element {
             expandable: false,
             draggable: false,
             drop_target: false,
+            group: None,
             pane: false,
             guard: None,
             runs: None,
@@ -1164,6 +1168,13 @@ impl Element {
     #[must_use]
     pub fn drop_target(mut self) -> Self {
         self.drop_target = true;
+        self
+    }
+
+    /// The element and what it holds, placed as one once laid out: turned, slanted, cut by a shape.
+    #[must_use]
+    pub fn group(mut self, group: crate::group::Group) -> Self {
+        self.group = Some(group);
         self
     }
 
@@ -1413,6 +1424,8 @@ pub(crate) struct Node {
     pub(crate) drawn_on: TargetId,
     /// Whose it is, its root's, as the target.
     pub(crate) seat: Seat,
+    /// How it and what it holds are placed as one ([`Element::group`]).
+    pub(crate) group: Option<Box<crate::group::Placed>>,
     /// The revision its children were last built for, for an element that a builder fills.
     pub(crate) built: Option<u64>,
     /// Whether its builder runs again whatever the revision: a list below it shows other rows.
@@ -1597,6 +1610,8 @@ pub struct Ui {
     /// The bars of progress without a share that the last frame drew, which move with the clock and
     /// are drawn again each frame.
     spinning: Vec<ElementId>,
+    /// How many elements are placed as a group: a tree of none asks nothing of its ancestors.
+    grouped: usize,
     /// The palette of commands, while it is open; the sheet of shortcuts's layer, while it is; the
     /// notifications that show.
     palette: Option<palette::Palette>,
@@ -1665,6 +1680,7 @@ impl Ui {
             identity: meaning::next_identity(),
             readers: Vec::new(),
             spinning: Vec::new(),
+            grouped: 0,
             palette: None,
             sheet: None,
             picker: None,
@@ -2322,8 +2338,81 @@ impl Ui {
     }
 
     /// The box of `id` on its root after the last [`Ui::frame`], in pixels of the screen.
+    ///
+    /// For one that a [`Group`](crate::group::Group) holds, the straight box around what shows.
     pub fn rect(&self, id: ElementId) -> Option<Rect> {
-        self.node(id).map(|node| node.rect)
+        let rect = self.node(id).map(|node| node.rect)?;
+        Some(self.placement(id).map_or(rect, |placed| placed.around(rect)))
+    }
+
+    /// How the groups that hold `id`, its own included, place it on its surface; none for none.
+    pub(crate) fn placement(&self, id: ElementId) -> Option<crate::group::Affine> {
+        if self.grouped == 0 {
+            return None;
+        }
+        let mut placed: Option<crate::group::Affine> = None;
+        let mut at = self.node(id);
+        while let Some(node) = at {
+            if let Some(held) = &node.group {
+                let own = held.group.on(node.rect, self.scale_of(node.id));
+                placed = Some(placed.map_or(own, |inner| own.after(&inner)));
+            }
+            at = node.parent.and_then(|parent| self.node(parent));
+        }
+        placed
+    }
+
+    /// What shows of the box of `id` on its surface, cut by what holds it, in the straight box around
+    /// it.
+    pub(crate) fn shown_box(&self, id: ElementId) -> Rect {
+        let Some(node) = self.node(id) else {
+            return Rect::default();
+        };
+        let mut shown = crate::layout::intersect(node.clip, node.rect);
+        let mut at = Some(node).filter(|_| self.grouped > 0);
+        while let Some(node) = at {
+            if let Some(held) = &node.group {
+                let placed = held.group.on(node.rect, self.scale_of(node.id));
+                shown = crate::layout::intersect(held.outer, placed.around(shown));
+            }
+            at = node.parent.and_then(|parent| self.node(parent));
+        }
+        shown
+    }
+
+    /// The point `x` and `y` of the surface where `id` was laid out; none where its groups flatten
+    /// it.
+    pub(crate) fn point_at(&self, id: ElementId, x: f32, y: f32) -> Option<[f32; 2]> {
+        match self.placement(id) {
+            Some(placed) => Some(placed.inverse()?.apply([x, y])),
+            None => Some([x, y]),
+        }
+    }
+
+    /// Places `id` and what it holds as one, or straight again for `None`, without laying out nor
+    /// drawing anything of it again: what a program does at each frame of a move. A build that
+    /// gives the element another group replaces it.
+    pub fn set_group(&mut self, id: ElementId, group: Option<crate::group::Group>) {
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        let before = node.group.as_deref().map(|held| held.group);
+        if before == group {
+            return;
+        }
+        // What cuts it, and whether a shape cuts what it holds, is settled as it is placed.
+        let relaid = before.map(|group| group.shape.is_some()) != group.map(|g| g.shape.is_some());
+        let outer = node.group.as_ref().map_or(node.clip, |held| held.outer);
+        node.group = group.map(|group| Box::new(crate::group::Placed { group, outer }));
+        let drawn_on = node.drawn_on;
+        self.grouped += usize::from(group.is_some());
+        self.grouped -= usize::from(before.is_some());
+        if relaid {
+            self.mark_layout(id);
+        }
+        self.moved(drawn_on);
+        self.changed_on(drawn_on);
+        self.mark_place_below(id);
     }
 
     /// The style of `id` after the last [`Ui::frame`]: the rules' that select it, and its
@@ -2703,6 +2792,7 @@ impl Ui {
             self.queue(Some(id), crate::action::ActionKind::Committed(value));
         }
         self.unmount(id, &mut node);
+        self.grouped -= usize::from(node.group.is_some());
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
         self.guard_given(id, None);
@@ -3377,6 +3467,7 @@ impl Node {
             root: None,
             drawn_on,
             seat: Seat::FIRST,
+            group: None,
             built: None,
             rebuild: false,
             owner: None,
@@ -3627,11 +3718,15 @@ impl<'a> Children<'a> {
                         || node.element.tooltip != element.tooltip
                         || node.element.placeholder != element.placeholder;
                     let runs = node.element.runs != element.runs;
+                    let group = (node.element.group != element.group).then_some(element.group);
                     let before = self.ui.asked_by(&self.ui.node(id).expect("kept").element);
                     let guard = self.ui.asked_by(&element);
                     self.ui.node_mut(id).expect("kept").element = element;
                     if guard != before {
                         self.ui.guard_given(id, guard);
+                    }
+                    if let Some(group) = group {
+                        self.ui.set_group(id, group);
                     }
                     if runs {
                         self.ui.grey_as_its_action(id);
@@ -3674,7 +3769,9 @@ impl<'a> Children<'a> {
                 node.seat = seat;
                 node.parent = Some(self.parent);
                 node.owner = Some(self.owner);
+                let group = node.element.group;
                 let id = self.ui.insert(node);
+                self.ui.set_group(id, group);
                 self.ui.restyled.push(id);
                 id
             }

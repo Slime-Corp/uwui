@@ -49,12 +49,18 @@ const ITEM_SIZE: u64 = 9 * WORD_SIZE;
 /// size, whether colors are encoded, where the transforms start, and the window's edges and radii.
 const FRAME_SIZE: u64 = 48;
 
-/// The transforms of the plane that items name, after the items in the store, two words each:
-/// the identity alone until uwui's first stage (`docs/debt.md`).
-const TRANSFORMS: [[f32; 8]; 1] = [[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]];
+/// The transforms of the plane that items name, after the items in the store, five words each: the
+/// two rows of the placement, the shape that cuts its items before it, that shape's radii, and the
+/// box that cuts them after it. The first is the identity, whose cuts the shader does not read.
+type Transform = [f32; 20];
 
-/// The bytes of the transforms in the store.
-const TRANSFORMS_SIZE: u64 = TRANSFORMS.len() as u64 * 2 * WORD_SIZE;
+const IDENTITY: Transform = [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    0.0,
+];
+
+/// The bytes of a transform in the store.
+const TRANSFORM_SIZE: u64 = 5 * WORD_SIZE;
 
 /// The width of the store's texture, in texels: the largest texture that every WebGL2 device
 /// makes. `read_texture.wgsl`'s `STORE_ROW`.
@@ -260,6 +266,9 @@ pub struct Canvas {
     /// The window that the items added since [`Canvas::draw_window`], or
     /// [`Canvas::keep_within`], lie within: its edges and its corners' radii.
     window: Option<([f32; 4], [f32; 4])>,
+    /// The transforms added, the first named 1, and that of the items added now.
+    transforms: Vec<Transform>,
+    placed_by: u32,
 }
 
 /// An item as the shader reads it.
@@ -539,6 +548,35 @@ impl Canvas {
         self.items.len()
     }
 
+    /// Adds a transform, which places what is cut by `shape`, a box and its corners' radii, then
+    /// cuts it by `outer`: `[x y]` goes to `[by0 x + by1 y + to0, by2 x + by3 y + to1]`.
+    pub fn add_transform(
+        &mut self,
+        by: [f32; 4],
+        to: [f32; 2],
+        shape: Option<(PixelRect, Radii)>,
+        outer: Option<PixelRect>,
+    ) {
+        let [a, b, c, d] = by;
+        let (edges, corners) = shape.map_or((NO_CLIP, [0.0; 4]), |(rect, corners)| {
+            (rect.edges(), radii(corners, rect))
+        });
+        // What is kept within a window is cut by it once placed.
+        let outer = self
+            .window
+            .map_or(clip(outer), |(window, _)| intersect(clip(outer), window));
+        let mut transform = [a, b, to[0], 0.0, c, d, to[1], 0.0].to_vec();
+        transform.extend(edges.into_iter().chain(corners).chain(outer));
+        self.transforms
+            .push(transform.try_into().expect("twenty values"));
+    }
+
+    /// Has the items added from now on placed by the transform `index`, the first added being 1;
+    /// 0 for none.
+    pub fn place_by(&mut self, index: usize) {
+        self.placed_by = u32::try_from(index).expect("fewer than 2³² transforms");
+    }
+
     /// Whether it draws nothing: no item, and no window's clear.
     pub fn is_empty(&self) -> bool {
         self.items.is_empty() && self.clear.is_none()
@@ -548,8 +586,16 @@ impl Canvas {
     /// that is empty, and it is left out. An image's coordinates follow its quad's edges.
     fn push(&mut self, mut item: Item, image: Option<ImageId>) {
         if let Some((window, _)) = self.window {
-            item.clip = intersect(item.clip, window);
+            if self.placed_by == 0 {
+                item.clip = intersect(item.clip, window);
+            }
             item.kind[3] = MASKED;
+        }
+        item.kind[1] = self.placed_by;
+        if self.placed_by > 0 && matches!(item.kind[0], BOX | GRADIENT) {
+            // Its edges, no longer along the pixels', are drawn past it.
+            let [left, top, right, bottom] = item.quad;
+            item.quad = [left - 1.0, top - 1.0, right + 1.0, bottom + 1.0];
         }
         let [left, top, right, bottom] = item.quad;
         if !(item.clip[0] < item.clip[2] && item.clip[1] < item.clip[3]) {
@@ -996,7 +1042,7 @@ impl CanvasRenderer {
             ItemStore::Texture => {
                 let rows = device.limits().max_texture_dimension_2d;
                 let words = u64::from(STORE_ROW) * u64::from(rows);
-                let items = (words - TRANSFORMS_SIZE / WORD_SIZE) / (ITEM_SIZE / WORD_SIZE);
+                let items = (words - TRANSFORM_SIZE / WORD_SIZE) / (ITEM_SIZE / WORD_SIZE);
                 let items = usize::try_from(items).unwrap_or(usize::MAX);
                 (Store::Texture(None, rows), items.min(MAX_CANVAS_ITEMS))
             }
@@ -1195,7 +1241,7 @@ impl CanvasRenderer {
             )?);
         }
         let encode = encodes(self.format);
-        let written = store_bytes(&canvas.items[..count], encode);
+        let written = store_bytes(&canvas.items[..count], &canvas.transforms, encode);
         if !self.store.write(context, &written)? {
             return Ok(CanvasStats {
                 left_out,
@@ -1798,8 +1844,9 @@ fn encodes(format: wgpu::TextureFormat) -> bool {
 
 /// The store's bytes, as the shader reads them, little-endian: `items`, their colors mixed as the
 /// target mixes them ([`mixed`]), sRGB-encoded if `encode`, then the transforms.
-fn store_bytes(items: &[Item], encode: bool) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(items.len() * ITEM_SIZE as usize + TRANSFORMS_SIZE as usize);
+fn store_bytes(items: &[Item], transforms: &[Transform], encode: bool) -> Vec<u8> {
+    let after = (transforms.len() + 1) * TRANSFORM_SIZE as usize;
+    let mut bytes = Vec::with_capacity(items.len() * ITEM_SIZE as usize + after);
     // Items in a row often share their colors, as the glyphs of a text do: each is mixed once.
     let mut last = [([f32::NAN; 4], [0.0; 4]); 2];
     let mut mix = |color: [f32; 4], slot: usize| {
@@ -1843,7 +1890,8 @@ fn store_bytes(items: &[Item], encode: bool) -> Vec<u8> {
         }
         bytes.extend_from_slice(&laid_out);
     }
-    push_f32s(&mut bytes, TRANSFORMS.as_flattened());
+    push_f32s(&mut bytes, &IDENTITY);
+    push_f32s(&mut bytes, transforms.as_flattened());
     bytes
 }
 
@@ -1861,7 +1909,7 @@ mod tests {
     /// The parts of the store's texture that `items` and the transforms fill: (first word, first
     /// row, width, height) of each.
     fn parts(items: usize) -> Vec<(usize, u32, u32, u32)> {
-        let length = items * ITEM_SIZE as usize + TRANSFORMS_SIZE as usize;
+        let length = items * ITEM_SIZE as usize + TRANSFORM_SIZE as usize;
         rows(length)
             .map(|part| {
                 (
@@ -1876,13 +1924,12 @@ mod tests {
 
     #[test]
     fn the_store_s_bytes_fill_whole_rows_then_the_start_of_one() {
-        // 9 words an item and 2 of transforms: 227 items within a row's 2048 words.
-        assert_eq!(parts(0), [(0, 0, 2, 1)]);
-        assert_eq!(parts(227), [(0, 0, 2045, 1)]);
+        // 9 words an item and 5 of the identity: 227 items within a row's 2048 words.
+        assert_eq!(parts(0), [(0, 0, 5, 1)]);
+        assert_eq!(parts(227), [(0, 0, 2048, 1)]);
         // A row whole, then the start of the next.
-        assert_eq!(parts(300), [(0, 0, 2048, 1), (2048, 1, 654, 1)]);
-        // Rows whole and nothing more: 910 items and the transforms are 8192 words.
-        assert_eq!(parts(910), [(0, 0, 2048, 4)]);
-        assert_eq!(parts(911), [(0, 0, 2048, 4), (8192, 4, 9, 1)]);
+        assert_eq!(parts(300), [(0, 0, 2048, 1), (2048, 1, 657, 1)]);
+        // Rows whole and nothing more: 227 items and the identity are 2048 words.
+        assert_eq!(parts(228), [(0, 0, 2048, 1), (2048, 1, 9, 1)]);
     }
 }

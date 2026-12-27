@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use crate::Rect;
 use crate::display::{
-    BoxPrimitive, DisplayList, ImagePrimitive, Primitive, ShadowPrimitive, TextPrimitive, snap,
+    BoxPrimitive, DisplayList, ImagePrimitive, PlacedGroup, Primitive, ShadowPrimitive,
+    TextPrimitive, TransformId, snap,
 };
 use crate::host::WindowButton;
 use crate::style::{Display, PaintStyle};
@@ -253,6 +254,17 @@ pub(crate) fn box_primitives(
     }
 }
 
+/// What the walk does of an element.
+#[derive(Clone, Copy)]
+enum Step {
+    /// Draws it, then goes to its children.
+    Enter,
+    /// Draws its scroll bars, over its children.
+    Bars,
+    /// Leaves its group.
+    Leave(TransformId),
+}
+
 /// Adds to `list` what `root` and the elements below it draw, each before its children, those not
 /// laid out left out, and what a clip hides whole, whose glyphs the renderer would look up for
 /// nothing; a box that scrolls and a list, their scroll bars after their children, over
@@ -281,21 +293,28 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
     // An element entered, its own then its children's, or left, what it draws over them; with the
     // opacity of its ancestors and its own.
     let mut visited = 0;
-    let mut push = |primitive: &Primitive, opacity: f32, clip: Option<Rect>| {
+    let push = |list: &mut DisplayList, primitive: &Primitive, opacity: f32, clip: Option<Rect>| {
         // Asked before the whole pixels that it is placed on, which its edges rounded outward hold.
         if !clip.is_some_and(|clip| primitive.hidden_by(clip)) {
             list.push(primitive.clone().snapped().faded(opacity), clip);
         }
     };
-    let mut stack = vec![(root, true, 1.0_f32)];
-    while let Some((id, entered, opacity)) = stack.pop() {
+    // How the groups entered place what they hold, the last within those before.
+    let mut within: Vec<PlacedGroup> = Vec::new();
+    let mut stack = vec![(root, Step::Enter, 1.0_f32)];
+    while let Some((id, step, opacity)) = stack.pop() {
+        if let Step::Leave(before) = step {
+            within.pop();
+            list.leave_group(before);
+            continue;
+        }
         let Some(node) = ui.node(id) else {
             continue;
         };
         let clip = node.clip.map(snap);
-        if !entered {
+        if matches!(step, Step::Bars) {
             for primitive in ui.bar_primitives(id) {
-                push(&primitive, opacity, clip);
+                push(list, &primitive, opacity, clip);
             }
             continue;
         }
@@ -304,12 +323,36 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
             continue;
         }
         let opacity = opacity * node.style.paint.opacity.clamp(0.0, 1.0);
+        if let Some(held) = &node.group {
+            let scale = ui.scale_of(id);
+            let own = held.group.on(node.rect, scale);
+            let radii = |radii: [f32; 4]| radii.map(|radius| radius * scale);
+            // An item is cut by one shape: within another group, that one's is cut by the straight
+            // box around it, until the drawing has layers.
+            let (placed, outer) = match within.last() {
+                Some(about) => {
+                    let cut = about.shape.map(|(shape, _)| shape);
+                    let cut = held.outer.map(|outer| crate::layout::intersect(cut, outer)).or(cut);
+                    let cut = cut.map(|cut| about.placed.around(cut));
+                    let outer = cut.map(|cut| crate::layout::intersect(about.outer, cut));
+                    (about.placed.after(&own), outer.or(about.outer))
+                }
+                None => (own, held.outer),
+            };
+            let group = PlacedGroup {
+                placed,
+                shape: held.group.shape.map(|corners| (node.rect, radii(corners))),
+                outer: outer.map(snap),
+            };
+            within.push(group);
+            stack.push((id, Step::Leave(list.enter_group(Some(group))), opacity));
+        }
         for (primitive, own) in &node.primitives {
             let clip = match own {
                 Some(own) => Some(snap(crate::layout::intersect(node.clip, *own))),
                 None => clip,
             };
-            push(primitive, opacity, clip);
+            push(list, primitive, opacity, clip);
         }
         if let Some(living) = &node.living {
             let [x, y] = [node.rect.x, node.rect.y];
@@ -321,17 +364,17 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
                     ))),
                     None => clip,
                 };
-                push(&primitive.clone().moved([x, y]), opacity, clip);
+                push(list, &primitive.clone().moved([x, y]), opacity, clip);
             }
         }
         if matches!(node.element.kind, Kind::Scroll) || ui.lays_rows(id) {
-            stack.push((id, false, opacity));
+            stack.push((id, Step::Bars, opacity));
         }
         stack.extend(
             node.children
                 .iter()
                 .rev()
-                .map(|&child| (child, true, opacity)),
+                .map(|&child| (child, Step::Enter, opacity)),
         );
     }
     visited

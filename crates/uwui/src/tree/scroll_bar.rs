@@ -120,6 +120,7 @@ impl Ui {
         y: f32,
     ) -> Option<(ElementId, Bar)> {
         while let Some(id) = at {
+            let [x, y] = self.point_at(id, x, y)?;
             if let Some(bar) = self
                 .scroll_bars(id)
                 .find(|bar| super::interact::inside(bar.track, x, y))
@@ -134,6 +135,7 @@ impl Ui {
     /// The pointer pressed on `bar` of `id` at `x` and `y`: on its thumb, the pointer holds it,
     /// which a move drags; on its track, the content pages towards the pointer by what shows of it.
     pub(crate) fn press_bar(&mut self, id: ElementId, bar: Bar, x: f32, y: f32) {
+        let [x, y] = self.point_at(id, x, y).unwrap_or([x, y]);
         let at = if bar.axis == 1 { y } else { x };
         let (start, length) = if bar.axis == 1 {
             (bar.thumb.y, bar.thumb.height)

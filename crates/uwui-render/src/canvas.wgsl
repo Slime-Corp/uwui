@@ -23,7 +23,8 @@ struct Frame {
 
 // The store: what `Canvas` in `canvas.rs` writes, as words of four 32-bit values, floats as their
 // bits. Each item is nine words, the item `i`'s field `f` the word `9 i + f`; the transforms follow
-// the items, two words each. `word(at)`, the one function that reads it, is appended to this source
+// the items, five words each: the two rows of the placement, the shape that cuts its items before it,
+// that shape's radii, and the box that cuts them after it. `word(at)`, the one function that reads it, is appended to this source
 // by `canvas.rs`, as the device allows: from a storage buffer (`read_buffer.wgsl`) or from a
 // texture (`read_texture.wgsl`), as `docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md`
 // decides. Each stage reads the fields that the item's kind needs, and no other.
@@ -102,7 +103,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32) -> VertexOutput {
     );
     let corner = corners[vertex % 6u];
     let point = mix(quad.xy, quad.zw, corner);
-    let at = frame.transforms + kind.y * 2u;
+    let at = frame.transforms + kind.y * 5u;
     let transform_x = bitcast<vec4<f32>>(word(at));
     let transform_y = bitcast<vec4<f32>>(word(at + 1u));
     let placed = vec2<f32>(
@@ -175,14 +176,31 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     );
     var clipped = clip.x * clip.y;
     let kind = word(index * ITEM_WORDS + KIND);
+    var shown = p;
+    if kind.y != 0u {
+        let at = frame.transforms + kind.y * 5u;
+        shown = in.position.xy;
+        let outer = bitcast<vec4<f32>>(word(at + 4u));
+        let kept = clamp(
+            min(outer.zw, shown + 0.5) - max(outer.xy, shown - 0.5),
+            vec2<f32>(0.0),
+            vec2<f32>(1.0),
+        );
+        let shape = bitcast<vec4<f32>>(word(at + 2u));
+        clipped *= kept.x * kept.y;
+        if shape.x > -1e30 {
+            clipped *= coverage(rounded_box(p, shape, bitcast<vec4<f32>>(word(at + 3u))));
+        }
+    }
     if kind.w == MASKED {
         // Within the window's rounded corners: the distance to them is worked out in the squares
         // of its corners alone.
         let w = frame.window;
         let r = frame.window_radii;
         let reach = max(max(r.x, r.y), max(r.z, r.w));
-        if (p.x < w.x + reach || p.x > w.z - reach) && (p.y < w.y + reach || p.y > w.w - reach) {
-            clipped *= coverage(rounded_box(p, w, r));
+        let s = shown;
+        if (s.x < w.x + reach || s.x > w.z - reach) && (s.y < w.y + reach || s.y > w.w - reach) {
+            clipped *= coverage(rounded_box(s, w, r));
         }
     }
     var color = vec4<f32>(0.0);

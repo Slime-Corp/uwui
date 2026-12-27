@@ -594,7 +594,7 @@ impl Ui {
                 continue;
             };
             let anchored = held.anchored;
-            let Some(rect) = self.node(held.layer.place.anchor()).map(|node| node.rect) else {
+            let Some(rect) = self.rect(held.layer.place.anchor()) else {
                 continue;
             };
             if rect != anchored {
@@ -617,7 +617,7 @@ impl Ui {
         let scale = settings.scale;
         let size = [node.layout.size.width, node.layout.size.height];
         let place = held.layer.place;
-        let anchor = self.node(place.anchor())?.rect;
+        let anchor = self.rect(place.anchor())?;
         // Within the window's rect, which every layer lies within, a submenu too; one at a point,
         // or floating, within the content area, below the bar of the window's frame.
         let bounds = self.window_rect(node.drawn_on).scaled(scale);

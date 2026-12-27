@@ -196,12 +196,21 @@ impl UiRenderer {
         } else if let Some((rect, radii)) = list.within() {
             canvas.keep_within(pixel_rect(rect), radii);
         }
+        for group in list.groups() {
+            canvas.add_transform(
+                group.placed.by,
+                group.placed.to,
+                group.shape.map(|(rect, radii)| (pixel_rect(rect), radii)),
+                group.outer.map(pixel_rect),
+            );
+        }
         let mut given = HashMap::new();
         let mut places = places.into_iter();
         let (mut glyphs, mut missing_images) = (0, 0);
         let page_side = ATLAS_PAGE_SIZE as f32;
         for item in list.items() {
             let clip = item.clip.map(pixel_rect);
+            canvas.place_by(item.transform.index());
             match &item.primitive {
                 Primitive::Box(shape) => canvas.draw_box(&CanvasBox {
                     rect: pixel_rect(shape.rect),
