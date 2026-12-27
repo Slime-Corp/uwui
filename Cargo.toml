@@ -1,0 +1,33 @@
+[package]
+name = "wgpu-cost-trial"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+with-wgpu = ["dep:wgpu", "dep:pollster"]
+with-ash = ["dep:ash"]
+
+[dependencies]
+libc = "0.2"
+ash = { version = "0.38", optional = true }
+pollster = { version = "1.0.1", optional = true }
+wgpu = { version = "30.0.1", optional = true, default-features = false, features = ["std", "parking_lot", "vulkan", "wgsl"] }
+
+[build-dependencies]
+naga = { version = "30", features = ["wgsl-in", "spv-out"] }
+
+[[bin]]
+name = "with-wgpu"
+required-features = ["with-wgpu"]
+
+[[bin]]
+name = "with-ash"
+required-features = ["with-ash"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[workspace]
