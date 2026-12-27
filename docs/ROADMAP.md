@@ -2,7 +2,7 @@
 
 uwui's direction: what it is, the quality bar it is held to, the decisions still open, and its
 stages. Its code still lives in [SlimeEngine](https://github.com/HoneySlatt/SlimeEngine), in
-`crates/uwui` and `crates/uwui-render`, until SlimeEngine's Stage 6d moves it here
+`crates/uwui` and its other `crates/uwui-*`, until SlimeEngine's Stage 6d moves it here
 ([ADR-0194](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0194-stage-6d-uwui-leaving-the-engine.md)).
 Until then, uwui's decisions are SlimeEngine's ADRs, linked below by their numbers.
 What works today, platform by platform, is in [`platforms.md`](platforms.md).
@@ -672,7 +672,8 @@ core frozen.
   checked; the audit.
 
 **Exit.** Opium's desktop runs on uwui at least as well as today; no program asked a break of the core for
-four weeks after that; the core, the crate `uwui`, then keeps semantic versioning: elements and their contract,
+four weeks after that; the core, the crates `uwui` and `uwui-types`
+([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)), then keeps semantic versioning: elements and their contract,
 state, tasks, text, styles, focus and input, motion, roots and clocks, meaning. The renderer, the hosts
 and the components keep versions of their own.
 
