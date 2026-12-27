@@ -90,6 +90,8 @@ pub(crate) struct Runtime {
     writes: Cell<u64>,
     /// How many were, as the task that runs began; none outside one.
     began: Cell<Option<u64>>,
+    /// How many were, as the person last typed.
+    typed: Cell<u64>,
     /// The least trusted cause of what was written, or made to wait, since what waits last ran.
     written: Cell<Option<Origin>>,
     /// The same, since the last frame.
@@ -188,6 +190,7 @@ impl Signals {
             cause: Cell::new(Origin::Program),
             writes: Cell::new(0),
             began: Cell::new(None),
+            typed: Cell::new(0),
             written: Cell::new(None),
             lately: Cell::new(None),
             causes: Cell::new(true),
@@ -926,6 +929,9 @@ impl Runtime {
                 continue;
             };
             polled = true;
+            // What comes after the person typed again answers them no more.
+            let late = cause == Origin::Person && self.typed.get() > began;
+            let cause = if late { Origin::Program } else { cause };
             self.turn_to(cause, ui);
             let outer = Put::new(&self.owner, owner);
             let before = Put::new(&self.cause, cause);
@@ -1359,6 +1365,16 @@ pub(crate) fn lately(forget: bool) -> Option<Origin> {
         let lately = &runtime.as_ref()?.lately;
         if forget { lately.take() } else { lately.get() }
     })
+}
+
+/// The person types: what they started before is late from now on.
+pub(crate) fn person_types() {
+    CURRENT.with(|current| {
+        if let Some(runtime) = current.borrow().as_ref() {
+            runtime.writes.set(runtime.writes.get() + 1);
+            runtime.typed.set(runtime.writes.get());
+        }
+    });
 }
 
 /// The binding that runs now, if one does.

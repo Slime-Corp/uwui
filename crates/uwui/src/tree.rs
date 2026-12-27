@@ -2518,8 +2518,7 @@ impl Ui {
         if self.interaction.is_removed(t) {
             return (DisplayList::default(), FrameStats::default());
         }
-        self.interaction.lately = None;
-        crate::signals::lately(true);
+        self.interaction.drawn = true;
         let mut stats = FrameStats {
             built: std::mem::take(&mut self.built),
             elements: self.len(),

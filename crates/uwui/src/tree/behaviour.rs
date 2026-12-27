@@ -543,6 +543,7 @@ impl Ui {
         if text && !presses && (taken || version(self) != before) {
             let t = self.input_target(id);
             self.interaction.of_mut(t).typed_at = Some(self.now);
+            crate::signals::person_types();
         }
         taken
     }
@@ -820,6 +821,14 @@ impl Ui {
                 self.settle_rows(id);
             }
             self.settle_measure(id);
+        }
+    }
+
+    /// The program refuses what the person gave `id`, or does not keep it: `id` shows again what the
+    /// program gives it, though that did not change.
+    pub fn refuse(&mut self, id: ElementId) {
+        if self.node(id).is_some_and(|node| node.living.is_some()) {
+            self.give_behaviour(id, false);
         }
     }
 

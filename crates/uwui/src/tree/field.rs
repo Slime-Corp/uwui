@@ -817,6 +817,7 @@ impl Ui {
                 _ => return true,
             };
             self.behaviour_edit(focus, By::Method, &edit);
+            crate::signals::person_types();
             if matches!(ime, Ime::Commit(text) if !text.is_empty()) {
                 self.interaction.of_mut(t).typed_at = (!self.half_typed(t)).then_some(self.now);
             }

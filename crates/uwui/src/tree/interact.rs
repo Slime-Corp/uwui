@@ -62,6 +62,8 @@ pub(super) struct Interaction {
     pub(super) named: bool,
     /// The least trusted origin of the actions that the program took since the last frame.
     pub(super) lately: Option<Origin>,
+    /// Whether a frame was made since.
+    pub(super) drawn: bool,
     /// The actions that the program declares, which the shortcuts, the palette and what names an
     /// action run.
     pub(super) actions_declared: Arc<Actions>,
@@ -1455,6 +1457,11 @@ impl Ui {
     pub fn take_actions(&mut self) -> Vec<Action> {
         self.drop_palette_actions();
         self.settle_picker_actions();
+        // A turn of the program's: what it hears now, and until it hears again after a frame.
+        if std::mem::take(&mut self.interaction.drawn) {
+            self.interaction.lately = None;
+            crate::signals::lately(true);
+        }
         let actions = std::mem::take(&mut self.interaction.actions);
         for action in &actions {
             let before = self.interaction.lately;
@@ -1542,7 +1549,10 @@ impl Ui {
         }
         // Nor does it take the focus from a field that the person is typing in: what it holds would be
         // committed half typed, and the keys that follow would go elsewhere.
-        if self.acting().is_agent() && self.interaction.of(t).focus != id && self.typing_by(t) {
+        if self.acting() != Origin::Person
+            && self.interaction.of(t).focus != id
+            && self.typing_by(t)
+        {
             return;
         }
         // An agent never takes the focus from a person's root.

@@ -860,6 +860,8 @@ fn a_text_of_a_sync_s_given_by_a_host_s_plain_build_waits_for_the_person() {
     app.ui.set_focus(Some(app.id("field")));
     app.typed("x");
     app.after(FRAME);
+    // The program's next turn, where it hears nothing.
+    app.ui.take_actions();
     let (root, ui) = (app.root, &mut app.ui);
     app.signals.enter(|| {
         ui.build(root, 1000, |children| {
@@ -1776,4 +1778,136 @@ fn the_trials_tell_the_person_from_an_agent() {
     app.after(FRAME);
     assert_eq!(*heard.borrow(), [Origin::Program, AGENT]);
     assert_eq!(next_key(&mut app), NOTHING);
+}
+
+// What a person is typing, and what comes meanwhile.
+
+/// A field whose text is a signal's, by a binding, as a program that keeps its state in signals.
+fn with_draft(first: &str) -> (App, Signal<String>, ElementId) {
+    let mut app = App::new(|children| {
+        let holder = Element::container().style(sized);
+        children.add("holder", holder, |_| {});
+    });
+    let draft = app.signal(first.to_owned());
+    let holder = app.id("holder");
+    app.signals.enter(|| {
+        let mut revision = 0;
+        signals::effect(move |ui| {
+            revision += 1;
+            let text = draft.get();
+            ui.build(holder, revision, |children| {
+                children.add("field", field::text_field(text).style(sized), |_| {});
+            });
+        });
+    });
+    app.after(FRAME);
+    let field = app.id("holder/field");
+    app.ui.set_focus(Some(field));
+    (app, draft, field)
+}
+
+/// A message sent: the program empties its field once the server has answered, when the person has begun
+/// the next one.
+#[test]
+fn a_late_answer_to_the_person_s_own_act_waits_for_what_they_typed_since() {
+    for (types_since, expected) in [(false, ""), (true, "hello next")] {
+        let (mut app, draft, field) = with_draft("hello");
+        let share = app.id("share");
+        app.signals.enter(|| {
+            signals::on_press(share, move |_| {
+                signals::spawn(async move {
+                    signals::sleep(Duration::from_millis(200)).await;
+                    draft.set(String::new());
+                });
+            });
+        });
+        app.press(Origin::Person, "share");
+        app.after(FRAME);
+        if types_since {
+            app.typed(" next");
+        }
+        app.after(Duration::from_millis(300));
+        app.after(FRAME);
+        assert_eq!(app.ui.field_text(field), Some(expected), "{types_since}");
+    }
+}
+
+/// A name already taken: the program keeps the one that it has.
+#[test]
+fn a_value_that_the_program_refuses_leaves_the_field() {
+    let (mut app, draft, field) = with_draft("Lamp");
+    app.signals.enter(|| {
+        signals::on_action(field, move |ui, action| {
+            if let ActionKind::Committed(_) = action.kind {
+                draft.set("Lamp".to_owned());
+                ui.refuse(field);
+            }
+        });
+    });
+    app.typed("x");
+    app.key(Pressed::Named(NamedKey::Enter), Some("\r"));
+    app.after(FRAME);
+    app.after(FRAME);
+    assert_eq!(app.ui.field_text(field), Some("Lamp"));
+}
+
+/// A dialog that a sync opens while the person types.
+#[test]
+fn a_dialog_of_the_program_s_takes_no_focus_from_what_the_person_types() {
+    for typing in [false, true] {
+        let (mut app, _, field) = with_draft("one");
+        let open = app.signal(false);
+        app.signals.enter(|| dialog(open));
+        if typing {
+            app.typed("x");
+        }
+        app.after(FRAME);
+        app.signals.caused_by(Origin::Program, || open.set(true));
+        app.after(FRAME);
+        app.after(FRAME);
+        assert_eq!(app.ui.focus() == Some(field), typing);
+    }
+}
+
+/// An agent's press is heard, another window draws, then this one's dialog is built.
+#[test]
+fn who_was_heard_is_kept_though_another_window_draws_first() {
+    const OTHER: TargetId = TargetId(1);
+    let mut app = App::new(|_| {});
+    let size = TargetSize::new([200, 200], 1.0).expect("a size");
+    app.ui.set_target_size(OTHER, size);
+    app.press(AGENT, "share");
+    let heard = app.ui.take_actions();
+    assert_eq!(heard.len(), 1);
+    app.ui.frame(OTHER);
+    app.ui.build(app.root, 1000, |children| {
+        children.add("knob", knob(), |_| {});
+        children.add("share", button("Share").style(sized), |_| {});
+        children.layer("dialog", Opens::top(20.0).focus(), |dialog| {
+            dialog.add("send", button("Send").style(sized), |_| {});
+        });
+    });
+    app.after(FRAME);
+    assert_eq!(next_key(&mut app), NOTHING);
+}
+
+/// The person ticks one line of a list that an agent wrote: the whole list is then theirs.
+#[test]
+fn limit_a_list_that_the_person_touches_in_place_becomes_theirs_whole() {
+    let (mut app, open) = with_dialog(|_| {});
+    let notes = app.signal(Vec::<(&str, bool)>::new());
+    app.signals.caused_by(AGENT, || {
+        notes.update(|notes| notes.extend([("send?", false), ("milk", false)]));
+    });
+    app.after(FRAME);
+    app.signals
+        .caused_by(Origin::Person, || notes.update(|notes| notes[1].1 = true));
+    app.after(FRAME);
+    app.signals.caused_by(Origin::Program, || {
+        if notes.with(|notes| notes.iter().any(|note| note.0 == "send?")) {
+            open.set(true);
+        }
+    });
+    app.after(FRAME);
+    assert_eq!(next_key(&mut app), THEIRS);
 }
