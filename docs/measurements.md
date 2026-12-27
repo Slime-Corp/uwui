@@ -2934,10 +2934,14 @@ Each row as tall as its content, 50 built; the same frame, medians of 400, A and
 | Still | 0.119, 0.121 ms |
 | Scrolled by 30 pixels | 0.232, 0.241 ms |
 | Scrolled by a screen | 0.485, 0.521 ms |
-| All chosen, Ctrl+A | 15.3, 15.2 ms |
-| From the first to the last chosen, Shift+End | 25.3, 26.1 ms |
+| From the first to the last chosen, Shift+End | 28.8, 27.3 ms |
+| All chosen, Ctrl+A | 0.77, 0.62 ms |
 
-The two gestures pass the budget by ten times and more, once each: the selection is a set of keys, filled one by one.
+The two gestures were measured again at
+[`609b55f3`](https://github.com/Slime-Corp/SlimeEngine/commit/609b55f3), the processor under 10 % before and 17 %
+after at most, but a load average of 22 to 49 from other work: not fully quiet. Before it, the selection was a set of keys alone: all chosen took
+15.3 and 15.2 ms, from the first to the last 25.3 and 26.1. *All but these keys* makes the first a word; the
+second still fills a set one key at a time, and passes the budget by over twenty times, once.
 
 ### On the lowest machine
 

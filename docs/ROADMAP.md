@@ -374,9 +374,12 @@ the tree and the renderer, and styles.
 **Goal.** A person or an agent writes an application, and a component of its own, more easily than with
 GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngine's M6d.10b.
 
-- The element's contract that E1 designs: a widget that a program writes can do all that uwui's own can;
+- The element's contract that E1 designed
+  ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)
+  to [ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md)): a widget that a program writes can do all that uwui's own can;
   uwui's own widgets moved onto it. An item's state follows its key; a change draws again only what it touches.
-  The contract leaves room to keep the display list across frames, which E1's figures say whether to build.
+  The contract leaves room to keep the display list across frames: on a large still tree, what is sent again
+  unchanged is some half to nearly two thirds of a frame ([figures](measurements.md#an-indicator-that-moves)).
 - An application started in one call, `uwui::run`, under an attribute that writes each platform's entry,
   from the one crate that an application names, its *facade*; the engine and libraries of components
   name the core. Each root given its target and its look, replaced while it runs with its state kept;
@@ -486,7 +489,7 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at SlimeEngi
 
 **Exit.** "Hello, World!" and Slatty's library, written on it, take no more lines nor concepts than with
 GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; no widget of uwui's is left on the old way; one value changed in an
-inspector written on uwui alone draws one element again, the items sent to the GPU within the number that E1 writes; Stage 2's
+inspector written on uwui alone draws one element again, the items sent to the GPU within the bound of [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md), one for each box, shadow, gradient, image and glyph that shows; Stage 2's
 budgets are written.
 
 ### Stage 4: Pluto on the desktop

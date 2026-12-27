@@ -19,20 +19,22 @@ What is being worked on now. Direction beyond it: [`ROADMAP.md`](ROADMAP.md).
   to [ADR-0357](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md);
   their order on 2026-12-27, Pluto on its three platforms before SlimeEngine's editor and Yuna:
   [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md).
-- SlimeEngine's E1, the element's contract, designed before M6d.10a2 on a prototype thrown away and
-  cut in three
+- Done: SlimeEngine's E1, the element's contract, designed on a prototype thrown away and cut in three
   ([ADR-0388](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0388-e1-cut-in-three-centred-on-what-is-wrong-today-speed-measured-only.md)),
-  writes here too. Done, by E1a: what others do, in the
+  and decided by the owner on 2026-12-27, for Stage 1 to build, but what the roadmap gives to a later one:
+  [ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)
+  to [ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md).
+  Here: what others do, in the
   [survey](survey-writing-an-application.md#11-what-an-element-is-a-programs-widget-an-items-identity-what-is-drawn-again),
-  and where a frame's time goes, in
-  [`measurements.md`](measurements.md#one-value-of-the-inspector-changed-2026-12-26). Next, by E1b and
-  E1c: the prototype's figures
+  where a frame's time goes, in
+  [`measurements.md`](measurements.md#one-value-of-the-inspector-changed-2026-12-26), and
+  [the prototype's figures](measurements.md#the-elements-contract-on-its-prototype-2026-12-27)
   ([ADR-0294](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0294-the-elements-contract-designed-by-e1-before-m6d10-on-a-prototype-thrown-away.md)).
 - Decided by SlimeEngine's M6d.10a1, for the move: the numbers of its ADRs, its own colour, its
   [platforms](platforms.md), its [budgets](ROADMAP.md#budgets), its compositors, its rules for agents
   ([ADR-0391](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0391-an-adr-that-moves-keeps-its-number-uwuis-own-start-at-5001.md)
   to [ADR-0396](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0396-uwuis-rules-for-agents-its-own-and-short-written-as-its-code-arrives.md)).
-- Then: the crates that leave and their names, at SlimeEngine's M6d.10a2, after E1; then its code, at
+- Then: the crates that leave and their names, at SlimeEngine's M6d.10a2, next; then its code, at
   M6d.11, which keeps the logo already in `logo/` rather than the copy in SlimeEngine's
   `crates/uwui/logo`; then this repository's Stage 1 cut into milestones here, in this file, at M6d.10b
   on E1's figures, before SlimeEngine's audit of Stage 6d
