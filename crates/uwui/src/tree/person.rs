@@ -208,8 +208,10 @@ impl Ui {
     /// and keeps it with what it does at a later frame.
     pub fn as_origin<R>(&mut self, origin: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
         let before = std::mem::replace(&mut self.interaction.origin, origin);
+        let named = std::mem::replace(&mut self.interaction.named, true);
         let done = act(self);
         self.interaction.origin = before;
+        self.interaction.named = named;
         done
     }
 

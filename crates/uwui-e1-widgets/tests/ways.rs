@@ -821,11 +821,11 @@ fn what_the_program_adds_to_a_list_leaves_an_agent_s_entry_the_agent_s() {
     assert_eq!(next_key(&mut app), NOTHING);
 }
 
-// The program's own build, called by its host, that reads the signal: it acts as the person.
+// The program's own build, called by its host: it acts as who was heard since the last frame.
 
 #[test]
-fn limit_a_dialog_declared_by_a_host_s_plain_build_is_the_person_s() {
-    for by in [Origin::Person, AGENT] {
+fn a_dialog_declared_by_a_host_s_plain_build_is_whose_press_asked_it() {
+    for (by, expected) in [(Origin::Person, THEIRS), (AGENT, NOTHING)] {
         let mut app = App::new(|_| {});
         let open = app.signal(false);
         let share = app.id("share");
@@ -847,13 +847,13 @@ fn limit_a_dialog_declared_by_a_host_s_plain_build_is_the_person_s() {
             });
         });
         app.after(FRAME);
-        assert_eq!(next_key(&mut app), THEIRS, "{by:?}");
+        assert_eq!(next_key(&mut app), expected, "{by:?}");
     }
 }
 
 /// Part 4's rule, by the same cause: what a sync gives waits while the person types.
 #[test]
-fn limit_a_text_of_a_sync_s_given_by_a_host_s_plain_build_replaces_what_is_typed() {
+fn a_text_of_a_sync_s_given_by_a_host_s_plain_build_waits_for_the_person() {
     let mut app = App::new(|children| {
         children.add("field", field::text_field("one").style(sized), |_| {});
     });
@@ -872,8 +872,8 @@ fn limit_a_text_of_a_sync_s_given_by_a_host_s_plain_build_replaces_what_is_typed
     let holds = app.ui.field_text(app.id("field")).map(str::to_owned);
     assert_eq!(
         holds.as_deref(),
-        Some("two"),
-        "what the person typed is lost"
+        Some("onex"),
+        "what the person typed stays"
     );
 }
 

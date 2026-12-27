@@ -1973,6 +1973,18 @@ impl Ui {
         if node.built == Some(revision) && !node.rebuild {
             return;
         }
+        // Its host's own: nobody says who asked it, so what was heard and written since the last
+        // frame does; nothing was, the program builds of itself.
+        if !self.interaction.named && crate::signals::binding().is_none() {
+            let heard = [self.interaction.lately, crate::signals::lately(false)];
+            let by = heard
+                .into_iter()
+                .flatten()
+                .reduce(crate::action::Origin::least);
+            return self.as_origin(by.unwrap_or(crate::action::Origin::Program), |ui| {
+                ui.build(parent, revision, build);
+            });
+        }
         self.built += 1;
         let binding = crate::signals::binding();
         let mut children = Children::new(self, parent, parent);
@@ -2506,6 +2518,8 @@ impl Ui {
         if self.interaction.is_removed(t) {
             return (DisplayList::default(), FrameStats::default());
         }
+        self.interaction.lately = None;
+        crate::signals::lately(true);
         let mut stats = FrameStats {
             built: std::mem::take(&mut self.built),
             elements: self.len(),

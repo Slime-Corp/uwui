@@ -92,6 +92,8 @@ pub(crate) struct Runtime {
     began: Cell<Option<u64>>,
     /// The least trusted cause of what was written, or made to wait, since what waits last ran.
     written: Cell<Option<Origin>>,
+    /// The same, since the last frame.
+    lately: Cell<Option<Origin>>,
     /// Whether causes are carried: turned off only to measure what they cost.
     causes: Cell<bool>,
     /// The elements whose reads changed, for their interfaces' next frames.
@@ -187,6 +189,7 @@ impl Signals {
             writes: Cell::new(0),
             began: Cell::new(None),
             written: Cell::new(None),
+            lately: Cell::new(None),
             causes: Cell::new(true),
             told: RefCell::default(),
             handlers: RefCell::default(),
@@ -771,6 +774,8 @@ impl Runtime {
         let least = |before: Origin| before.least(cause);
         self.written
             .set(Some(self.written.get().map_or(cause, least)));
+        self.lately
+            .set(Some(self.lately.get().map_or(cause, least)));
     }
 
     /// `cause` is about to act: what another one left waiting runs first.
@@ -1345,6 +1350,15 @@ pub(crate) fn apart<R>(scope: &mut Option<Scope>, run: impl FnOnce() -> R) -> R 
         runtime.dispose(before);
     }
     done
+}
+
+/// The least trusted cause of what was written in the thread's graph since the last frame.
+pub(crate) fn lately(forget: bool) -> Option<Origin> {
+    CURRENT.with(|current| {
+        let runtime = current.borrow();
+        let lately = &runtime.as_ref()?.lately;
+        if forget { lately.take() } else { lately.get() }
+    })
 }
 
 /// The binding that runs now, if one does.

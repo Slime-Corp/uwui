@@ -414,7 +414,10 @@ fn the_program_s_text_replaces_the_user_s_only_when_it_changes() {
     type_text(&mut ui, " typed");
     build(&mut ui, 1, "given");
     assert_eq!(ui.field_text(field), Some("given typed"));
+    // Where `main` replaces it: nothing says that the person asked for it, so it waits for them.
     build(&mut ui, 2, "from the program");
+    assert_eq!(ui.field_text(field), Some("given typed"));
+    ui.ask(field, "revert").expect("the person gives up");
     assert_eq!(ui.field_text(field), Some("from the program"));
 }
 

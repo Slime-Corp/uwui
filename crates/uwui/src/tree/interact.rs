@@ -58,6 +58,10 @@ pub(super) struct Interaction {
     /// Who does what the interface does now: the person, but while an agent's action or answer
     /// runs ([`Ui::as_origin`]).
     pub(super) origin: Origin,
+    /// Whether [`Ui::as_origin`] says so.
+    pub(super) named: bool,
+    /// The least trusted origin of the actions that the program took since the last frame.
+    pub(super) lately: Option<Origin>,
     /// The actions that the program declares, which the shortcuts, the palette and what names an
     /// action run.
     pub(super) actions_declared: Arc<Actions>,
@@ -1451,7 +1455,13 @@ impl Ui {
     pub fn take_actions(&mut self) -> Vec<Action> {
         self.drop_palette_actions();
         self.settle_picker_actions();
-        std::mem::take(&mut self.interaction.actions)
+        let actions = std::mem::take(&mut self.interaction.actions);
+        for action in &actions {
+            let before = self.interaction.lately;
+            self.interaction.lately =
+                Some(before.map_or(action.origin, |before| before.least(action.origin)));
+        }
+        actions
     }
 
     /// The element that holds the focus of the active target ([`Ui::active_target`]), which the
