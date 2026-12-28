@@ -409,8 +409,8 @@ if runs headless; then
     fi
 
     step "The benchmarks' counters"
-    # Each scenario that gives counters runs once, and they must equal those that benches/counters.txt
-    # records.
+    # Each scenario that gives counters runs once: they must equal those that benches/counters.txt
+    # records, and their ratios keep within their targets.
     cargo run --locked -p uwui-benches -- --counters
 fi
 

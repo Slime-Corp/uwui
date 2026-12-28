@@ -13,7 +13,7 @@ uwui is not usable yet: its public API changes until [the 1.0](ROADMAP.md).
 - **Planned**: it does not exist yet. [Below](#what-is-planned), when.
 - **Not checked**: it is written, and neither a test nor a person has tried it there.
 
-A dash: it has no meaning there, or it is left out, which a note tells.
+A dash: it has no meaning there; or, where a note says so, it is left out.
 
 A cell changes with the code or the test that changes it. [`scripts/platforms.py`](../scripts/platforms.py),
 which `scripts/check.sh` runs, refuses a fifth word, and an available cell whose test is not named below or

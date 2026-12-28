@@ -242,7 +242,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   (`crates/uwui-windowing/src/windows/cover.rs`).
   `a_window_under_a_topmost_one_of_its_size_is_covered` expects its window seen once its own cover
   moved away: run after the `windows` tests of `uwui-desktop`, on a hosted machine on 2026-12-25, a
-  window of the runner's covered it. CI runs it before them. To fix with the next change there: the
+  window of the runner's covered it. CI runs it before them, and it failed there all the same on 2026-12-28,
+  under a window of 1030 by 628 that no test made; the run before had passed. To fix with the next change there: the
   test's walk kept to the test's windows.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, up to three times if a screen reader reads it, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.

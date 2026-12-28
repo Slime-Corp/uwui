@@ -46,7 +46,7 @@ concerns every crate of uwui's and every application on it. The engine and its g
   versions of the systems that CI tests.
   ([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md),
   [ADR-0233](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md))
-- **Four words fill its cells,** and a dash where a function has no meaning, or is left out, which a note then says.
+- **Four words fill its cells,** and a dash where a function has no meaning, or is left out: a note says so for the latter alone.
   ([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md))
   - *Available*: it works, and a test that CI runs there fails when it breaks. The page names the test, under the table.
   - *Experimental*: it works in part, or no test holds it. A note says what is missing.
