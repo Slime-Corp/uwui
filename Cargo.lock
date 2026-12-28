@@ -2314,6 +2314,10 @@ dependencies = [
 [[package]]
 name = "uwui-benches"
 version = "0.6.0"
+dependencies = [
+ "uwui",
+ "uwui-kdl",
+]
 
 [[package]]
 name = "uwui-desktop"
