@@ -80,4 +80,4 @@ session ends: a restart, a shutdown, a log-off. Its [layer](desktop.md), `uwui-w
 
 - [uwui's desktop host](desktop.md): an application's calls, what ends its run
 - [Windows: windows held, covered, opened](windows.md): a session locked, a display off
-- [Checks and CI](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/ci.md): the kernel's notice tested by a clock set, never on a person's machine
+- [The check that CI alone runs](repository.md#the-check-that-ci-alone-runs): the kernel's notice tested by a clock set, never on a person's machine

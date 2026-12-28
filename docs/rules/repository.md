@@ -19,6 +19,10 @@ repository is, and on which terms, is [another page](public.md).
 - **`main` is never rewritten,** and a branch that brings another history joins it by a merge, never squashed: a commit that the engine
   names must stay there to be fetched.
   ([ADR-0276](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0276-the-engine-follows-uwui-by-one-exact-commit-until-its-1-0.md))
+- **A fix that SlimeEngine needs before its port is written on the branch `slime-engine`** (owner), since the engine keeps the uwui of its
+  move, `33f09623`, while `main` goes on. The branch starts there, is made with the first fix and protected as `main` is, receives nothing
+  but those fixes, and goes away at the port. A fault that `main` has too is corrected there as well.
+  ([how the engine follows uwui](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/following.md))
 - **GitHub merges nothing into `main` whose `all checks` did not pass** (owner). That last job of CI fails if one of the others failed or was
   cancelled. So `main` moves by pull requests alone, and a test that fails by chance is run again before the merge. A branch need not hold
   the last `main`: that would run everything again after each merge.
@@ -31,6 +35,13 @@ repository is, and on which terms, is [another page](public.md).
   Split in two, they would need two numberings and links both ways, for texts that no longer change. The comments of the code name
   them by the path that they have there, `docs/adr/…`.
 - **A page that nobody checked says so:** for its topic, the ADRs rule.
+
+## The check that CI alone runs
+
+- **It sets the machine's clock through `sudo`,** to test the system's notice of a resume from sleep. It asks for
+  `UWUI_TEST_SETS_CLOCK=1`, which CI's `headless` job sets, and which is never set on a person's machine. On GitHub, that part fails if
+  this check did not run.
+  ([ADR-0315](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md))
 
 ## Its checks on macOS
 
