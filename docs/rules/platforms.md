@@ -38,8 +38,10 @@ concerns every crate of uwui's and every application on it. The engine and its g
   closes the way there.
   ([ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md),
   [ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md))
-- **One page says what works where:** [`platforms.md`](../platforms.md), in
-  uwui's repository. It has a row for each function, and a column for each platform on which CI runs uwui's desktop host; a
+- **CI compiles and lints the core, the screen readers' tree and the renderer with Vulkan for Android,** with a phone's ARM
+  processor. It runs nothing there.
+  ([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md))
+- **One page says what works where:** [`platforms.md`](../platforms.md). It has a row for each function, and a column for each platform on which CI runs uwui's desktop host; a
   platform where nothing runs yet takes one sentence. Tools and packages take their rows when they exist. The page names the
   versions of the systems that CI tests.
   ([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md),
@@ -50,6 +52,9 @@ concerns every crate of uwui's and every application on it. The engine and its g
   - *Experimental*: it works in part, or no test holds it. A note says what is missing.
   - *Planned*: it does not exist. The page says when it comes.
   - *Not checked*: it is written, and neither a test nor a person has tried it there.
+- **`scripts/platforms.py`, in `scripts/check.sh`, holds that page:** it refuses a fifth word, a note that is missing, and an available cell whose
+  test no longer exists. [Its rows for each compositor](../platforms.md#in-each-compositor) are compared with what
+  `scripts/compositors.sh` finds in each.
 - **A cell rises in the change that brings its test.** Whether CI runs that test, and whether it checks what the row says, is
   for the review to see. ([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md))
 - **By hand, macOS is checked on a Mac with Apple's chips,** never in a virtual machine on another computer. None is at hand:
@@ -104,14 +109,6 @@ concerns every crate of uwui's and every application on it. The engine and its g
   becomes a target. The system alone moves the focus there: uwui's elements that take it are mirrored as the system's, and uwui
   draws it. The report of iOS's trial says first, on paper, how.
   ([ADR-0233](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md))
-
-### At the move, [M6d.11b](../../plan/m6d.11b.md)
-
-- **`scripts/check.sh` holds the page of platforms:** it refuses a fifth word, and an available cell whose test no longer
-  exists. The rows of [the compositors' table](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/compositors.md) on uwui's host join the page, compared by a script as
-  today. ([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md))
-- **CI builds uwui for Android too,** which nothing does yet.
-  ([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md))
 
 ## See also
 

@@ -1,20 +1,23 @@
 # uwui's repository, licence, launch and names
 
-Concerns: `crates/uwui`, `LICENSE.md`
+Concerns: `crates/uwui`, `LICENSE-MIT`, `LICENSE-APACHE`, `logo`, `SECURITY.md`
 
 **Not checked yet: where the two differ, [the ADRs rule](README.md#pages-not-checked-yet).**
 
-uwui is the user-interface library that the engine, its games and the owner's applications draw with. This page says where its code
-lives, on which terms, what its crates are called, and what waits for its *public launch*, the stage that comes after its 1.0.
+uwui is the user-interface library that the engine, its games and the owner's applications draw with. This page says on which
+terms it is public, what its crates are called, and what waits for its *public launch*, the stage that comes after its 1.0.
 
 ## Its repository
 
-- **uwui has a repository of its own,** [`Slime-Corp/uwui`](https://github.com/Slime-Corp/uwui), public but not announced. It holds
-  what is uwui's alone: its licences, its rules for agents, its roadmap with its quality bar, its open decisions.
+- **uwui has a repository of its own,** [`Slime-Corp/uwui`](https://github.com/Slime-Corp/uwui), public but not announced. A fact is
+  in this one or in the engine's, and the other links to it.
   ([ADR-0197](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0197-uwuis-repository-public-from-now.md))
-- **Its code and its decisions are here until the move,** [M6d.11b](../../plan/m6d.11b.md). A fact is in one repository, and
-  the other links to it: uwui's direction and quality bar there, the milestones that change both sides here.
-  ([ADR-0197](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0197-uwuis-repository-public-from-now.md))
+- **The crates that it holds** are those named `uwui…`; every `slime-*` crate is the engine's. ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
+- **`uwui-types` holds the types that the core, `uwui`, shares with what stands beside or below it,** and nothing else, as its README
+  says. It depends on the standard library alone. `uwui` gives its modules again, `uwui::color`, `uwui::input` and
+  `uwui::time`, so that a component's crate names `uwui` alone. The windowing layer and the engine's `slime-platform` name `uwui-types`, without
+  building the interface.
+  ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 
 ## Its licence and its logo
 
@@ -50,25 +53,10 @@ lives, on which terms, what its crates are called, and what waits for its *publi
 
 ## Not built yet
 
-### At the move, M6d.11
-
-- **uwui's files leave with their history,** filtered from a clone, their former paths followed, and joined to its repository in one
-  merge. The logo, its pages of rules, its architecture and its guide for contributors go with them.
-  ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md), [ADR-0197](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0197-uwuis-repository-public-from-now.md))
-- **The canvas's shadows are checked against vello's,** the renderer whose computation they follow: if their code derives from it, it
-  keeps vello's notice. ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md))
-- **The crates that leave** are those named `uwui…`; every `slime-*` crate stays. ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
-- **`uwui-types` holds the types that the core, `uwui`, shares with what stands beside or below it,** and nothing else, as its README
-  says. It depends on the standard library alone. `uwui` gives its modules again, `uwui::color`, `uwui::input` and
-  `uwui::time`, so that a component's crate names `uwui` alone. The windowing layer and the engine's `slime-platform` name `uwui-types`, without
-  building the interface. Two modules join it in uwui's first stage: `window`, whose words are written twice today, in `uwui` and
-  `uwui-windowing`, and `preferences`.
-  ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
-- **`main` is never rewritten in uwui's repository:** a commit that the engine names must stay there to be fetched.
-  ([ADR-0276](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0276-the-engine-follows-uwui-by-one-exact-commit-until-its-1-0.md))
-
 ### From uwui's first stage to its 1.0
 
+- **Two modules join `uwui-types`** in uwui's first stage: `window`, whose words are written twice today, in `uwui` and `uwui-windowing`,
+  and `preferences`. ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **`uwui-system-preferences` reads the system's preferences,** from the first stage on. uwui's hosts and `slime-platform` name it, never
   an application. `uwui::preferences` stays [what the person chose](preferences.md), which comes before the system's.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))

@@ -1,0 +1,55 @@
+# Architecture
+
+One page for who has never seen the code. The rules and their reasons are in [`rules/`](rules/README.md); the contracts, in the
+code's documentation; each crate's role, dependencies and entry points, in its README.
+
+## Parts
+
+A Rust workspace holds uwui's crates and its [benchmarks](../benches/README.md). A *host* is the program that calls uwui: it owns the
+window, the GPU and the main loop, and gives uwui what happens in them. uwui has one of its own for the desktop; SlimeEngine is
+another. From the bottom up:
+
+- **What everything shares, depending on nothing:** `uwui-types`, a colour, a person's input and the host's times; `uwui-kdl`, the reader
+  of KDL, the notation of uwui's documents; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between
+  a program and an AI agent's tool, without input or output.
+- **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
+  shows, and draws nothing. With its feature `agents`, it answers an agent about the interface.
+- **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the
+  browser's WebGPU, each a feature.
+- **Reading and driving:** `uwui-accesskit`, the interface's meaning for screen readers; `uwui-agent-channel`, the sockets and pipes by
+  which an agent's tool attaches to a program; `uwui-mcp`, the tools of an MCP server.
+- **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
+  the GPU; `uwui-desktop`, the host on it, for an application on uwui alone.
+
+## Who may depend on whom
+
+Dependencies point one way, down the list above, without a cycle. `cargo tree -p <crate> --depth 1` gives those of a crate.
+`scripts/check.sh lint` holds what matters most:
+
+- No crate depends on SlimeEngine, nor on wgpu.
+- The core depends on neither the libraries of windows nor those of the GPU, its tests included.
+- `uwui-windowing` knows neither `uwui` nor the GPU, and `uwui-desktop` alone is built on it.
+- `uwui-desktop` speaks to a system through its layer only, but for the GPU, each graphics interface within one module of `src/gpu/`.
+- A program holds no compiler of shaders where its shaders are kept compiled, no MCP server, and nothing that serves agents unless it asks
+  for the feature `agents`.
+
+## Main flows
+
+- **A frame.** The host gives the window's events, then the time, and asks `Ui::frame`. The tree runs again the builders whose state
+  changed, styles and lays out what they touched, and gives a display list; `uwui-render` draws it into the window's image. Nothing
+  changed: no frame, and the loop sleeps.
+- **An input.** An event reaches the element under the pointer or in focus, which answers at once whether it took it. What the person did
+  becomes an *action*, which the program reads from a queue at its next turn, and which changes its state.
+- **A style.** Style sheets and themes are read from KDL, checked, then resolved for each element: its kind's defaults, the rules that name
+  it, its own style written in code, its states.
+- **A screen reader.** After a frame, `uwui-accesskit` gives the system what changed of the interface's meaning; what a reader asks comes
+  back as an input would.
+- **An agent.** A tool attaches through `uwui-agent-channel`, the person lets it in, and its requests are answered between frames, within a
+  share of each. What it does to the interface follows [rules of its own](rules/agent-acts.md).
+
+## Where to start reading
+
+1. The [`README.md`](../README.md), then the example `application`, `crates/uwui-desktop/examples/application.rs`: a program on uwui, whole.
+2. `crates/uwui/src/lib.rs`, then `src/tree.rs`: what an interface is.
+3. `crates/uwui-desktop/src/lib.rs`: how a program runs.
+4. The README of the crate that you are about to change, and the pages that `scripts/rules.py <path>` names.
