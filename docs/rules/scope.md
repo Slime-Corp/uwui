@@ -13,8 +13,9 @@ to them.
 - **The base of every interface of the owner's projects.** One framework, one way to build an interface: an application
   builds its tree of elements, styles it and reads its actions as the editor does.
   ([ADR-0170](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0170-applications-on-the-ui-framework.md), [ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md))
-- **A framework of its own, on building blocks.** uwui adopts no other framework and forks none. parley lays out its text,
-  taffy its boxes, and AccessKit speaks to screen readers. The types of parley and taffy stay inside the crate `uwui`; those
+- **A framework of its own.** uwui adopts no other framework and forks none. It is to write its own parts too:
+  [a page apart](independence.md) says which and how, and rules here in place of the ADRs. Until each has proved itself, parley
+  lays out its text, taffy its boxes, and AccessKit speaks to screen readers. The types of parley and taffy stay inside the crate `uwui`; those
   of AccessKit stay out of it, in `uwui-accesskit` and the hosts. ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md),
   [ADR-0146](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0146-screen-readers.md))
 - **Its name is uwui,** in prose as in code; its crates are `uwui` and `uwui-…`.

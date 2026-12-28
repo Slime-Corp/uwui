@@ -46,6 +46,8 @@ iOS and tvOS come after it ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine
   other paid offer ([ADR-0214](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md)).
 - Announced after its 1.0, then judged as a whole against GPUI with gpui-kit, Flutter and
   Jetpack Compose, SwiftUI, Electron and Tauri, Qt and Slint.
+- To be made of its own parts, almost to the end: text, boxes, screen readers, images, the names of the
+  systems' functions, each in a library's place once it is at least as good ([the rule](rules/independence.md)).
 
 ## 2. Quality bar
 
@@ -287,6 +289,25 @@ estimates in milestones, a program's own port apart; Stage 6d did 94 in 48 days,
 
 SlimeEngine moves its editor, its games and its examples to uwui once, after Stage 5b, then at each later stage's
 end; until then it keeps the uwui of its move, and takes only the fixes that it needs.
+
+### uwui's own parts
+
+Decided on 2026-12-28: [what uwui writes, and what proves it](rules/independence.md). Pluto comes first; what would
+delay it waits. The sizes are rough estimates in milestones, added to those above; the trial that opens each part
+corrects them.
+
+| When | What uwui writes | Size |
+|---|---|---|
+| Before Pluto on the desktop | interfaces of uwui's own over text, D-Bus, screen readers and images, so that what is under them changes later; parley raised to 0.14 with the long texts by paragraph, already planned | 0 to 2 |
+| With Stages 5 and 5b | Android's bridge to screen readers and the web's, never through AccessKit; Android's fonts found through its own interface, and its functions' names; emoji of `COLR`'s second version | 7 to 12 |
+| Between Pluto and the 1.0, beside the rest | D-Bus and Linux's bridge, then Windows'; text's layout; Unicode's algorithms; glyphs drawn, with Stage 2; JSON, the log, the small parts | 45 to 80 |
+| After the 1.0, before the public launch | macOS's bridge, with the rest of macOS; boxes; fonts read and found; images; the names of the systems' functions; the shaping of text, last | 100 to 190 |
+
+That is some 150 to 280 milestones, more than all the others to the 1.0, which therefore comes later and still holds
+libraries of others; what it freezes does not show them. Refused by the owner: text's layout before Pluto, which would
+wait 10 to 20 milestones for a gain hardly seen; and all of it before the 1.0.
+
+### What comes first
 
 The three costliest things to change after the freeze come first: the element's contract, the boundary between
 the tree and the renderer, and styles.

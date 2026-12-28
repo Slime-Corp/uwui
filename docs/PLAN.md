@@ -11,7 +11,7 @@ Nothing. A session that takes a milestone writes it here, with its branch; one t
 
 1. [M6d.10b](plan/m6d.10b.md): uwui's first stage cut into milestones. Nothing holds it back: SlimeEngine takes uwui from this repository since 2026-12-28, at the
    commit that its `Cargo.toml` names, and holds no copy of it any more. What SlimeEngine needs before its port goes on [a branch of its own](rules/repository.md#its-rules).
-2. [Stage 1](ROADMAP.md#stage-1-writing-an-application), by the milestones that it gives.
+2. [Stage 1](ROADMAP.md#stage-1-writing-an-application), by the milestones that it gives. [uwui's own parts](ROADMAP.md#uwuis-own-parts) follow, each at its place.
 
 After the 1.0: [M6d.7d3](plan/m6d.7d3.md) and [M6d.7d4](plan/m6d.7d4.md), the rest of macOS.
 
