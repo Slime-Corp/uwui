@@ -43,8 +43,8 @@ not one. They cover the widgets' roles, states and values, the requests, a modal
 interface that comes and goes, the window's reader let go, the window's node made only when an
 update holds it, and random changes whose updates keep the tree whole. `slime-app`'s own tests
 check that the window's node follows its size. `scripts/screen-reader-check.sh` reads the
-`interface` example's window, and `uwui-desktop`'s `application`, through AT-SPI, as a screen reader
-does, in `scripts/check.sh windowed`.
+window of `uwui-desktop`'s example, `application`, through AT-SPI, as a screen reader does, in
+`scripts/check.sh windowed`.
 
 ## Dependencies
 
@@ -55,5 +55,5 @@ refuses a reader, each request at the debug level. Its tests: `accesskit_consume
 
 - Hold the platform's adapter, or know the window: its host does, and makes the window's node.
 - Depend on an engine crate, its tests included. `scripts/check.sh lint` checks it.
-- Be built into a game: games leave screen readers out until Stage 7, which `scripts/check.sh
-  headless` checks.
+- Be built into a game: games leave screen readers out until SlimeEngine's Stage 7, whose own
+  `scripts/check.sh headless` checks it.

@@ -23,7 +23,7 @@ another. From the bottom up:
 
 ## Who may depend on whom
 
-Dependencies point one way, down the list above, without a cycle. `cargo tree -p <crate> --depth 1` gives those of a crate.
+A part depends on those above it in that list, never on those below, and there is no cycle. `cargo tree -p <crate> --depth 1` gives those of a crate.
 `scripts/check.sh lint` holds what matters most:
 
 - No crate depends on SlimeEngine, nor on wgpu.

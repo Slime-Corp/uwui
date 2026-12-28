@@ -4,7 +4,7 @@
 
 # uwui
 
-uwui is SlimeEngine's UI framework, for the editor and for the interface of games
+uwui is a UI framework for applications, and for SlimeEngine's editor and games
 (`docs/adr/0132-the-engines-ui-framework.md`, `docs/adr/0179-the-framework-named-uwui.md`). It runs
 without a GPU or a window: what it draws leaves it as data. Today it holds its text
 (`docs/adr/0136-the-interfaces-text.md`), its display list

@@ -199,7 +199,7 @@ A budget missed is debt until it is met. No application runs on uwui yet; its de
 The interface's GPU time, a list's frame and the channel's answer are met, in SlimeEngine's measures.
 
 A budget lives in the repository of the code that it judges: those of SlimeEngine's editor and games are in
-[its quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/ROADMAP.md#4-quality-bar), measured again each time it takes a new commit of
+[its quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/quality-bar.md), measured again each time it takes a new commit of
 uwui.
 
 ### Architecture and stability

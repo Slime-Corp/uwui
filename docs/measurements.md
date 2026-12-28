@@ -2590,7 +2590,7 @@ machine of reference, 1.15 for this frame
 SlimeEngine's benchmark of the same window, `cargo run --release -p slime-benches --
 editor.window.entities`, run twice at the same commit, 15 frames each. The budget is 1.5 ms of the
 processor a frame, on the high tier
-([SlimeEngine's quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/ROADMAP.md#4-quality-bar)):
+([SlimeEngine's quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/quality-bar.md)):
 
 | A frame after a step | Median, A and B | 90th percentile, A and B | Times its ratio |
 |---|---|---|---|
@@ -2741,7 +2741,7 @@ only once scrolled to is now rasterized then, not at the first frame: that cost 
 ## The element's contract, on its prototype (2026-12-27)
 
 What the contract of uwui's elements costs, on the prototype of SlimeEngine's milestone E1b
-([its card](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/stage-6d.md#e1b--the-prototypes-four-first-cases)).
+([its card](https://github.com/Slime-Corp/SlimeEngine/blob/dcbfb5e2/docs/stage-6d.md#e1b--the-prototypes-four-first-cases)).
 The prototype is thrown away once the contract is decided: these figures choose between designs, they
 are not those of uwui.
 

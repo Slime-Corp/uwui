@@ -62,9 +62,8 @@ The first milestone planned here; its decisions go on the [pages of rules](../ru
     cut its long texts itself.
 - **uwui's documents take the engine's shape,** the owner's choice of 2026-12-28.
   - A plan of one page, a file for each milestone to come, a short roadmap of the stages, and the quality bar in a file of its own, each budget with its latest figure.
-  - Before Stage 1 is cut: the pages of rules on [actions](../rules/actions.md), [agents' acts](../rules/agent-acts.md) and [widgets](../rules/widgets.md), written with the move, and those on
-    the tree, the styles and the state are checked. The others are
-    checked by the milestone that touches them.
+  - Before Stage 1 is cut: the pages of rules on the tree, the styles and the state are checked, as those on [actions](../rules/actions.md),
+    [agents' acts](../rules/agent-acts.md) and [widgets](../rules/widgets.md) were, written and reviewed with the move. The others are checked by the milestone that touches them.
   - uwui's `measurements.md` and its survey stay until Stage 1 is cut. Then the latest figures go to the quality bar, the reasons of what was refused to the pages of
     rules, and the two files leave, kept by Git; the engine's links to them name a commit first, so that none breaks.
   - Refused: all fifty pages checked first, since Stage 1 changes a part of them; and the documents left as they are, sorted later with more to sort.

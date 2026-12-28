@@ -4,7 +4,8 @@ Concerns: `crates/uwui/src/agents.rs`, `crates/uwui/src/agents`, `crates/uwui/sr
 
 What the interface refuses an *agent*, an AI that works through tools and that the person [let in](agent-rights.md), so that it never
 answers in their place nor takes away what they are doing. In doubt, it may do less. The interface refuses, not each program, since one
-would forget. A screen reader acts for the person: none of this binds it.
+would forget. A screen reader acts for the person: nothing refused to an agent is refused to it, and what holds for a person's press holds
+for its own.
 
 ## Who did it
 

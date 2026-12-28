@@ -295,7 +295,7 @@ output of scale 2 and back to one of 1, whose scale then becomes 1.5, drawn at e
 outputs `UWUI_TEST_SETS_SCALE=1` lets the test change; and the validation layer found listening to the
 example, where `VK_ADD_LAYER_PATH` names its folder. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Those runs reach no
-session bus. `scripts/screen-reader-check.sh application` gives the example one of its own, with AT-SPI,
+session bus. `scripts/screen-reader-check.sh` gives the example one of its own, with AT-SPI,
 and reads and uses it as a screen reader does; its header says what it holds. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
 Yuna, whose seat's virtual pointer and keyboard click and type as a person, and
@@ -426,7 +426,8 @@ mouse, the keys and the trackpad posted, the cursor and the display read, the qu
 These rules bind its library. Its Windows test calls Win32, through `windows-sys`, and its macOS
 test Apple's frameworks, through `objc2`'s bindings.
 
-- Depend on an engine crate, nor be depended on by one; `scripts/check.sh` checks both.
+- Depend on an engine crate, which `scripts/check.sh` checks, nor be depended on by one: SlimeEngine has
+  its own host, and its `scripts/check.sh` checks it.
 - Speak a platform itself: its layer does, below it. `scripts/check.sh` checks that it names none
   of the platforms' libraries but `windows`, and none of its features but the GPU's, and the bindings that
   `gpu/metal` alone calls. Of AppKit, that module asks the view for its Metal layer, and whether some of
