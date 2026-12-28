@@ -7,13 +7,23 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Yuna, the compositor without a screen in which scripts/check.sh runs the windowed checks, its seat
+    # taking a person's keys and pointer. Built from its source on this flake's nixpkgs, so that it draws
+    # with the shell's own Mesa and adds no second nixpkgs to fetch, and with its own rust-overlay, so
+    # that it raises its toolchain apart from this project's. Pinned by its revision, so that
+    # `nix flake update` leaves it; raised in a commit of its own. CI keeps the build
+    # (.github/actions/nix-shell).
+    yuna = {
+      url = "github:Slime-Corp/Yuna/d1b9fe239e2213b50f07f9d59d59663944dd5416";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # The applications of the market that scripts/market.sh measures, at the versions their figures
     # name: one revision of nixpkgs for all, the owner's system's when they were measured, moved only
     # to measure them again.
     market.url = "github:NixOS/nixpkgs/31ecbaca1bdefa45dffc409f0250bd8039ea0010";
   };
 
-  outputs = { nixpkgs, rust-overlay, market, ... }:
+  outputs = { nixpkgs, rust-overlay, yuna, market, ... }:
     let
       # The development shells are for Linux on x86_64; on Windows and macOS, rustup installs the
       # toolchain (CONTRIBUTING.md), and CI builds and tests there without Nix.
@@ -56,6 +66,9 @@
             # A compositor without a screen that takes virtual input, in which scripts/host-cost.py
             # measures the desktop host.
             pkgs.sway
+            # The compositor without a screen in which scripts/check.sh runs the windowed checks, on a
+            # seat that takes virtual input; one of the series (scripts/compositors.sh).
+            yuna.packages.${system}.yuna
             # The service of screen readers on Linux, AT-SPI, on a session bus of D-Bus of its own,
             # and a client of it in Python, through which scripts/check.sh reads and uses the
             # `application` example as a screen reader does.
@@ -105,6 +118,31 @@
           # still builds with rustc's own linker. A `RUSTFLAGS` of one's own replaces it.
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
         };
+
+        # The default shell and the series of headless compositors that scripts/compositors.sh runs the
+        # desktop host's example in, kept apart so that the default shell does not grow:
+        # `nix develop .#compositors`. CI's `compositors` workflow runs in it.
+        compositors = default.overrideAttrs (shell: {
+          nativeBuildInputs = shell.nativeBuildInputs ++ [
+            # KDE's compositor and GNOME's, each run with a virtual output of its own.
+            pkgs.kdePackages.kwin
+            pkgs.mutter
+            # An X server without a screen, and the tool that gives it input through XTest.
+            pkgs.xvfb
+            pkgs.xdotool
+            # Lists the protocols that each Wayland compositor gives.
+            pkgs.wayland-utils
+            # libei's C library, through which scripts/compositor-input.py gives KWin and Mutter their
+            # input.
+            pkgs.libei
+          ];
+          LD_LIBRARY_PATH = "${shell.LD_LIBRARY_PATH}:${pkgs.lib.makeLibraryPath [ pkgs.libei ]}";
+          # Mesa's EGL, with which KWin and Mutter draw: outside NixOS, as on CI's runners, glvnd's
+          # loader finds no driver of nixpkgs' own.
+          SLIME_MESA_EGL = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
+          # Tells scripts/compositors.sh that it runs in this shell.
+          SLIME_COMPOSITORS = "1";
+        });
 
         # The default shell and the browser in which uwui-render's tests of WebGPU run, kept apart so
         # that the default shell does not grow: `nix develop .#web`, which `scripts/check.sh web`

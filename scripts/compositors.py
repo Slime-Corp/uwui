@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Reads what scripts/compositors.sh gathered in one compositor of the series, and compares it with
+the table of docs/platforms.md, "In each compositor".
+
+    scripts/compositors.py protocols <wayland-info's output>
+    scripts/compositors.py compare <docs/platforms.md> <compositor> <observations>
+
+`protocols` prints observations, one a line, `<row>: <value>`, each row named as the table names it;
+`compare` checks each observation against the compositor's column of the table, and fails if one
+differs, has no row, or if a cell that the series observes has no observation: the table, or the
+code, then needs changing.
+"""
+
+import re
+import sys
+
+
+def protocols(path):
+    """The presentation clock and the output's refresh, from wayland-info's output."""
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    clock = re.search(r"presentation clock id: \d+ \((\w+)\)", text)
+    print(f"Presentation times: {clock.group(1) if clock else 'none'}")
+    # The output's mode that is current, of the modes that it lists.
+    refresh = re.search(r"refresh: ([\d.]+) Hz,\s*flags: [^\n]*current", text)
+    print(f"Output's refresh: {f'{round(float(refresh.group(1)))} Hz' if refresh else 'none'}")
+
+
+def table(path):
+    """The table of docs/platforms.md whose header names the compositors: its rows by their
+    first cell, each a dictionary of its cells by the compositors' names."""
+    rows, header = {}, None
+    with open(path, encoding="utf-8") as file:
+        for line in file:
+            if not line.startswith("|"):
+                if header and rows:
+                    break
+                continue
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if header is None:
+                if "Yuna" in cells:
+                    header = [cell.lower().split()[0] if cell else "" for cell in cells]
+                continue
+            if set(cells[0]) <= set("-: "):
+                continue
+            rows[cells[0].strip("*")] = dict(zip(header, cells))
+    return rows
+
+
+def compare(path, compositor, observations):
+    """Compares each observation with the table's cell, and fails if one differs, has no row, or
+    is missing."""
+    rows = table(path)
+    differ = []
+    observed = set()
+    with open(observations, encoding="utf-8") as file:
+        for line in file:
+            row, _, value = line.rstrip("\n").partition(": ")
+            observed.add(row)
+            if row not in rows:
+                differ.append(f"{row}, which the table has no row for")
+                continue
+            expected = rows[row].get(compositor, "")
+            # A cell that the series does not observe: what it says is read elsewhere.
+            if expected.startswith("—"):
+                continue
+            if expected == value:
+                print(f"{row}: {value} (same)")
+            else:
+                print(f"{row}: {value} (DIFFERS: the table says {expected!r})")
+                differ.append(row)
+    # A cell that starts with "—" is not observed.
+    for row, cells in rows.items():
+        if row not in observed and not cells.get(compositor, "").startswith("—"):
+            print(f"{row}: not observed (DIFFERS: the table says {cells.get(compositor)!r})")
+            differ.append(row)
+    if differ:
+        sys.exit(f"{compositor} differs from {path} in: {', '.join(differ)}")
+
+
+def main():
+    command = sys.argv[1:2]
+    if command == ["protocols"] and len(sys.argv) == 3:
+        protocols(sys.argv[2])
+    elif command == ["compare"] and len(sys.argv) == 5:
+        compare(*sys.argv[2:])
+    else:
+        sys.exit(__doc__.split("\n\n")[1])
+
+
+if __name__ == "__main__":
+    main()

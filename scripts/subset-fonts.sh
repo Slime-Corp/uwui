@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Makes the fonts that uwui's tests and benchmarks read, crates/uwui/tests/fonts, from the
-# Noto releases that crates/uwui/tests/fonts/README.md names (docs/adr/0133-font-files-under-
-# the-open-font-license.md): each font cut down to the characters of crates/uwui/tests/texts and
+# Noto releases that crates/uwui/tests/fonts/README.md names: each font cut down to the characters of crates/uwui/tests/texts and
 # what its layout tables reach from them, without hinting, at its regular weight, but Noto Sans,
 # which keeps its weight axis so that the tests can draw it bold. Usage:
 #   scripts/subset-fonts.sh <noto> <noto-cjk> <noto-emoji>

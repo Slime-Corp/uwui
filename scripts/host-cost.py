@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Measures what an application on uwui's desktop host costs above an empty window
-(docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md):
+"""Measures what an application on uwui's desktop host costs above an empty window:
 two programs run in turn in one headless sway of their own, its output at 1920 × 1080 and 240 Hz:
 the *blank window* (`uwui-desktop`'s example `blank`), and the host's example `application`. The
 blank window holds the host's platform layer and its half that reaches the GPU, the same code, and
@@ -72,7 +71,7 @@ PROGRAMS = [
     ("application", RELEASE / "examples" / "application"),
 ]
 
-# The quality bar's window of rest (docs/adr/0185-rest-checked-in-ci.md).
+# The quality bar's window of rest (docs/ROADMAP.md).
 REST = 10.0
 # How long a program stays without a wake-up before it counts as at rest.
 STILL = 1.0

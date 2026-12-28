@@ -2,9 +2,7 @@
 .SYNOPSIS
 Compares, on a Windows machine with a graphics card, uwui's desktop host's frames drawn on the
 display's signal and drawn just in time (UWUI_JUST_IN_TIME): input to present, input to shown, and
-the refreshes that no new image reached
-(docs/adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md,
-docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md).
+the refreshes that no new image reached.
 
 .DESCRIPTION
     powershell -ExecutionPolicy Bypass -File windows-host-times.ps1 [-Program <path>] [-Out <folder>]
