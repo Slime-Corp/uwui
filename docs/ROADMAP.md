@@ -45,7 +45,7 @@ iOS and tvOS come after it ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine
 - Paid for by its patrons, through GitHub Sponsors or Open Collective, from its public launch; no
   other paid offer ([ADR-0214](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0214-the-engine-under-a-licence-of-its-own-with-a-royalty.md)).
 - Announced after its 1.0, then judged as a whole against GPUI with gpui-kit, Flutter and
-  Jetpack Compose, SwiftUI, Electron and Tauri, Qt and Slint.
+  Jetpack Compose, SwiftUI, Electron and Tauri, Qt, Slint and Rune.
 - To be made of its own parts, almost to the end: text, boxes, screen readers, images, the names of the
   systems' functions, each in a library's place once it is at least as good ([the rule](rules/independence.md)).
 
@@ -433,8 +433,9 @@ GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at [M6d.10b]
 
 **Exit.** "Hello, World!" and Slatty's library, written on it, take no more lines nor concepts than with
 GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; no widget of uwui's is left on the old way; one value changed in an
-inspector written on uwui alone draws one element again, the items sent to the GPU within the bound of [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md), one for each box, shadow, gradient, image and glyph that shows; Stage 2's
-budgets are written.
+inspector written on uwui alone draws one element again, the items sent to the GPU within the bound of [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md), one for each box, shadow, gradient, image and glyph that shows; the time spent
+walking the tree follows what changes, not the number of elements, within a bound that [M6d.10b](plan/m6d.10b.md) sets;
+Stage 2's budgets are written.
 
 ### Stage 4: Pluto on the desktop
 
@@ -463,6 +464,22 @@ budgets are written.
 **Exit.** Pluto's native client holds no egui, and is at least as good as today on each figure measured
 before its port; a conversation of 5,000 messages scrolls within the
 display's rate at the 99th percentile.
+
+### Between Stages 4 and 5: only what changed is drawn
+
+Proposed to the owner on 2026-12-28; its detail is settled at [M6d.10b](plan/m6d.10b.md).
+
+**Goal.** A caret, a spinner or a bar costs the area that it covers, not the window. The canvas keeps its items from one
+frame to the next, already planned there, then draws the changed area alone and names it to the compositor. In a
+prototype, one bar's GPU time fell from 65–89 to 6.6 µs ([figures](measurements.md#an-indicator-that-moves)).
+
+- Linux and Android: Vulkan's incremental present. Windows: `Present1`'s rectangles. The web: a texture kept, then copied.
+- macOS: no such call was found on a `CAMetalLayer`; several layers, as Firefox does, with the rest of macOS.
+- On a phone's GPU, which draws by tiles, reading the old image again may cost more than drawing it: measured first, and
+  left out where it loses.
+
+**Exit.** The energy of a small motion in a large still window, measured on the owner's Pixel and on the modest laptop, is
+lower than with the whole window drawn; the image is the same, to the pixel.
 
 ### Stage 5: Pluto on Android phones
 

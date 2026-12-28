@@ -100,7 +100,7 @@ to them.
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **A wide public,** at [the public launch](public.md), after a 1.0 that is for the owner's own projects. uwui is judged as a
   whole, never on one feature or one benchmark alone, against GPUI and gpui-kit, Flutter and Jetpack Compose, SwiftUI,
-  Electron and Tauri, Qt and Slint. ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
+  Electron and Tauri, Qt, Slint and Rune. ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
   [ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md))
 
 ## See also
