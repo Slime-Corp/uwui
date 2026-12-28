@@ -132,9 +132,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the toolchain pinned in rust-toolchain.toml
         run: rustup toolchain install
+      # One at a time: those of `uwui-windowing` open windows on the runner's one desktop, and read which
+      # covers which.
       - name: Tests
         if: matrix.part == 'tests'
-        run: cargo test ${{ matrix.packages }} --locked --no-fail-fast
+        run: cargo test ${{ matrix.packages }} --locked --no-fail-fast -- --nocapture --test-threads=1
       # The canvas and the display lists drawn with Direct3D 12, as the desktop host has them, under
       # Direct3D's debug layer, any message of which fails a test, and compared with the reference images.
       # One at a time: WARP, which draws on the processor, crashes the process, now and then, when several

@@ -242,8 +242,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   (`crates/uwui-windowing/src/windows/cover.rs`).
   `a_window_under_a_topmost_one_of_its_size_is_covered` expects its window seen once its own cover
   moved away: run after the `windows` tests of `uwui-desktop`, on a hosted machine on 2026-12-25, a
-  window of the runner's covered it. CI runs it before them, and it failed there all the same on 2026-12-28,
-  under a window of 1030 by 628 that no test made; the run before had passed. To fix with the next change there: the
+  window of the runner's covered it. CI runs it before them, and this crate's tests one at a time: at once,
+  a window of another test may cover it, and two runs of three failed so on 2026-12-28. To fix with the next change there: the
   test's walk kept to the test's windows.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, up to three times if a screen reader reads it, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
@@ -320,7 +320,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   Not explained: a pause of the machine during that second, or a window that waited. If it comes back: the time of each frame of each window, printed when the test fails, tells which.
 - **uwui's desktop host woke once on Windows while it should rest** (`the_application_draws_again_after_its_device_and_its_surface_are_lost`, `crates/uwui-desktop/tests/windows.rs`).
   On GitHub's machine, on 2026-12-28, the main thread ran for 2.6 million cycles, about a millisecond, in the 10 s watched after the start, and drew nothing; the five other runs read, the same code among them, rested.
-  Not explained: the trace names no input nor frame. If it comes back: the messages that the window took meanwhile, traced, tell which.
+  It came back the same day, in the third run of this repository's CI, after `the_application_draws_while_the_person_resizes_its_window_down_to_its_smallest`: 2.2 million cycles of the main thread, nothing drawn.
+  Not explained: the trace names no input nor frame. To do, now that it came back: the messages that the window took meanwhile, traced, tell which.
 - **No blank window is free of uwui** since `uwui-blank-winit` left with wgpu ([ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md)).
   uwui's lead is judged on what each program costs above a window that only clears and presents ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); `uwui-desktop`'s example `blank` holds uwui's device and renderer, whose cost would not count.
   To write, by the system's own calls, before uwui's programs are next measured beside their rivals.
