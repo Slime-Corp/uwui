@@ -3,10 +3,7 @@
 What uwui's desktop host does today, function by function, and the test that proves it. Where uwui is
 going is in [the roadmap](ROADMAP.md).
 
-uwui is not usable yet: its code and its tests live in
-[SlimeEngine](https://github.com/Slime-Corp/SlimeEngine), whose CI runs them, until its milestone
-M6d.11 moves them here
-([ADR-0393](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0393-uwuis-platforms-on-a-page-of-its-own-available-names-its-test.md)).
+uwui is not usable yet: its public API changes until [the 1.0](ROADMAP.md).
 
 ## Four words
 
@@ -16,9 +13,11 @@ M6d.11 moves them here
 - **Planned**: it does not exist yet. [Below](#what-is-planned), when.
 - **Not checked**: it is written, and neither a test nor a person has tried it there.
 
-A dash: it has no meaning there, or it is left out, which a note tells.
+A dash: it has no meaning there; or, where a note says so, it is left out.
 
-A cell changes with the code or the test that changes it.
+A cell changes with the code or the test that changes it. [`scripts/platforms.py`](../scripts/platforms.py),
+which `scripts/check.sh` runs, refuses a fifth word, and an available cell whose test is not named below or
+does not exist. That CI runs the test, and that it checks what the row says, is for the review to see.
 
 ## The table
 
@@ -63,36 +62,41 @@ A cell changes with the code or the test that changes it.
 
 ## The tests
 
-In `crates/uwui-desktop/tests`: `rest.rs` for Linux, `windows.rs`, `macos.rs`; those marked † are in
-`crates/uwui-windowing/tests/x11.rs`. A test named for Linux alone runs on Wayland and on X11.
+One line for a function of the table and its platforms. *Linux* is both Wayland and X11. The tests are in
+`crates/uwui-desktop/tests`: `rest.rs` for Linux, `windows.rs`, `macos.rs`; those of X11's own are in
+`crates/uwui-windowing/tests/x11.rs`.
 
-- **A window**, and **the mouse's pointer and buttons**
+- **A window: opened, drawn, at rest, closed**
   - Linux: `the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal`
-  - Windows: `the_application_rests_wakes_for_the_mouse_and_closes_when_asked`; for the buttons,
-    `a_name_typed_into_the_field_is_the_row_that_add_makes`
-  - macOS: `the_application_rests_wakes_for_the_mouse_and_closes_by_its_button`; for the buttons,
-    `an_agent_attaches_as_the_person_allows_it`
+  - Windows: `the_application_rests_wakes_for_the_mouse_and_closes_when_asked`
+  - macOS: `the_application_rests_wakes_for_the_mouse_and_closes_by_its_button`
 - **Several windows**
   - Linux: `several_windows_rest_close_one_by_one_and_end_on_one_question`
   - Windows: `two_windows_rest_and_the_program_hears_a_wake_and_ctrl_break_once_its_first_closed`
   - macOS: `each_window_opens_below_and_right_of_the_one_in_use_and_goes_alone`
+- **The mouse's pointer and buttons**
+  - Linux: `the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal`
+  - Windows: `the_application_rests_wakes_for_the_mouse_and_closes_when_asked`, and for the buttons
+    `a_name_typed_into_the_field_is_the_row_that_add_makes`
+  - macOS: `the_application_rests_wakes_for_the_mouse_and_closes_by_its_button`, and for the buttons
+    `an_agent_attaches_as_the_person_allows_it`
 - **The wheel and the trackpad**
   - macOS: `the_application_rests_wakes_for_the_mouse_and_closes_by_its_button` (the wheel),
     `the_trackpad_scrolls_and_its_momentum_goes_on_then_it_rests`
 - **The cursor's shape**
   - Wayland: `the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal`
-  - X11: `the_cursor_shows_each_shape_asked_over_the_window` †
+  - X11: `the_cursor_shows_each_shape_asked_over_the_window`
   - Windows: `the_application_rests_wakes_for_the_mouse_and_closes_when_asked`
   - macOS: `the_cursor_takes_the_shape_of_what_lies_under_it`
 - **The keyboard**
-  - Linux: `the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal`; X11 also:
-    `keys_typed_reach_the_window_with_the_servers_keymap_and_repeat` †
+  - Linux: `the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal`
+  - X11: `keys_typed_reach_the_window_with_the_servers_keymap_and_repeat`
   - Windows: `a_name_typed_into_the_field_is_the_row_that_add_makes`
 - **Touch**
   - Windows: `a_tap_on_add_through_touch_makes_one_row_where_the_runner_injects_it`
 - **The display's scale**
   - Wayland: `the_window_draws_at_the_scale_that_the_compositor_prefers`
-  - X11: `the_scale_follows_the_x_resources_dpi` †
+  - X11: `the_scale_follows_the_x_resources_dpi`
   - Windows: `a_change_of_the_displays_scale_keeps_the_windows_size_in_logical_pixels`
 - **The window's bar**
   - Wayland: `the_window_moves_resizes_maximizes_minimizes_and_closes_by_its_bar`
@@ -101,11 +105,11 @@ In `crates/uwui-desktop/tests`: `rest.rs` for Linux, `windows.rs`, `macos.rs`; t
 - **Text copied and pasted**
   - Linux: `a_text_is_copied_and_pasted_between_programs`
   - Windows: `a_text_is_copied_and_pasted_with_another_program`
-- **Input methods**
+- **Input methods, for Chinese, Japanese or Korean**
   - Wayland: `an_input_method_writes_in_a_field`
   - Windows: `microsofts_japanese_method_writes_in_the_fields`
 - **Screen readers**
-  - Linux: no test of these files, but `scripts/screen-reader-check.sh application`
+  - Linux: `scripts/screen-reader-check.sh`, no test of those files
   - Windows: `a_screen_reader_reads_the_application_and_acts_in_it`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
@@ -116,9 +120,127 @@ In `crates/uwui-desktop/tests`: `rest.rs` for Linux, `windows.rs`, `macos.rs`; t
   - Wayland: `a_panic_leaves_its_report_and_the_next_start_finds_each_runs_marker`
   - Windows: `a_stop_that_panics_as_the_session_ends_is_a_crash`
 
-How uwui's host behaves in each of five compositors is in
-[SlimeEngine's table](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/compositors.md), until
-the move brings uwui's rows here.
+## In each compositor
+
+The desktop host's example, `application`, run without a screen in five compositors: Yuna, in which
+`scripts/check.sh` runs too, and the reference of each family, sway (wlroots), KWin (KDE), Mutter (GNOME),
+and X11 through Xvfb. [`scripts/compositors.sh`](../scripts/compositors.sh) observes each row and fails where
+an observation differs from its cell: a change of behaviour then changes the table, or the code. CI's
+`compositors` workflow runs it for each.
+
+```sh
+nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11
+```
+
+Each run writes its report, the compositor's protocols as `wayland-info` lists them, and its logs to
+`target/compositors/<compositor>/`. KWin and Mutter draw with Mesa on the CPU, as on CI's runners, which have
+no GPU; on a machine that has one, Mutter still opens it to allocate its buffers. CI's runs set the table. A
+cell that starts with "—" is not observed: what it says comes from elsewhere.
+
+| | Yuna | sway | KWin | Mutter | X11 (Xvfb) |
+|---|---|---|---|---|---|
+| Version | — 0.1.0 | — 1.12 | — 6.7.5 | — 50.4 | — 21.1.24 |
+| Input | — wlroots' virtual pointer and keyboard | — wlroots' virtual pointer and keyboard | — libei | — libei | — XTest |
+| Output's refresh | 240 Hz | 240 Hz | 60 Hz | 240 Hz | — none |
+| Presentation times | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | — none |
+| At rest | pass | pass | pass | pass | pass |
+| Bar | the compositor's | the compositor's | the compositor's | uwui's, no protocol | — no window manager under Xvfb |
+| Bar's parts | not run, the compositor's | not run, the compositor's | not run, the compositor's | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | — the window manager's |
+| Frame | not run, the compositor's | not run, the compositor's | not run, the compositor's | margins, regions and alpha given | — the window manager's |
+| Period told | 4.167 ms | none, measured from the signals | 16.667 ms | 4.167 ms | none, measured from the signals |
+| Keys | typed | typed | typed | typed | typed |
+| Cursor | by shape | by shape | by shape | by shape | by shape |
+| Scale | 1.5 | 1.5 | 1.5 | 1.5 | 1.5 |
+| Losses | drawn again | drawn again | drawn again | drawn again | drawn again |
+| Windows | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one |
+| Clipboard | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, kept after its program's end | copied and pasted, lost after its program's end |
+| Input method | kept when left; at rest; never ends; composed, written | kept when left; at rest; ends, another comes; composed, written, deleted, told | kept when left; at rest; never ends; composed, written, deleted, told | — GNOME Shell's alone, checked by hand | — not served |
+| Screen readers | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 24 and 22 | read and used, right on the screen, the window moved |
+
+The rows:
+
+- **Version**: nixpkgs' at the revision that `flake.lock` pins; Yuna's own, at the revision that `flake.nix`
+  does.
+- **Input**: how the series gives a person's input
+  ([`scripts/compositor-input.py`](../scripts/compositor-input.py)).
+- **Output's refresh** and **Presentation times**: the output's current rate, and the clock of
+  `wp_presentation`, as `wayland-info` lists them; the series asks Yuna, sway and Mutter for 240 Hz.
+- **At rest**: an image presented and at rest after its start; the pointer put on the button *Add*, whose hover
+  draws frames, and at rest again; then ended by SIGTERM through its closing. On X11, at rest too while
+  `xdotool` clicks, scrolls and types Shift over the root window, far from the example's own.
+- **Bar**: whether the compositor took `zxdg_toplevel_decoration_v1`'s server side, in the example's log written
+  with `WAYLAND_DEBUG=client`; else uwui draws the bar. Xvfb has no window manager, which would draw it on X11.
+- **Bar's parts**: where uwui draws the bar, its frame's shadow forced on lavapipe (`UWUI_FRAME_SHADOW=1`), the
+  window moved by its caption, resized by its bottom right corner from its margin, a click in its bottom margin
+  beyond the edges' reach passing through to what lies behind, maximized without margins, its image opaque, and
+  restored, then minimized, by its buttons, each by the request that the compositor took, seen from the window's
+  place under the pointer, its geometry and the size of its buffers; then a second run closed by its button,
+  which ends it with status 0.
+- **Frame**: where uwui draws the frame, its shadow forced on lavapipe, what the example gives the compositor of
+  its window's shape with its images, as its protocol tells: the window within margins of its surface, wider
+  below; its geometry, the window's size; an input region of the window and the edges' reach into each margin,
+  short of its end; an opaque region of the window less its rounded corners; its image with alpha.
+- **Period told**: the display's period that `wp_presentation` tells with the first image shown, in the example's
+  log. Where it tells none, the host takes the current mode's period of the output that the image was in step
+  with, and where that output tells none either, measures the period from the signals' gaps: the row tells the
+  compositor's presentation alone. On X11, Present tells the images shown where the driver presents through it,
+  which lavapipe does not, and RandR the period, which Xvfb does not: the trace of the same run tells whether any
+  showed.
+- **Keys**, **Cursor** and **Scale**: the example's field clicked, `s` and `a` typed through the compositor, and
+  the row that *Add* makes named `sa`; its cursor set by `wp_cursor_shape_v1`'s shape, or left to the compositor;
+  the scale that its window drew at on an output at 1.5, its image's width over its logical width. On X11, the
+  keys go to the window that the series gives the focus, the one under the pointer; the cursor and the scale are
+  read from `uwui-windowing`'s own test under the same server: each cursor's shape over the window as XFixes
+  shows it to another client, and the scale that the window drew at with the X resources' `Xft.dpi` set to 144.
+- **Losses**: the GPU device lost on purpose, then the surface given up, each followed by a new swap chain's image
+  presented and the example at rest; then the fourth device lost ending it with status 1, the application stopped.
+- **Windows**: a second window opened, both draw their first image and rest; the first closes while the second goes
+  on and settles; a third opens; a termination signal is asked once for both, which end with the run; then the
+  only window closed ends the run with status 0.
+- **Clipboard**: two examples: a text copied by the keys in one's field and pasted by them, a long one copied by
+  one program and read by the other, then whether the copy is still there once its program ended, which is the
+  compositor's choice, or on X11 the clipboard manager's, none running under Xvfb.
+- **Input method**: the example's fields written in through the compositor's input method, `zwp_text_input_v3`,
+  which the test drives: what it composes, commits and deletes around the caret, the text and the caret's place
+  told back to it; a composition kept as its field, or its window, is left, or ended by the program's own text,
+  none of it coming late in the next field; a method that ends, and another that comes; the example at rest while
+  its field takes text. sway takes the method as a client, and KWin starts it. Yuna's is for agents alone: it
+  deletes nothing, and tells it only that a field takes text.
+- **Screen readers**: the example read and used through AT-SPI, on a private bus, by
+  [`scripts/screen-reader-check.sh`](../scripts/screen-reader-check.sh): whether each element's box is where the
+  example says that it is, at the output's scale, and the margins of the frame that uwui draws, which the boxes
+  leave out. X11 tells the window's place on the screen, Wayland none.
+
+### What differs
+
+- **The bar.** Mutter draws none: uwui draws its own there. Yuna takes the server's side of xdg-decoration and
+  draws no bar, as a tiling compositor may: a window there has none.
+- **The clipboard.** On Wayland, the host reads and writes through the core protocol, which all four give to the
+  program that holds the keyboard. Mutter alone keeps a copy once its program ended; it refuses, without a word, a
+  second copy that names the same press while the first lives, which the host lets go of before.
+- **Input methods.** sway takes any program that speaks `zwp_input_method_v2`, KWin the one that its settings
+  name, Yuna its own. Mutter gives a program none: GNOME's is IBus, through GNOME Shell. When the window loses the
+  keyboard, KWin writes what was being composed, sway, Yuna and GNOME leave it to the program. GNOME sends what it
+  composed in the last field after the next one started.
+- **Rates and clocks.** KWin's virtual output refreshes at 60 Hz: neither an option nor a custom mode of its
+  settings changes it. Xvfb gives no refresh rate, but its Present notifies each refresh asked, on a timer of the
+  server's own at 60 Hz, in microseconds of `CLOCK_MONOTONIC`: the host's frames follow them (read on 2026-11-19,
+  Xvfb 21.1.24). It refuses, about once, a connection made just as another closes: the X11 layer's own tests wait
+  a tenth of a second before each window.
+- **Focus on X11.** Without a window manager, Xvfb gives no window the keyboard's focus: the series gives it to the
+  window under the pointer, as a manager whose focus follows the pointer would.
+
+### What the series does not check
+
+- Variable refresh rates: no headless compositor emulates one; they are checked by hand on the owner's displays.
+- A compositor that gives integer scales alone, another presentation clock than `CLOCK_MONOTONIC`, no
+  `wp_cursor_shape_v1` or no `xdg_activation_v1`: none of the four on Wayland is such ([debt](debt.md)).
+- The shadow of uwui's frame on a screen: Mutter's headless output keeps no image to read, so GNOME's is checked by
+  hand, and uwui draws no frame in Yuna.
+- On X11, a window manager's bar, its minimizing and its cursors: Xvfb runs no window manager.
+- Real input methods, with their dictionaries and their windows: tried by hand, headless, fcitx5 in sway and KWin,
+  IBus in GNOME Shell.
+- KWin at 240 Hz, which its virtual output does not give.
 
 ## Versions and graphics cards
 
@@ -132,8 +254,10 @@ the move brings uwui's rows here.
 
 ## Where nothing runs yet
 
-- **Android**, phones: at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones).
-- **The web**, through WebGPU alone: at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).
+- **Android**, phones: at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones). CI compiles the core and the
+  renderer on Vulkan for it.
+- **The web**, through WebGPU alone: at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web). CI draws the renderer's
+  test images in Chromium, on its WebGPU on the processor.
 - **Televisions**, **iOS** and **tvOS**:
   [after the 1.0](ROADMAP.md#after-the-10).
 

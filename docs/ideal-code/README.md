@@ -2,7 +2,7 @@
 
 How an application's author would want to write each screen of SlimeEngine's milestone M6d.1b, in
 each of the four state models that it compares, before any prototype
-([ADR-0202](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
+([ADR-0202](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 Written for M6d.1b1 on 2026-11-06. Each prototype of M6d.1b2 and M6d.1b3 starts from its file here;
 the lines that the prototype forces to change are counted then. Nothing here compiles: the API is
 the one that an author would want, which does not exist yet. The files are valid Rust, formatted
@@ -44,7 +44,7 @@ their keys, as the control's are.
 ## The screens
 
 The four screens of ADR-0202, with their scripted interactions as
-[ADR-0202 lists them](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md#decision),
+[ADR-0202 lists them](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md#decision),
 at the sizes of the [screens of reference](../ROADMAP.md#screens-of-reference):
 
 | Screen | Its files |
@@ -91,7 +91,7 @@ So that the files differ by their model alone, they share what is not the state 
 - Each frame's time, set before the frame's input is handled: an input at rest starts a frame.
   The control reads it in `advance`, signals in `frame_time`, views in `Cx::frame_time`, messages
   in `update`. SlimeEngine's
-  [ADR-0227](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md)
+  [ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md)
   later replaced the signal `frame_time` with `now`, `shown_at`, `next_frame` and motion read when
   drawn; the code here stays as the models were compared.
 - A key art's fade written in the style sheet: `enter`, what an element shows as it appears, from

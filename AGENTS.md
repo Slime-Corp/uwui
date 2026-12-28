@@ -1,65 +1,94 @@
 # AGENTS.md
 
-Rules for AI agents in this repository. Read it fully at each session's start.
+For AI agents, and binding for everyone who contributes. How to set up, run and check in detail: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Project
 
-uwui, a UI framework in Rust, under MIT OR Apache-2.0: [`README.md`](README.md).
-AI agents do most of the work. The owner decides direction and architecture.
+uwui, a UI framework in Rust, drawn by the GPU, for its owner's applications on Linux, Windows, Android phones and the web, and for SlimeEngine's editor and games. Not usable yet:
+[`README.md`](README.md) says what works today. It is public, under MIT OR Apache-2.0, and its owner alone decides direction, architecture and look; AI agents do most of the work. You remember no
+past session: the repository tells what you need.
 
-## Where the work is
+## What to read
 
-- This repository holds no code of uwui's yet: only the tools that measure applications, in
-  `scripts/`, and the rivals' programs of reference, in `references/`. uwui's code lives in
-  [SlimeEngine](https://github.com/HoneySlatt/SlimeEngine), in `crates/uwui`
-  and its other `crates/uwui-*`, until SlimeEngine's milestone M6d.11 moves it here. One exception: the crate
-  of the contract with Yuna, `docs/PLAN.md`'s Y1.
-- Work on uwui's code happens there, under SlimeEngine's `AGENTS.md` and its `docs/PLAN.md`.
-- Code written here before the move, Y1's, follows the rules of code of SlimeEngine's `AGENTS.md`.
-- Here: uwui's direction, its quality bar, its open decisions and its stages.
+- [`docs/PLAN.md`](docs/PLAN.md): what to do now. Then the milestone's own file, in `docs/plan/`.
+- [`docs/rules/`](docs/rules/README.md): the rules in force, a page for each topic. `scripts/rules.py <path>` names the pages that concern a file: read them before you change it. Some are not
+  checked yet, and say so: there, the ADRs that they cite rule.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the crates and the main flows, in one page. Before a crate, its `README.md`.
+- [`docs/debt.md`](docs/debt.md): what is missing or wrong, and why. Search it before you report a fault.
+- To plan only: [`docs/ROADMAP.md`](docs/ROADMAP.md), with the quality bar and its budgets.
 
-## Read before working
+The code and its checks are the truth. Where a document and the code disagree, follow the code and say so, unless the document says that the rule is not built yet. A session does one milestone of the
+plan, or what the owner asks; an idea outside it is written down, not done on the side.
 
-- [`docs/PLAN.md`](docs/PLAN.md): what is being done now.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md): to plan, or when a task touches a budget or a stage.
-- Until the move, uwui's decisions are SlimeEngine's ADRs. Do not decide again what one decided.
+uwui was written in SlimeEngine's repository until 2026-12-28. A path `docs/adr/…` in a comment of the code names a decision kept in
+[that repository](https://github.com/Slime-Corp/SlimeEngine/tree/main/docs/adr): why, never what is in force. No new one is written.
 
-## One home per fact
-
-Each fact has one home; elsewhere, link to it.
-
-- `README.md`: what uwui is, its real state, its checks; these change.
-- `docs/ROADMAP.md`: direction, the quality bar, open decisions, stages; one changes.
-- `docs/PLAN.md`: the current work; it moves.
-- `docs/platforms.md`: what works on each platform, and the test that proves it; a function or its test
-  changes.
-- `docs/measurements.md`: the figures of the programs and their rivals on the screens of
-  reference; one is measured.
-- `docs/survey-writing-an-application.md`: what other frameworks do on how an application is
-  written, each fact with its source, version and date; a fact found wrong.
-- `docs/ideal-code/`: each screen's code as an author would want it in each state model, its lines
-  and concepts, beside the references' examples; a file corrected before the prototypes start.
-- `scripts/`: each script says at its head what it does and how to run it.
-- `references/hello-world/README.md`: the "Hello, World!" programs, their sources and versions;
-  one is added or frozen again.
-- `docs/adr/README.md`: where decisions are recorded; their place changes.
-- The milestones of SlimeEngine's Stage 6d, which change both repositories: SlimeEngine's
-  `docs/PLAN.md`.
-
-## Checks
+## Commands
 
 ```sh
-nix develop -c scripts/check.sh
+nix develop
+scripts/check.sh --fast                              # before each commit; says what it skipped
+scripts/check.sh                                     # every check, as CI on Linux; before a merge
+scripts/check.sh [lint|headless|windowed|web|docs]   # one part
+cargo test -p <crate> <test>
+XDG_STATE_HOME=<a directory> cargo run -p uwui-desktop --example application
+cargo run -p uwui-benches -- --counters
 ```
 
-Run it before each commit. CI runs it on each push.
+The others are in [`CONTRIBUTING.md`](CONTRIBUTING.md#commands), where new ones go. Tests draw on lavapipe, a Vulkan driver on the CPU. CI runs them on Windows and macOS too.
 
-## Commits
+Traps:
 
-- One logical change per commit. Subject in the imperative, in English.
-- Do not commit what fails the checks.
-- Releases and publishing wait for the owner's go.
+- **The example `application`** keeps its crash reports and the person's grants to agents in `XDG_STATE_HOME`: give it another. Run it in a headless Yuna, the owner's compositor, off the desktop.
+- **`--test rest`, `windows`, `macos`, `x11` and `tsf`** move the pointer and type: in a compositor, a server or a machine of their own, never in the person's session.
+- **A reference image** is written again only for a change of drawing made on purpose, on lavapipe, and looked at; never so that a test passes.
 
-## Language
+## Architecture
 
-Everything in the repository is in English. Talk to the owner in French.
+- **No crate of SlimeEngine's,** nor wgpu: uwui knows none of its users.
+- **The core runs without a window, a GPU, a clock or a thread of its own.** Its host gives it the events, the times and the size, and calls it.
+- **Only `uwui-windowing` names a platform's windows and input,** and only `uwui-render` and `uwui-desktop`'s `gpu/` a graphics interface, each in one module; `uwui-agent-channel` names a system's
+  sockets and pipes. A program on uwui writes no line for one system.
+- **No line for one maker of GPUs:** ask the device what it can do.
+- **Nothing at rest:** no frame, no wake-up, no polling while nothing changes.
+- Dependencies between crates go one way, as [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#who-may-depend-on-whom) says; `scripts/check.sh` holds it.
+
+## Code
+
+SlimeEngine's rules, shortened, until [M6d.10b](docs/plan/m6d.10b.md) decides uwui's own.
+
+- Before a helper, a type or a pattern, search the workspace for one. One way to do a thing: unify two that you find, or report them.
+- An abstraction needs a gain today: reuse, or a dependency, an invariant or a test kept apart. Delete dead code and unused parameters. Nothing is stable before the 1.0.
+- What comes from outside, a file, a message, an event, never panics, hangs or exhausts memory; an error is never hidden. The user's files are never lost.
+- Every `unsafe` block has a `// SAFETY:` comment; the first of a crate waits for the owner.
+- A fix comes with a test that fails without it. No check is weakened to pass, a skipped test, a wider tolerance, a silenced lint, without the owner's go.
+- Plain words, names that say what things are, comments that say why, for a competent Rust developer new to the project: no past session nor conversation.
+
+## Documents and commits
+
+- **A fact has one home:** a public item's contract in its rustdoc, a rule on its page, a crate's role in its README, a figure in `docs/measurements.md`, a budget in the roadmap. Elsewhere, a sentence
+  and a link.
+- A page changes in the commit that changes its rule. Everything in the repository is in English.
+- One logical change for each commit, its subject in the imperative; its body says why. No secret, no personal data, no path of one's own machine.
+
+## What others count on
+
+- **`main` is never rewritten:** SlimeEngine names one commit of it, and Yuna and the owner's programs will.
+- **accesskit and rmcp, whose types cross to SlimeEngine,** are raised here first, then there.
+- **The families of messages for agents have versions:** a kept copy, `families/<family>.<version>.txt`, is never edited.
+- A rule that both repositories need is written in both; a change of it is made twice.
+
+## Done
+
+- `scripts/check.sh` passes before the merge, CI after the push, and the example was run and did what was expected.
+- New behaviour has a test. [`docs/platforms.md`](docs/platforms.md) says what now works, where, and names it.
+- The [budgets](docs/ROADMAP.md#budgets) and the counters that the change touches are measured; one missed is debt.
+- The pages of rules, the README of the crate and the rustdoc say what is now true; what is left is in `docs/debt.md`.
+- `docs/PLAN.md` is up to date. The milestone's file is deleted, once what it alone says is on a page or in the debt.
+
+## Stop and ask
+
+Before a change of architecture, format, look or platform; a new dependency; a request against a rule marked `(owner)` or against the roadmap; a milestone larger than expected or a plan that turns out wrong;
+deleting or rewriting much code. Give two or three options in plain terms and a recommendation, one decision at a time. Tags, releases and anything published on crates.io wait for the owner.
+
+The report, in French, says plainly what was done and chosen, what was not verified and why, the figures, and what comes next.

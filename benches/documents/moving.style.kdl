@@ -1,0 +1,12 @@
+// What `ui.tree.look` lays under the style sheet of uwui's tests,
+// `crates/uwui/tests/documents/interface.style.kdl`, which declares no transition: every element
+// moves to its new colors, those that show no text too, as under a look whose first rule selects
+// everything. Its values come from `moving.theme.kdl` and the tests' theme of colors.
+
+version 1
+
+everything {
+    select
+    text color=$text selection=$selection
+    transition duration=$fast easing=EaseOut
+}

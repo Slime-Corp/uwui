@@ -1,0 +1,12 @@
+// What `ui.tree.look` stacks on a theme of uwui's tests, `crates/uwui/tests/documents`, which gives
+// colors and two lengths: the duration that `moving.style.kdl` names, and the token of the tree's own.
+
+version 1
+
+duration {
+    fast (ms)120
+}
+
+length {
+    tree_space $interface_gap
+}

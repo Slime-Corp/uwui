@@ -14,7 +14,7 @@ Update this file when a program or a rival is measured.
 
 The floor of the screen "Slatty's library": Slatty with its interface on Iced 0.14, measured again
 by its own `slatty-measure`, as on 2026-11-05, for SlimeEngine's milestone M6d.0a. How it measures
-is in [Slatty's `testing.md`](https://github.com/HoneySlatt/SlattyLauncher/blob/main/docs/testing.md#the-application-at-10000-games).
+is in [Slatty's `testing.md`](https://github.com/Slime-Corp/SlattyLauncher/blob/main/docs/testing.md#the-application-at-10000-games).
 
 - Machine: AMD Ryzen 7 5800X, 32 GB, Radeon RX 6900 XT on RADV, NVMe, Linux 7.3.
 - Build: release, Slatty at `4463d00`, from a clone.
@@ -100,7 +100,7 @@ What they say, and what is not measured:
 
 [`scripts/measure.py`](../scripts/measure.py) reads any program from outside, through its
 compositor and the kernel
-([ADR-0200](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)).
+([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)).
 For SlimeEngine's milestone M6d.0b, it ran on Slatty's build with its probe, which logs from inside
 when each frame is drawn, both reading the same runs:
 [`scripts/slatty-check.sh`](../scripts/slatty-check.sh), then
@@ -211,7 +211,7 @@ Not measured, and why:
 
 The floor of the screen "Opium's songs", completed for SlimeEngine's milestone M6d.0b: what the
 section of M6d.0a above left, now that a person's input reaches the window
-([ADR-0200](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)).
+([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)).
 
 - Machine, build, data and output as above: Opium at `72d99e4`, the fake library of 8,500 songs,
   sway 1.12 without a screen at 3840 × 2160, 240 Hz, scale 1.5, the window alone on it.
@@ -264,7 +264,7 @@ The rivals of three screens, for SlimeEngine's milestone M6d.0c, each measured f
 with the steps of [`scripts/market/`](../scripts/market). The bar that they set, the best of them
 criterion by criterion, is in [`ROADMAP.md`](ROADMAP.md#the-bar-of-each-screen). Strawberry,
 Elisa, GNOME Music and Heroic were set aside by the owner on the same day
-([ADR-0201](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0201-the-rivals-narrowed.md)).
+([ADR-0201](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0201-the-rivals-narrowed.md)).
 
 - Machine: AMD Ryzen 7 5800X, 32 GB, Radeon RX 6900 XT on RADV, NVMe, Linux 7.3.
 - sway 1.12 without a screen, one output of 3840 × 2160 at 240 Hz, scale 1.5, each window alone on
@@ -273,7 +273,7 @@ Elisa, GNOME Music and Heroic were set aside by the owner on the same day
   in [`flake.lock`](../flake.lock) as the input `market`. Steam's client updates itself: its
   package `1792618285`, of 2026-10-21.
 - Each start: 10 warm runs after one not counted, the median and the range; "still" as
-  [ADR-0200](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)
+  [ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)
   defines it, or "never" when the program did not stand still within 60 s, 5 s for Zed. The steps:
   one run.
 - Memory: the proportional size (PSS) summed over all the program's processes, and its video
@@ -396,7 +396,7 @@ frames a second, the spread between two runs. Zed's caret stops blinking, and Ze
 ## Opium's songs, on the owner's display (2026-11-06)
 
 The frames in motion of the screen "Opium's songs", once, on the owner's display, as
-[ADR-0200](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)
+[ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md)
 asks: Opium at `72d99e4` on the fake library, alone on an empty workspace of the owner's display,
 3840 × 2160 at 240 Hz, scale 1.5, under Umbriel, the owner's compositor, given its full width,
 2560 × 1410; the steps of [`scripts/opium-display.steps`](../scripts/opium-display.steps) run by
@@ -420,10 +420,10 @@ changes, its bar's, count among the frames: they did not raise the rate above th
 
 The bench of SlimeEngine's milestone M6d.1b2, checked on the control, today's rebuild by keys,
 before the three other state models are compared on it
-([ADR-0202](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
+([ADR-0202](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 Each screen's [ideal code](ideal-code/control/) runs on uwui's tree in SlimeEngine, with what the
 four models share added to it on the branch
-[`m6d1b-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
+[`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
 thrown away once M6d.1b ends. There is no window: the bench is the host, and moves its clock a frame
 of 240 Hz at a time. These figures do not compare with those measured from outside above.
 
@@ -724,14 +724,14 @@ the memory that the system sees, power, and the GPU, which a window's host measu
 Signals, views that say they changed, and messages, prototyped on the bench of SlimeEngine's
 milestone M6d.1b3a from [their ideal code](ideal-code/README.md), and the control measured again
 beside them on the same bench
-([ADR-0202](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
+([ADR-0202](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 The prototypes are on the branch
-[`m6d1b-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
+[`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
 thrown away once M6d.1b ends. The bench measures as
 [the control's section](#how-the-bench-measures) says, with the additions below. From them, and
 from what Opium, Pluto and the DAW ask of uwui, the owner chose signals, with live values
-([ADR-0205](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0205-signals-change-uwuis-interface.md)). Slatty's list, written
-after, checked the choice: no need of its left uncovered ([ADR-0206](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0206-slatty-ported-again-the-daw-later.md)).
+([ADR-0205](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0205-signals-change-uwuis-interface.md)). Slatty's list, written
+after, checked the choice: no need of its left uncovered ([ADR-0206](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0206-slatty-ported-again-the-daw-later.md)).
 
 - Machine: AMD Ryzen 7 5800X, 32 GB, Linux 7.3; the bench pinned to one core, the machine at
   rest.
@@ -781,7 +781,7 @@ On the branch, beside what the four share since M6d.1b2:
 What each model's runtime is, on the branch:
 
 - **Signals**, written by hand, no library added
-  ([ADR-0204](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0204-signals-written-by-hand-for-the-prototypes.md)): one thread;
+  ([ADR-0204](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0204-signals-written-by-hand-for-the-prototypes.md)): one thread;
   signals, memos and bindings in an arena, each owned by a scope; values in a `RefCell`, so that a
   value borrowed twice panics, as Floem's; a memo tells what reads it only when its value
   changed. A closure given where a value would be becomes a binding that changes that part of its
@@ -1845,7 +1845,7 @@ Memory held, against before the screen opened: its data alone, 0.00 MB; open and
 ## Signals named across a reload (2026-11-07)
 
 Signals' state kept across a reload of its type, on the bench of SlimeEngine's milestone M6d.1c1
-([ADR-0210](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md)).
+([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md)).
 On [M6d.1b's bench](#the-reloads-and-a-task-cancelled-with-its-component), signals replayed in the
 order that they were made lost the selection and the page when a signal was added before the
 others. Now an author names the signals whose state a reload keeps,
@@ -1858,7 +1858,7 @@ dynamic views make scopes; the root's holds the rest. A grid's cells are keyed b
 list's rows and an element's children by their places.
 
 The prototype goes on from M6d.1b's, on the branch
-[`m6d1c-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
+[`m6d1c-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
 thrown away once M6d.1 ends. The bench's comparison with a new interface still replays the root
 scope's signals in their order: it runs the same function again, a tool of the bench and not the
 model's reload. It copies a value that holds signals with their handles, which name the same
@@ -1955,7 +1955,7 @@ Android, which M6d.1c3 weighs.
 
 The interface's tasks, and other threads' changes to signals, on the bench of SlimeEngine's
 milestone M6d.1c2
-([ADR-0211](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0211-the-executor-and-other-threads-through-channels.md)).
+([ADR-0211](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0211-the-executor-and-other-threads-through-channels.md)).
 A task runs on the interface's thread, owned by the scope that started it and cancelled with it.
 Its timers follow the frame's clock, and the host waits for the first one's deadline: no thread
 of uwui's sleeps for them. Other threads hold a channel's sender, never a signal: a task of the
@@ -1966,7 +1966,7 @@ The screen is Slatty's downloads: a list of 10,000 games, a signal for each game
 label that counts the updates received. The core's thread sends one game's progress, or many
 games' at once in a batch. The executor and the channel are written by hand on the standard
 library, on the branch
-[`m6d1c-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
+[`m6d1c-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
 thrown away once M6d.1 ends.
 
 - Machine: AMD Ryzen 7 5800X, 32 GB, Linux 7.3; the bench pinned to one core, the core's thread
@@ -2059,7 +2059,7 @@ not depend on; a timer's frame against a real display's.
 
 Rust's code reloaded while the program runs, its state kept, on the bench of SlimeEngine's
 milestone M6d.1c3a
-([ADR-0212](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md)).
+([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md)).
 The bench runs under `dx serve --hot-patch` and plays Slatty's library to a game's page: its grid
 scrolled, a filter typed, the selection moved. Then, at each run, it changes its search field's
 placeholder in the view's source file and saves it, as an editor writes a file and renames it.
@@ -2070,7 +2070,7 @@ table. Each kept signal takes its value back by its name
 ([as on M6d.1c1's bench](#signals-named-across-a-reload-2026-11-07)).
 
 The prototype goes on from M6d.1c2's, on the branch
-[`m6d1c-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
+[`m6d1c-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
 thrown away once M6d.1 ends.
 
 - Machine: AMD Ryzen 7 5800X, 32 GB, Linux 7.3; at rest, but for other sessions' light work, a
@@ -2245,7 +2245,7 @@ reads.
 
 A style sheet's change, from its save to the frame that shows it, the state kept, on the bench of
 SlimeEngine's milestone M6d.1d1
-([ADR-0224](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0224-a-files-change-reaches-the-application-through-the-development-tool.md)).
+([ADR-0224](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0224-a-files-change-reaches-the-application-through-the-development-tool.md)).
 Slatty's library on signals is played to a game's page: its grid scrolled, a filter typed, the
 selection moved. Then, at each run, the bench saves the screen's style sheet with its title's size
 changed, 52 then 44 then 52, as an editor writes a new file and renames it over the old one. A
@@ -2255,7 +2255,7 @@ wakes it. The host styles the interface again with it (`Ui::set_themes`, the the
 runs the frame that shows it.
 
 The prototype goes on from M6d.1c's, on the branch
-[`m6d1c-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
+[`m6d1c-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
 in `style_reload.rs`, thrown away once M6d.1 ends.
 
 - Machine: AMD Ryzen 7 5800X, 32 GB, Linux 7.3.1; at rest, but for other sessions' light work, a
@@ -2292,7 +2292,7 @@ in `style_reload.rs`, thrown away once M6d.1 ends.
 - The program's part of a style's change is far within the budget of a change seen, 2 s: some
   3 ms in a release build, 14 ms in an author's debug build, to the display list. The whole adds
   the development tool's watcher, its interval of 50 ms and its connection, and a frame presented
-  ([ADR-0224](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0224-a-files-change-reaches-the-application-through-the-development-tool.md)),
+  ([ADR-0224](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0224-a-files-change-reaches-the-application-through-the-development-tool.md)),
   measured when the tool is built. The rivals' figures, Slint's interpreter 0.31 s and Dioxus's RSX
   0.04 s ([the rivals](#the-rivals-reloads-2026-11-07)), run from a save to a frame on the screen
   through their own watchers: they compare with that whole, not with this part.
@@ -2307,7 +2307,7 @@ Windows and macOS; a window's frame; the owner's laptop.
 
 A layout's change, from its save to the frame that shows it, the state kept, on the bench of
 SlimeEngine's milestone M6d.1d2a
-([ADR-0225](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)).
+([ADR-0225](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)).
 Slatty's library is written as layouts in KDL 2.0, its search field, its grid of covers, a cover
 and a game's page; the view's code binds each named element by its name, and fills the page's
 slot. It is played to a game's page: its grid scrolled, a filter typed, the selection moved. Then,
@@ -2319,7 +2319,7 @@ makes the library's top layout again with its bindings, the covers of the cells 
 page, and mounts them over the tree, whose elements keep their state by their names.
 
 The prototype goes on from M6d.1d1's, on the branch
-[`m6d1c-bench`](https://github.com/HoneySlatt/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
+[`m6d1c-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1c-bench/benches/src/prototypes),
 in `layout_reload.rs`, `signals/layout.rs` and `signals/laid.rs`, thrown away once M6d.1 ends. It
 reads KDL through the crate `kdl` 6.7.1, which uwui does not take: its own reader comes with its
 first stage.
@@ -2380,7 +2380,7 @@ reads changes; the web and Android; Windows and macOS; a window's frame; the own
 
 The same screens written in each notation that SlimeEngine's milestone M6d.1d2a weighed for
 layouts
-([ADR-0225](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)):
+([ADR-0225](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)):
 Slatty's library, its cover and a game's page, "Hello, World!", and the parts of a switch and of a
 check box. The lead of the milestone wrote one sample in each notation; the review of its design
 rewrote the KDL and the TOML at their best: the KDL with its names and texts apart
@@ -2433,7 +2433,7 @@ the development shell's linker, not the project's toolchain, which lacks the tar
 
 SlimeEngine's M6d.3b2, the same probe built with the project's toolchain, 1.99.0, with brotli 1.2.0
 at its quality 11; *before* reads the style sheet through reflection, *after* in KDL. Sizes in
-bytes ([SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d3b2-style-sheets-in-kdl)):
+bytes ([SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d3b2-style-sheets-in-kdl)):
 
 | Module | Raw | Brotli |
 |---|---|---|
@@ -2461,33 +2461,33 @@ the shaders, on Vulkan, at WebGL2's limits and on OpenGL ES 3.0, on the RX 6900 
 lavapipe. Instances of one format for each kind drew once per change of kind, too often for an
 interface; a texture read by index works everywhere and costs 13 to 20 % more GPU than a storage
 buffer read field by field. The canvas keeps one shader and reads either, as the device allows
-([ADR-0243](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
+([ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
 The figures are in
-[SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d4a-the-canvass-prototype),
+[SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d4a-the-canvass-prototype),
 where the interface's GPU time stays until M6d.10.
 
 ## A program on uwui without the engine's renderer (2026-11-12)
 
 SlimeEngine's M6d.4b1a moved the canvas out of its renderer into `uwui-render`, and its programs
 draw uwui through `slime-app`'s bridge
-([ADR-0244](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
+([ADR-0244](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
 The `widgets` example, built alone by `scripts/uwui-program.sh`, no longer compiles
 `slime-render`; it still compiles `slime-world`, through `slime-app`. Stripped and without the
 development channel, its release binary is 18.8 MB, within the budget of 20 MB, where it was
 19.7 MB. The canvas's GPU time did not change. The figures are in
-[SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d4b1a-the-canvas-moved-into-uwui-render).
+[SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d4b1a-the-canvas-moved-into-uwui-render).
 
 ## The canvas on its host's device (2026-11-12)
 
 SlimeEngine's M6d.4b1b put `uwui-render` on wgpu: it draws with its host's device, its queue and
 an encoder that the host submits, and names no crate of the engine but `slime-color`; the engine
 lends its device through a guarded door
-([ADR-0244](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
+([ADR-0244](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
 The canvas's images and its GPU time did not change. Its CPU fell by some 40 % on the editor's
 screen and the game's menu at 3840 × 2160, each item's bytes now laid out in place; a draw through
 the door pays some 65 µs for its encoder, its submission and one check of the device. Its tests
 draw on a bare device, its requests read with a waker that does nothing. The figures are in
-[SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d4b1b-the-canvas-on-wgpu).
+[SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d4b1b-the-canvas-on-wgpu).
 
 ## Reflection out (2026-11-12)
 
@@ -2495,39 +2495,39 @@ SlimeEngine's M6d.3c3 took the engine's reflection out of uwui: it depends on ne
 `slime-reflect` nor `slime-serialize`, which the engine's checks keep out of its tree on every
 target, and `slime-color` depends on nothing, its colour described to the engine's reflection by
 the engine itself
-([ADR-0241](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
+([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
 The verdicts of the reflected readers that its readers of KDL replaced are kept as fixtures, read
 again at each test. On an AMD Ryzen 7 5800X at rest, `uwui` compiles again in 0.85 s, from 0.93 s,
 and a dock's layout of the size of the editor's reads and fits its panels in 9.4 µs, from 76 µs
 through reflection. The figures are in
-[SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d3c3-reflection-out-of-uwui).
+[SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d3c3-reflection-out-of-uwui).
 
 ## The canvas's layout chosen (2026-11-12)
 
 SlimeEngine's M6d.4b2 gave the canvas its two ways of reading its items, by their index, each field
 when its kind needs it: from a storage buffer, or from a texture where the device has none for both
 stages, as WebGL2 and OpenGL ES
-([ADR-0243](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
+([ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
 Both draw the same bytes on lavapipe, and Mesa's OpenGL ES 3.0 on the CPU draws lavapipe's within
 1/255, in a job of CI of its own
-([ADR-0247](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0247-the-canvas-tested-on-opengl-es-through-uwui-renders-feature.md)).
+([ADR-0247](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0247-the-canvas-tested-on-opengl-es-through-uwui-renders-feature.md)).
 On the RX 6900 XT at 3840 × 2160, reading each field when needed took 4 to 11 % off the canvas's GPU
 time, its CPU unchanged; what the interface adds to a frame over a view, as
-[ADR-0245](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md)
+[ADR-0245](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md)
 counts the budget, is its pass's time and 1 to 2 µs, within 0.5 ms on every screen. The figures are
 in
-[SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d4b2-the-canvass-layout-chosen).
+[SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d4b2-the-canvass-layout-chosen).
 
 ## The core for agents' first wire (2026-11-12)
 
 SlimeEngine's M6d.9a1a put its development channel on `uwui-agent`, uwui's core for agents: a
 session without input or output, JSON-RPC 2.0 a message a line, its families each at its version
-([ADR-0246](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
+([ADR-0246](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
 On an AMD Ryzen 7 5800X at rest, a request answered at once on the loopback took 42.8 µs, the
 median of 21 in a release build, against 48.2 µs through the engine's binary encoding before. A line
 parsed whole costs about 17 times its size in memory, which bounds a request's line on the
 program's side. The figures are in
-[SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d9a1a-the-development-channel-on-uwuis-core-for-agents).
+[SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d9a1a-the-development-channel-on-uwuis-core-for-agents).
 
 ## The desktop host's first figures (2026-11-18)
 
@@ -2535,9 +2535,9 @@ SlimeEngine's M6d.7a2c measured uwui's desktop host, its example `application`, 
 window*, a program that only clears its window and presents it, on the host's platform layer, and
 the same on winit, with its `scripts/host-cost.py`, in a headless sway 1.12 at 1920 × 1080 and
 240 Hz, on an AMD Ryzen 7 5800X and a Radeon RX 6900 XT on RADV
-([ADR-0307](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)).
+([ADR-0307](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)).
 M6d.7a2c2 then drew the host's frames just in time
-([ADR-0309](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
+([ADR-0309](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)).
 The applications' budgets' first figures, on the GPU, after it:
 
 | Budget | Figure | The example | Its own cost above the blank window |
@@ -2553,7 +2553,7 @@ The applications' budgets' first figures, on the GPU, after it:
 The example is small, not yet a typical application: these figures are the floor that the four
 programs of the first stage build on. The compositor and the display after the image shown are not
 measured. The figures and their method are in
-[SlimeEngine's measurements](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/measurements.md#m6d7a2c2-frames-drawn-just-in-time).
+[SlimeEngine's measurements](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d7a2c2-frames-drawn-just-in-time).
 
 ## One value of the inspector changed (2026-12-26)
 
@@ -2590,7 +2590,7 @@ machine of reference, 1.15 for this frame
 SlimeEngine's benchmark of the same window, `cargo run --release -p slime-benches --
 editor.window.entities`, run twice at the same commit, 15 frames each. The budget is 1.5 ms of the
 processor a frame, on the high tier
-([SlimeEngine's quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/ROADMAP.md#4-quality-bar)):
+([SlimeEngine's quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/quality-bar.md)):
 
 | A frame after a step | Median, A and B | 90th percentile, A and B | Times its ratio |
 |---|---|---|---|
@@ -2741,7 +2741,7 @@ only once scrolled to is now rasterized then, not at the first frame: that cost 
 ## The element's contract, on its prototype (2026-12-27)
 
 What the contract of uwui's elements costs, on the prototype of SlimeEngine's milestone E1b
-([its card](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/stage-6d.md#e1b--the-prototypes-four-first-cases)).
+([its card](https://github.com/Slime-Corp/SlimeEngine/blob/dcbfb5e2/docs/stage-6d.md#e1b--the-prototypes-four-first-cases)).
 The prototype is thrown away once the contract is decided: these figures choose between designs, they
 are not those of uwui.
 
@@ -3001,3 +3001,22 @@ elapsed, not the processor's:
   known.
 
 Not measured: a window, power, the GPU's own time, another phone.
+
+## uwui's own CI, its first run (2026-12-28)
+
+The first run of [uwui's CI](../.github/workflows/ci.yml) on the code that came from SlimeEngine, at `03de1c1`:
+[its page](https://github.com/Slime-Corp/uwui/actions/runs/52358531629). GitHub's hosted machines, one run, with no cache yet
+of this repository's. Each time is a job's, from its start to its end; none waited more than 3 s for a machine.
+
+| Job | Time |
+|---|---|
+| `check (lint)` / `(headless)` / `(windowed)` / `(web)` | 12 min 30 s / 10 min 57 s / 9 min 3 s / 4 min 48 s |
+| `compositors`: Yuna / sway / KWin / Mutter / X11 | 8 min 3 s / 9 min 59 s / 8 min 7 s / 8 min 6 s / 9 min 51 s |
+| `windows (tests)` / `(host)` / `(times)` | 13 min 0 s / 12 min 48 s / 3 min 18 s |
+| `windows-release` | 4 min 31 s |
+| `macos` / `macos-intel` / `macos-metal` | 15 min 15 s / 6 min 42 s / 5 min 4 s |
+| The whole run | 15 min 42 s |
+
+Every job is within the 20 minutes that the workflow promises; `macos` is the nearest to them.
+
+Not measured: a run whose caches are full; the weekly run.

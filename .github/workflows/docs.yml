@@ -1,0 +1,29 @@
+# Checks the links between Markdown files, the pages of rules and the page of platforms on each push to
+# main that changes one, and where ci.yml calls it, for a pull request of documents alone, with lychee and
+# Python alone, at the versions that the development shell pins: it needs no build. The `CI` workflow runs the same check in its
+# lint part, and every other one, on any other change.
+name: Docs
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+    paths: ["**.md", ".github/workflows/docs.yml", "scripts/*.py"]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      # The nixpkgs that flake.lock pins: the development shell's lychee and Python, without the
+      # shell.
+      - run: nix shell --inputs-from . nixpkgs#lychee nixpkgs#python3 --command scripts/check.sh docs
