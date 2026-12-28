@@ -28,7 +28,7 @@ winit](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/eng
 
 - **A secret is told as a secret, and its text never.** So is a field that ever held one, for as long as it lives: a person
   asks to see a password, empties it, types it again or takes it back. It stays one though the program makes it an ordinary
-  field, under the same key. The engine does not tell it yet ([known debt](../debt.md)).
+  field, under the same key. The engine does not tell it yet ([its debt](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/debt.md)).
   ([ADR-0387](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md))
 - **On Windows, no method writes in a secret,** nor the emoji panel, nor dictation: it takes the keys as they are, as Windows'
   own fields of a password do.

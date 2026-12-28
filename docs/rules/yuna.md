@@ -30,8 +30,7 @@ Nothing of the contract is written yet. What ADR-0359 says of wgpu, which uwui h
 ### The crate that holds it
 
 - **One small crate in uwui's repository:** the types, a stand-in for each side, and the cases of the test. It depends neither on uwui
-  nor on a binding to Vulkan. No other code enters that repository before [the move](../../plan/m6d.11b.md). The milestone
-  that creates it names it.
+  nor on a binding to Vulkan. The milestone that creates it names it.
   ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
   [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **It comes first;** the code that draws in Yuna waits until Pluto, the owner's client for driving agents, runs on uwui on its three

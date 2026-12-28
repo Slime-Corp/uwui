@@ -10,7 +10,7 @@ a stage holds in full is in [uwui's roadmap](../ROADMAP.md#4-stages).
 The programs are the owner's: *Pluto*, a client that drives AI agents; *Slatty*, a launcher of games; *Opium*, a music player;
 *Yuna*, a compositor, the program that puts every window on the screen.
 
-No stage has begun: [Stage 6d](../../PLAN.md) first takes uwui out of the engine's repository.
+No stage has begun: [M6d.10b](../plan/m6d.10b.md) cuts the first into milestones.
 
 - **The 1.0 is for the owner's own projects:** the engine and its games, and the programs below. [The public launch](public.md)
   is a stage of its own, after it.

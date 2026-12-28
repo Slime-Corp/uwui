@@ -16,8 +16,7 @@ MCP, the Model Context Protocol, is the open protocol through which AI agents ca
   ([ADR-0269](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md),
   [ADR-0272](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0272-the-carriers-families-and-its-connections-state-join-it-at-their-first-reader.md))
 - **It depends on no crate of the engine's,** which adds its families in `slime-mcp`; and no application links it, since
-  `rmcp`, the MCP library below it, is under Apache-2.0 alone. `scripts/check.sh` checks the first, and the second on
-  *Hunna Wood*.
+  `rmcp`, the MCP library below it, is under Apache-2.0 alone. `scripts/check.sh` checks both.
   ([ADR-0269](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md))
 - **Tools come by families,** those of the protocol: a `Family` is its tools and its paragraph of the server's
   instructions. Tools that send no request are the server's own, and its paragraph comes first.

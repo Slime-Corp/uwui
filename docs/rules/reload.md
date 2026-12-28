@@ -10,8 +10,8 @@ project's library, has the running program call the functions of the last patch.
 
 - **A running interface takes new style sheets and themes** (`Ui::set_style`), and keeps its state. Texts that do not read change
   nothing: the last good style stays, and each error tells its document and its line. Any host may give them, as the engine from
-  its cooker. None does so yet as a file changes: the editor and the dev overlay read their look as they start
-  ([known debt](../debt.md)).
+  its cooker. None does so yet as a file changes: the engine's editor and dev overlay read their look as they start
+  ([its debt](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/debt.md)).
   ([ADR-0224](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0224-a-files-change-reaches-the-application-through-the-development-tool.md))
 
 ## Not built yet

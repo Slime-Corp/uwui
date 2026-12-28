@@ -94,4 +94,4 @@ both share.
 - [Input methods](input-methods.md), [the clipboard](clipboard.md), [screen readers](accessibility.md)
 - [The window's frame and uwui's bar](frame-bar.md): where the compositor draws none
 - [When uwui's desktop host draws](frames.md)
-- [The headless compositors that the checks run in](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/compositors.md)
+- [What each headless compositor of the checks gives](../platforms.md#in-each-compositor)

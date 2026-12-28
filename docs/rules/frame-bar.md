@@ -77,7 +77,7 @@ its own](windows-bar.md) tells it.
 
 ## Checking a change
 
-- **Only Mutter, GNOME's compositor, shows uwui's frame in CI,** in [the series](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/compositors.md); `scripts/check.sh`
+- **Only Mutter, GNOME's compositor, shows uwui's frame in CI,** in [the series](../platforms.md#in-each-compositor); `scripts/check.sh`
   never does, as Yuna leaves a program no frame of its own. The shadow's pixels are tested where uwui draws them, by
   `uwui-render`'s test `drawing`. ([ADR-0337](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0337-yuna-in-westons-place.md))
 

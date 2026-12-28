@@ -5,12 +5,11 @@ Concerns: `crates/uwui`, `benches`, `scripts/host-cost.py`
 **A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
 
 What an interface on uwui, and an application on it, may cost; on which machines; and what it must equal or beat. The
-figures are in [uwui's quality bar](../ROADMAP.md#2-quality-bar), in
-uwui's repository; how they are taken is [another page](measures.md).
+figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are taken is [another page](measures.md).
 
 ## The budgets
 
-- **A budget lives in the repository whose code it judges;** the other links to it, without its figure. uwui's has an
+- **A budget lives in the repository whose code it judges;** the other links to it, without its figure. This one has an
   interface's GPU time, a frame of its list of 100,000 rows, an answer of its channel for agents, and an application's
   input to present, start, size, power and rest. The editor's and games' are in
   [the engine's](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/quality-bar.md).
@@ -33,7 +32,7 @@ uwui's repository; how they are taken is [another page](measures.md).
 - **Each phase of a frame has its counters.** A milestone that touches one, such as the layout, the text or the GPU's
   work, adds to uwui's benchmarks its counters and the cases that tell designs apart: a colour changed without the text
   shaped again, a small change in a large panel, a full cache that evicts.
-  [CI checks them](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/quality-bar.md#what-ci-checks).
+  CI checks them against [`benches/counters.txt`](../../benches/README.md).
   ([ADR-0199](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0199-uwuis-targets-tools-and-references-narrowed.md))
 - **[Input to present](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/measures.md#an-input)** is judged at the 99th percentile, in a headless compositor at
   240 Hz. An input that finds no frame running has one frame of the tier. One that comes while frames run reaches the
@@ -85,7 +84,7 @@ uwui's repository; how they are taken is [another page](measures.md).
   Electron, and SwiftUI on macOS; a table beside it says what each can draw.
   ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md),
   [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
-- **A scene of uwui's own,** at the same stage, judges an interface's GPU time in uwui's repository.
+- **A scene of uwui's own,** at the same stage, judges an interface's GPU time in this repository.
   ([ADR-0394](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0394-each-interface-budget-in-the-repository-of-the-code-it-judges.md))
 - **The web has budgets of its own,** which uwui's Stage 5b sets: the desktop's do not hold there. Until then one
   stands, provisional: at most 1 MB of WebAssembly compressed by brotli, fonts apart and loaded when needed. It is

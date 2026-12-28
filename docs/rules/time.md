@@ -15,7 +15,7 @@ crate `uwui-types`. The *host* is what runs the interface: [uwui's desktop host]
   added. The web, to come, has the browser's clock, whatever it counts.
   ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md))
 - **What waits still ends on time after a sleep:** the host's own wait follows that clock, or is armed again as
-  [the system resumes](resume.md). The engine's, on the library winit, still ends late ([known debt](../debt.md)).
+  [the system resumes](resume.md). The engine's, on the library winit, still ends late ([its debt](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/debt.md)).
   ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md))
 - **Two types that cannot be mixed:** `Instant`, a time of the host's clock, and `RootTime`, one of a root's, in whole nanoseconds;
   the gap between two is a `Duration`. A float is made from a gap alone, never from a time: in `f32`, seconds go by steps of

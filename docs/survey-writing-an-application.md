@@ -2,12 +2,12 @@
 
 What the field does on each question of SlimeEngine's milestone M6d.1, which decides how an
 application on uwui is written
-([ADR-0194](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0194-stage-6d-uwui-leaving-the-engine.md),
-[ADR-0202](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
+([ADR-0194](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0194-stage-6d-uwui-leaving-the-engine.md),
+[ADR-0202](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 Written for M6d.1a on 2026-11-06. Each later part of M6d.1 reads the sections it decides from.
 
 Each reference is read for what it brings, not on a full grid
-([ADR-0199](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0199-uwuis-targets-tools-and-references-narrowed.md)).
+([ADR-0199](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0199-uwuis-targets-tools-and-references-narrowed.md)).
 Every fact was read on 2026-11-06 in the reference's current documentation or source, unless its
 section gives another date, and names its version. A fact that could not be checked in a primary source says so. Nothing here was built,
 run or measured: the figures quoted are the references' authors'.
@@ -20,7 +20,7 @@ needs it.
 
 | Reference | Read for | Version read |
 |---|---|---|
-| uwui today | the control: a tree rebuilt by keys | SlimeEngine [`10a3e73`](https://github.com/HoneySlatt/SlimeEngine/blob/10a3e738e75107df4c9228d29ebe95a3753e44dd/crates/uwui/README.md), 2026-11-06 |
+| uwui today | the control: a tree rebuilt by keys | SlimeEngine [`10a3e73`](https://github.com/Slime-Corp/SlimeEngine/blob/10a3e738e75107df4c9228d29ebe95a3753e44dd/crates/uwui/README.md), 2026-11-06 |
 | [Floem](https://github.com/lapce/floem) | fine-grained signals | 0.2.0, 2024-11-15; `main` at `1351ffb`, 2026-09-24 |
 | [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) with [gpui-kit](https://github.com/longbridge/gpui-kit) | views that say they changed; its executor | Zed `main` at `1253dde`, 2026-11-06; `gpui` 0.2.2 on crates.io; gpui-kit 0.9.0, 2026-11-02, on `gpui-pre` 0.3.11 (Zed `f816e1f`, 2026-11-01) |
 | [Iced](https://github.com/iced-rs/iced) | messages, as in Elm | 0.14.0, 2025-12-07; `master` 0.15.0-dev at `8ff48c4`, 2026-11-01 |
@@ -54,7 +54,7 @@ out the roots where something changed, draws again what changed, and counts each
 `FrameStats`. Lists build only the rows that show. A person's input becomes `Action`s, which the
 program reads from a queue (`Ui::take_actions`). The revision is moved by hand: forgetting it
 leaves the interface as it was
-([`crates/uwui/README.md`](https://github.com/HoneySlatt/SlimeEngine/blob/10a3e738e75107df4c9228d29ebe95a3753e44dd/crates/uwui/README.md)).
+([`crates/uwui/README.md`](https://github.com/Slime-Corp/SlimeEngine/blob/10a3e738e75107df4c9228d29ebe95a3753e44dd/crates/uwui/README.md)).
 
 **Signals: Floem.** The view function runs once; the README says so ("the view tree is constructed
 only once", `main`).
@@ -130,7 +130,7 @@ What it tells M6d.1b:
 
 - No framework read lets the cost of its model be measured apart from the rest of it: GPUI walks
   its whole tree, Iced lays out from its root. M6d.1b measures the models on uwui's own tree
-  ([ADR-0202](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
+  ([ADR-0202](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 - Each model has a mistake that the compiler lets through: a revision not moved (uwui), a
   `notify` forgotten (GPUI), a key forgotten (Iced, Rune), a value read outside a tracking scope
   (signals).
@@ -210,7 +210,7 @@ Read on 2026-11-09 for SlimeEngine's M6d.1d2a, which chose the notation of layou
 ## 3. The three reloads
 
 A reload is three questions, answered apart
-([ADR-0199](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0199-uwuis-targets-tools-and-references-narrowed.md)).
+([ADR-0199](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0199-uwuis-targets-tools-and-references-narrowed.md)).
 
 ### A style or a layout
 
@@ -350,7 +350,7 @@ write it. The framework must own the state it keeps, so that it can rebuild it.
 What it tells M6d.1c: SwiftUI and Floem bind a task to the life of its view or its scope; GPUI and
 Rune bind it to a value that the code keeps, a `Task` or a `Latest`. GPUI alone runs tests on
 simulated time, which
-[ADR-0190](https://github.com/HoneySlatt/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)
+[ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)
 asks of uwui's executor.
 
 ## 5. The time that motion reads, and motion that runs no view
@@ -393,7 +393,7 @@ asks of uwui's executor.
   (`widgets/core/src/animator.rs`).
 - **uwui today.** `Ui::advance` takes the time that the program gives each frame; transitions move
   colours, opacity and a section's height without running a builder
-  ([`crates/uwui/README.md`](https://github.com/HoneySlatt/SlimeEngine/blob/10a3e738e75107df4c9228d29ebe95a3753e44dd/crates/uwui/README.md)).
+  ([`crates/uwui/README.md`](https://github.com/Slime-Corp/SlimeEngine/blob/10a3e738e75107df4c9228d29ebe95a3753e44dd/crates/uwui/README.md)).
 
 What it tells M6d.1d: Rune and SwiftUI's built-in effects keep motion out of the views; GPUI and
 Iced run views at every frame of an animation. Only Rune reads the time a frame will be shown, and

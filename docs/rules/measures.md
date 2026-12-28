@@ -5,13 +5,12 @@ Concerns: `scripts/host-cost.py`, `scripts/uwui-program.sh`
 **A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
 
 How any application, uwui's, the owner's or a rival's, is measured the same way, without its source nor a probe in its
-code: the tools are in [uwui's repository](https://github.com/Slime-Corp/uwui). And how to tell what an application adds
-to uwui's desktop host: `scripts/host-cost.py`, in this one. What the figures are compared with is on
+code. And how to tell what an application adds to uwui's desktop host, with `scripts/host-cost.py`. What the figures are compared with is on
 [another page](budgets.md).
 
 ## The method
 
-- **One tool measures every application,** uwui's
+- **One tool measures every application,**
   [`measure.py`](../../scripts/measure.py): it reads what the compositor
   shows and what the kernel counts, never the application itself. It agrees with a probe inside Slatty, the owner's
   launcher, within the margin that
@@ -51,7 +50,7 @@ to uwui's desktop host: `scripts/host-cost.py`, in this one. What the figures ar
   for the library of games, Steam, Nautilus and gThumb; for the songs, Spotify and Cider; for the file, Zed itself.
   Strawberry, Elisa, GNOME Music and Heroic were set aside. ([ADR-0201](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0201-the-rivals-narrowed.md))
 - **Ten "Hello, World!",** each written as its framework's documentation shows it: GPUI alone and with gpui-kit,
-  Flutter, Compose for the desktop, Electron, Tauri, Qt Quick, Slint, Iced and egui. uwui's repository keeps their
+  Flutter, Compose for the desktop, Electron, Tauri, Qt Quick, Slint, Iced and egui. [`references/hello-world/`](../../references/hello-world/README.md) keeps their
   sources and their lock files, and pins the shell that builds each; CI does not build them.
   ([ADR-0198](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0198-screens-of-reference-and-the-rivals-measured.md),
   [ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md))
@@ -93,8 +92,8 @@ to uwui's desktop host: `scripts/host-cost.py`, in this one. What the figures ar
 
 - **A blank window with nothing of uwui's:** a program that only clears its window and presents it, by the system's own
   calls. It is measured beside uwui and its rivals, on each machine and each screen, since
-  [uwui's lead](budgets.md#not-built-yet) counts what each costs above it. It is written before the next comparison,
-  in uwui's repository. ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md),
+  [uwui's lead](budgets.md#not-built-yet) counts what each costs above it. It is written before the next comparison.
+  ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md),
   [ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md))
 
 ## See also

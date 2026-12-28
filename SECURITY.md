@@ -4,8 +4,6 @@
 
 Report a vulnerability privately, through GitHub's private vulnerability reporting: the
 repository's **Security** tab, then **Report a vulnerability**. Do not open a public issue for it.
-While uwui's code still lives in SlimeEngine, a vulnerability of uwui may be reported in either
-repository.
 
 Say what is affected, how to reproduce it, and what it lets someone do. The owner answers as soon
 as they can; there is no bounty.
