@@ -158,7 +158,7 @@ One script runs every check of Linux, and CI runs it unchanged. Its comments say
 - **[`ci.yml`](.github/workflows/ci.yml)**: on every push to `main`, every pull request, and every Monday. The parts above; the tests on Windows and on hosted Macs; the example built for Windows, to run by hand.
 - **[`compositors.yml`](.github/workflows/compositors.yml)**: [the series](docs/platforms.md#in-each-compositor), where the desktop host or the series changes, and every Wednesday.
 - **[`docs.yml`](.github/workflows/docs.yml)**: `scripts/check.sh docs` alone, for a change of Markdown files outside `crates/`, whose READMEs are rustdoc and run as tests.
-- **`all checks`**, the last job of a pull request, speaks for all the others. One that failed by chance is run again: `gh run rerun <id> --failed`; so is a Mac job "not acquired by Runner", which has not run.
+- **`all checks`**, the last job of a pull request, speaks for all the others: GitHub requires it before a merge. One that failed by chance is run again: `gh run rerun <id> --failed`; so is a Mac job "not acquired by Runner", which has not run.
 - **A failed image test** publishes what it drew, as an artifact named `image-test-failures-…`.
 - **A merge refused "without `workflow` scope"**: the pull request and `main` both changed a file of `.github/workflows/`. Merge `main` into the branch, push it, and wait for its checks.
 - **`UWUI_TEST_SETS_CLOCK=1`** is for CI's headless job alone: it sets the machine's clock through `sudo`.
