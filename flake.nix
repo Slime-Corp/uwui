@@ -1,16 +1,27 @@
 {
   description = "uwui: its development shells";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  # The applications of the market that scripts/market.sh measures, at the versions their figures
-  # name: one revision of nixpkgs for all, the owner's system's when they were measured, moved only
-  # to measure them again.
-  inputs.market.url = "github:NixOS/nixpkgs/31ecbaca1bdefa45dffc409f0250bd8039ea0010";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # The applications of the market that scripts/market.sh measures, at the versions their figures
+    # name: one revision of nixpkgs for all, the owner's system's when they were measured, moved only
+    # to measure them again.
+    market.url = "github:NixOS/nixpkgs/31ecbaca1bdefa45dffc409f0250bd8039ea0010";
+  };
 
-  outputs = { nixpkgs, market, ... }:
+  outputs = { nixpkgs, rust-overlay, market, ... }:
     let
+      # The development shells are for Linux on x86_64; on Windows and macOS, rustup installs the
+      # toolchain (CONTRIBUTING.md), and CI builds and tests there without Nix.
       system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
+      pkgs = import nixpkgs {
+        inherit system;
+        overlays = [ rust-overlay.overlays.default ];
+      };
       # Spotify, Cider and Steam are not free software.
       marketPkgs = import market { inherit system; config.allowUnfree = true; };
       references = ./references/hello-world;
@@ -29,12 +40,100 @@
       # scripts/market.sh builds each rival from here: `nix build .#market.<package>`.
       legacyPackages.${system}.market = marketPkgs;
 
-      devShells.${system} = helloWorlds // {
-        # Every tool that scripts/check.sh runs: lychee, which checks the links between Markdown
-        # files, and Python for the scripts' tests. The toolchain arrives with uwui's code.
+      devShells.${system} = helloWorlds // rec {
         default = pkgs.mkShell {
-          packages = [ pkgs.lychee pkgs.python3 ];
+          packages = [
+            # The toolchain pinned in rust-toolchain.toml, the same one rustup users get.
+            (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
+            pkgs.cargo-deny
+            pkgs.lychee
+            # Links the programs built for Linux, faster than rustc's own lld.
+            pkgs.mold
+            # Times a program's start, for scripts/uwui-program.sh.
+            pkgs.hyperfine
+            # Compresses a build for the web as servers send it, to weigh it against the budget.
+            pkgs.brotli
+            # A compositor without a screen that takes virtual input, in which scripts/host-cost.py
+            # measures the desktop host.
+            pkgs.sway
+            # The service of screen readers on Linux, AT-SPI, on a session bus of D-Bus of its own,
+            # and a client of it in Python, through which scripts/check.sh reads and uses the
+            # `application` example as a screen reader does.
+            pkgs.at-spi2-core
+            pkgs.dbus
+            # gdbus, which turns AT-SPI on.
+            pkgs.glib
+            (pkgs.python3.withPackages (python: [ python.pygobject3 ]))
+          ];
+
+          # Where the client of AT-SPI finds the types of AT-SPI, GLib and D-Bus, and the AT-SPI's
+          # bus and registry, which are not on the path.
+          GI_TYPELIB_PATH = pkgs.lib.makeSearchPath "lib/girepository-1.0" [
+            pkgs.at-spi2-core
+            pkgs.glib
+            pkgs.gobject-introspection
+          ];
+          SLIME_AT_SPI = "${pkgs.at-spi2-core}";
+
+          # The desktop host opens the windowing system's libraries and the Vulkan loader at run time
+          # instead of linking them, and fontique, in uwui, fontconfig, which finds the system's fonts.
+          # NixOS has no global library directory, so the dynamic loader has to be told where they are.
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+            pkgs.wayland
+            pkgs.libxkbcommon
+            pkgs.libx11
+            pkgs.libxcursor
+            pkgs.libxi
+            pkgs.libxcb
+            pkgs.vulkan-loader
+            pkgs.fontconfig
+            pkgs.dbus.lib
+          ];
+
+          # The Vulkan driver of Mesa that renders on the CPU (lavapipe). scripts/check.sh points the
+          # Vulkan loader at it (VK_DRIVER_FILES) so that GPU tests give the same results on every
+          # machine and in CI, which has no GPU. The variables named `SLIME_` keep the names that the
+          # tests read since SlimeEngine's repository held them.
+          SLIME_LAVAPIPE_ICD = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
+
+          # Vulkan's validation layer, which hears the calls that the specification forbids:
+          # scripts/check.sh and scripts/compositors.sh name its folder (VK_ADD_LAYER_PATH) to the
+          # tests of what draws with Vulkan.
+          SLIME_VULKAN_LAYERS = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
+
+          # mold links what is built for Linux, in this shell only, so that a contributor without Nix
+          # still builds with rustc's own linker. A `RUSTFLAGS` of one's own replaces it.
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-fuse-ld=mold";
         };
+
+        # The default shell and the browser in which uwui-render's tests of WebGPU run, kept apart so
+        # that the default shell does not grow: `nix develop .#web`, which `scripts/check.sh web`
+        # enters by itself.
+        web = default.overrideAttrs (shell: {
+          nativeBuildInputs = shell.nativeBuildInputs ++ [
+            # Gives a program built for the web its JavaScript, and runs its tests in the browser.
+            # Of the version of the crate wasm-bindgen that Cargo.lock holds, or it refuses.
+            pkgs.wasm-bindgen-cli_0_2_129
+          ];
+          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER = "wasm-bindgen-test-runner";
+          # What drives the browser, crates/uwui-render/webdriver.json saying how it is started.
+          # ChromeDriver looks for a browser named `chrome` beside itself, then for the system's
+          # Google Chrome, and in PATH last: a Chrome of another version, as on GitHub's machines,
+          # would be taken before this shell's Chromium, and refused. A copy, for a link would have
+          # it look where the link leads.
+          CHROMEDRIVER = "${
+            pkgs.runCommand "chromedriver-beside-chromium" { } ''
+              mkdir $out
+              cp ${pkgs.lib.getExe pkgs.chromedriver} $out/chromedriver
+              ln -s ${pkgs.lib.getExe pkgs.chromium} $out/chrome
+            ''
+          }/chromedriver";
+          # The seconds that the runner gives to all of a file's tests. Its own 20 are too few on a
+          # machine under load.
+          WASM_BINDGEN_TEST_TIMEOUT = "300";
+          # Tells scripts/check.sh that it runs in this shell.
+          SLIME_WEB = "1";
+        });
       };
     };
 }

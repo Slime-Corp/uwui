@@ -1,0 +1,2 @@
+# Tests may unwrap: a test that fails on `None` or an error says so by failing.
+allow-unwrap-in-tests = true

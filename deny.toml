@@ -1,0 +1,64 @@
+# cargo-deny configuration: what a dependency must meet to enter uwui (CONTRIBUTING.md, "Dependencies").
+# docs/dependencies.md says why each one is used.
+# Run with `cargo deny --locked check` (scripts/check.sh does).
+
+[graph]
+# Check the dependencies of every feature of the workspace crates, not only of the default ones.
+# (This does not reach the optional dependencies of third-party crates that nothing enables.)
+all-features = true
+# Only the crates compiled for the systems that CI builds uwui for: Cargo.lock also holds those of
+# other platforms, whose advisories and duplicate versions would otherwise be reported.
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin", "wasm32-unknown-unknown", "aarch64-linux-android"]
+
+[advisories]
+# Every RustSec advisory (vulnerability, unsound or unmaintained crate) affecting a dependency
+# fails the check. An advisory may be ignored only with an entry here that says why.
+ignore = [
+    # zvariant, zbus_names and zvariant_derive are unmaintained as crates of their own: zbus 6
+    # holds them. AccessKit's adapter on Linux, accesskit_unix, speaks D-Bus through zbus 5, which
+    # uses them; it is built in every application on uwui's desktop host. Not vulnerabilities. Remove these once AccessKit's adapter moves to zbus 6.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant, merged into zbus 6; only AccessKit's adapter on Linux uses it, through zbus 5" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names, merged into zbus 6; only AccessKit's adapter on Linux uses it, through zbus 5" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, merged into zbus 6; only AccessKit's adapter on Linux uses it, through zbus 5" },
+    # A vulnerability of zbus, corrected in 6.9.0 alone, which AccessKit's adapter on Linux does not
+    # take yet. A program of the same session that may send messages to an application can cut it
+    # off from screen readers until it runs again: AccessKit's adapter is all that speaks through
+    # zbus here. It reads nothing and runs nothing. Accepted by the owner on 2026-12-27; remove this
+    # once AccessKit's adapter moves to zbus 6, or zbus 5 is corrected (docs/debt.md).
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5, whose fix is in zbus 6 alone; only AccessKit's adapter on Linux uses it, and loses its screen readers at worst" },
+]
+
+[licenses]
+# Licences that let uwui ship under MIT OR Apache-2.0, and a program on it under any licence.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.8
+unused-allowed-license = "allow"
+
+[licenses.private]
+# The workspace's crates are not published yet; each says its licence in its own manifest.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies between workspace crates carry no version; that is not a wildcard.
+allow-wildcard-paths = true
+deny = [
+    # Its idle threads wake every 500 ms forever; 1.6.2's end.
+    { crate = "blocking@>=1.7.0", reason = "an idle thread of its pool wakes a program at rest; held at 1.6.2 (docs/debt.md)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

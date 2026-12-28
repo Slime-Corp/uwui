@@ -1,0 +1,10 @@
+# The Rust toolchain that builds and checks uwui: the development shell reads this file (flake.nix),
+# and so does rustup. Raised on purpose, in a commit of its own, together with `rust-version` in
+# Cargo.toml.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt", "rust-src", "rust-analyzer"]
+# The standard libraries of the other systems, so that Linux compiles uwui for each: Windows, macOS,
+# the web, and Android's phones.
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "wasm32-unknown-unknown", "aarch64-linux-android"]
+profile = "minimal"
