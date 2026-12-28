@@ -3001,3 +3001,22 @@ elapsed, not the processor's:
   known.
 
 Not measured: a window, power, the GPU's own time, another phone.
+
+## uwui's own CI, its first run (2026-12-28)
+
+The first run of [uwui's CI](../.github/workflows/ci.yml) on the code that came from SlimeEngine, at `03de1c1`:
+[its page](https://github.com/Slime-Corp/uwui/actions/runs/52358531629). GitHub's hosted machines, one run, with no cache yet
+of this repository's. Each time is a job's, from its start to its end; none waited more than 3 s for a machine.
+
+| Job | Time |
+|---|---|
+| `check (lint)` / `(headless)` / `(windowed)` / `(web)` | 12 min 30 s / 10 min 57 s / 9 min 3 s / 4 min 48 s |
+| `compositors`: Yuna / sway / KWin / Mutter / X11 | 8 min 3 s / 9 min 59 s / 8 min 7 s / 8 min 6 s / 9 min 51 s |
+| `windows (tests)` / `(host)` / `(times)` | 13 min 0 s / 12 min 48 s / 3 min 18 s |
+| `windows-release` | 4 min 31 s |
+| `macos` / `macos-intel` / `macos-metal` | 15 min 15 s / 6 min 42 s / 5 min 4 s |
+| The whole run | 15 min 42 s |
+
+Every job is within the 20 minutes that the workflow promises; `macos` is the nearest to them.
+
+Not measured: a run whose caches are full; the weekly run.
