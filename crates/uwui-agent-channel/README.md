@@ -2,11 +2,8 @@
 
 uwui's channel for agents: the link between a running program and the tools that drive it, both
 ends, carrying the session of uwui's core for agents (`uwui-agent`)
-([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+([ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 The engine's development channel, `slime-channel`, is this crate with the engine's families.
-
-It leaves with uwui at M6d.11b, under this name
-([ADR-0407](../../docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
 
 ## Status
 
@@ -26,7 +23,7 @@ elsewhere, a program does not listen and a tool connects to none.
   program without it does not listen; on macOS, in the folder that the system keeps for the user's
   caches, `/var/folders/…/C`, asked of the system, rather than in `$TMPDIR`, where macOS promises
   no file more than three days unread, a program's lock among them
-  ([ADR-0338](../../docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md));
+  ([ADR-0338](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md));
   an application in Apple's sandbox gets a folder of its own there, where no tool finds it.
   Beside the socket, its lock, `my-game-4242.lock`, which the
   program holds while it listens and the system lets go as it ends, however it ends: a socket whose
@@ -61,8 +58,8 @@ elsewhere, a program does not listen and a tool connects to none.
   grant as it was. `Listener::look_only` and `Listener::detach_agent` do the same by the agent's
   names, for the tool that drives the program for the person. A host looks at what it holds again,
   by `Listener::level`
-  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
-  [ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+  ([ADR-0343](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
+  [ADR-0360](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 - **The person's consent.** A host listens without a token where the person turned it on
   (`AGENTS_ENV_VAR`, `UWUI_AGENTS=listen`, or a command of the program), its door asking
   (`uwui_agent::Door::asking`). A hello without the token or a grant waits, and keeps its place
@@ -89,13 +86,13 @@ elsewhere, a program does not listen and a tool connects to none.
 - **The person's decisions.** The host shows the prompt and the mark, and gives the listener what
   the person decided there, as data of the core's (`Listener::decide`, `uwui_agent::Decision`): this
   crate knows no interface, and uwui's interface no carrier
-  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
+  ([ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
 - **The session.** JSON-RPC 2.0 a message a line, as `uwui-agent` writes it: the hello, then
   requests named by their method, `family/name`. `Families` says which families a host serves, at
   which versions, and how their messages read into the host's own types; a family of another
   version than the tool's is refused alone, and the rest served.
 - **Requests in flight.** A connection may have several
-  ([ADR-0250](../../docs/adr/0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md)).
+  ([ADR-0250](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md)).
   The program takes them in their order, one of each connection in turn, and answers each when it
   is done, in any order. A request cancelled before it changed anything is answered `CANCELLED`
   and never done; those of a connection that closed are never done. `MAX_WAITS` bounds the
@@ -107,10 +104,10 @@ elsewhere, a program does not listen and a tool connects to none.
   requests in flight. A connection whose answers hold 64 MiB unwritten is served no more until its
   writer wrote; past 256 MiB for all of them, only those that hold none are: a tool that stops
   reading stops being served. The listener keeps them until a second carrier
-  ([ADR-0252](../../docs/adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md));
+  ([ADR-0252](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md));
   `Listener::open`'s rustdoc holds the contract.
 - **Events.** A connection subscribes to the events that the families declare, which the welcome
-  lists ([ADR-0254](../../docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
+  lists ([ADR-0254](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
   Each subscription has a *cell* in its connection: the value that the program published last and
   the writer has not taken, which a newer one replaces, and the last value written. The writer
   starts a subscription as it takes the answer to `subscribe`, so that the first value follows the

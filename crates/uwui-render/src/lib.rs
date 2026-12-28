@@ -37,8 +37,8 @@ pub use atlas::{ATLAS_PAGE_SIZE, GLYPH_ATLAS_BUDGET};
 pub use display_list::UiStats;
 pub use error::Error;
 
-/// Which types may cross threads (`docs/rules/engine/threads.md`): checked when the tests are
-/// compiled.
+/// Which types may cross threads (SlimeEngine's `docs/rules/engine/threads.md`): checked when the
+/// tests are compiled.
 #[cfg(test)]
 mod threads {
     use super::*;

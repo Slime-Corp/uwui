@@ -2,10 +2,10 @@
 
 uwui's renderer: its *canvas*, which draws boxes, shadows, gradients and images over a target, and
 its display lists drawn through it, the glyphs of their texts kept in an atlas
-([ADR-0137](../../docs/adr/0137-the-canvas.md),
-[ADR-0139](../../docs/adr/0139-text-drawn-and-the-display-list.md)). It draws with the graphics
+([ADR-0137](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0137-the-canvas.md),
+[ADR-0139](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0139-text-drawn-and-the-display-list.md)). It draws with the graphics
 interface of the system itself
-([ADR-0400](../../docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)): Vulkan,
+([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)): Vulkan,
 Direct3D 12 on Windows, Metal on macOS, the browser's WebGPU on the web. It opens no device and no
 window: its host does, lends it the device, and submits what it records.
 
@@ -65,19 +65,19 @@ compiled ("The shaders kept compiled", below).
   items that never overlap. A window drawn first, as uwui's frame draws one, clears the target with
   its color, writes its shadows in its margins alone, and keeps every item after it within its
   rounded corners
-  ([ADR-0328](../../docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
+  ([ADR-0328](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md)).
   One shader, `canvas.wgsl`, in two pipelines, one whose items lie over the target and one whose
   items replace what it holds, a window's margins, read each item by its index, each field when the
   item's kind needs it, from the *store*, a storage buffer, which `read_buffer.wgsl`, appended to
   the shader, reads
-  ([ADR-0243](../../docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
+  ([ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
   Into an sRGB target, its colors mix as their sRGB values do, as design tools mix them, through a
   view of the target without its encoding, which the target must allow; into `Rgba8Unorm` or
   `Bgra8Unorm`, they are written encoded the same way.
 - Turns a `uwui::display::DisplayList`, data that knows no GPU, into a canvas, and draws it: its
   window first, if it has one, or the window that it is kept within, as the list of the person's
   roots over a window drawn already
-  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)), then boxes, shadows, gradients and images as they are, each text's
+  ([ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)), then boxes, shadows, gradients and images as they are, each text's
   glyphs as images of the atlas.
 - Keeps the glyphs' atlas: textures, pages of coverage for the glyphs of letters and pages of
   colors for emoji, in which etagere places each glyph's image, rasterized by
@@ -108,7 +108,7 @@ compiled ("The shaders kept compiled", below).
   margins and what follows within it, `keep_within` keeping what follows within a window that
   another canvas drew, which draws nothing itself, `draw_gradient` a `CanvasGradient`, a box
   without a border whose corners' colors mix across it
-  ([ADR-0152](../../docs/adr/0152-the-dev-overlay-on-the-engines-interface.md)), and `draw_image`
+  ([ADR-0152](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0152-the-dev-overlay-on-the-engines-interface.md)), and `draw_image`
   an `ImageQuad`, a part (`ImagePart`) of the image that its `ImageId` names: the index of the
   image in the list given when the canvas is drawn. Each item has its clip, and coordinates are the
   target's pixels (`PixelRect`).
@@ -315,9 +315,9 @@ promises, and wasm-bindgen-test runs the tests.
 
 - Lay text out, or hold an interface's tree: `uwui` does, without a GPU.
 - Depend on an engine crate; `scripts/check.sh` checks it
-  ([ADR-0244](../../docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
+  ([ADR-0244](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md)).
 - With Vulkan, Direct3D 12 or Metal, open the library, a device or a window, submit, wait for the GPU,
   or show a type of ash's, windows' or objc2's in its public interface: raw handles and pointers alone
-  cross ([ADR-0359](../../docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md)).
+  cross ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md)).
 - With WebGPU, ask for an adapter, a device or a canvas element, submit anything but the copy of a
   page of its atlas, wait, or listen to the device's uncaptured errors, which are its host's.

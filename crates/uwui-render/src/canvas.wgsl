@@ -83,7 +83,8 @@ fn field(index: u32, field: u32) -> vec4<f32> {
 }
 
 // The fragment shader reads its item again by its index: handing the item on as values of the
-// vertices costs more for the many small quads of glyphs (`docs/measurements.md`, M6b.3a).
+// vertices costs more for the many small quads of glyphs (SlimeEngine's `docs/measurements.md`,
+// M6b.3a).
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
     // Where the fragment lies, in the target's pixels, before the transform.

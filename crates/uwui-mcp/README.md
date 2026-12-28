@@ -3,13 +3,10 @@
 uwui's MCP library: through it, an AI agent reads and drives a program on uwui with the Model
 Context Protocol (MCP), the open protocol through which coding agents, Claude Code and Codex among
 them, call the tools of other programs
-([ADR-0218](../../docs/adr/0218-one-core-for-agents-in-uwui.md),
-[ADR-0269](../../docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md)).
+([ADR-0218](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0218-one-core-for-agents-in-uwui.md),
+[ADR-0269](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md)).
 It turns MCP's tools into requests of uwui's core for agents (`uwui-agent`), which a program
 answers.
-
-It leaves with uwui at M6d.11, under the same name
-([ADR-0407](../../docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
 
 ## Status
 
@@ -36,23 +33,23 @@ server as a program comes with a carrier of uwui's own, `uwui dev`'s, at uwui's 
   where rmcp's routers, added up, would replace a tool without a word. It writes the server's
   instructions, its own paragraph first, then each family's. A family that the program does not
   serve is refused by the carrier, as it sends
-  ([ADR-0274](../../docs/adr/0274-the-engines-families-typed-on-the-cores-way-a-family-not-served-refused-as-it-is-sent-m6d9a2b-cut-in-two.md)).
+  ([ADR-0274](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0274-the-engines-families-typed-on-the-cores-way-a-family-not-served-refused-as-it-is-sent-m6d9a2b-cut-in-two.md)).
 - `interface_family` gives the interface's family, for any server's type that is a carrier:
   `find_elements`, `element_at`, `act_on_interface`, `capture_element`, `element_style` and
   `wait_for_elements`, which waits for elements to match a role, a name and states, or for none
   to, and gives `after`, the handle of the elements seen, which its next call takes to see each
   change once
-  ([ADR-0314](../../docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
+  ([ADR-0314](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
 - `actions_family` gives the declared actions' family likewise: `list_actions`, their names by
   families, or whole with the schemas of their arguments for those that a text finds, and
   `run_action`. `actions_tools`, `list_actions` and `run_action` are its parts, for a server that
   chooses which of two programs it asks
-  ([ADR-0386](../../docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
+  ([ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
 - `waited` asks a request that the program holds until a change comes, at most a bound: once the
   bound passed, it cancels the request through the core's cancel, never by dropping it, so that
   the program frees its place, and gives none. Every tool that waits takes it, each at most
   `MOST_WAIT`, 50 s, under the 60 s after which Codex stops a call
-  ([ADR-0310](../../docs/adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)).
+  ([ADR-0310](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md)).
 - `gather` reads a long list for an agent: the program's pages, each after the last, gathered
   within the bytes that the agent asks, at most `PAGE_BYTES`, and `LIST_TIME`, the cursor of the
   rest written first, as `next_line` writes it. A list's request (`List`) says how its rest is
@@ -110,7 +107,7 @@ The rustdoc holds each item's contract.
 
 - Depend on the engine: its families are the engine's to add, in `slime-mcp`.
 - Be linked by an application: `rmcp` is under Apache-2.0 alone, and `tokio` is no runtime of
-  uwui's ([ADR-0211](../../docs/adr/0211-the-executor-and-other-threads-through-channels.md)).
+  uwui's ([ADR-0211](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0211-the-executor-and-other-threads-through-channels.md)).
 - Keep state for an agent between its calls: MCP `2026-07-28` has no session, so what follows a
   call is a handle that the agent passes back.
 - Show a program's secret to an agent.

@@ -2,37 +2,34 @@
 
 uwui's core for agents: the session through which an agent, or any tool, reads and drives a
 program on uwui, and the engine's development channel speaks
-([ADR-0218](../../docs/adr/0218-one-core-for-agents-in-uwui.md),
-[ADR-0246](../../docs/adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
-
-It leaves with uwui at M6d.11, under the same name
-([ADR-0407](../../docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
+([ADR-0218](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0218-one-core-for-agents-in-uwui.md),
+[ADR-0246](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
 
 ## Status
 
 M6d.9a1b2: the session and its messages, both ends, several requests in flight, answered in any
 order, bounded and cancellable
-([ADR-0250](../../docs/adr/0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md)),
+([ADR-0250](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0250-requests-in-flight-in-any-order-cancelled-with-an-answer-bounded-in-the-core-events-by-subscription.md)),
 and events by subscription
-([ADR-0254](../../docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md));
+([ADR-0254](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md));
 M6d.9a1b3a: the interface's family
-([ADR-0259](../../docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md));
-M6d.9a1b3b1: long lists read by pages ([ADR-0260](../../docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md)).
+([ADR-0259](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md));
+M6d.9a1b3b1: long lists read by pages ([ADR-0260](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md)).
 M6d.9a2c1: each family described, and held to its version
-([ADR-0308](../../docs/adr/0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md)).
+([ADR-0308](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md)).
 M6d.9a2c4a: the interface's wait, `interface` 4
-([ADR-0314](../../docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
+([ADR-0314](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
 M6d.9a3a2c1: the person's consent, asked or granted, and the author of what a session does
-([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+([ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 M6d.9a3b1: the level of a session, and the one that each request asks
-([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
+([ADR-0343](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md)).
 M6d.9a3b2: the level that the person chooses, which the welcome says, and a detach that holds for
 the run
-([ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+([ADR-0360](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 M6d.9b2: the family of the declared actions, `actions` 1
-([ADR-0386](../../docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
+([ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
 Previews before applying are a program's own, in a zone of `uwui` that no agent presses
-([ADR-0377](../../docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
+([ADR-0377](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)).
 
 ## Role
 
@@ -54,10 +51,10 @@ Previews before applying are a program's own, in a zone of `uwui` that no agent 
   `ProgramSession` judges it by its `Door`, then welcomes it with the families that the program
   serves at the same versions, and refuses the others one by one, each with the version that it serves, if any (`Refusal`), so that
   a tool tells which side is older
-  ([ADR-0275](../../docs/adr/0275-a-familys-refusal-gives-the-version-that-the-program-serves.md)), or refuses the hello whole for another version of the core
+  ([ADR-0275](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0275-a-familys-refusal-gives-the-version-that-the-program-serves.md)), or refuses the hello whole for another version of the core
   (`CORE_VERSION`). A request of a family not served is answered `NOT_SERVED`.
 - **Consent.** The *door* (`Door`) judges each hello the same whoever dialled
-  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+  ([ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
   A hello whose secret is the carrier's token is welcomed, and one that gives a *grant* that the
   person gave, by a door that asks; the carrier compares the secret, in a time that does not depend
   on where it differs, and says what it proves (`Proof`): the person's own tool, a token or a pass,
@@ -74,7 +71,7 @@ Previews before applying are a program's own, in a zone of `uwui` that no agent 
   session's number. `Decision` is what the person decided at the prompt or the mark, about the agent
   of a session, and `Attached` an agent that the mark names: data that the interface which shows
   them and the carrier share, neither knowing the other
-  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
+  ([ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
 - **Levels.** A session has a `Level`, *look*, *act* or *everything*, each holding those before it,
   and each request of a family asks one, which its host's type says, as `interface::Request::asks`
   does for uwui's own. The carrier refuses a request past its session's level, `NOT_ALLOWED`; the
@@ -82,8 +79,8 @@ Previews before applying are a program's own, in a zone of `uwui` that no agent 
   with each yes, lets an agent look alone or act again, and the door keeps for the run the agents
   and clients that only look or that were detached (`Door::lets_in`). The welcome tells the tool the
   level at which it starts (`Welcome::level`)
-  ([ADR-0343](../../docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
-  [ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+  ([ADR-0343](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md),
+  [ADR-0360](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
 - `ToolSession` numbers the requests, refuses to send one of a family not served, and matches each
   answer to the request that waits for it.
 - A request is *in flight* from when the tool sends it until its answer comes: several may be, the
@@ -103,7 +100,7 @@ Previews before applying are a program's own, in a zone of `uwui` that no agent 
   answer to `subscribe`, then each change, a newer value replacing one that the carrier has not
   yet handed to the connection; none comes after the answer to `unsubscribe`. The session checks
   the names, and its carrier keeps the subscriptions and starts them as it takes their answers
-  ([`slime-channel`](../slime-channel/README.md)). An event larger than the tool reads is not
+  ([`slime-channel`](https://github.com/Slime-Corp/SlimeEngine/blob/main/crates/slime-channel/README.md)). An event larger than the tool reads is not
   written.
 - `page` reads a long list by pages. A request of a list gives `cursor`, none for its start,
   and may ask `limit` items and `bytes` of JSON; its answer gives `next` while more may follow,
@@ -124,19 +121,19 @@ Previews before applying are a program's own, in a zone of `uwui` that no agent 
   person's input would, an element's part of its target's image, where the code that wrote an
   element's own style is, and a wait for elements to match a role, a name and states, or for none
   to, which gives `after`, the elements seen, so that the next wait sees each change once
-  ([ADR-0314](../../docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
+  ([ADR-0314](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
   A secret field, `PasswordInput`, gives no value, and no action sets it
-  ([ADR-0319](../../docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). They are plain types, so that a tool speaks the family without building
+  ([ADR-0319](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). They are plain types, so that a tool speaks the family without building
   uwui. `uwui` answers them with its feature `agents`; a host carries them, as `slime-channel`
   does. The module stands apart from the core, so that it can become a crate of its own without a
   change of the wire.
 - `actions` holds those of the family of the actions that a program declares: a page of them, each with
   a JSON Schema of its arguments, whether it is the person's alone and why it cannot run now; and one
   run by its name, whose reply says how far it is and which steps it moved
-  ([ADR-0386](../../docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
+  ([ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
 - Each family's messages, and the core's own, are described in `families/`, one line for each
   value and field, and held to their versions by a test: `description`'s rustdoc gives the rule,
-  and [`CONTRIBUTING.md`](../../CONTRIBUTING.md#making-a-change) what a change of them does. The
+  and [`CONTRIBUTING.md`](https://github.com/Slime-Corp/uwui/blob/main/CONTRIBUTING.md#making-a-change) what a change of them does. The
   module serves the families' tests, here and in a carrier's; it reads and writes files only as
   one calls it.
 

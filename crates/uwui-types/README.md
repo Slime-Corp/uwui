@@ -4,14 +4,14 @@ The types that uwui's core, `uwui`, shares with what stands beside or below it: 
 each system's windows, `uwui-windowing`, which knows nothing of the interface, and with a host's own
 platform layer, as the engine's `slime-platform`. `uwui` gives its modules again, `uwui::color`,
 `uwui::input` and `uwui::time`: what names `uwui` names this crate no more
-([ADR-0407](../../docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
+([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
 
 ## Role
 
 **It holds the types that the core shares with a crate built without it, and nothing else.** A type
 that the core alone reads belongs to the core.
 
-- `color`: uwui's one color (`docs/rules/uwui/colour.md`).
+- `color`: uwui's one color (`docs/rules/colour.md`).
   - `Color`, its fields private: made from linear or sRGB-encoded numbers, in 8 bits or in floats,
     and read as either, each function naming which.
   - `Oklch`: a color's lightness, chroma and hue in Oklab, where equal steps look equal, and a color

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo/uwui.svg" alt="uwui's logo: a blue drop with eyes and a smile, above the name uwui" width="192">
+  <img src="../../logo/uwui.svg" alt="uwui's logo: a blue drop with eyes and a smile, above the name uwui" width="192">
 </p>
 
 # uwui
@@ -19,8 +19,8 @@ them (`docs/adr/0141-style-sheets-and-themes.md`), the input and the focus
 foundations (`docs/adr/0149-the-looks-foundations.md`).
 
 Its logo is not under the code's licenses: its author keeps its rights, and
-[`logo/README.md`](logo/README.md) says how it may be shown
-([ADR-0183](../../docs/adr/0183-uwuis-logo.md)).
+[`logo/README.md`](https://github.com/Slime-Corp/uwui/blob/main/logo/README.md) says how it may be shown
+([ADR-0183](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0183-uwuis-logo.md)).
 
 ## Role
 
@@ -170,10 +170,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   its window but to scroll it, nor takes its focus. The interface moves the focus itself, by Tab in the order of the tree and by the
   arrows to the nearest element on screen, within its scope, and by F6 from one root to the next,
   and from one pane to the next within a root (`Element::pane`,
-  [ADR-0172](../../docs/adr/0172-regions-of-tabs.md)); a
+  [ADR-0172](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0172-regions-of-tabs.md)); a
   focus that a press of the pointer gave to anything but a field leaves the keys to the program, and
   a game keeps Tab until its interface holds a focus (`Ui::set_tab_enters`,
-  [ADR-0153](../../docs/adr/0153-tab-and-f6-in-a-games-interface.md)); a root may be a popup at a
+  [ADR-0153](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0153-tab-and-f6-in-a-games-interface.md)); a root may be a popup at a
   place of its own, or modal, keeping its target's input and focus while it is open. A root may be
   the *person's root*, the person's alone (`RootSettings::person`): it stands above the program's
   roots, no agent's action acts on it or moves the focus into it or out of it, the person's Tab
@@ -187,14 +187,14 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   program's queue. `Ui::frame` leaves these roots out of the list that it gives; the host draws them
   from `Ui::person_frame` over the image, once an agent's captures read it, kept within the window's
   rounded shape (`DisplayList::keep_within`)
-  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
-  [ADR-0333](../../docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md),
-  [ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). An element
+  ([ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+  [ADR-0333](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md),
+  [ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)). An element
   of the program's may ask something of the person alone too (`Element::guarded`): no agent acts on
   it, on what it holds or on the layers opened from them, nor moves the focus into it, and it takes no press in the half second after
   it showed, moved, asked for another answer, its window took the focus, what covered it moved or
   went, or a layer of its window closed, nor one begun before, nor a key held
-  ([ADR-0377](../../docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)). An element's
+  ([ADR-0377](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md)). An element's
   description, its tooltip, and whether a press opens a layer beside it, are part of what it means.
 - `declaration::Declaration` declares an action of the program's once: its name, its label, what it
   does, its typed parameters, its family, whether agents may run it, and whether undo takes it back.
@@ -205,7 +205,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   nor puts it under the person's next key, the focus keeping who gave it, and what a program does for
   an agent it does within `Ui::as_origin`. `Ui::set_unavailable` greys what runs an action that cannot run now. Undo is the
   program's: uwui keeps no history
-  ([ADR-0382](../../docs/adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
+  ([ADR-0382](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
 - `shortcuts::Shortcuts` is a table of shortcuts, a document of KDL: chords of the keys' meaning
   that name declared actions, in scopes, the classes of the elements around the focus;
   `Ui::set_shortcuts` takes them, after `Ui::set_actions`, and refuses one that names none.
@@ -236,11 +236,11 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   theirs. A field of a secret (`Element::secret_field`), as a password, draws one `tree::MASK` for
   each character, copies, cuts and undoes nothing, answers the host's questions with nothing, and
   is read by screen readers as `Role::PasswordInput`, its value the mask, and by agents without a
-  value or a value to set ([ADR-0319](../../docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)).
+  value or a value to set ([ADR-0319](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)).
 - A surface (`Element::surface`) shows an image that the program draws, an editor's viewport, and
   gives the program the pointer over it as actions (`action::SurfaceInput`): a button pressed over
   it holds the pointer until it is let go, and the keys without Control, Alt or Super reach the
-  program meanwhile ([ADR-0158](../../docs/adr/0158-the-viewport.md)).
+  program meanwhile ([ADR-0158](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0158-the-viewport.md)).
 - Widgets, each an element kind that keeps its state in the tree: check boxes
   (`Element::check_box`) and sliders (`Element::slider`), whose values the program reads as
   actions, changed and committed (`action::FieldValue`), the program's value replacing the user's
@@ -252,14 +252,14 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   scroll bars of a box that scrolls and of a list. Their parts apart from their box take the style's
   `control` part (`style::ControlStyle`), and rules select them by the states `Checked`, `Expanded`
   and `Selected`.
-- `dock`, docking ([ADR-0172](../../docs/adr/0172-regions-of-tabs.md),
-  [ADR-0174](../../docs/adr/0174-layouts-kept-floating-panels-and-closed-panels.md)): a program's
+- `dock`, docking ([ADR-0172](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0172-regions-of-tabs.md),
+  [ADR-0174](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0174-layouts-kept-floating-panels-and-closed-panels.md)): a program's
   panels laid out in a `dock::Layout`, splits of any number of children, each with its share,
   stacks of tabs, and panels that float, any of them closed and keeping its place; normalized after
   each edit, and fitted to the program's panels (`Layout::fit`). A program keeps a layout as a
   document of KDL, its version first, which `dock::write` writes and `dock::read` reads, leniently
   or strictly, a later version left unread
-  ([ADR-0241](../../docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)). A `dock::Dock`
+  ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)). A `dock::Dock`
   builds it into the program's tree, each stack a pane of tabs over the chosen panel's slot, which
   the program fills (`Dock::slot`), a splitter between each two children of a split that show, and
   each floating panel in a floating layer; it takes its splitters' actions and its floating
@@ -400,7 +400,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   No agent reaches the person's roots: it lists, finds at a pixel, waits on, captures and styles
   none of their elements, which it is told are no element, and while one is modal on a target it
   acts on nothing there. `agents::consent` holds the two that a host shows
-  ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
+  ([ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)):
   the *prompt* (`Prompt`), modal, which asks the person whether an agent may drive the program,
   naming it and its client as they name themselves and the executable as the system does, with
   *Refuse*, *Allow this time* and *Always allow this agent*, in that order, and what the agent may
@@ -408,7 +408,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   which names each agent attached while one is, numbered where two give one name, with its level,
   which the person changes there, *asked to act* beside one refused for its level, *Detach*, and
   *Forget this agent* for one granted always
-  ([ADR-0360](../../docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
+  ([ADR-0360](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
   Each reads a person's press of its buttons and choice of a level alone, which the host takes
   (`Prompt::answer`, `Mark::answer`); names are shown cut and
   cleaned of what controls lines and directions (`consent::shown_name`). `consent::Person` is what a host holds of both: it shows the
@@ -416,7 +416,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   decisions, which the host hands to its channel. Their own styles alone lay them out and draw them,
   in nine tokens that the core declares with the feature, `consent::AGENTS_PANEL` and those beside
   it, which a look gives; a program's rules give them their fonts and nothing else
-  ([ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
+  ([ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
   A build for shipping leaves the feature out.
 
 ## Depends on

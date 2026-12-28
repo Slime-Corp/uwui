@@ -12,7 +12,8 @@ pub(crate) const MAX_LINE: usize = 16 << 20;
 
 /// The most bytes of a request's line after the hello, which the program refuses past it. A tool's
 /// requests are small, and a line costs its program many times its size in memory while it is
-/// read (`docs/measurements.md`, M6d.9a1b1): 1 MiB keeps what each request costs it small.
+/// read (SlimeEngine's `docs/measurements.md`, M6d.9a1b1): 1 MiB keeps what each request costs it
+/// small.
 pub(crate) const MAX_REQUEST: usize = 1 << 20;
 
 /// The most bytes after a message: the pixels of an image of 16 384 × 16 384, the largest that the

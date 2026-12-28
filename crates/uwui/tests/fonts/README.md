@@ -1,7 +1,7 @@
 # The fonts of uwui's tests
 
 Parts of Noto fonts, under the SIL Open Font License 1.1
-([ADR-0133](../../../../docs/adr/0133-font-files-under-the-open-font-license.md)), that hold the
+([ADR-0133](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0133-font-files-under-the-open-font-license.md)), that hold the
 characters of the texts in [`../texts`](../texts) and what their layout tables reach from them, and
 no more: some 700 KiB in all, where the whole fonts take some 45 MiB. uwui's and
 uwui-render's tests, the benchmarks of text (`benches/README.md`) and the `text` and

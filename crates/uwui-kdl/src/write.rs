@@ -60,8 +60,8 @@ pub fn write_f32(text: &mut String, value: f32) {
     } else {
         // `Display` writes the shortest decimal that parses back to the same float, never with an
         // exponent: a decimal of KDL's grammar. The tests check a sample of every `f32`; every
-        // finite one was checked once (`docs/measurements.md`, M6d.3c2). Writing to a `String`
-        // cannot fail.
+        // finite one was checked once (SlimeEngine's `docs/measurements.md`, M6d.3c2). Writing to a
+        // `String` cannot fail.
         let _ = write!(text, "{value}");
     }
 }

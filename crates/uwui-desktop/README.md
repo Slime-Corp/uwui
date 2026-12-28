@@ -2,17 +2,15 @@
 
 uwui's desktop host: an application on uwui alone, in windows of its own, their frames drawn on the
 platform's signal and none at rest
-([ADR-0270](../../docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
-[ADR-0271](../../docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md)).
+([ADR-0270](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
+[ADR-0271](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md)).
 It speaks each platform itself, not through winit, through its platform layer, `uwui-windowing`:
 Wayland, X11, Windows and macOS.
-It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
-([ADR-0407](../../docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
 
 ## Role
 
 - Gives an application one call, `run(look, window, app)`, which never returns
-  ([ADR-0226](../../docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)):
+  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)):
   the look first, its fonts, style sheets and themes; the first window's settings; the
   application, an `App`, whose `start` builds its roots and may fail, whose `step` runs after the
   events and before the frames, whose `close_requested` keeps a window, or the whole program, open
@@ -24,17 +22,17 @@ It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
   used again; as a window closes while another stays, its target goes from the interface
   (`Ui::remove_target`). The run ends with its last window, unless the application stays open
   without one, on macOS alone (`App::stays_open`), which its icon in the Dock then opens again
-  (`App::reopened`; [ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); a termination signal asks the
+  (`App::reopened`; [ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); a termination signal asks the
   application once, for every window
-  ([ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
+  ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   On Windows and macOS, the session's end, a restart, a shutdown or a log-off, gives the
   application its `stop` with its windows still open, then ends the process, the application never
   dropped, the layer calling the host for it (`Handler::session_ends`); an installer's end of the
-  program ends the run as a close allowed does ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
+  program ends the run as a close allowed does ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md)).
 - Stands on a platform layer, `uwui-windowing`, which runs the platform's loop and calls the host
   back at each turn, and knows neither the interface nor the GPU
-  ([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),
-  [ADR-0302](../../docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md)).
+  ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md),
+  [ADR-0302](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md)).
   Wayland's window, X11's, Windows' and macOS's; its input, its times, its scale and its signal of frames are the
   layer's ([its README](../uwui-windowing/README.md)). A window whose image the platform lost, as
   X11 does with a covered one where no compositor keeps it, is drawn again.
@@ -44,27 +42,27 @@ It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
     signal plus the period, less the frame's work from its turn's start and a margin that a frame
     drawn just in time widens when its image's signal says that it missed its refresh, or at once
     when that time has passed, as for the first frame after a rest
-    ([ADR-0309](../../docs/adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)); a window whose signal does
+    ([ADR-0309](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)); a window whose signal does
     not come holds its frames, an event of the window or a wake from another thread running one
-    once the signal is late ([ADR-0187](../../docs/adr/0187-a-hidden-window-at-rest.md)); the time given to the
+    once the signal is late ([ADR-0187](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0187-a-hidden-window-at-rest.md)); the time given to the
     interface predicted from the presentations that the layer tells (`FrameSource::Predicted`):
     the first refresh after the frame's usual work, on the grid of the last image shown and the
     period, plus the usual lag of recent frames that came as it does, in step with the signal or
     after a rest; where the layer tells none, on
     the grid of the signals (`FrameSource::OnGrid`), its period measured from their gaps
-    ([ADR-0227](../../docs/adr/0227-the-time-that-motion-reads.md)).
+    ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md)).
     On Windows, where the signal comes whatever became of the image, frames start on it, unless
     `UWUI_JUST_IN_TIME`, set neither empty nor `0`, has them drawn just in time on the images' times
     that DXGI tells, a miss then judged by the refresh that showed the image
-    ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
+    ([ADR-0341](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
   - `statistics`: when Windows' images showed, from what DXGI tells of the swap chain: the present
     that each image was, and the time of the refresh that showed it. Read at each signal and as a
     frame starts, for the trace or for frames drawn just in time, and not at all otherwise.
   - `recovery`: the budgets within which it makes a lost device and a lost surface again, the
     engine's, adapted
-    ([ADR-0264](../../docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
-    [ADR-0305](../../docs/adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md),
-    [ADR-0409](../../docs/adr/0409-a-lost-device-that-does-not-come-back-at-once-is-waited-for-in-uwuis-desktop-host.md)):
+    ([ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
+    [ADR-0305](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md),
+    [ADR-0409](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0409-a-lost-device-that-does-not-come-back-at-once-is-waited-for-in-uwuis-desktop-host.md)):
     a device replaced at once, or after waits that double where none opens, for about a minute; a
     surface given up made again after a wait or at once when its
     window changes, each window's surface within a budget of its own; past the budgets, the run
@@ -73,10 +71,10 @@ It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
     a close asked of a window or of the whole program, the windows that close while another stays
     told and their targets removed, the run's end with the last, or its going on without one on
     macOS, where the application stays open
-    ([ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
+    ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
   - `crash`: what it keeps of the runs that did not end well, in the application's crash
     directory under the user's state directory
-    ([ADR-0306](../../docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)):
+    ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)):
     a crash report written by its panic hook for a panic on the host's thread; a session's marker
     that each run holds by a file's lock and removes at its end, which the next start finds when
     the run did not end and tells; the hours of use, the runs and the crashes counted.
@@ -88,33 +86,33 @@ It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
     frame meets them, their tool cancels them or their window closes; and gives the listener what the
     person decided at the prompt and at the *mark*, which names the agents attached on each window.
     The person's grants lie in `agent-grants.kdl`, beside the crash directory
-    ([ADR-0321](../../docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
-    [ADR-0336](../../docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
+    ([ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md),
+    [ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
 - A panic in any call of its layer to it, the application's code, uwui's or its own, and in
   `stop`, is caught before it leaves the call: the application is called no more and never
   dropped, the device and the windows still let go of, and the process ends with `EXIT_PANICKED`
-  ([ADR-0298](../../docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
+  ([ADR-0298](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md)).
 - `host`, at each turn of the layer: a closing asked of a window, or a termination signal, once
   for every window, given to the application; each window's size and scale given to its surface; a
   resume told to the program, logged and counted as asked from outside of every window
-  ([ADR-0315](../../docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
+  ([ADR-0315](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
   the person's input given to the interface on its window's target, each window's pointers' moves
   gathered, each event's time the layer's; the agents' requests, with the feature `agents`; the
   application's step, once; the windows that it
   opened asked of the layer, those that close told to it and closed; the text that a window's outputs
   copy written on the clipboard, then each read that they ask passed to the layer, answered to the
   interface at a later turn, or at once with no text where the layer has no clipboard or sixteen wait
-  ([ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md),
-  [ADR-0384](../../docs/adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)); each window's requests made;
+  ([ADR-0379](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md),
+  [ADR-0384](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)); each window's requests made;
   where the platform draws no bar, each window's frame told to the interface, which draws it, and
   what the frame asks served, a move, a resize, the window's menu, a maximize or a minimize on the
   layer, a close asked of the application as the platform's own would, the window's size the
-  application reads its content's, below the bar ([ADR-0326](../../docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md));
+  application reads its content's, below the bar ([ADR-0326](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md));
   on Windows, whose frame stays around the bar, what a point of the bar is answered to the layer
   from the interface's last layout (`Handler::point`), Windows moving and resizing the window by
-  the bar's caption and top edge itself ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)),
+  the bar's caption and top edge itself ([ADR-0334](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)),
   and showing its Snap Layouts on the button of maximizing, uwui's buttons still
-  ([ADR-0339](../../docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)); a
+  ([ADR-0339](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)); a
   lost device replaced and a surface given up made again, its window holding its frames meanwhile;
   each window's frame drawn when its pacing says so, its work counted from its own draw, the
   platform's signal asked just before its present, and an image drawn in part not presented, the
@@ -130,14 +128,14 @@ It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
   made again on the new one. Where none opens, as while a driver is updated, the windows stay open and
   draw nothing: one wake for each attempt, through an instance of its own, while the application, the
   person's input and the system's questions go on
-  ([ADR-0409](../../docs/adr/0409-a-lost-device-that-does-not-come-back-at-once-is-waited-for-in-uwuis-desktop-host.md)).
+  ([ADR-0409](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0409-a-lost-device-that-does-not-come-back-at-once-is-waited-for-in-uwuis-desktop-host.md)).
   A window opened meanwhile is drawn with the others. A GPU on the processor never takes the place of a
   card.
   The device goes with the last window of an application that stays open; the next window opened makes
   another. `gpu` holds what is the same on every graphics interface, the rules of a window's surface
   among it (`gpu/upkeep`): when it is configured, made again or given up. One module below it calls the
   system's, chosen as the crate is built
-  ([ADR-0400](../../docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)); its
+  ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)); its
   rustdoc says what such a module gives:
   - `gpu/vulkan`, on Linux: Vulkan, from its version 1.1. Two frames at most are in flight, every
     window's together; each wait for the GPU has a limit, and nothing waits at rest.
@@ -168,7 +166,7 @@ It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
   their refresh, and of each input to present, each event naming its window's target, where
   `UWUI_TRACE` names a file
   (`trace`; its contract in `TRACE_ENV_VAR`'s rustdoc,
-  [ADR-0307](../../docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)),
+  [ADR-0307](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0307-m6d7a2c-cut-in-two-the-host-measured-first-the-blank-window-on-winit-in-a-package-of-its-own.md)),
   which `scripts/host-cost.py` reads.
 - Gives each window's shape, which uwui's frame decides, to its platform layer before each image is
   drawn (`Layer::set_shape`), and draws the image at the size that the layer answers, the frame's
@@ -177,27 +175,27 @@ It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
   surface made again. It tells uwui that the frame is *solid*, without margins, shadow or rounded
   corners: on an adapter that draws on the processor, unless `UWUI_FRAME_SHADOW`, set neither empty
   nor `0`, forces the shadow, as the series does on lavapipe; where the surface offers no premultiplied alpha
-  ([ADR-0328](../../docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md),
-  [ADR-0332](../../docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
+  ([ADR-0328](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md),
+  [ADR-0332](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md)).
 - Lets an input method write in the interface's fields, on Wayland and Windows (`text_input`): tells its
   platform layer the field that takes text, as uwui's outputs say, and gives the interface the
   method's edits
-  ([ADR-0387](../../docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md)).
+  ([ADR-0387](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md)).
 - Gives screen readers each window's tree, always (`readers`): `uwui-accesskit` translates the target's
   meaning after a frame, once a reader asks, or when the title or the window's box changes; the window's
   node, which the host makes, holds both; the platform layer's adapter serves it. What a reader does is
   done after the turn's input, before the agents' requests. A window that holds its frames draws up to
   three for each ask from outside while it is read (`pacing`)
-  ([ADR-0397](../../docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md)).
+  ([ADR-0397](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md)).
 - Holds its frames on Windows while other windows cover all of its window, as its platform layer
   tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
-  ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
+  ([ADR-0322](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
 
 What waits for its milestone: on macOS, what its platform layer leaves to M6d.7d3
 ([`uwui-windowing`](../uwui-windowing/README.md)), and screen readers there.
 With the feature `agents`, a capture asked by an agent is refused, and no tool starts an
 application with a token of its own.
-[`debt.md`](../../docs/debt.md) holds the rest.
+[`debt.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/debt.md) holds the rest.
 
 ## Entry points
 
@@ -305,7 +303,7 @@ Yuna, whose seat's virtual pointer and keyboard click and type as a person, and
 clipboard's in Yuna, sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
 which run where uwui draws them, under Mutter alone (ADR-0326, ADR-0337); and the first two, the losses'
 during a resize, the two of several windows and the clipboard's under Xvfb, where the window's images' presentations are not told
-([`compositors.md`](../../docs/compositors.md)). `scripts/check.sh lint` checks that its tree
+([`compositors.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate, that no other crate of the workspace depends
 on it, that `uwui` pulls no windowing library nor the GPU's, and that its platform layer pulls neither
 `uwui`, `uwui-render` nor the GPU's, and serves no other crate.
@@ -314,7 +312,7 @@ On Windows, the `windows` test, `test = false`, runs the examples on the desktop
 the examples built first, one test at a time: the application at rest after its
 start, by each thread's cycles on the processor, every thread named where one runs or ends, with
 the module where it started, a watch where only workers of Windows' thread pool ended made again
-([ADR-0329](../../docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)); its
+([ADR-0329](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)); its
 title; the mouse moved onto *Add* through `SendInput`, its hover drawn, the arrow shown, an input to
 present in its trace, at rest again, the I-beam over its field; its right border dragged, frames
 drawn while the button is held, from within Win32's modal loop of the resize, down to its smallest
@@ -326,7 +324,7 @@ command and Ctrl+Break still reaching the program; the second dragged by its tit
 made longer than a refresh, both drawing
 while the button is held still, then closed within its drag, the first drawing on; both held under
 a window of the test's own, the first under the second, the second while minimized
-([ADR-0325](../../docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)); the blank window's first frame in its trace,
+([ADR-0325](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)); the blank window's first frame in its trace,
 then its end with status 0 when asked to close; the blank window opened with `--fullscreen`,
 covering its display without a frame; the field clicked, the window waited for until it holds
 the foreground, the keys `s` and `a` sent by scan codes, each let go however the test ends, and
@@ -364,8 +362,8 @@ them, as on CI's runner; the button of maximizing tapped by an injected finger, 
 not when it lifts elsewhere, nor when it comes from the caption, whose drag brings the window, and
 which lifts still once F11 took the bar away, then hovered and tapped by an injected pen, which also closes the
 window, in a test run beside *Add*'s tap
-([ADR-0339](../../docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md),
-[ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). After the resize, the mouse moved off the border onto the
+([ADR-0339](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md),
+[ADR-0334](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). After the resize, the mouse moved off the border onto the
 content finds the window's own arrow again. The resize needs Windows to show a window's content
 while it is dragged: the test turns that setting on for the session where
 `UWUI_TEST_SETS_DRAG_FULL_WINDOWS=1` asks, as on CI's throwaway runner, and fails elsewhere where it
@@ -377,7 +375,7 @@ where `UWUI_TEST_SETS_INPUT_METHOD=1` asks, as there too, and gives the one befo
 one left among the person's: what is
 composed, converted and accepted in the example's fields, kept in a field left for another, typed as
 plain keys in a secret, and closed in the middle of a composition
-([ADR-0389](../../docs/adr/0389-windows-input-methods-through-tsf-on-the-windows-crate-the-hosts-word-held-while-a-method-composes.md)).
+([ADR-0389](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0389-windows-input-methods-through-tsf-on-the-windows-crate-the-hosts-word-held-while-a-method-composes.md)).
 Each run keeps its state in a directory of its own, which `LOCALAPPDATA` names, and fails on any
 message of Direct3D's debug layer or DXGI's where they are installed. CI's
 `windows (host)` job runs it on its runner's desktop; `scripts/check.sh lint` lints it for
@@ -399,8 +397,8 @@ the button held; SIGTERM without a bundle, with status 0; the Dock's Quit, allow
 twice by an application that keeps its window; the session's end; a panic in the application's step;
 its device then its surface lost, at rest and as its border is dragged; windows opened, resized and closed
 sixteen times, none of their images left in its memory; with the feature `agents`, a tool allowed by clicks
-on *Agents* and the prompt, then detached ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md),
-[ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
+on *Agents* and the prompt, then detached ([ADR-0342](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md),
+[ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
 CI's `macos` job runs it; `scripts/check.sh lint` lints it for macOS.
 Metal checks every call of Metal's half where `MTL_DEBUG_LAYER=1` is set, and stops the program at a wrong
 one: the unit tests, and this test's example, which is given each `MTL_…` variable. CI runs the first and

@@ -23,7 +23,7 @@ const FULL_STOPS: &str = "...";
 /// What a laid-out text holds in memory, in bytes: a part of fixed size, then so much per byte of
 /// its texts, per glyph and per run beyond the glyphs and runs that [`TextLayout`] gathers. Fitted
 /// to what a counting allocator measured of labels and paragraphs of seven writing systems, not
-/// cut, kept within 12 % of it (`docs/measurements.md`, M6b.2).
+/// cut, kept within 12 % of it (SlimeEngine's `docs/measurements.md`, M6b.2).
 const FIXED_MEMORY: usize = 3 << 10;
 const MEMORY_PER_BYTE: usize = 50;
 const PARLEY_PER_GLYPH: usize = 4;
@@ -444,7 +444,7 @@ impl TextLayout {
     /// ends: `range`'s end when it lies on one line. An empty range gives the caret there, one
     /// pixel wide. A range of one direction on one line is boxed from its ends' carets rather than
     /// by a selection's walk of the whole line, a sixth of its cost on a line of 4,000 bytes
-    /// (`docs/measurements.md`, M6d.5c2).
+    /// (SlimeEngine's `docs/measurements.md`, M6d.5c2).
     pub fn first_line_box(&self, range: Range<usize>) -> (Rect, usize) {
         let layout = self.shown_layout();
         let start = Cursor::from_byte_index(layout, range.start, ParleyAffinity::Downstream);

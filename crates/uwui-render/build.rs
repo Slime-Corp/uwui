@@ -48,7 +48,7 @@ mod spirv {
                 // The store's words are read by indices that the canvas writes itself, each within what
                 // it wrote: a batch's items, their fields, and the constant transforms that they
                 // name. A check of each, once a pixel, took a fifth of the GPU's time
-                // (`docs/measurements.md`).
+                // (SlimeEngine's `docs/measurements.md`).
                 buffer: BoundsCheckPolicy::Unchecked,
                 // The six corners of a quad alone, indexed modulo six.
                 index: BoundsCheckPolicy::Unchecked,

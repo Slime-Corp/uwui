@@ -2,7 +2,7 @@
 
 A small look that uwui's tests read and that the example of `uwui-desktop`, `application`, draws in.
 uwui holds no look for a program to take: each program has its own
-([ADR-0356](../../../../docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
+([ADR-0356](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
 
 | File | What |
 |---|---|
@@ -14,7 +14,7 @@ uwui holds no look for a program to take: each program has its own
 
 The fonts came from the NixOS package `geist-font` 1.7.0, and their license from
 `https://raw.githubusercontent.com/vercel/geist-font/1.7.0/OFL.txt`
-([ADR-0133](../../../../docs/adr/0133-font-files-under-the-open-font-license.md)). Their SHA-256:
+([ADR-0133](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0133-font-files-under-the-open-font-license.md)). Their SHA-256:
 
 | File | SHA-256 |
 |---|---|

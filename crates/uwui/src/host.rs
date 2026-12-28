@@ -323,8 +323,8 @@ pub enum Input<'a> {
 }
 
 /// The unit in which a host counts text, as its platform does. uwui counts in UTF-8 bytes and
-/// converts at the boundary, which counts from the text's start (`docs/measurements.md`,
-/// M6d.5c2).
+/// converts at the boundary, which counts from the text's start (SlimeEngine's
+/// `docs/measurements.md`, M6d.5c2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TextUnit {

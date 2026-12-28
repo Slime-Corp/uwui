@@ -499,9 +499,9 @@ fn a_deletion_around_keeps_the_selection_and_the_composition() {
 }
 
 /// What the questions cost over a field of one line of 4,000 bytes, against M6d.5a's prototype
-/// (`docs/measurements.md`, M6d.5c2): `cargo test -p uwui --release --test questions --
-/// --ignored --nocapture`. Not a benchmark: it prints the time of each, which a run at rest
-/// reads.
+/// (SlimeEngine's `docs/measurements.md`, M6d.5c2):
+/// `cargo test -p uwui --release --test questions -- --ignored --nocapture`. Not a benchmark: it
+/// prints the time of each, which a run at rest reads.
 #[test]
 #[ignore = "a measure, run by hand in release"]
 fn cost_over_a_field_of_4000_bytes() {

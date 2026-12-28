@@ -1705,7 +1705,7 @@ mod tests {
     }
 
     /// A page of a thousand buttons of a tree of ten thousand elements, its median of 21
-    /// (`docs/measurements.md`, M6d.9a1b3b1).
+    /// (SlimeEngine's `docs/measurements.md`, M6d.9a1b3b1).
     #[test]
     #[ignore = "a measure, run by hand at rest"]
     fn a_page_of_a_thousand_elements() {

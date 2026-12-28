@@ -114,7 +114,7 @@ fn a_request_s_line_costs_a_bounded_multiple_of_its_size_as_it_is_read() {
             line.len()
         );
     }
-    // The figure that `docs/measurements.md` gives, which the bounds of the requests in flight
-    // rest on: past it, that document is wrong.
+    // The figure that SlimeEngine's `docs/measurements.md` gives, which the bounds of the requests
+    // in flight rest on: past it, that document is wrong.
     assert!(worst <= 25.5, "a line costs {worst:.1} times its size");
 }

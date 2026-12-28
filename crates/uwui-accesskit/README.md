@@ -1,11 +1,11 @@
 # uwui-accesskit
 
 What a uwui interface means, given to screen readers as AccessKit's tree, and what they ask of it
-given back to the interface ([ADR-0146](../../docs/adr/0146-screen-readers.md),
-[ADR-0261](../../docs/adr/0261-each-reader-of-meaning-its-changes-each-target-its-tree-no-number-on-a-screen-readers-action-m6d5d-cut-in-two.md),
-[ADR-0262](../../docs/adr/0262-uwui-accesskits-api-one-tree-per-window-the-hosts-node-made-when-needed.md)).
+given back to the interface ([ADR-0146](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0146-screen-readers.md),
+[ADR-0261](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0261-each-reader-of-meaning-its-changes-each-target-its-tree-no-number-on-a-screen-readers-action-m6d5d-cut-in-two.md),
+[ADR-0262](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0262-uwui-accesskits-api-one-tree-per-window-the-hosts-node-made-when-needed.md)).
 Any host of uwui uses it beside its own AccessKit adapter: uwui's desktop host, always
-([ADR-0397](../../docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md)),
+([ADR-0397](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md)),
 and the engine's `slime-app`, with its `accessibility` feature.
 
 ## Role
@@ -13,7 +13,7 @@ and the engine's `slime-app`, with its `accessibility` feature.
 - Translates what one target's part of the interface means into AccessKit's tree: each element
   that a person reads or uses, its role, name, value, states and actions, a field's text by runs
   of characters with its caret, below the window's node; a field of a secret, a password whose
-  value is its mask, without runs ([ADR-0319](../../docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). Its log names the action that a
+  value is its mask, without runs ([ADR-0319](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). Its log names the action that a
   screen reader asks, never the value that it sets. It reads the interface through its own
   *reader of meaning* (`uwui::tree::Ui::add_meaning_reader`): the whole tree when a screen reader
   asks for it, then what changed alone, each update after the target's frame.

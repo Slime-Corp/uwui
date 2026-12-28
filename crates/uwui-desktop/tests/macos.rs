@@ -40,12 +40,12 @@
 //!
 //! A program at rest leaves its waits for nothing: macOS counts each thread's time on the processor
 //! (`proc_pidinfo`), which reading does not wake. macOS itself wakes any program with a window, uwui
-//! or not (`docs/measurements.md`, "What wakes a program at rest on macOS"): for the 30 s after its
-//! launch and once 30 s after its surface is made again, to tell that its images showed; and now and
-//! then for its news, another program that starts, a preference that changes. So the 16 s in a row
-//! where nothing may run are sought from whichever wake they follow, within a limit: a program that
-//! wakes by itself more often, or draws, never gives them; one that wakes less often could pass. What
-//! ran before is written, each thread with its name.
+//! or not (SlimeEngine's `docs/measurements.md`, "What wakes a program at rest on macOS"): for the
+//! 30 s after its launch and once 30 s after its surface is made again, to tell that its images
+//! showed; and now and then for its news, another program that starts, a preference that changes.
+//! So the 16 s in a row where nothing may run are sought from whichever wake they follow, within a
+//! limit: a program that wakes by itself more often, or draws, never gives them; one that wakes less
+//! often could pass. What ran before is written, each thread with its name.
 //!
 //! Once in 276 launches, macOS 26 never said what became of an image given to show, and its own
 //! framework that counts them, `FramePacing`, ticked once a second for as long as it was watched. Past

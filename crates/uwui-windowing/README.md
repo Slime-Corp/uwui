@@ -3,23 +3,21 @@
 The platform layer of uwui's desktop host: its windows, a person's input with its times, and the
 platform's signal of frames, given to the host above it, `uwui-desktop`. It knows neither uwui's
 interface nor the GPU
-([ADR-0279](../../docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)).
+([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md)).
 It speaks each platform itself, not through winit: Wayland through `wayland-client`, X11
 through `x11rb`, Win32 through `windows-sys`, its text services through `windows`, and AppKit
 through `objc2`'s bindings
-([ADR-0270](../../docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
-[ADR-0311](../../docs/adr/0311-m6d7b-cut-in-three-x11s-window-frames-and-pointer-first-on-x11rb.md),
-[ADR-0317](../../docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md),
-[ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
-It leaves with uwui at M6d.11, under the same name and MIT OR Apache-2.0
-([ADR-0407](../../docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)), and becomes a crate that others use after uwui's 1.0, when the engine moves
-onto it.
+([ADR-0270](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md),
+[ADR-0311](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0311-m6d7b-cut-in-three-x11s-window-frames-and-pointer-first-on-x11rb.md),
+[ADR-0317](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0317-m6d7c-cut-in-three-windows-on-windows-sys-its-frames-on-the-displays-vertical-blank-direct3d-12-by-default.md),
+[ADR-0342](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)).
+It becomes a crate that others use after uwui's 1.0, when the engine moves onto it.
 
 ## Role
 
 - Runs the platform's loop and calls the host back
-  ([ADR-0302](../../docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md),
-  [ADR-0324](../../docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
+  ([ADR-0302](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md),
+  [ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)):
   `run(opening, handler)` opens a first window, `WindowId::FIRST`; the host opens more on the
   `Layer`, `open(opening)`, which names the window at once. Around each turn, the layer calls
   `Handler::opened` with the raw handles of each window that the platform sized since, never
@@ -53,11 +51,11 @@ onto it.
   panic or by the session's end on Windows and macOS, which calls `Handler::session_ends` instead and ends the
   process, checked on a fake platform; `anchor`, the
   platform's times of events placed on the host's clock by the fastest reception of a sliding
-  window ([ADR-0227](../../docs/adr/0227-the-time-that-motion-reads.md)); `wake`, the waker that
+  window ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md)); `wake`, the waker that
   turns the loop from any thread and the termination signals, SIGTERM, SIGINT and SIGHUP, and on
   Windows the console's Ctrl+C and Ctrl+Break, each turning it once however many come before it turns; a second signal, half a second or more after
   the first, ends the process at once with `EXIT_TERMINATED`, for a host that no longer ends
-  ([ADR-0306](../../docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)).
+  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)).
   A platform whose system holds the thread in a loop of its own, as Win32 while the person moves or
   resizes a window, and AppKit for the whole run, turns the host from within its wait.
 - Chooses its layer on Linux as it starts: Wayland's where `WAYLAND_DISPLAY` or `WAYLAND_SOCKET`
@@ -67,13 +65,13 @@ onto it.
   kernel's notice of a resume, a timerfd that the kernel cancels as the system resumes or its clock
   is set (`wait`, `clock`), which X11's layer shares; a resume told once in `Happened::resumed`,
   with the time suspended, measured from the host's clock against one that stops in a suspend
-  ([ADR-0315](../../docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
+  ([ADR-0315](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
   each window an xdg-shell toplevel, its bar through xdg-decoration where the compositor draws one,
   else the host's, whose height it adds to the window's sizes, so that they stay the content's; its
   states and `wm_capabilities`, a size left to the window given back as it was last floating; a
   move, a resize, the window's menu on the serial of the pointer's press on the window, the mouse's
   last or a finger's touch, sent at once, a finger leaving as the compositor takes its touch; a
-  maximize and a minimize ([ADR-0326](../../docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md));
+  maximize and a minimize ([ADR-0326](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md));
   each window's frame callback as its signal; when each image showed, through `wp_presentation`,
   its time placed on the host's clock from the compositor's (`clock`), the display's period the
   current mode's of the output that the image was in step with where the compositor tells none; the
@@ -85,7 +83,7 @@ onto it.
   an input region of the window and its edges' reach, and an opaque region of the window less its
   rounded corners, which go with the scale just before the present, so that the commit of the
   image drawn for them carries them
-  ([ADR-0328](../../docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md));
+  ([ADR-0328](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md));
   activation through `xdg_activation_v1`; the outputs followed as
   they come and go, and one seat, the first that the compositor names, another taken as it goes.
 - Holds X11's layer, on Linux (`x11`): two connections of libxcb, its own, which makes the windows
@@ -105,7 +103,7 @@ onto it.
   cursor's shapes from the person's theme, else the core cursor font; the scale from the X
   resources' `Xft.dpi`, read again as the window takes the focus; the loop turned only for events
   that tell the host something
-  ([ADR-0313](../../docs/adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
+  ([ADR-0313](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0313-x11s-keyboard-through-xinput2-and-libxkbcommon-x11-its-cursor-themed-its-scale-from-xft-dpi.md)).
 - Holds Windows' layer (`windows`): several Win32 windows of its own class, each aware of each
   display's scale (per-monitor awareness, its second version), opened at its logical size times
   that scale, which follows the display that holds it, a later one beside the window in use, on
@@ -121,20 +119,20 @@ onto it.
   buttons answered by Windows' codes of its own, so that Windows shows Snap Layouts on the button of
   maximizing, but the host's still: what the mouse, a finger or the pen does there, which Windows
   tells outside the client area, told as the window's input, a press holding the mouse's capture
-  ([ADR-0339](../../docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)); the
+  ([ADR-0339](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0339-windows-buttons-codes-on-uwuis-bar-their-messages-told-as-the-windows-input-snap-layouts-checked-on-the-hosted-machine.md)); the
   system's menu shown by the layer at a secondary click on the caption, a maximize, a restore and a minimize posted as the system menu's commands, its
   activation told, no title bar of Windows' given to a screen reader
-  ([ADR-0334](../../docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md));
+  ([ADR-0334](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md));
   its closing told to the host, its state held by each call of its procedure, so
   that it is destroyed at once, from within its own drag too; the run's state apart from each
   window's; the loop on Win32's messages, where a wake, the deadline, a display's refresh and a
   window's cover each come as a message of the layer's own to a window of messages alone, which
   lives for the run, so that Win32's modal loop of a move, a resize or a menu turns the host too,
   every window drawing during a drag of one, and a wake reaches the program whatever window closed
-  ([ADR-0325](../../docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md));
+  ([ADR-0325](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md));
   within a modal loop, a turn that such a message asks waits on a timer while input waits, which
   Windows reads after posted messages
-  ([ADR-0329](../../docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md));
+  ([ADR-0329](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md));
   frames on the vertical blank of the display that holds each window, waited for through the
   display driver's `D3DKMTWaitForVerticalBlankEvent` on one thread for each display in use, only
   while a window asks, a timer at the display's period where the wait fails or returns at once, as
@@ -155,14 +153,14 @@ onto it.
   neither Control nor Alt, its Control that Windows adds left untold, both Shift keys apart, the
   modifiers from Windows' own state of each key, Alt and F10 kept from the system's menu but
   Alt+Space, the focus
-  ([ADR-0318](../../docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md));
+  ([ADR-0318](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md));
   the host's clock, the performance counter, which counts sleep, against the unbiased interrupt
   time; Windows' notice of a resume, registered for, turning the loop at once, the time suspended
   from the clocks, else from Windows' notice of the suspend; the session's end never held back,
   `WM_QUERYENDSESSION` answered yes, `WM_ENDSESSION` giving the host its last call,
   `Handler::session_ends`, within the message, a reason shown on Windows' screen meanwhile, then
   the process ended at once with the host's status (`TerminateProcess`), but for an installer's
-  Restart Manager, whose end ends the run without that call ([ADR-0320](../../docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md));
+  Restart Manager, whose end ends the run without that call ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md));
   the signal held while other windows cover all of a window, which one thread for the process
   (`cover`) computes while the host draws, its hooks of other programs' window events gone at
   rest: it walks the windows above each window, the program's own among them, each that covers by
@@ -170,11 +168,11 @@ onto it.
   window's client area within the displays, each window telling it its own changes;
   holds once two walks some time apart agree, releases at once on what can only uncover,
   walks again while held against a missed event, and answers seen where it cannot tell;
-  `UWUI_COVERED_DRAWS`, set neither empty nor `0`, starts no such thread ([ADR-0322](../../docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
+  `UWUI_COVERED_DRAWS`, set neither empty nor `0`, starts no such thread ([ADR-0322](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).
   It tells no image's time: the host above reads it from the swap chain, and places it on its clock
-  through `performance_count` ([ADR-0341](../../docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
+  through `performance_count` ([ADR-0341](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)).
 - Holds macOS's layer (`macos`), on AppKit, from macOS 15
-  ([ADR-0342](../../docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
+  ([ADR-0342](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md)):
   the windows, each with AppKit's own title bar, at its display's scale, a later one below and right
   of the one in use; the layer's wait is AppKit's own run, `NSApplication`'s, and an observer of the main run loop turns the host as the loop is about
   to wait, within AppKit's loops of a resize or a menu too; a wake and the deadline come to that
@@ -191,7 +189,7 @@ onto it.
   shapes, the system's. Its closing told to the host. The menu bar, a Mac's usual menus, unless the
   program gave AppKit one; the application opened again without a window told
   (`Happened::reopened`); Quit, the Dock's or the menu bar's, told as a termination
-  ([ADR-0361](../../docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); the session's end, a restart, a shutdown or a log-off, never refused:
+  ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); the session's end, a restart, a shutdown or a log-off, never refused:
   `Handler::session_ends`, then the process's end. A panic in a call of AppKit's ends the run, then
   is resumed.
 - Holds the host lent to the system's own calls (`lent`), for Windows' and macOS's layers, which it
@@ -208,8 +206,8 @@ onto it.
   and focus out.
 - Gives the clipboard's text, on Wayland, X11 and Windows (`Layer::write_clipboard`,
   `Layer::read_clipboard`, answered in `Happened::clipboard`;
-  [ADR-0379](../../docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md),
-  [ADR-0384](../../docs/adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)):
+  [ADR-0379](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0379-the-clipboard-always-read-through-the-system-its-text-carried-within-the-loop.md),
+  [ADR-0384](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0384-x11s-clipboard-a-copy-at-the-persons-time-a-read-at-the-servers.md)):
   every read asks the system, the program's own copy included. The core holds what a text is
   (`clipboard`): its line breaks, its end, the most that is read. Wayland's goes through the seat's
   data device, its pipes moved within the loop's wait; X11's through the selection `CLIPBOARD`
@@ -219,8 +217,8 @@ onto it.
   again while another program holds the clipboard, and read on a thread that ends with the read.
 - Gives a field's input method, on Wayland and Windows (`Layer::start_text`, `Layer::update_text`,
   `Layer::stop_text`, `Input::Text`;
-  [ADR-0387](../../docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md),
-  [ADR-0389](../../docs/adr/0389-windows-input-methods-through-tsf-on-the-windows-crate-the-hosts-word-held-while-a-method-composes.md)):
+  [ADR-0387](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md),
+  [ADR-0389](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0389-windows-input-methods-through-tsf-on-the-windows-crate-the-hosts-word-held-while-a-method-composes.md)):
   the host tells the field, the layer gives the method's edits whole. The core holds the contract and
   cuts the text told (`text`); Wayland's rules, tested without a compositor, go through
   `text-input-v3` (`wayland::text`): one input ended before the next starts, nothing told twice, a
@@ -229,7 +227,7 @@ onto it.
   platform), never reaches the host, and gives a secret to no method.
 - Serves screen readers on Linux and Windows (`readers`, `readers::unix`, `windows::reader`;
   `WindowHappened::reader`, `Layer::update_reader`, `Layer::reader_space`;
-  [ADR-0397](../../docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md)):
+  [ADR-0397](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md)):
   each window holds AccessKit's adapter, made before it shows, for AT-SPI or UI Automation. The layer
   answers alone until the host gives a tree, keeps what readers ask and wakes the loop, 256 actions at
   most a turn; tells the adapter the focus, and on X11 the window's place on the screen, read only while
@@ -297,7 +295,7 @@ of region) and one covered by a topmost window, then seen once it moves, and the
 vertical blank, which needs a display: it fails in a session without one, a service's or one over
 SSH. The calls of Win32 around those translations, a pointer's state read and the window's
 placement given back, no unit test makes: a touch screen, a pen and a display's scale changed are
-checked by hand ([`checks-by-hand.md`](../../docs/checks-by-hand.md)).
+checked by hand ([`checks-by-hand.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/checks-by-hand.md)).
 
 The window itself is tested through the host above it, by `uwui-desktop`'s `rest` tests in the
 series of compositors, X11's under Xvfb, and by its `windows` and `macos` tests on the desktops of

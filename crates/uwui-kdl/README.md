@@ -2,11 +2,8 @@
 
 uwui's reader of KDL 2.0, the notation of every document of uwui: layouts, a theme's parts, values
 and rules, shortcuts, docks' layouts and settings
-([ADR-0241](../../docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md),
-[ADR-0225](../../docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)).
-
-It leaves with uwui at M6d.11, under the same name
-([ADR-0407](../../docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
+([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md),
+[ADR-0225](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md)).
 
 ## Role
 
@@ -33,7 +30,7 @@ program is built (ADR-0225).
 
 ## What it must not do
 
-- Depend on any crate, of the engine or not: it moves with uwui (M6d.11).
+- Depend on any crate.
 - Recurse on its input, or hold more than its limits allow.
 - Know what uwui's documents mean.
 
@@ -41,7 +38,6 @@ program is built (ADR-0225).
 
 - `tests/suite.rs` runs KDL's official tests, kept in `tests/kdl-suite` with their licence.
 - `tests/reader.rs` checks a document's contents, its errors' places and its limits.
-- `tests/hostile.rs` gives the reader damaged documents, through the engine's shared helper of
-  damaged files ([ADR-0102](../../docs/adr/0102-a-damaged-file-gives-an-error.md)), and random
-  input from a seed printed on failure, which `UWUI_KDL_SEED` replays; the helper moves into the
-  crate with uwui.
+- `tests/hostile.rs` gives the reader damaged documents, through a helper that damages
+  files, `tests/common/damage.rs` ([ADR-0102](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0102-a-damaged-file-gives-an-error.md)), and random
+  input from a seed printed on failure, which `UWUI_KDL_SEED` replays.

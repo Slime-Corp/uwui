@@ -64,8 +64,8 @@ pub(crate) fn waited<'a, T>(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Which types may cross threads (`docs/rules/engine/threads.md`): checked when the tests are
-/// compiled, for the tests' families.
+/// Which types may cross threads (SlimeEngine's `docs/rules/engine/threads.md`): checked when the
+/// tests are compiled, for the tests' families.
 #[cfg(test)]
 mod threads {
     use super::*;
