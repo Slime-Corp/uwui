@@ -3,7 +3,9 @@
 Every third-party dependency of uwui, with the reason it is used. The policy that admits
 dependencies is [ADR-0006](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0006-dependency-policy.md), which [SlimeEngine's page on
 dependencies](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/dependencies.md) keeps up to date; [`deny.toml`](../deny.toml)
-enforces its license, advisory and source rules. Update this file in the same change that adds,
+enforces its license, advisory and source rules. Most of the crates that enter a program are to be
+replaced by parts of uwui's own, one at a time: [what uwui writes itself](rules/independence.md) says
+which stay, and what proves a replacement. Update this file in the same change that adds,
 removes or repurposes a dependency.
 
 Until 2026-12-28 these entries were a part of [SlimeEngine's](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/dependencies.md), where uwui was

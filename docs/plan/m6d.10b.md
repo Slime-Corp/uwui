@@ -60,6 +60,19 @@ The first milestone planned here; its decisions go on the [pages of rules](../ru
     cache's budget.
   - Refused: texts laid out in the background now, a case for each component to handle without a proof of the need; and fields alone, where each program would
     cut its long texts itself.
+- **uwui writes its own parts, Pluto first,** the owner's choice of 2026-12-28: [the rule](../rules/independence.md), [the order](../ROADMAP.md#uwuis-own-parts). Not to be decided again.
+  What it asks of this session:
+  - *No library is replaced in Stage 1.* Its milestones place the small interfaces of uwui's own over text, D-Bus and screen readers, before what is built on them; that over images may wait
+    for Stage 4.
+  - *The milestone of long texts by paragraph* raises parley to 0.14 first, and is cut so that a layout of uwui's own takes parley's place under it without a second rewriting. 0.14 says
+    that it corrects the order of directions at a line's end, where 0.12 fails some of Unicode's tests: to check.
+  - *The system's preferences need D-Bus from Stage 1.* To put to the owner: uwui's client at once, from Yuna's, or zbus behind the interface until its turn.
+- **Three additions proposed to the owner on 2026-12-28,** who did not object and settles their detail here:
+  - Rune among the rivals, measured at [N1](../PLAN.md#beside-it-before-stage-1).
+  - *A frame's cost follows what changes, not the size of the tree,* as an end of Stage 1. One element that moves among 12,488 has the whole tree walked twice today, 82 and 370 µs
+    ([figures](../measurements.md#an-indicator-that-moves)); [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)
+    put it off without a date. It binds these two walks alone: the canvas keeps its items after Stage 4, as decided above. To settle: the bound, and the trees that check it.
+  - *Only the changed area drawn,* [between Stages 4 and 5](../ROADMAP.md#between-stages-4-and-5-only-what-changed-is-drawn), after the canvas keeps its items. To settle: its size.
 - **uwui's documents take the engine's shape,** the owner's choice of 2026-12-28.
   - A plan of one page, a file for each milestone to come, a short roadmap of the stages, and the quality bar in a file of its own, each budget with its latest figure.
   - Before Stage 1 is cut: the pages of rules on the tree, the styles and the state are checked, as those on [actions](../rules/actions.md),
