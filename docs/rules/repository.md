@@ -36,6 +36,13 @@ repository is, and on which terms, is [another page](public.md).
   them by the path that they have there, `docs/adr/…`.
 - **A page that nobody checked says so:** for its topic, the ADRs rule.
 
+## The check that CI alone runs
+
+- **It sets the machine's clock through `sudo`,** to test the system's notice of a resume from sleep. It asks for
+  `UWUI_TEST_SETS_CLOCK=1`, which CI's `headless` job sets, and which is never set on a person's machine. On GitHub, that part fails if
+  this check did not run.
+  ([ADR-0315](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md))
+
 ## Its checks on macOS
 
 - **CI tests uwui on GitHub's hosted Macs:** every crate of uwui's, its desktop host with its channel for
