@@ -68,7 +68,7 @@ An interface stacks one tree of elements or several over a window, each with its
 ## Shortcuts
 
 - **They are documents** [in KDL](documents.md). In a *scope*, `global` or the class of an element around the focus, the innermost first, a
-  *chord*, modifiers and a key, names [an action that the program declares](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page). A later table wins over an earlier one, for
+  *chord*, modifiers and a key, names [an action that the program declares](actions.md). A later table wins over an earlier one, for
   one chord of one scope. ([ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md),
   [ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md),
   [ADR-0293](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md))

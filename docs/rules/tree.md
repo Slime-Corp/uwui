@@ -90,7 +90,7 @@ above holds.
   each time a signal that it read changes; a list's, when other rows show too. The first builder given is kept as long as the child
   stays: changes come to it by signals, never by the values that a later builder captured.
   ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md))
-- **The tree writes down what each call of a [widget](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page) read,** to measure, draw or give its meaning: its state, its style, a
+- **The tree writes down what each call of a [widget](widgets.md) read,** to measure, draw or give its meaning: its state, its style, a
   signal. When that changed, the call is made again, and no other. A check, on in tests, makes every call again and compares.
   ([ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md))
 

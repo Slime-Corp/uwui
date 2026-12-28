@@ -99,7 +99,7 @@ An interface is one tree of elements or several, each from its *root*. A *target
 
 ## See also
 
-- [What an agent's act may do beside a person](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page), and [who lets an agent in](agent-rights.md): what no agent sees or
+- [What an agent's act may do beside a person](agent-acts.md), and [who lets an agent in](agent-rights.md): what no agent sees or
   presses
 - [Fields and secrets](fields.md): a secret, whose text no agent reads nor sets
 - [`uwui-mcp`](mcp.md): the tools that send these requests

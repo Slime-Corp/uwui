@@ -11,7 +11,7 @@ answers. The *carrier* owns the connection. Both ends of the session are in `uwu
 ## One core
 
 - **One protocol for every program.** A host that serves agents answers uwui's two *families* of messages,
-  [`interface`](agent-interface.md) and [`actions`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page), and may add its own, as the engine does: never a second
+  [`interface`](agent-interface.md) and [`actions`](actions.md), and may add its own, as the engine does: never a second
   protocol. ([ADR-0218](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0218-one-core-for-agents-in-uwui.md),
   [ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md))
 - **The session does no input nor output.** `uwui-agent` is given the bytes that came, and gives the messages to handle

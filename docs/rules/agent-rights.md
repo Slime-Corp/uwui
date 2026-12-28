@@ -132,5 +132,5 @@ How an AI agent gets into a program that runs, what it may do there, and how the
 
 ## See also
 
-- [What an agent's act may do beside a person](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page), [what agents see](agent-interface.md), [their protocol](agent-protocol.md)
+- [What an agent's act may do beside a person](agent-acts.md), [what agents see](agent-interface.md), [their protocol](agent-protocol.md)
 - [An agent in the game that the editor plays](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/editor-play.md)
