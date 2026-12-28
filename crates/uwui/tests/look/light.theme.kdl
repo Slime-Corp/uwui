@@ -1,5 +1,4 @@
-// The light theme of the editor's look: the colors of `dark.theme.kdl`, light, the accent darkened
-// where it stands on a light ground (docs/adr/0149-the-looks-foundations.md).
+// The light theme of uwui's tests' look: the colors of `dark.theme.kdl`, light.
 
 version 1
 
@@ -9,13 +8,11 @@ color {
     neutral_2 "#FBFBFC"
     neutral_3 "#E4E6EA"
     neutral_4 "#D3D6DC"
-    neutral_5 "#C2C6CE"
     ink "#1C1D21"
     ink_muted "#5E636D"
     accent "#4C8DFF"
     warning "#B07A12"
     danger "#C8382C"
-    success "#2E8A55"
 
     background $ground
     bar $neutral_1
@@ -44,13 +41,7 @@ color {
     track $neutral_4
     track_hover "darken($neutral_4, 0.05)"
     mark "#FFFFFF"
-    thumb "darken($accent, 0.04)"
     bar_track "#0000000A"
     bar_thumb "#00000033"
     none "#00000000"
-
-    // The axes, by which a vector's components are told apart: x, y, z.
-    axis_x "#C8382C"
-    axis_y "#2E8A55"
-    axis_z "#2F6FD0"
 }
