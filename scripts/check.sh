@@ -255,23 +255,29 @@ if runs lint || [ "$part" = --fast ]; then
 
     step "Who depends on whom (docs/ARCHITECTURE.md)"
     # Every edge, on every platform and with every feature, at any depth, tests' too unless a line says
-    # otherwise. Each tree is read into a variable first, so that a failure of cargo stops the check
-    # rather than passing it.
-    tree() { cargo tree --locked --target all --prefix none "$@"; }
+    # otherwise. Each tree searched for what must not be there is read into a variable first, on a line
+    # of its own: a failure of cargo then stops the check, where an empty tree would pass it.
+    tree() { cargo tree --locked --target "${on:-all}" --prefix none "$@"; }
     whole=(-e normal,build,dev --all-features)
-    # `refuse <why> <pattern> <tree>`: no line of the tree starts with a crate that the pattern names.
+    # `refuse <why> <pattern> <arguments of tree>…`: no line of that tree starts with a crate that the
+    # pattern names. `on=<target>` before it reads the tree for that target alone.
     refuse() {
-        if grep -E "^($2) " <<< "$3"; then
-            echo "$1"
+        local why=$1 pattern=$2 found
+        shift 2
+        found=$(tree "$@")
+        [ -n "$found" ] || { echo "cargo tree gave nothing for: $*"; exit 1; }
+        if grep -E "^($pattern) " <<< "$found"; then
+            echo "$why"
             exit 1
         fi
     }
     workspace=$(tree --workspace "${whole[@]}")
     # Proves that the trees are read as `refuse` reads them.
     grep -q -E '^uwui ' <<< "$workspace" || { echo "cargo tree is not read as this script reads it"; exit 1; }
-    refuse "uwui depends on SlimeEngine's crates above" 'slime-[a-z-]+|hunnawood[a-z-]*' "$workspace"
+    refuse "uwui depends on SlimeEngine's crates above" 'slime-[a-z-]+|hunnawood[a-z-]*' \
+        --workspace "${whole[@]}"
     refuse "uwui depends on wgpu's crates above: it draws with each system's own graphics interface" \
-        'wgpu[a-z-]*' "$workspace"
+        'wgpu[a-z-]*' --workspace "${whole[@]}"
     # Nor do its sources, their comments and their documents, but in an ADR's name.
     if git grep -n -i wgpu -- crates benches | sed -E 's|adr/[0-9]{4}-[a-z0-9-]+\.md||g' | grep -i ':.*:.*wgpu'; then
         echo "the lines above name wgpu, which uwui left"
@@ -281,29 +287,30 @@ if runs lint || [ "$part" = --fast ]; then
     # The core runs without a window and without a GPU.
     window_and_gpu='winit|naga|ash|raw-window-handle|wayland-[a-z]+|xkbcommon-dl|x11rb|x11-dl|smithay-client-toolkit|objc2-app-kit|objc2-metal'
     refuse "uwui's core depends on the libraries of windows or of the GPU above: only its hosts and its renderer may" \
-        "$window_and_gpu" "$(tree -p uwui "${whole[@]}")"
+        "$window_and_gpu" -p uwui "${whole[@]}"
     # fontique, which finds the system's fonts, takes Windows' bindings; the core itself, none.
     refuse "uwui's core speaks to a system through the crates above" 'windows|windows-sys|windows-core|rustix|libc|objc2[a-z-]*' \
-        "$(tree -p uwui --depth 1 "${whole[@]}")"
+        -p uwui --depth 1 "${whole[@]}"
     # The types that the core shares depend on nothing.
-    if tree -p uwui-types "${whole[@]}" | grep -v '^uwui-types ' | grep -E '^[a-z]'; then
+    types=$(tree -p uwui-types "${whole[@]}")
+    if grep -v '^uwui-types ' <<< "$types" | grep -E '^[a-z]'; then
         echo "uwui-types depends on the crates above"
         exit 1
     fi
     # The core for agents, and its channel, are linked by a tool without uwui's text and layout.
     refuse "uwui-agent depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|agent-channel|desktop|kdl|macros|mcp|render|types|windowing)' \
-        "$(tree -p uwui-agent -e normal --all-features)"
+        -p uwui-agent -e normal --all-features
     refuse "uwui-agent-channel depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|desktop|macros|mcp|render|types|windowing)' \
-        "$(tree -p uwui-agent-channel -e normal --all-features)"
+        -p uwui-agent-channel -e normal --all-features
     # The desktop host's platform layer knows neither the interface nor the GPU, and the host alone is
     # built on it.
     refuse "uwui-windowing depends on uwui's interface or the GPU above: only the host above it may" \
-        'uwui|uwui-render|naga|ash' "$(tree -p uwui-windowing "${whole[@]}")"
+        'uwui|uwui-render|naga|ash' -p uwui-windowing "${whole[@]}"
     refuse "a crate but uwui-desktop depends on uwui-windowing, which is public nowhere, or on the host" \
         'uwui-windowing|uwui-desktop' \
-        "$(tree --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}")"
+        --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}"
     # The host speaks no platform itself: its layer does. It calls the GPU's interfaces alone, each
     # within one module of its own: Vulkan by `ash`, Direct3D 12 by `windows`, whose features say which
     # interfaces it names, the GPU's and the events that a wait for it sleeps on, and Metal by Apple's
@@ -334,31 +341,33 @@ if runs lint || [ "$part" = --fast ]; then
     # naga, which turns the canvas's shader into the forms that the interfaces read, is built for
     # Vulkan's alone, the others being kept compiled, and for the tests.
     refuse "a program on uwui holds the compiler of shaders above" 'naga(-types)?' \
-        "$(tree --workspace -e normal --all-features)"
+        --workspace -e normal --all-features
     refuse "uwui-render builds the compiler of shaders above for shaders that are kept compiled" 'naga(-types)?' \
-        "$(tree -p uwui-render -e normal,build --features d3d12,metal,webgpu)"
+        -p uwui-render -e normal,build --features d3d12,metal,webgpu
     for target in $windows $mac x86_64-apple-darwin; do
-        refuse "uwui-desktop builds the compiler of shaders above for $target, whose shaders are kept compiled" \
-            'naga(-types)?' \
-            "$(cargo tree --locked -p uwui-desktop -e normal,build --target "$target" --all-features --prefix none)"
+        on=$target refuse "uwui-desktop builds the compiler of shaders above for $target, whose shaders are kept compiled" \
+            'naga(-types)?' -p uwui-desktop -e normal,build --all-features
     done
     # An MCP server is a program of its own: rmcp is under Apache-2.0 alone. The library is where the
     # trees look for it, or they would pass on any.
     refuse "an application on uwui holds the crates of an MCP server above" 'uwui-mcp|rmcp' \
-        "$(tree -p uwui-desktop -e normal --all-features)"
+        -p uwui-desktop -e normal --all-features
     grep -q '^rmcp ' <<< "$(tree -p uwui-mcp -e normal)" || { echo "uwui-mcp holds no rmcp: the check above would pass on any"; exit 1; }
     # An application that did not ask for agents holds nothing of theirs. The same tree with the
     # feature `agents` holds it, or the check would pass on any.
     refuse "an application on uwui without the feature \`agents\` holds the crates above" \
-        'uwui-agent|uwui-agent-channel' "$(tree -p uwui-desktop -e normal)"
+        'uwui-agent|uwui-agent-channel' -p uwui-desktop -e normal
     grep -q '^uwui-agent-channel ' <<< "$(tree -p uwui-desktop -e normal --features agents)" ||
         { echo "uwui-desktop with \`agents\` holds no channel: the check above would pass on any"; exit 1; }
 
     step "Nobody here opens uwui-render's door to SlimeEngine, its feature \`parts\`"
     # What it opens is no contract, and goes once the engine draws by itself. No manifest turns it on, by
-    # its name alone or after the name of a dependency, itself optional or not.
+    # its name alone or after the name of a dependency, itself optional or not. The last search is for an
+    # import that names the module on a line of its own, or under another name.
     if git grep -n -E "[\"']([A-Za-z0-9_-]+\??/)?parts[\"']" -- '*Cargo.toml' ||
-        git grep -n -E 'uwui_render.*\bparts\b' -- '*.rs' ':!crates/uwui-render/'; then
+        git grep -n -E 'uwui_render.*\bparts\b' -- '*.rs' ':!crates/uwui-render/' ||
+        git grep -n -E -e '\bparts(::| as\b)' --and --not -e '\bparts as ([iuf][0-9]+|[iu]size)\b' \
+            -- '*.rs' ':!crates/uwui-render/'; then
         echo "the lines above open uwui-render's feature \`parts\`"
         exit 1
     fi
@@ -399,9 +408,9 @@ if runs headless; then
         exit 1
     fi
 
-    step "The benchmarks' counters and ratios"
-    # Each scenario that gives counters runs once, its ratios of times in whole series, and its counters
-    # must equal those that benches/counters.txt records.
+    step "The benchmarks' counters"
+    # Each scenario that gives counters runs once, and they must equal those that benches/counters.txt
+    # records.
     cargo run --locked -p uwui-benches -- --counters
 fi
 

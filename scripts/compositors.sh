@@ -289,8 +289,7 @@ else
         *) observe "Period told" "$(awk -v nanos="$refresh" 'BEGIN { printf "%.3f ms", nanos / 1e6 }')" ;;
     esac
 fi
-# Its device lost on purpose, then its surface, each drawn again; the fourth device lost ends it
-#.
+# Its device lost on purpose, then its surface, each drawn again; the fourth device lost ends it.
 run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
     the_application_draws_again_after_its_device_and_its_surface_are_lost \
     2>"$report/application-lost.log" | tee "$work/application-lost.txt" ||

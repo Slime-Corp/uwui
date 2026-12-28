@@ -502,7 +502,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   CI reads and uses the `application` example through AT-SPI on Linux ([ADR-0147](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0147-the-screen-readers-check-in-ci.md)) and through Windows' UI Automation.
   The owner checks Orca and Narrator by hand, on that example, and on SlimeEngine's own windows.
   A label's text gives no runs: a screen reader reads it whole.
-  A field of numbers takes no increment or decrement.
+  A field of numbers takes no increment or decrement, and no check reads its value through AT-SPI here: SlimeEngine's does, on its `interface` example.
   The hover and the press are given to agents, not to screen readers, which AccessKit does not ask.
   A target resized marks all that its roots hold; a modal root opened or closed makes its target's next changes whole.
   A screen reader may act on an element that changed since the person heard it, a row of a list reused for another item: no platform that AccessKit adapts tells which tree a request was asked on, so no number guards it ([ADR-0261](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0261-each-reader-of-meaning-its-changes-each-target-its-tree-no-number-on-a-screen-readers-action-m6d5d-cut-in-two.md)); a node's number, never given again, and the actions an element takes now are the guard.

@@ -4,8 +4,8 @@ own where the AT-SPI service runs. It fails with a message at the first thing th
 
 `application <program> <log>`: it starts the example of that program itself, with `--commands`, its
 log written in `<log>`, and reads and uses it as docs/rules/accessibility.md says: the
-tree asked before the first frame, its buttons pressed, its fields given a value, the secret one
-never spelled, each box where the platform places it, a title changed while nothing is drawn, a
+tree asked before the first frame, its buttons pressed, its fields given a value, a word read
+and the caret moved in one, the secret one never spelled, each box where the platform places it, a title changed while nothing is drawn, a
 modal dialog, a notification announced, a second window closed while it is read and what it leaves
 on the bus, an ask on an element gone, the device and the surface lost, a client killed as it reads,
 a reader that goes, comes back and comes and goes while the window draws, and the program at rest
@@ -335,7 +335,14 @@ def use(program, log):
     entry = until("the field", lambda: find(app, "entry", "name"))
     if not Atspi.EditableText.set_text_contents(entry, "by a reader"):
         fail("the field took no text")
-    until("the field's new text", lambda: entry_holding(app, "by a reader"))
+    entry = until("the field's new text", lambda: entry_holding(app, "by a reader"))
+    # Its words, each with the spaces after it, and its caret, which the reader moves.
+    word = Atspi.Text.get_string_at_offset(entry, 1, Atspi.TextGranularity.WORD).content
+    if word != "by ":
+        fail(f"the word at 1 is {word!r}")
+    if not Atspi.Text.set_caret_offset(entry, 2):
+        fail("the field took no caret")
+    until("the caret moved", lambda: Atspi.Text.get_caret_offset(entry) == 2)
     press(app, "Add")
     example.told("added by a reader")
     example.command("fields", "showing the fields")
