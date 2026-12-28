@@ -19,6 +19,9 @@ repository is, and on which terms, is [another page](public.md).
 - **`main` is never rewritten,** and a branch that brings another history joins it by a merge, never squashed: a commit that the engine
   names must stay there to be fetched.
   ([ADR-0276](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0276-the-engine-follows-uwui-by-one-exact-commit-until-its-1-0.md))
+- **GitHub merges nothing into `main` whose `all checks` did not pass** (owner). That last job of CI fails if one of the others failed or was
+  cancelled. So `main` moves by pull requests alone, and a test that fails by chance is run again before the merge. A branch need not hold
+  the last `main`: that would run everything again after each merge.
 
 ## Its documents
 
