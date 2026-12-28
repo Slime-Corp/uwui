@@ -14,7 +14,7 @@
     # `nix flake update` leaves it; raised in a commit of its own. CI keeps the build
     # (.github/actions/nix-shell).
     yuna = {
-      url = "github:Slime-Corp/Yuna/d1b9fe239e2213b50f07f9d59d59663944dd5416";
+      url = "github:Slime-Corp/Yuna/0b0d52ee21455174be6e9ddec513cff44ad4184b";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # The applications of the market that scripts/market.sh measures, at the versions their figures
