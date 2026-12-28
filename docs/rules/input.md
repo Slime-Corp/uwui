@@ -17,7 +17,7 @@ An interface stacks one tree of elements or several over a window, each with its
   [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **Input becomes actions:** a press, a value set, or an *intent*, next, previous, a direction, accept, cancel. An agent, a screen
   reader and the program send the same ones, within the same limits: a button disabled, hidden or under a modal root is not pressed.
-  [An agent may do less](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page).
+  [An agent may do less](agent-acts.md).
   ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md), [ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md))
 - **The interface does what changes it alone,** a scroll, a tab chosen, the focus moved. The rest waits in a queue, which the program
   takes (`Ui::take_actions`) and turns into commands of its own.
@@ -43,7 +43,7 @@ An interface stacks one tree of elements or several over a window, each with its
 
 ## The focus
 
-- **Buttons, fields and [widgets](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page) hold it,** while shown and not disabled. A press on one gives it. A press on none takes it
+- **Buttons, fields and [widgets](widgets.md) hold it,** while shown and not disabled. A press on one gives it. A press on none takes it
   away, unless a modal root is open: a field commits its text, and the keys are the game's again.
   ([ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md), [ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md))
 - **Tab follows the tree's order, around; an arrow goes to the nearest element on screen that way.** Both stay in the top modal root, or

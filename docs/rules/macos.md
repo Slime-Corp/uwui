@@ -73,7 +73,7 @@ tested there](platforms.md), no more.
   [ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md))
 - **Pinching and rotating on the trackpad** come with touch and gestures, at uwui's first stage, on every system at once.
   ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md))
-- **An application's own commands join the menu bar** once uwui [declares actions](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page).
+- **An application's own commands join the menu bar** once uwui [declares actions](actions.md).
   ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md))
 
 ## See also

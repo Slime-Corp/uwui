@@ -44,7 +44,7 @@ layout game-page {
   ([ADR-0225](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md))
 - **It holds no style.** An element takes classes, which [style sheets](styles.md) style; its own style is written in code.
   ([ADR-0225](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md))
-- **An element may name an [action](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page) that the program declares,** `action=page.close`: a press does what a shortcut that
+- **An element may name an [action](actions.md) that the program declares,** `action=page.close`: a press does what a shortcut that
   names it does, so that a new button for an existing action needs no change of code. Code may not give that element a press of its
   own: the macro refuses it, and a reload notes it.
   ([ADR-0225](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md),

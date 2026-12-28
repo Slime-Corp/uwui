@@ -67,7 +67,7 @@ to them.
   it. ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **Tools of development are absent from a build that ships:** `uwui-mcp`, the server of tools for AI agents, and, once
   built, the reloading of code and files and the live inspector. Whether a shipped program answers agents is [each
-  application's choice](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page). ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
+  application's choice](actions.md). ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
   [ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md))
 
 ## Not built yet

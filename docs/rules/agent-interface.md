@@ -57,7 +57,7 @@ An interface is one tree of elements or several, each from its *root*. A *target
 ## What an agent does
 
 - **An act reaches the interface as a person's input does,** by the same calls of `Ui`. One that the element does not take now is
-  refused, and the refusal says what it takes. [An agent may do less than a person](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page).
+  refused, and the refusal says what it takes. [An agent may do less than a person](agent-acts.md).
   ([ADR-0143](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0143-what-agents-see-of-the-interface.md))
 - **A value is set as a person would set it:** the field's text replaced whole, in one edit that its undo takes back, then committed.
   A field that cannot have the focus now refuses it, and so does a field of numbers given a text that is no finite number. A screen

@@ -23,7 +23,7 @@ typed in one.
   giving back each change, keeps what is typed. A program clears a field once a message is sent, or takes back a text that it
   refuses, by giving the text that it gave before. ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md))
 - **A field's undo is its own;** typing joins in one step, as the steps of one drag do. uwui keeps no other history: [undoing
-  what the program did](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page) is the program's. ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md),
+  what the program did](actions.md#undo-and-what-cannot-run-now) is the program's. ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md),
   [ADR-0293](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md))
 - **One way to lay a text out:** a field's goes by the same path as a label's, its fonts named the same way. The library
   parley only moves the selection on it; its own editor would show the same text in other fonts.
@@ -61,7 +61,7 @@ typed in one.
 ### With uwui's first stage
 
 - **What a person types wins.** Another text that the program gives while they type applies at once only if it answers [their
-  own act](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page) and they typed nothing since, as when a message sent empties its field. Else it *waits*, and what an
+  own act](agent-acts.md#who-did-it) and they typed nothing since, as when a message sent empties its field. Else it *waits*, and what an
   input method composes goes on: the program is told once of each that waits, `ActionKind::Waits`, and the field shows a mark.
   Until then, a new text replaces what is being typed, and the field's undo goes.
   ([ADR-0402](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0402-an-element-kept-by-the-key-of-what-it-shows-a-persons-text-never-lost.md))

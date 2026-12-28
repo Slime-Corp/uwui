@@ -21,7 +21,7 @@ keeps an element itself from one build to the next, how it is laid out, and what
 ## What runs a builder
 
 - **A builder runs again only for a reason:** the *revision*, a number that `Ui::build` takes and that the program moves when what the
-  builder reads changes; a list below that shows rows not built yet; another [tab](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md#topics-without-a-page) chosen in a bar that it made.
+  builder reads changes; a list below that shows rows not built yet; another [tab](widgets.md) chosen in a bar that it made.
   ([ADR-0140](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0140-the-tree-of-elements.md), [ADR-0148](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0148-widgets.md))
 - **A panel stands in a slot** (`Children::add_slot`): an element whose children a builder of its own gives, by its own revision, and
   that is kept as it is when its parent is built again. ([ADR-0140](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0140-the-tree-of-elements.md))
