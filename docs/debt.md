@@ -611,7 +611,7 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
   polling 3.12.0, which AccessKit's adapter brings through zbus and async-io, leaves the timer of a wait that an event ended early armed: the wait after it, without a limit, ends once for nothing.
   [285](https://github.com/smol-rs/polling/pull/285) corrects it, merged on 2026-12-28 and in no release yet. The tests of rest have not met it. A measure at rest that does takes polling 3.11.0 meanwhile, and says so.
   Followed at the next release of polling.
-- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. Followed at [1.13](plan/1.13-long-texts.md).
+- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. A text's width no longer does, since the audit of 2026-12-29. Followed at [1.13](plan/1.13-long-texts.md).
 - **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.
   To cut into its phases before it grows: what the windows told, the person's input, the agents, the step, the frames.
