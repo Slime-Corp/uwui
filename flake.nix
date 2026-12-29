@@ -13,6 +13,7 @@
     # that it raises its toolchain apart from this project's. Pinned by its revision, so that
     # `nix flake update` leaves it; raised in a commit of its own. CI keeps the build
     # (.github/actions/nix-shell).
+    # Raised past its change of default tiling, it asks for what docs/debt.md says.
     yuna = {
       url = "github:Slime-Corp/Yuna/0b0d52ee21455174be6e9ddec513cff44ad4184b";
       inputs.nixpkgs.follows = "nixpkgs";
