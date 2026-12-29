@@ -1053,6 +1053,7 @@ impl Example {
         let mut child = command
             .env("UWUI_TRACE", &trace)
             .env("LOCALAPPDATA", &state)
+            .env("APPLICATION_MESSAGES", "1")
             .creation_flags(CREATE_NEW_PROCESS_GROUP)
             .stdout(Stdio::piped())
             .stderr(errors)
@@ -1210,6 +1211,7 @@ impl Example {
             .collect();
         let foreground_before = foreground();
         let traced_before = self.read_trace().lines().count();
+        let logged_before = self.read_log().lines().count();
         std::thread::sleep(REST);
         let after = threads(self.pid());
         if after == *before {
@@ -1273,9 +1275,12 @@ impl Example {
             .filter(|tid| !after.contains_key(tid))
             .map(|tid| &names[tid])
             .collect();
+        // The messages that its windows took meanwhile, by their numbers, whatever they drew.
+        let log = self.read_log();
+        let logged: Vec<&str> = log.lines().skip(logged_before).take(24).collect();
         let told = format!(
             "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}, \
-             modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
+             logged {logged:?}, modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
              {foreground_before} then {foreground_after}"
         );
         let pool_alone = after
@@ -1460,7 +1465,10 @@ impl Drop for Example {
         let _ = self.child.kill();
         let _ = self.child.wait();
         let log = self.read_log();
-        eprint!("{log}");
+        // The messages of its windows are left out, by hundreds, which a wake at rest tells itself.
+        for line in log.lines().filter(|line| !line.starts_with("TRACE")) {
+            eprintln!("{line}");
+        }
         if std::thread::panicking() {
             return;
         }
