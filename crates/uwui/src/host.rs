@@ -218,9 +218,9 @@ pub enum Input<'a> {
         /// Down or up.
         state: ButtonState,
     },
-    /// The wheel scrolled: the box that scrolls or the list under the pointer scrolls, a line of
-    /// the wheel some 40 logical pixels. Taken when such a box or list lies under the pointer,
-    /// whether or not it had room to scroll, and, as a press, over what the interface draws or
+    /// The wheel scrolled: the nearest box that scrolls, or list, under the pointer whose content
+    /// is longer than itself that way scrolls, a line of the wheel some 40 logical pixels. Taken
+    /// when such a box or list lies under the pointer, though none had room to scroll, and, as a press, over what the interface draws or
     /// while a modal root is open.
     Wheel(ScrollDelta),
     /// The modifier keys held changed: shortcuts are read with them. Never taken.

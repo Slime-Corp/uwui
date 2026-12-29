@@ -415,7 +415,7 @@ pub(crate) fn theme_name(entry: &Entry<'_, '_>) -> Result<Option<String>, Refusa
 /// The longest length that a theme or a sheet writes, in logical pixels, some hundred screens: past
 /// it, sizes added to each other lose their pixels, then stop being numbers, which the layout of a
 /// text takes for a fault of the program and ends it.
-const LONGEST: f32 = 1_000_000.0;
+pub(crate) const LONGEST: f32 = 1_000_000.0;
 
 /// The number that `entry` writes as a value of `group`, a length, a duration or a number, in a
 /// theme or a sheet: a length in logical pixels, bare or `(px)`; a duration in seconds, written

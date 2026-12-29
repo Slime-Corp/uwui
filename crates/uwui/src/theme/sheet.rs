@@ -519,7 +519,8 @@ impl Field for Color {
 ///
 /// # Errors
 ///
-/// What `what`, the size or the track, is not: another unit, or what is not a number.
+/// What `what`, the size or the track, is not: another unit, or what is not a number; a length or a
+/// number in `unit` past [`values::LONGEST`] either way, whose layout would hold no finite place.
 fn length_or(
     entry: &Entry<'_, '_>,
     reading: &Reading<'_>,
@@ -538,11 +539,9 @@ fn length_or(
         Some(written_unit) if written_unit == "px" => number(entry, Group::Length).map(Ok),
         Some(written_unit) if written_unit == unit => {
             let value = written.to_f64();
-            if !value.is_finite() || !(value as f32).is_finite() {
-                return Err((
-                    at,
-                    "a number that is not finite, or past what an `f32` holds".to_owned(),
-                ));
+            let most = values::LONGEST;
+            if value.is_nan() || value.abs() > f64::from(most) {
+                return Err((at, format!("more than {most} `({unit})`")));
             }
             Ok(Err(value))
         }

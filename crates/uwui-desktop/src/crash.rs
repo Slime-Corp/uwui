@@ -355,13 +355,59 @@ fn warn(warning: &str) {
 }
 
 /// Makes `directory` and those above it that are missing, for the user alone where the system has
-/// modes: a report says what they ran, when, and where it failed.
+/// modes: a report says what they ran, when, and where it failed. One that is there already, made by
+/// a version that left it open, is closed, and what it holds with it.
 fn private_directory(directory: &Path) -> io::Result<()> {
     let mut builder = DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(directory)
+    builder.create(directory)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if std::fs::metadata(directory)?.permissions().mode() & 0o077 != 0 {
+            // Another account's, or on a disk that refuses modes: a crash is still reported there.
+            let closed = std::fs::Permissions::from_mode(0o700);
+            if let Err(error) = std::fs::set_permissions(directory, closed) {
+                warn(&format!("{} stays open: {error}", directory.display()));
+            }
+            // Its files too, which the directory shields only if it could be closed.
+            match files_left_open(directory) {
+                Ok(0) => {}
+                Ok(open) => warn(&format!(
+                    "{open} files of {} stay open to other accounts",
+                    directory.display()
+                )),
+                Err(error) => warn(&format!(
+                    "the files of {} may stay open to other accounts: {error}",
+                    directory.display()
+                )),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Closes the files of `directory` to the other accounts, and counts those that cannot be; never
+/// through a link, which leads to a file that is not the directory's.
+#[cfg(unix)]
+fn files_left_open(directory: &Path) -> io::Result<usize> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut open = 0;
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            let closed = std::fs::Permissions::from_mode(0o600);
+            // One closed already, or that another run removed meanwhile, is not left open.
+            let left = std::fs::set_permissions(entry.path(), closed).is_err()
+                && entry
+                    .metadata()
+                    .is_ok_and(|file| file.permissions().mode() & 0o077 != 0);
+            open += usize::from(left);
+        }
+    }
+    Ok(open)
 }
 
 /// The options of a file that the user alone reads, where the system has modes.
@@ -414,7 +460,7 @@ fn make_marker(directory: &Path, now: SystemTime) -> Option<(PathBuf, File)> {
 /// where it cannot be taken.
 fn hold_tally(directory: &Path) -> Option<File> {
     let path = directory.join("hours.lock");
-    let file = OpenOptions::new()
+    let file = private_file()
         .write(true)
         .create(true)
         .truncate(false)
@@ -1132,13 +1178,49 @@ mod tests {
         let mut names = Vec::new();
         for entry in std::fs::read_dir(&directory).expect("the directory reads") {
             let entry = entry.expect("an entry");
-            // The lock of the tally is empty.
-            if entry.metadata().expect("its metadata").len() > 0 {
-                assert_eq!(mode(&entry.path()), 0o600, "{entry:?}");
-                names.push(entry.file_name());
-            }
+            assert_eq!(mode(&entry.path()), 0o600, "{entry:?}");
+            names.push(entry.file_name());
         }
-        assert!(names.len() >= 2, "a report and a marker: {names:?}");
+        assert!(
+            names.len() >= 3,
+            "a report, a marker and the lock: {names:?}"
+        );
+    }
+
+    /// A version before this one left it open to the other accounts.
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_left_open_is_closed_at_the_next_start() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (directory, _removed) = directory("open");
+        let (elsewhere, _removed_too) = self::directory("open-elsewhere");
+        let (lock, other) = (directory.join("hours.lock"), elsewhere.join("other"));
+        let set = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        for file in [&lock, &other] {
+            std::fs::write(file, "").expect("written");
+            set(file, 0o644);
+        }
+        std::os::unix::fs::symlink(&other, directory.join("link")).expect("linked");
+        set(&directory, 0o755);
+        private_directory(&directory).expect("closed");
+        let mode = |path: &Path| {
+            let metadata = std::fs::metadata(path).expect("it is there");
+            metadata.permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&directory), 0o700);
+        assert_eq!(mode(&lock), 0o600, "its files too");
+        assert_eq!(mode(&other), 0o644, "not a link's");
+    }
+
+    /// The process's own directory in `/proc`, whose modes no account changes.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_directory_that_cannot_be_closed_is_used_all_the_same() {
+        let directory = Path::new("/proc/self");
+        private_directory(directory).expect("used");
+        assert!(files_left_open(directory).expect("listed") > 0);
     }
 
     #[test]

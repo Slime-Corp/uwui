@@ -198,14 +198,10 @@ impl<A: App> Host<A> {
             return status;
         }
         if let Some(mut session) = self.session.take() {
-            #[cfg(feature = "agents")]
-            let agents = self.agents.take();
             match panic::catch_unwind(AssertUnwindSafe(|| {
-                #[cfg(feature = "agents")]
-                if let Some(agents) = agents {
-                    agents.stop(&mut session.ui);
-                }
                 session.stop();
+                #[cfg(feature = "agents")]
+                (self.agents.iter_mut()).for_each(|agents| agents.let_go(&mut session.ui));
             })) {
                 Ok(()) if dropped => drop(session),
                 Ok(()) => self.session = Some(session),
@@ -220,6 +216,9 @@ impl<A: App> Host<A> {
             (Some(crashes), _) => crashes.end(),
             (None, _) => {}
         }
+        // Last: it waits for an agent that reads slowly, and Windows ends the process in seconds.
+        #[cfg(feature = "agents")]
+        drop(self.agents.take());
         let status = exit_status(self.failure.take(), ran, self.waiting.is_some());
         self.ended = Some(status);
         status
@@ -1843,13 +1842,16 @@ mod tests {
 
     /// A host whose application started, without a window nor a device.
     fn started(calls: &Rc<RefCell<Vec<&'static str>>>) -> Host<Calls> {
+        started_with(Calls(Rc::clone(calls)))
+    }
+
+    fn started_with<A: App>(app: A) -> Host<A> {
         let look = Look {
             fonts: Fonts::new(),
             sheets: Vec::new(),
             themes: Vec::new(),
         };
         let windows = Windows::new(WindowSettings::new("a window", "org.example.Test"));
-        let app = Calls(Rc::clone(calls));
         let mut session = Session::new(
             look,
             windows,
@@ -1901,6 +1903,45 @@ mod tests {
         let mut host = started(&calls);
         assert_eq!(host.end_application(Ok(()), true), 0);
         assert_eq!(*calls.borrow(), ["start", "stop", "dropped"]);
+    }
+
+    /// The agents' channel waits, once dropped, for those that read slowly: what the application keeps
+    /// goes first, since Windows ends a process soon after the session's end is told.
+    #[cfg(feature = "agents")]
+    #[test]
+    fn the_application_stops_before_the_agents_channel_goes() {
+        struct Told(Rc<RefCell<Vec<&'static str>>>, std::sync::Weak<Woken>);
+        struct Woken;
+        #[expect(
+            clippy::manual_noop_waker,
+            reason = "its count tells whether it is held"
+        )]
+        impl std::task::Wake for Woken {
+            fn wake(self: std::sync::Arc<Self>) {}
+        }
+        impl App for Told {
+            fn start(&mut self, _: &mut Ui, _: &mut Windows) -> Result<(), Box<dyn Error>> {
+                Ok(())
+            }
+
+            fn step(&mut self, _: &mut Ui, _: &mut Windows) {}
+
+            fn stop(&mut self, _: &mut Ui) {
+                let there = self.1.strong_count() > 0;
+                self.0
+                    .borrow_mut()
+                    .push(if there { "before" } else { "after" });
+            }
+        }
+        let calls = Rc::default();
+        let woken = std::sync::Arc::new(Woken);
+        let gone = std::sync::Arc::downgrade(&woken);
+        let mut host = started_with(Told(Rc::clone(&calls), gone.clone()));
+        // The channel alone holds its waker.
+        host.agents = Some(crate::agents::Agents::new("org.example.Test", woken.into()));
+        assert_eq!(Handler::session_ends(&mut host), 0);
+        assert_eq!(*calls.borrow(), ["before"]);
+        assert_eq!(gone.strong_count(), 0, "the channel went with the end");
     }
 
     const FIRST: WindowId = WindowId::FIRST;

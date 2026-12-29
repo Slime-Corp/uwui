@@ -33,6 +33,9 @@ const PARLEY_PER_RUN: usize = 350;
 /// that shaping adds up are not exact.
 const SLACK: f32 = 0.01;
 
+/// The longest line of a box, in pixels, which holds millions of letters.
+const LONGEST_LINE: f32 = 1e8;
+
 /// A text laid out in a box ([`Fonts::lay_out`]): shaped, put in the order that its directions
 /// give, broken into lines and aligned, at a scale. Its coordinates are pixels of the screen, the
 /// logical pixels of the style and the box times the scale, from the box's top left corner, y down.
@@ -502,7 +505,12 @@ impl TextLayout {
     /// Breaks the lines for the box, cuts the text if the box asks, aligns, and gathers the
     /// lines and the glyphs shown.
     fn fit(&mut self, fonts: &mut Fonts) {
-        let width = self.bounds.width.map(|width| width * self.scale);
+        // Shares of shares of a parent's width may pass what a number holds, and parley panics at a
+        // line of no finite width: what is not a number takes the longest.
+        let width = self.bounds.width.map(|width| match width * self.scale {
+            width if width.is_finite() => width.clamp(0.0, LONGEST_LINE),
+            _ => LONGEST_LINE,
+        });
         self.whole.break_all_lines(width);
         self.whole
             .align(alignment(self.style.alignment), AlignmentOptions::default());
