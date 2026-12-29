@@ -24,7 +24,7 @@ An interface stacks one tree of elements or several over a window, each with its
   ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md), [ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md))
 - **It hears each event before the program,** and keeps from it:
   - a press of any button of the mouse on what it draws, even a mere box or text, and its release;
-  - the wheel there, and over a list or a box that scrolls;
+  - the wheel there, and over a list or a box that scrolls: the nearest with something to scroll that way keeps it, even at its end;
   - a key that the field in focus takes, or a shortcut names; Tab, an arrow, Enter, Space or Escape while an element has the focus;
   - what an input method composes, while a field has the focus;
   - every press, key and wheel, while a modal root is open.
@@ -72,7 +72,8 @@ An interface stacks one tree of elements or several over a window, each with its
   one chord of one scope. ([ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md),
   [ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md),
   [ADR-0293](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md))
-- **A chord names what a key means,** the key labelled Z on any layout; the keys that move a player go by their place.
+- **A chord names what a key means,** the key labelled Z on any layout. On one that is not Latin, the key at that letter's
+  place on a QWERTY keyboard. The keys that move a player go by their place.
   ([ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md))
 - **`Primary` is Ctrl on Linux and Windows, ⌘ on macOS;** `Ctrl` is the Control key everywhere. A field's own keys, as copy, follow
   `Primary` too. A menu shows a chord as its platform writes it, `Ctrl+Shift+Z` or `⇧⌘Z`.

@@ -3,8 +3,8 @@
 //! (`tests/fonts/README.md`).
 
 use uwui::text::{
-    Affinity, Alignment, Direction, Fonts, GlyphPixels, GlyphRasterizer, Representation,
-    SUBPIXEL_POSITIONS, TextBounds, TextCache, TextLayout, TextPosition, TextStyle,
+    Affinity, Alignment, Direction, Fonts, GlyphPixels, GlyphRasterizer, GlyphTooLarge,
+    Representation, SUBPIXEL_POSITIONS, TextBounds, TextCache, TextLayout, TextPosition, TextStyle,
 };
 
 /// The test fonts' families, by script.
@@ -495,7 +495,8 @@ fn glyphs_are_rasterized_at_their_positions_between_pixels() {
     assert_eq!(placed.len(), 6);
     let mut rasterizer = GlyphRasterizer::new();
     let image = rasterizer
-        .rasterize(&fonts, placed[0].key)
+        .rasterize(&fonts, placed[0].key, 1024)
+        .expect("small")
         .expect("a letter draws something");
     let GlyphPixels::Coverage(pixels) = &image.pixels else {
         panic!("a letter is coverage");
@@ -511,7 +512,69 @@ fn glyphs_are_rasterized_at_their_positions_between_pixels() {
     // A space draws nothing.
     let space = line(&mut fonts, "a b", &style(&[LATIN], None));
     let keys: Vec<_> = space.runs()[0].placed().map(|glyph| glyph.key).collect();
-    assert!(rasterizer.rasterize(&fonts, keys[1]).is_none());
+    assert_eq!(rasterizer.rasterize(&fonts, keys[1], 1024), Ok(None));
+}
+
+#[test]
+fn a_glyph_of_no_size_draws_nothing_and_one_too_large_is_refused_undrawn() {
+    let mut fonts = fonts();
+    let mut rasterizer = GlyphRasterizer::new();
+    let mut image = |size: f32, longest: u32| {
+        let style = TextStyle {
+            size,
+            ..style(&[LATIN], None)
+        };
+        let layout = line(&mut fonts, "D", &style);
+        let glyph = layout.runs().first().and_then(|run| run.placed().next());
+        glyph.map(|glyph| rasterizer.rasterize(&fonts, glyph.key, longest))
+    };
+    for size in [0.0, -20.0] {
+        assert!(matches!(image(size, 1024), None | Some(Ok(None))), "{size}");
+    }
+    let Some(Ok(Some(drawn))) = image(100.0, 1024) else {
+        panic!("a letter draws something");
+    };
+    let side = drawn.width.max(drawn.height);
+    assert_eq!(image(100.0, side), Some(Ok(Some(drawn))), "just within");
+    assert_eq!(image(100.0, side - 1), Some(Err(GlyphTooLarge)));
+    // Drawn, it would take hundreds of gigabytes.
+    assert_eq!(image(1e6, 1024), Some(Err(GlyphTooLarge)));
+}
+
+/// The bytes of the font `file`, 2000 of them changed, by the generator started from `seed`.
+fn damaged(file: &str, seed: u64) -> Vec<u8> {
+    let mut bytes = font(file);
+    let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..2000 {
+        let at = next() as usize % bytes.len();
+        bytes[at] = next() as u8;
+    }
+    bytes
+}
+
+/// The font is registered without an error, and its glyphs asked for outlines so long that filling
+/// them did not end.
+#[test]
+fn the_glyphs_of_a_damaged_font_end() {
+    let mut fonts = Fonts::new();
+    let bytes = damaged("NotoSansDevanagari.ttf", 3907);
+    let style = TextStyle {
+        fonts: fonts.register(bytes).expect("taken"),
+        ..TextStyle::default()
+    };
+    let layout = fonts.lay_out("क्षत्रिय", &style, 1.0, TextBounds::default());
+    let mut rasterizer = GlyphRasterizer::new();
+    let glyphs = layout.runs().iter().flat_map(|run| run.placed());
+    let refused = glyphs
+        .filter(|glyph| rasterizer.rasterize(&fonts, glyph.key, 1022).is_err())
+        .count();
+    assert!(refused > 0, "the seed no longer damages what it did");
 }
 
 #[test]
@@ -520,7 +583,8 @@ fn an_emoji_is_rasterized_in_color() {
     let layout = line(&mut fonts, "🦊", &style(&[LATIN, EMOJI], None));
     let key = layout.runs()[0].placed().next().expect("a glyph").key;
     let image = GlyphRasterizer::new()
-        .rasterize(&fonts, key)
+        .rasterize(&fonts, key, 1024)
+        .expect("small")
         .expect("an emoji draws something");
     let GlyphPixels::Color(pixels) = &image.pixels else {
         panic!("an emoji is color");

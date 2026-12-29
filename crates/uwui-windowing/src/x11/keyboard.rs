@@ -849,7 +849,7 @@ mod tests {
         assert_eq!(mask(x11rb::protocol::xproto::ModMask::SHIFT), 1);
     }
 
-    /// Review r5: a key that comes before any state of the server's was told, as where XKB's
+    /// A key that comes before any state of the server's was told, as where XKB's
     /// state cannot be read as the focus comes, keeps its own state after it.
     #[test]
     fn a_key_with_no_server_state_told_keeps_its_own() {
@@ -866,7 +866,7 @@ mod tests {
         assert!(matches!(&told[1], Input::Key(event) if event.text.as_deref() == Some("a")));
     }
 
-    /// Review r5: a key typed before a modifier that the server holds now, as read when the focus
+    /// A key typed before a modifier that the server holds now, as read when the focus
     /// came late: told without it, the modifier told held again after it.
     #[test]
     fn a_key_typed_before_a_modifier_the_server_holds_now_is_told_without_it() {
@@ -882,7 +882,7 @@ mod tests {
         assert!(matches!(told[2], Input::Modifiers(held) if held.shift));
     }
 
-    /// Review r5: the server's layout comes back after a key translated in its own.
+    /// The server's layout comes back after a key translated in its own.
     #[test]
     fn the_servers_layout_comes_back_after_a_key_in_its_own() {
         let mut keys = keys("us,fr");
@@ -900,7 +900,7 @@ mod tests {
         );
     }
 
-    /// Review r5: without a keyboard, a key in its own state gives nothing.
+    /// Without a keyboard, a key in its own state gives nothing.
     #[test]
     fn without_a_keyboard_a_key_in_its_state_gives_nothing() {
         let mut keys = Keys::without_keyboard();

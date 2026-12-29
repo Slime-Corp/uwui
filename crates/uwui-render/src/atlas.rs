@@ -15,11 +15,12 @@
 ))]
 pub(crate) mod recorded;
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use etagere::{AllocId, Allocation, AtlasAllocator, Size, size2};
 
-use uwui::text::{Fonts, GlyphKey, GlyphPixels, GlyphRasterizer};
+use uwui::text::{Fonts, GlyphKey, GlyphPixels, GlyphRasterizer, GlyphTooLarge};
 
 /// The side of an atlas page, in texels: a page of coverage takes 1 MiB, one of colors 4 MiB. A
 /// glyph's image larger than a page, less the empty texel around it, is never drawn.
@@ -144,6 +145,10 @@ pub(crate) struct Atlas<T> {
     count: u64,
     /// Of coverage and of colors, whether the draw under way found no more room for a new glyph.
     full: [bool; 2],
+    /// Of coverage and of colors, the glyphs that leave first, the next one last, each with the draw
+    /// that asked for it last and its order when they were listed: listed again once none is left,
+    /// not for each glyph that comes, as the atlas may hold tens of thousands.
+    leaving: [Vec<(u64, u64, GlyphKey)>; 2],
     /// The glyphs that the draw under way left out.
     left_out: HashSet<GlyphKey>,
     warned: bool,
@@ -162,6 +167,7 @@ impl<T> Atlas<T> {
             draw: 0,
             count: 0,
             full: [false; 2],
+            leaving: [Vec::new(), Vec::new()],
             left_out: HashSet::new(),
             warned: false,
         }
@@ -308,13 +314,19 @@ impl<T> Atlas<T> {
             return None;
         }
         placed.rasterized += 1;
-        let image = self
-            .rasterizer
-            .rasterize(fonts, key)
-            .filter(|image| image.width > 0 && image.height > 0);
-        let Some(image) = image else {
-            self.remember(key, Slot::Nothing);
-            return None;
+        // An empty texel around each image, so that filtering at its edge reads nothing of another.
+        let longest = ATLAS_PAGE_SIZE - 2;
+        let image = match self.rasterizer.rasterize(fonts, key, longest) {
+            Ok(Some(image)) => image,
+            Ok(None) => {
+                self.remember(key, Slot::Nothing);
+                return None;
+            }
+            Err(GlyphTooLarge) => {
+                self.remember(key, Slot::Oversized);
+                self.leave_out(key, placed);
+                return None;
+            }
         };
         let (pixels, color, texel) = match &image.pixels {
             GlyphPixels::Coverage(pixels) => (pixels, false, 1),
@@ -322,13 +334,7 @@ impl<T> Atlas<T> {
             // A kind of glyph's pixels that uwui gained and that this atlas does not keep yet.
             _ => return None,
         };
-        // An empty texel around each image, so that filtering at its edge reads nothing of another.
         let (width, height) = (image.width + 2, image.height + 2);
-        if width > ATLAS_PAGE_SIZE || height > ATLAS_PAGE_SIZE {
-            self.remember(key, Slot::Oversized);
-            self.leave_out(key, placed);
-            return None;
-        }
         let found = if self.full[usize::from(color)] {
             None
         } else {
@@ -430,25 +436,8 @@ impl<T> Atlas<T> {
         }
         // The glyphs of this kind that no draw asked for the longest leave first, until one page
         // has room.
-        let mut unused: Vec<(u64, u64, GlyphKey)> = self
-            .glyphs
-            .iter()
-            .filter_map(|(&key, entry)| match entry.slot {
-                Slot::Image(place, _) if place.color == color && entry.used < self.draw => {
-                    Some((entry.used, entry.order, key))
-                }
-                _ => None,
-            })
-            .collect();
-        unused.sort_unstable_by_key(|&(used, order, _)| (used, order));
-        for (_, _, key) in unused {
-            let Some(Entry {
-                slot: Slot::Image(place, id),
-                ..
-            }) = self.glyphs.remove(&key)
-            else {
-                unreachable!("listed above")
-            };
+        while let Some((key, place, id)) = self.next_to_leave(color) {
+            self.glyphs.remove(&key);
             let page = self.pages[place.page].as_mut().expect("its glyph is in it");
             page.allocator.deallocate(id);
             page.left = true;
@@ -495,6 +484,32 @@ impl<T> Atlas<T> {
         }
         let (index, allocation) = self.start_page(color, size);
         found(index, allocation)
+    }
+
+    /// The glyph of colors or of coverage that no draw asked for the longest, not one of the draw
+    /// under way, where it is and its allocation.
+    fn next_to_leave(&mut self, color: bool) -> Option<(GlyphKey, Place, AllocId)> {
+        let kind = usize::from(color);
+        loop {
+            while let Some((used, order, key)) = self.leaving[kind].pop() {
+                // One asked for since, or gone and come again, is not among the oldest any more.
+                if let Some(entry) = self.glyphs.get(&key)
+                    && (entry.used, entry.order) == (used, order)
+                    && let Slot::Image(place, id) = entry.slot
+                {
+                    return Some((key, place, id));
+                }
+            }
+            let listed = self.glyphs.iter().filter_map(|(&key, entry)| {
+                let image = matches!(entry.slot, Slot::Image(place, _) if place.color == color);
+                (image && entry.used < self.draw).then_some((entry.used, entry.order, key))
+            });
+            self.leaving[kind].extend(listed);
+            if self.leaving[kind].is_empty() {
+                return None;
+            }
+            self.leaving[kind].sort_unstable_by_key(|&(used, order, _)| Reverse((used, order)));
+        }
     }
 
     /// Adds a page of colors or of coverage, at the first number free, and places in it an image of
@@ -579,18 +594,29 @@ mod tests {
 
     /// Letters of which some twenty fill a page of coverage.
     pub(super) fn letters(fonts: &mut Fonts) -> Vec<Glyph> {
-        let text = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-        glyphs(fonts, "NotoSans.ttf", "Noto Sans", text)
+        letters_of(fonts, 250.0)
     }
 
-    /// The glyphs of `text`, large, of uwui's font `file`, of the family `family`.
-    pub(super) fn glyphs(fonts: &mut Fonts, file: &str, family: &str, text: &str) -> Vec<Glyph> {
+    /// The same letters, of `size` pixels.
+    fn letters_of(fonts: &mut Fonts, size: f32) -> Vec<Glyph> {
+        let text = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        glyphs_of(fonts, "NotoSans.ttf", "Noto Sans", text, size)
+    }
+
+    /// The glyphs of `text`, of `size` pixels, of uwui's font `file`, of the family `family`.
+    pub(super) fn glyphs_of(
+        fonts: &mut Fonts,
+        file: &str,
+        family: &str,
+        text: &str,
+        size: f32,
+    ) -> Vec<Glyph> {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../uwui/tests/fonts");
         let font = std::fs::read(folder.join(file)).expect("the font is there");
         fonts.register(font).expect("a font");
         let style = TextStyle {
             fonts: vec![family.to_owned()],
-            size: 250.0,
+            size,
             ..TextStyle::default()
         };
         let layout = fonts.lay_out(text, &style, 1.0, TextBounds::default());
@@ -598,7 +624,9 @@ mod tests {
         let keys = layout.runs().iter().flat_map(|run| run.placed());
         keys.filter_map(|glyph| {
             // The font is a part of its family's, without some of the glyphs.
-            let image = rasterizer.rasterize(fonts, glyph.key)?;
+            let image = rasterizer
+                .rasterize(fonts, glyph.key, ATLAS_PAGE_SIZE)
+                .ok()??;
             let (pixels, texel) = match &image.pixels {
                 GlyphPixels::Coverage(pixels) => (pixels, 1),
                 GlyphPixels::Color(pixels) => (pixels, 4),
@@ -653,5 +681,47 @@ mod tests {
         // The page and the glyph, which nothing takes here.
         assert_eq!(draw(Some(letter), true), (true, 1, 1, page, 2));
         assert_eq!(draw(Some(letter), false), (true, 0, 0, page, 2));
+    }
+
+    /// The oldest glyphs leave for new ones, without all being listed again for each that comes; one
+    /// drawn since they were listed stays.
+    #[test]
+    fn the_glyphs_that_leave_are_listed_once_for_many_that_come() {
+        let mut fonts = Fonts::new();
+        // Of three sizes close to each other: some hundred images, of which a page holds a third.
+        let letters: Vec<GlyphKey> = [250.0, 251.0, 252.0]
+            .into_iter()
+            .flat_map(|size| letters_of(&mut fonts, size))
+            .map(|glyph| glyph.0)
+            .collect();
+        let mut atlas = Atlas::<()>::new(page_bytes(false));
+        let draw = |atlas: &mut Atlas<()>, keys: &[GlyphKey]| {
+            atlas.begin();
+            for &key in keys {
+                assert!(atlas.place(&fonts, key, &mut Placed::default()).is_some());
+            }
+        };
+        let mut new = letters.iter().copied();
+        while atlas.leaving[0].is_empty() {
+            draw(&mut atlas, &[new.next().expect("more letters than a page")]);
+        }
+        let listed = atlas.leaving[0].len();
+        // Asked for again, the next to leave stays, and those after it leave.
+        let (_, _, kept) = *atlas.leaving[0].last().expect("listed");
+        draw(&mut atlas, &[kept, new.next().expect("more letters")]);
+        assert!(atlas.glyphs.contains_key(&kept));
+        let left = atlas.leaving[0].len();
+        assert!(
+            0 < left && left < listed,
+            "{left} of {listed}, not listed again"
+        );
+        // A draw of more than the page holds lists what is left of it, then gives up.
+        atlas.begin();
+        let mut placed = Placed::default();
+        for &key in &letters {
+            atlas.place(&fonts, key, &mut placed);
+        }
+        assert!(placed.left_out > 0);
+        assert!(atlas.leaving[0].is_empty());
     }
 }

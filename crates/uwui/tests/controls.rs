@@ -623,6 +623,70 @@ fn a_box_whose_content_does_not_fit_shows_a_scroll_bar_that_scrolls_it() {
     assert!(ui.take_actions().is_empty());
 }
 
+/// A slider above a box that scrolls, whose bar stands at x 198 from y 20.
+fn slider_and_scroll() -> (Ui, ElementId, ElementId) {
+    let column = Element::container().style(|s| {
+        s.width(Dimension::Pixels(200.0))
+            .height(Dimension::Pixels(300.0))
+            .direction(FlexDirection::Column)
+    });
+    let (mut ui, _, column) = interface(LayoutDirection::LeftToRight, column);
+    let (mut slider, mut scroll) = (None, None);
+    ui.build(column, 0, |children| {
+        let element = Element::slider(0.0, 0.0, 100.0, 1.0).style(|s| sized(s, 200.0));
+        slider = Some(children.add("slider", element, |_| {}));
+        let element = Element::scroll().style(|s| {
+            sized(s, 200.0)
+                .height(Dimension::Pixels(100.0))
+                .control_size(12.0)
+        });
+        scroll = Some(children.add("scroll", element, |children| {
+            let tall =
+                Element::container().style(|s| sized(s, 100.0).height(Dimension::Pixels(400.0)));
+            children.add("tall", tall, |_| {});
+        }));
+    });
+    ui.frame(TargetId::MAIN);
+    (ui, slider.expect("built"), scroll.expect("built"))
+}
+
+#[test]
+fn a_press_on_a_scroll_bar_lets_go_of_the_slider_whose_release_was_lost() {
+    let (mut ui, slider, scroll) = slider_and_scroll();
+    ui.pointer_moved(60.0, 10.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(198.0, 25.0);
+    let held = ui.slider_value(slider);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(150.0, 45.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    ui.pointer_moved(20.0, 200.0);
+    assert!(
+        ui.scroll(scroll).expect("a box")[1] > 0.0,
+        "the bar was reached"
+    );
+    assert_eq!(ui.slider_value(slider), held);
+    assert!(!ui.state(slider).expect("a slider").pressed);
+}
+
+#[test]
+fn a_press_on_a_slider_lets_go_of_the_scroll_bar_whose_release_was_lost() {
+    let (mut ui, slider, scroll) = slider_and_scroll();
+    ui.pointer_moved(198.0, 25.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(198.0, 30.0);
+    ui.pointer_moved(60.0, 10.0);
+    let scrolled = ui.scroll(scroll);
+    ui.take_actions();
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(80.0, 40.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    assert_eq!(ui.scroll(scroll), scrolled);
+    let last = ui.take_actions().pop().expect("the slider's value").kind;
+    assert!(matches!(last, ActionKind::Committed(_)), "{last:?}");
+    assert!(!ui.state(slider).expect("a slider").pressed);
+}
+
 #[test]
 fn a_third_child_of_two_panels_is_neither_drawn_nor_reached() {
     let mut ui = ui();

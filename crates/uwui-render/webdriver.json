@@ -5,6 +5,7 @@
       "--no-sandbox",
       "--enable-unsafe-webgpu",
       "--use-webgpu-adapter=swiftshader",
+      "--enable-unsafe-swiftshader",
       "--js-flags=--expose-gc"
     ]
   }

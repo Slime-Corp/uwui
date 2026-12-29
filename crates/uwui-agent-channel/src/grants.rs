@@ -124,10 +124,19 @@ impl Granted {
 }
 
 impl Grants {
-    /// Grants kept for the run alone, written nowhere: a program that has no state directory, or
-    /// whose grants' file cannot be read.
+    /// Grants kept for the run alone, written nowhere: those of a program that has no state directory.
     pub fn for_the_run() -> Self {
         Self::default()
+    }
+
+    /// The grants of a run whose file at `path` cannot be read ([`Grants::open`]): none, those that
+    /// come kept for the run. Each change tries the file again, and fails while it cannot be read,
+    /// so that nobody takes a forgetting for one that lasts.
+    pub fn unread(path: PathBuf) -> Self {
+        Self {
+            path: Some(path),
+            ..Self::default()
+        }
     }
 
     /// The grants kept at `path`, none where no file lies there yet; written back there at each
@@ -137,7 +146,7 @@ impl Grants {
     ///
     /// When the file cannot be read, past 16 MiB, or is not a grants' document of a version that
     /// this crate reads, `InvalidData`, saying why: the caller keeps the run's grants alone then
-    /// ([`Grants::for_the_run`]), and the file is left as it is.
+    /// ([`Grants::unread`]), and the file is left as it is.
     pub fn open(path: PathBuf) -> io::Result<Self> {
         let granted = read_list(&path, program_grants)?;
         Ok(Self {
@@ -588,6 +597,20 @@ fn hash_of_text(text: &str) -> io::Result<[u8; 32]> {
         .map_err(|_| invalid("the program's grants hold a hash that is not one"))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many files and folders this thread forced to the disk: no test can cut the power to see
+    /// that they were.
+    static SYNCED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Forces `file`, a file or a folder, to the disk.
+fn sync(file: &fs::File) -> io::Result<()> {
+    #[cfg(test)]
+    SYNCED.set(SYNCED.get() + 1);
+    file.sync_all()
+}
+
 /// Writes `text` at `path` whole or not at all: a file beside it, named after the process and a
 /// count of its own, of mode 0600 on Unix, synced, then renamed over it, and on Unix the folder
 /// synced, so that the rename outlasts a power cut. Its folder is made if it is not.
@@ -609,7 +632,7 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let written = options.open(&beside).and_then(|mut file| {
         file.write_all(text.as_bytes())?;
-        file.sync_all()
+        sync(&file)
     });
     let renamed = written.and_then(|()| fs::rename(&beside, path));
     if renamed.is_err() {
@@ -625,7 +648,7 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
         } else {
             folder
         };
-        if let Err(error) = fs::File::open(folder).and_then(|folder| folder.sync_all()) {
+        if let Err(error) = fs::File::open(folder).and_then(|folder| sync(&folder)) {
             tracing::warn!(%error, "the grants' folder is not synced");
         }
     }

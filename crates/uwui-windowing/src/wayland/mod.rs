@@ -39,6 +39,7 @@
 //!   `xdg_activation_v1`.
 
 mod clipboard;
+mod names;
 mod protocol;
 mod repeat;
 mod text;
@@ -76,6 +77,7 @@ use crate::{
 };
 
 use crate::wait::Waits;
+use names::named;
 use protocol::Told;
 
 /// The globals that every window's objects are made from, bound once.
@@ -501,8 +503,8 @@ impl Platform {
         });
         let xdg_surface = globals.base.get_xdg_surface(&surface, handle, id);
         let toplevel = xdg_surface.get_toplevel(handle, id);
-        toplevel.set_title(without_nul(&opening.title));
-        let app_id = without_nul(&opening.app_id);
+        toplevel.set_title(named(&opening.title));
+        let app_id = named(&opening.app_id);
         toplevel.set_app_id(app_id.clone());
         // Without xdg-decoration, the host draws the bar; with it, the compositor says before
         // the first configure, and the sizes follow then.
@@ -993,7 +995,7 @@ impl running::Platform for Platform {
 
     fn set_title(&mut self, window: WindowId, title: &str) {
         if let Some(window) = self.window(window) {
-            window.objects.toplevel.set_title(without_nul(title));
+            window.objects.toplevel.set_title(named(title));
         }
     }
 
@@ -1145,12 +1147,6 @@ fn activate_at_start(globals: &Globals, objects: &Objects) {
             "the compositor gives no xdg_activation_v1: the start's token goes unused"
         ),
     }
-}
-
-/// `text` as a request carries it: its library panics at a NUL, where the protocol's texts end. A
-/// space takes its place, as many bytes.
-fn without_nul(text: &str) -> String {
-    text.replace('\0', " ")
 }
 
 /// A side of a size for the protocol, which counts in `i32`: zero for none.

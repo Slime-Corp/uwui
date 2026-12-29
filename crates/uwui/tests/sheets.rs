@@ -271,6 +271,14 @@ fn each_wrong_value_is_refused_at_its_line() {
         ),
         ("paint opacity=(px)1", "a number takes no unit `(px)`"),
         ("paint border_width=1e39", "past what an `f32` holds"),
+        (
+            "layout basis=1000001",
+            "a length of more than 1000000 logical pixels",
+        ),
+        (
+            "paint border_width=-3e38",
+            "a length of more than 1000000 logical pixels",
+        ),
         ("paint border_width=#nan", "not finite"),
         ("paint border_width=\"4\"", "a length goes here, not \"4\""),
         (

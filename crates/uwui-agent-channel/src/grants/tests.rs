@@ -153,6 +153,17 @@ fn a_later_or_malformed_document_is_refused_and_left_as_it_is() {
     assert!(error.to_string().contains("version 2"), "{error}");
     assert!(Keys::open(folder.file()).is_err());
     assert_eq!(fs::read_to_string(folder.file()).expect("kept"), later);
+    // The person's changes hold for the run, and say that they do not last.
+    let mut run = Grants::unread(folder.file());
+    let (secret, name) = (token(), "claude");
+    let kept = run.grant(&secret, EXECUTABLE, name, "slime-mcp", Level::Act);
+    kept.expect_err("not written");
+    assert!(proved(&run, &secret.to_string(), Some(EXECUTABLE), name).is_some());
+    let named = |name| Named::new(name, "1");
+    run.forget(&named(name), &named("slime-mcp"))
+        .expect_err("not written");
+    assert!(proved(&run, &secret.to_string(), Some(EXECUTABLE), name).is_none());
+    assert_eq!(fs::read_to_string(folder.file()).expect("kept"), later);
     let hash = blake3::hash(b"x").to_hex();
     for wrong in [
         "grant \"zz\" executable=a agent=b client=c",
@@ -170,7 +181,8 @@ fn a_later_or_malformed_document_is_refused_and_left_as_it_is() {
         );
     }
     fs::write(folder.file(), vec![b' '; (MAX_DOCUMENT + 1) as usize]).expect("written");
-    assert!(Grants::open(folder.file()).is_err(), "too large");
+    let error = Grants::open(folder.file()).expect_err("too large");
+    assert!(error.to_string().contains("holds more than"), "{error}");
 }
 
 /// A tool keeps each grant whole, by program and agent, one for each, and forgets it.
@@ -204,6 +216,23 @@ fn a_tool_keeps_its_grants_by_program_and_agent() {
     ] {
         assert!(read.grant(program, agent).is_some(), "{program} {agent}");
     }
+}
+
+/// Past the most grants, a tool forgets the oldest too; each is on the disk once kept.
+#[test]
+fn a_tool_keeps_its_newest_grants_on_the_disk() {
+    let folder = Folder::new("tool-newest");
+    let mut keys = Keys::open(folder.file()).expect("no file yet");
+    for program in 0..=MAX_GRANTS {
+        SYNCED.set(0);
+        keys.keep(&program.to_string(), "claude", token())
+            .expect("written");
+        // The file, and on Unix the folder that names it.
+        assert_eq!(SYNCED.get(), if cfg!(unix) { 2 } else { 1 });
+    }
+    let kept = |program: usize| keys.grant(&program.to_string(), "claude").is_some();
+    assert!(!kept(0), "the oldest");
+    assert!((1..=MAX_GRANTS).all(kept));
 }
 
 /// Two runs of one program share its grants: a grant that the person forgot in one stays

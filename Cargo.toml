@@ -11,7 +11,7 @@ resolver = "3"
 version = "0.6.0"
 edition = "2024"
 # Equal to the toolchain pinned in rust-toolchain.toml.
-rust-version = "1.100"
+rust-version = "1.101"
 publish = false
 
 # Third-party dependencies, one version for the whole workspace. Each one is listed with its reason
@@ -183,6 +183,8 @@ debug = true
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+# A panic's place names no folder of the machine that built the program.
+trim-paths = "object"
 
 [workspace.lints.rust]
 missing_docs = "warn"

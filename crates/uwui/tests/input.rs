@@ -672,6 +672,43 @@ fn shortcuts_name_commands_by_the_key_s_meaning_in_the_scopes_of_the_focus() {
     }
 }
 
+/// A box whose content fits, within one that scrolls, leaves it the wheel; one that scrolls keeps
+/// it, even at its end, so that the page never leaps from under what is being read.
+#[test]
+fn the_wheel_passes_a_box_with_nothing_to_scroll() {
+    for (content, inner_goes_to, outer_goes_to) in [(20.0, 0.0, 40.0), (100.0, 40.0, 0.0)] {
+        let mut ui = interface();
+        let root = ui.add_root("main", settings(false), |s| s);
+        let (mut outer, mut inner) = (None, None);
+        let column = |width, height| {
+            Element::scroll().style(move |s| {
+                sized(s, width, height)
+                    .direction(FlexDirection::Column)
+                    .shrink(0.0)
+            })
+        };
+        ui.build(root, 0, |children| {
+            outer = Some(children.add("outer", column(200.0, 100.0), |children| {
+                inner = Some(children.add("inner", column(200.0, 60.0), |children| {
+                    let item = Element::container().style(|s| sized(s, 100.0, content).shrink(0.0));
+                    children.add("item", item, |_| {});
+                }));
+                let tall = Element::container().style(|s| sized(s, 100.0, 600.0).shrink(0.0));
+                children.add("tall", tall, |_| {});
+            }));
+        });
+        ui.frame(TargetId::MAIN);
+        ui.pointer_moved(20.0, 10.0);
+        // The second turn finds the box that scrolls at its end.
+        for _ in 0..2 {
+            assert!(ui.wheel(ScrollDelta::Lines { x: 0.0, y: -1.0 }));
+            assert_eq!(ui.scroll(inner.unwrap()), Some([0.0, inner_goes_to]));
+            assert_eq!(ui.scroll(outer.unwrap()), Some([0.0, outer_goes_to]));
+            ui.scroll_to(outer.unwrap(), [0.0, 0.0]);
+        }
+    }
+}
+
 #[test]
 fn shift_is_left_out_of_a_character_without_case_and_a_letter_of_another_script_is_its_place() {
     let (mut ui, _) = row();
@@ -719,6 +756,12 @@ fn shift_is_left_out_of_a_character_without_case_and_a_letter_of_another_script_
         ["undo"]
     );
     assert!(command(&mut ui, false, character(KeyCode::KeyX, "ч")).is_empty());
+    // A letter of the Latin script is its own, whatever it stands for on a QWERTY keyboard: French
+    // layouts type `à` or `é` there, German and Turkish ones others.
+    for letter in ["à", "É", "ß", "ı", "ẹ", "’", "€"] {
+        let run = command(&mut ui, false, character(KeyCode::KeyZ, letter));
+        assert!(run.is_empty(), "{letter}: {run:?}");
+    }
 }
 
 #[test]

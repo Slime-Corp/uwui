@@ -283,7 +283,7 @@ pub fn raster(_: &Context) -> Result<Vec<Row>, String> {
             let mut rasterizer = GlyphRasterizer::new();
             let times = times(RUNS, || {
                 for &key in &keys {
-                    black_box(rasterizer.rasterize(&fonts, key));
+                    let _ = black_box(rasterizer.rasterize(&fonts, key, 1024));
                 }
             });
             let each = percentile(&times, 0.5) / u32::try_from(keys.len()).unwrap_or(1);

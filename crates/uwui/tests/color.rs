@@ -218,6 +218,25 @@ fn the_square_and_the_strips_drag_the_color_committed_as_the_pointer_lets_go() {
 }
 
 #[test]
+fn the_strip_of_hue_keeps_its_end() {
+    let mut well = Well::new(srgb(0, 0, 255));
+    well.click_well();
+    let hue = well.find(Role::Slider, "hue").bounds.expect("drawn");
+    let past = (hue.x + hue.width + 20.0, hue.y + 4.0);
+    well.drag((hue.x + hue.width * 0.9, hue.y + 4.0), &[past]);
+    let end = well.find(Role::Slider, "hue");
+    assert_eq!(end.value.as_deref(), Some("360°"));
+    let colors = well.colors();
+    assert!(close(colors.last().expect("red").1, srgb(255, 0, 0)));
+    // From there, the keys go back along the strip.
+    well.ui.set_focus(Some(end.id));
+    well.key(NamedKey::End);
+    well.key(NamedKey::ArrowLeft);
+    let back = well.find(Role::Slider, "hue");
+    assert_eq!(back.value.as_deref(), Some("356°"));
+}
+
+#[test]
 fn channels_and_a_code_typed_set_the_color_and_never_reach_the_program_as_fields() {
     let mut well = Well::new(Color::WHITE);
     well.click_well();

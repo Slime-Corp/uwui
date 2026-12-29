@@ -412,6 +412,11 @@ pub(crate) fn theme_name(entry: &Entry<'_, '_>) -> Result<Option<String>, Refusa
     Ok(Some(name.to_owned()))
 }
 
+/// The longest length that a theme or a sheet writes, in logical pixels, some hundred screens: past
+/// it, sizes added to each other lose their pixels, then stop being numbers, which the layout of a
+/// text takes for a fault of the program and ends it.
+const LONGEST: f32 = 1_000_000.0;
+
 /// The number that `entry` writes as a value of `group`, a length, a duration or a number, in a
 /// theme or a sheet: a length in logical pixels, bare or `(px)`; a duration in seconds, written
 /// `(ms)` or `(s)`, never negative; a number without a unit.
@@ -419,7 +424,7 @@ pub(crate) fn theme_name(entry: &Entry<'_, '_>) -> Result<Option<String>, Refusa
 /// # Errors
 ///
 /// What is not a number, a number that is not finite or, but for a duration, past what an `f32`
-/// holds, a unit that its group does not take, a duration negative or too long to hold.
+/// holds, a length past [`LONGEST`] either way, a unit that its group does not take, a duration negative or too long to hold.
 pub(crate) fn number(entry: &Entry<'_, '_>, group: Group) -> Result<f32, Refusal> {
     let at = entry.span().start;
     let Kdl::Number(number) = entry.value() else {
@@ -437,6 +442,10 @@ pub(crate) fn number(entry: &Entry<'_, '_>, group: Group) -> Result<f32, Refusal
     }
     let unit = entry.annotation().map(|unit| unit.text());
     match (group, unit.as_deref()) {
+        (Group::Length, None | Some("px")) if held.abs() > LONGEST => Err((
+            at,
+            format!("a length of more than {LONGEST} logical pixels"),
+        )),
         (Group::Length, None | Some("px")) | (Group::Number, None) => Ok(held),
         (Group::Duration, Some(unit @ ("ms" | "s"))) => {
             let seconds = if unit == "ms" {

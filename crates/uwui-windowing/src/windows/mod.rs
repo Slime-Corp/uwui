@@ -752,11 +752,11 @@ impl Run {
         }
     }
 
-    /// Handles by `handle` a message that `hwnd`'s procedure is given, knowing whether a loop that
-    /// is not the layer's read it: Win32's modal loop, or one that an input method runs of its own,
-    /// as Microsoft's Korean one does while its list of Chinese characters is open. Only a message
-    /// `posted` tells so: any call of Win32's hands out those that are sent.
-    fn within<R>(&self, hwnd: HWND, posted: bool, handle: impl FnOnce() -> R) -> R {
+    /// Handles by `handle` a `message` of `hwnd`'s, knowing whether a loop not the layer's read it:
+    /// Win32's modal loop, or an input method's own, as Microsoft's Korean one runs while its list of
+    /// Chinese characters is open. Only one `posted` tells so: any call of Win32's hands out the sent.
+    fn within<R>(&self, hwnd: HWND, message: u32, posted: bool, handle: impl FnOnce() -> R) -> R {
+        tracing::trace!(message, posted, "a window's message");
         let own = self.dispatched.get() == hwnd;
         if own {
             self.dispatched.set(std::ptr::null_mut());
@@ -1156,7 +1156,7 @@ unsafe extern "system" fn procedure(
     }
     let handled = catch_unwind(AssertUnwindSafe(|| {
         let own = window.run.dispatched.get() == hwnd;
-        window.run.within(hwnd, false, || {
+        window.run.within(hwnd, message, false, || {
             let answer = window.message(message, wparam, lparam);
             // A client of UI Automation waits on this one, within its own call: what it asks turns
             // the host by a message posted.
@@ -1214,7 +1214,7 @@ unsafe extern "system" fn messages_procedure(
     let handled = catch_unwind(AssertUnwindSafe(|| {
         // The layer's own messages and its timers, all posted.
         let posted = message >= WM_APP || message == WM_TIMER;
-        run.within(hwnd, posted, || {
+        run.within(hwnd, message, posted, || {
             let answer = run.message(message, wparam, lparam);
             run.turn_within_after_input(hwnd, message, wparam);
             answer

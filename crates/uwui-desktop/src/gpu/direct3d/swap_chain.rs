@@ -19,6 +19,7 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::core::{Interface, Owned, Result};
 
 use super::super::{Configured, Disjoint, FRAMES, GpuError, Handles, PATIENCE, Taken};
+use super::choice::image_size;
 use super::open::{Open, is_loss, signaled};
 use super::{Device, window_of};
 use crate::statistics::Reading;
@@ -74,8 +75,7 @@ impl Chain {
         size: [u32; 2],
         _translucent: bool,
     ) -> Configured {
-        // Of zero, DXGI takes the window's own.
-        let size = size.map(|side| side.max(1));
+        let size = image_size(size);
         let configured = match &mut self.images {
             Some(images) => images.resize(size),
             None => SwapChain::new(&self.open, self.window, size).map(|made| {

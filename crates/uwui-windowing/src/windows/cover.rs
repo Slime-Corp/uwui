@@ -1297,18 +1297,16 @@ mod tests {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
         }
+        // Another program's window, or another test's, may lie above both: left out.
+        let the_test_s = |above: &[HWND]| {
+            let over = above.iter().find(|&&hwnd| hwnd == over.0);
+            over.map(|&hwnd| (hwnd as Handle, Read::new(hwnd, std::ptr::null_mut())))
+                .into_iter()
+        };
         let area = client_area(under.0).expect("its client area");
         let (above, reached) = windows_above(under.0);
         assert!(reached && above.contains(&over.0));
-        let walked = rules::walk(
-            area,
-            &displays(),
-            above
-                .iter()
-                .map(|&hwnd| (hwnd as Handle, Read::new(hwnd, std::ptr::null_mut()))),
-            reached,
-            None,
-        );
+        let walked = rules::walk(area, &displays(), the_test_s(&above), reached, None);
         assert!(walked.covered, "{walked:?}");
         assert!(
             walked
@@ -1330,15 +1328,7 @@ mod tests {
             )
         };
         let (above, reached) = windows_above(under.0);
-        let walked = rules::walk(
-            area,
-            &displays(),
-            above
-                .iter()
-                .map(|&hwnd| (hwnd as Handle, Read::new(hwnd, std::ptr::null_mut()))),
-            reached,
-            None,
-        );
+        let walked = rules::walk(area, &displays(), the_test_s(&above), reached, None);
         assert!(!walked.covered, "{walked:?}");
     }
 }

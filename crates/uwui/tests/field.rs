@@ -253,6 +253,51 @@ fn text_is_copied_cut_and_pasted_through_the_hosts_clipboard() {
     );
 }
 
+/// The last hundred edits are undone, no more: what a field keeps has a bound.
+#[test]
+fn a_hundred_edits_are_undone_and_the_first_stays() {
+    let (mut ui, _, field, _) = interface(Element::text_field("").style(style));
+    ui.set_focus(Some(field));
+    for edit in 1..=101 {
+        assert!(ui.restore_typed(field, &edit.to_string()));
+    }
+    for undone in (1..=100).rev() {
+        chord(&mut ui, control(), &typed("z"));
+        assert_eq!(ui.field_text(field), Some(undone.to_string().as_str()));
+    }
+    chord(&mut ui, control(), &typed("z"));
+    assert_eq!(ui.field_text(field), Some("1"), "nothing before it is kept");
+}
+
+/// A place given inside a character, by an input method or by the program, is that of its start.
+#[test]
+fn a_place_inside_a_character_is_that_of_its_start() {
+    // A secret's characters are counted from the bytes given, where a plain text's layout would
+    // move them back by itself.
+    let (mut ui, _, field, _) = interface(Element::secret_field("").style(style));
+    ui.set_focus(Some(field));
+    let compose = |ui: &mut Ui, cursor| {
+        assert!(ui.ime(&Ime::Preedit {
+            text: "éa".to_owned(),
+            cursor: Some(cursor),
+        }));
+        ui.frame(TargetId::MAIN);
+    };
+    compose(&mut ui, (0, 0));
+    let caret = told_caret(&mut ui);
+    compose(&mut ui, (2, 3));
+    assert_ne!(told_caret(&mut ui), caret, "`a` is converted");
+    // The second of the two bytes of `é`: nothing is converted, the area told is the caret's.
+    compose(&mut ui, (0, 1));
+    assert_eq!(told_caret(&mut ui), caret);
+    assert!(ui.ime(&Ime::Commit("éa".to_owned())));
+    ui.frame(TargetId::MAIN);
+    assert!(ui.select_text(field, 1, 2));
+    ui.frame(TargetId::MAIN);
+    type_text(&mut ui, "x");
+    assert_eq!(ui.field_text(field), Some("xa"));
+}
+
 #[test]
 fn an_input_method_composes_text_which_one_undo_takes_back() {
     let (mut ui, _, field, _) = interface(Element::text_field("").style(style));
@@ -874,6 +919,38 @@ fn a_field_of_single_precision_shows_an_f32_shortest_and_keeps_what_was_committe
     assert_eq!(ui.field_text(field), Some("0.30000001192092896"));
 }
 
+/// The program gives back each change as its `f32`: the expression being typed stays, to its end.
+#[test]
+fn a_field_of_single_precision_keeps_what_is_being_typed() {
+    let element = |value: f32| {
+        Element::number_field(f64::from(value), 0.1)
+            .style(style)
+            .single_precision()
+    };
+    for (typing, committed) in [("1/3", "0.3333333333333333"), ("16777217+1", "16777218")] {
+        let (mut ui, root, field, _) = interface(element(0.0));
+        ui.set_focus(Some(field));
+        chord(&mut ui, control(), &typed("a"));
+        let mut revision = 0;
+        for character in typing.chars() {
+            type_text(&mut ui, &character.to_string());
+            for action in ui.take_actions() {
+                if let ActionKind::Changed(FieldValue::Number(value)) = action.kind {
+                    revision += 1;
+                    ui.build(root, revision, |children| {
+                        children.add("field", element(value as f32), |_| {});
+                        children.add("button", Element::button("").style(style), |_| {});
+                    });
+                    ui.frame(TargetId::MAIN);
+                }
+            }
+        }
+        assert_eq!(ui.field_text(field), Some(typing));
+        ui.key(&named(NamedKey::Enter));
+        assert_eq!(values(&mut ui), [format!("committed {committed}")]);
+    }
+}
+
 #[test]
 fn a_press_that_reaches_no_element_takes_the_focus_away_and_commits() {
     let (mut ui, _, field, _) = interface(Element::text_field("").style(style));
@@ -984,6 +1061,39 @@ fn a_value_set_replaces_what_the_field_holds_as_one_edit_then_commits() {
     let (mut ui, _, area, _) = interface(Element::text_area("").style(style));
     assert!(ui.set_value(area, "a\nb"));
     assert_eq!(ui.field_text(area), Some("a\nb"));
+}
+
+#[test]
+fn a_field_of_one_line_holds_one_whatever_breaks_lines_and_whoever_writes_it() {
+    for broken in [
+        "\n", "\r", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}",
+    ] {
+        let text = format!("one{broken}two");
+        let (mut ui, _, field, _) = interface(Element::text_field(text.as_str()).style(style));
+        assert_eq!(
+            ui.field_text(field),
+            Some("one two"),
+            "the program's {text:?}"
+        );
+        assert!(ui.set_value(field, &text));
+        assert_eq!(ui.field_text(field), Some("one two"), "{text:?} set");
+        assert!(ui.restore_typed(field, &text));
+        assert_eq!(ui.field_text(field), Some("one two"), "{text:?} restored");
+        ui.set_focus(Some(field));
+        assert!(ui.restore_typed(field, ""));
+        ui.ime(&Ime::Preedit {
+            text: text.clone(),
+            cursor: Some((text.len(), text.len())),
+        });
+        // As many spaces as the break has bytes, for the method's places.
+        let spaces = " ".repeat(broken.len());
+        let composed = format!("one{spaces}two");
+        assert_eq!(ui.field_text(field), Some(composed.as_str()), "{text:?}");
+        ui.ime(&Ime::Commit(text.clone()));
+        assert_eq!(ui.field_text(field), Some("one two"), "{text:?} written");
+        let (ui, _, area, _) = interface(Element::text_area(text.as_str()).style(style));
+        assert_eq!(ui.field_text(area), Some(text.as_str()), "kept by an area");
+    }
 }
 
 #[test]

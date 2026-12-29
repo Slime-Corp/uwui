@@ -8,15 +8,13 @@ use super::{ElementId, ElementState, ItemMark, Kind, LayoutDirection, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
-use crate::host::TargetId;
 use crate::style::{Dimension, Icons};
 use crate::text::{TextBounds, TextLayout, TextStyle};
 
+mod progress;
+
 /// How many steps Page Up and Page Down move a slider by.
 const PAGE_STEPS: f64 = 10.0;
-
-/// How long a bar of progress without a share takes to cross its track once, in nanoseconds of the host's clock.
-const SPIN_PERIOD: u64 = 1_500_000_000;
 
 /// What a check box or a slider keeps between two builds, and what an item of a menu shows of the
 /// program's state.
@@ -759,7 +757,10 @@ impl Ui {
         };
         let share = self.splitter_kept(id, share);
         let value = FieldValue::Number(f64::from(share));
-        if share != given {
+        // The share given last may be a place that this drag only passed, which it now leaves for the
+        // program's own.
+        let passed = self.interaction.of(t).splitting;
+        if share != given || passed.is_some_and(|passed| passed != share) {
             self.interaction.of_mut(t).splitting = Some(share);
             self.queue(Some(id), ActionKind::Changed(value.clone()));
         }
@@ -1402,41 +1403,7 @@ impl Ui {
                     color: look.color,
                 }));
             }
-            Kind::Progress { share } => {
-                let share = *share;
-                let thickness = content.height.min(control.size * scale / 2.0).max(scale);
-                let track = Rect::new(
-                    content.x,
-                    content.y + (content.height - thickness) / 2.0,
-                    content.width,
-                    thickness,
-                );
-                primitives.push(filled(track, control.radius, control.track));
-                // Its share from a line's start; without one, a third of the track that crosses it
-                // every second and a half of the host's clock, read at its target's frame's time,
-                // drawn again each frame while it shows, or still in its middle for less motion.
-                // Its phase is taken from the clock's whole nanoseconds, so that it keeps its
-                // precision however long the machine has run.
-                let (from, length) = match share {
-                    Some(share) => (0.0, share.clamp(0.0, 1.0)),
-                    None if self.preferences.reduced_motion || !self.shown(id) => (0.35, 0.3),
-                    None => {
-                        let at = self.frame_time(self.target_of(id).unwrap_or(TargetId::MAIN));
-                        let turn = (at.as_nanos() % SPIN_PERIOD) as f32 / SPIN_PERIOD as f32;
-                        self.spinning.push(id);
-                        (turn * 1.3 - 0.3, 0.3)
-                    }
-                };
-                let (from, to) = (from.max(0.0), (from + length).min(1.0));
-                if to > from {
-                    let x = match direction {
-                        LayoutDirection::LeftToRight => track.x + from * track.width,
-                        LayoutDirection::RightToLeft => track.x + (1.0 - to) * track.width,
-                    };
-                    let part = Rect::new(x, track.y, (to - from) * track.width, thickness);
-                    primitives.push(filled(part, control.radius, control.fill));
-                }
-            }
+            Kind::Progress { share } => return self.progress_primitives(id, *share),
             Kind::Split { .. } => {
                 if let Some(handle) = self.split_handle(id) {
                     let fill = if node.state.pressed || node.state.focused {

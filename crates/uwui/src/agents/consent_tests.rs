@@ -814,6 +814,112 @@ fn the_mark_follows_its_target() {
     assert_eq!(target(&ui, &mark), Some(TargetId::MAIN));
 }
 
+/// The mark's *Detach*, which acts at once where the mark stood, waits its half second again on
+/// another window: a click meant for what lay there detaches no one. So it does when the program moves its root.
+#[test]
+fn the_mark_waits_again_on_another_window() {
+    for by_the_program in [false, true] {
+        moved_mark_waits(by_the_program);
+    }
+}
+
+fn moved_mark_waits(by_the_program: bool) {
+    let (mut ui, _) = interface();
+    // Of the same size, where the mark lies at the same place.
+    let side = TargetId(2);
+    ui.set_target_size(side, TargetSize::new([800, 600], 1.0).expect("a size"));
+    let attached = [Attached {
+        agent: agent("claude", 3),
+        granted: false,
+        level: Level::Act,
+        asked_to_act: false,
+    }];
+    let mut mark = Mark::new();
+    mark.show(&mut ui, TargetId::MAIN, &attached);
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    let detaches = |ui: &mut Ui, mark: &mut Mark, after: Duration| {
+        ui.set_frame_shown(side, FrameShown::simulated(OPENED + after));
+        ui.frame(side);
+        let detach = ui
+            .element_by_path("agents-mark/panel/#3/detach")
+            .expect("its button");
+        ui.act(Action {
+            element: Some(detach),
+            kind: ActionKind::Press,
+            origin: Origin::Person,
+        });
+        let actions = ui.take_person_actions();
+        actions.iter().any(|action| mark.answer(action).is_some())
+    };
+    if by_the_program {
+        let root = ui.element_by_path("agents-mark").expect("the mark");
+        ui.set_root(root, RootSettings::on(side));
+    } else {
+        mark.show(&mut ui, side, &attached);
+    }
+    let moved = PERSON_ROOT_DELAY + Duration::from_millis(100);
+    assert!(!detaches(&mut ui, &mut mark, moved), "just moved");
+    let waited = moved + PERSON_ROOT_DELAY;
+    assert!(detaches(&mut ui, &mut mark, waited), "half a second later");
+}
+
+/// While one window asks the person, no agent runs an action on another either; and an action asked
+/// of a window that shows nothing but what is the person's reaches nothing.
+#[test]
+fn an_agent_s_action_on_another_window_is_barred_by_what_the_person_is_asked() {
+    let (mut ui, _) = interface();
+    let side = TargetId(2);
+    ui.set_target_size(side, TargetSize::new([400, 300], 1.0).expect("a size"));
+    let attached = [Attached {
+        agent: agent("claude", 3),
+        granted: false,
+        level: Level::Act,
+        asked_to_act: false,
+    }];
+    let mut mark = Mark::new();
+    mark.show(&mut ui, side, &attached);
+    let barred = |ui: &Ui| super::actions::barred(ui, "save", Some(side.0));
+    let why = barred(&ui).expect_err("the mark alone is there").message;
+    assert!(why.contains("no window numbered 2"), "{why}");
+    let root = ui.add_root("side", RootSettings::on(side), |s| s);
+    assert_eq!(barred(&ui).expect("the program's root"), Some(root));
+    let prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("codex", 4));
+    assert_eq!(ui.active_target(), TargetId::MAIN);
+    let why = barred(&ui).expect_err("a prompt on the other").message;
+    assert!(why.contains("asks the person"), "{why}");
+    prompt.close(&mut ui);
+    assert!(barred(&ui).is_ok());
+}
+
+/// A key pressed for what was there before the prompt, and held still, allows nothing as it repeats.
+#[test]
+fn a_key_held_on_the_prompt_answers_nothing() {
+    let (mut ui, _) = interface();
+    let mut prompt = Prompt::open(&mut ui, TargetId::MAIN, "a game", &agent("claude", AGENT));
+    ui.frame(TargetId::MAIN);
+    later(&mut ui, PERSON_ROOT_DELAY);
+    let once = prompt_button(&ui, "allow-once");
+    tab_to(&mut ui, once);
+    let enter = |ui: &mut Ui, repeat: bool| {
+        ui.key(&KeyEvent {
+            physical: KeyCode::Unidentified,
+            logical: Key::Named(NamedKey::Enter),
+            text: None,
+            state: ButtonState::Pressed,
+            repeat,
+        });
+    };
+    enter(&mut ui, true);
+    assert_eq!(answers(&mut ui, &mut prompt), [], "the key still held");
+    enter(&mut ui, false);
+    assert_eq!(
+        answers(&mut ui, &mut prompt),
+        [Consent::Once(Level::Look)],
+        "pressed again"
+    );
+}
+
 /// A program's root moved onto the prompt's target stands below it.
 #[test]
 fn a_root_moved_onto_the_prompt_s_target_stands_below_it() {

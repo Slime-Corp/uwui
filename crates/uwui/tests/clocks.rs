@@ -362,6 +362,34 @@ fn the_waiting_bar_keeps_its_place_after_a_month_of_the_hosts_clock() {
 }
 
 #[test]
+fn a_waiting_bar_scrolled_out_of_sight_asks_for_no_frame_until_it_comes_back() {
+    let (mut ui, root, _) = interface("", Element::container());
+    let mut scroll = None;
+    ui.build(root, 1, |children| {
+        let boxed =
+            Element::scroll().style(|s| sized(s, 200.0, 100.0).direction(FlexDirection::Column));
+        scroll = Some(children.add("scroll", boxed, |children| {
+            let above = Element::container().style(|s| sized(s, 200.0, 1000.0).shrink(0.0));
+            children.add("above", above, |_| {});
+            let bar = Element::progress(None).style(|s| sized(s, 200.0, 8.0).shrink(0.0));
+            children.add("bar", bar, |_| {});
+        }));
+    });
+    let scroll = scroll.expect("built");
+    let rests = |ui: &mut Ui| {
+        for step in 0..3 {
+            frame_at(ui, Instant::from_nanos(1_000_000 * step));
+        }
+        !ui.needs_frame(TargetId::MAIN)
+    };
+    assert!(rests(&mut ui), "below the edge");
+    ui.scroll_to(scroll, [0.0, 1000.0]);
+    assert!(!rests(&mut ui), "it moves in sight");
+    ui.scroll_to(scroll, [0.0, 0.0]);
+    assert!(rests(&mut ui), "gone again");
+}
+
+#[test]
 fn a_frame_tells_its_time_and_the_interfaces_time_never_goes_back() {
     let (mut ui, _, _) = interface(BUTTONS, button());
     let time = FrameShown {
