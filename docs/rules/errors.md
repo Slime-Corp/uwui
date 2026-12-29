@@ -12,7 +12,8 @@ runs an application in windows of its own, does when a run fails.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **Each library crate defines its own error types,** enumerations, so that a caller can match on what went wrong. A
   dependency's error type never appears in a public one: it is kept as the error's `source()`, as a
-  `Box<dyn std::error::Error + Send + Sync>`, so that the cause is still printed and the dependency can be replaced.
+  `Box<dyn std::error::Error + Send + Sync>`, so that the cause is still printed and the dependency can be replaced. A `DocumentError` has none: it says all that
+  `uwui-kdl` told.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **Errors are derived with `thiserror`,** which shows in no public type. Written by hand: those of a crate that depends on nothing,
   `uwui-kdl`, `uwui-types` and `uwui-xml`, and `DocumentErrors`, whose message walks a list.
@@ -38,7 +39,7 @@ runs an application in windows of its own, does when a run fails.
   a new case: who adds one follows it through uwui's crates by hand and by their tests.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **So is every public structure of the core whose fields are all public,** in `uwui` and `uwui-types`: a field added breaks no program.
-  One builds it by a constructor, given what it cannot do without, or by `Default`, then by methods named as the fields where it is written often, as an
+  One builds it by a constructor or by `Default`, then by methods named as the fields where it is written often, as an
   `Element`'s, and by the fields themselves, which stay public. What uwui alone makes, a glyph, has no constructor. clippy's `exhaustive_structs` holds the
   attribute; the review, the constructor.
 - **One whose fields cannot grow stays closed,** a rectangle or the number that names a target, with
