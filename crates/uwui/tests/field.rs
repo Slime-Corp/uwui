@@ -272,19 +272,30 @@ fn a_hundred_edits_are_undone_and_the_first_stays() {
 /// A place given inside a character, by an input method or by the program, is that of its start.
 #[test]
 fn a_place_inside_a_character_is_that_of_its_start() {
-    let (mut ui, _, field, _) = interface(Element::text_field("").style(style));
+    // A secret's characters are counted from the bytes given, where a plain text's layout would
+    // move them back by itself.
+    let (mut ui, _, field, _) = interface(Element::secret_field("").style(style));
     ui.set_focus(Some(field));
-    // The second of the two bytes of `é`.
-    assert!(ui.ime(&Ime::Preedit {
-        text: "é".to_owned(),
-        cursor: Some((1, 1)),
-    }));
+    let compose = |ui: &mut Ui, cursor| {
+        assert!(ui.ime(&Ime::Preedit {
+            text: "éa".to_owned(),
+            cursor: Some(cursor),
+        }));
+        ui.frame(TargetId::MAIN);
+    };
+    compose(&mut ui, (0, 0));
+    let caret = told_caret(&mut ui);
+    compose(&mut ui, (2, 3));
+    assert_ne!(told_caret(&mut ui), caret, "`a` is converted");
+    // The second of the two bytes of `é`: nothing is converted, the area told is the caret's.
+    compose(&mut ui, (0, 1));
+    assert_eq!(told_caret(&mut ui), caret);
+    assert!(ui.ime(&Ime::Commit("éa".to_owned())));
     ui.frame(TargetId::MAIN);
-    assert!(ui.ime(&Ime::Commit("é".to_owned())));
-    assert!(ui.select_text(field, 1, 1));
+    assert!(ui.select_text(field, 1, 2));
     ui.frame(TargetId::MAIN);
     type_text(&mut ui, "x");
-    assert_eq!(ui.field_text(field), Some("xé"));
+    assert_eq!(ui.field_text(field), Some("xa"));
 }
 
 #[test]

@@ -2130,7 +2130,8 @@ fn a_connection_idle_for_longer_than_a_hello_may_take_is_served_on() {
         Box::new(|_| {}),
     )
     .expect("welcomed");
-    thread::sleep(HELLO_TIMEOUT + Duration::from_millis(200));
+    // Well past it: on a loaded machine the program began to wait later than the tool did.
+    thread::sleep(HELLO_TIMEOUT + Duration::from_secs(1));
     let pending = client.send(&Request::Pause).expect("sent");
     taken(&listener).answer(Reply::Done);
     pending.wait_for(Duration::from_secs(10)).expect("answered");
