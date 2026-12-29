@@ -14,8 +14,8 @@ terms it is public, what its crates are called, and what waits for its *public l
   ([ADR-0197](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0197-uwuis-repository-public-from-now.md))
 - **The crates that it holds** are those named `uwui…`; every `slime-*` crate is the engine's. ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **`uwui-types` holds the types that the core, `uwui`, shares with what stands beside or below it,** and nothing else, as its README
-  says. It depends on the standard library alone. `uwui` gives its modules again, `uwui::color`, `uwui::input` and
-  `uwui::time`, so that a component's crate names `uwui` alone. The windowing layer and the engine's `slime-platform` name `uwui-types`, without
+  says. It depends on the standard library alone. `uwui` gives its modules again, `uwui::color`, `uwui::input`,
+  `uwui::preferences`, `uwui::time` and `uwui::window`, so that a component's crate names `uwui` alone. The windowing layer and the engine's `slime-platform` name `uwui-types`, without
   building the interface.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 
@@ -55,8 +55,6 @@ terms it is public, what its crates are called, and what waits for its *public l
 
 ### From uwui's first stage to its 1.0
 
-- **Two modules join `uwui-types`** in uwui's first stage: `window`, whose words are written twice today, in `uwui` and `uwui-windowing`,
-  and `preferences`. ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **Four crates are born in Stage 1 under these names** (owner): `uwui-components`; `uwui-testing`, which tests a program without a window;
   `uwui-dbus`, which Yuna uses too; `uwui-dev`, the tool that shows a theme's change at once. Refused: a name without `uwui` for the
   client of D-Bus, an exception to the rule above for a crate that needs no other of uwui's. Their names are not held on crates.io yet.

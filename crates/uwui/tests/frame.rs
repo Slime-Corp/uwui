@@ -19,8 +19,8 @@ use uwui::action::{Action, ActionKind, Origin};
 use uwui::color::Color;
 use uwui::display::Primitive;
 use uwui::host::{
-    BAR_HEIGHT, Edge, Event, Input, Margins, Outputs, PointKind, TargetId, TargetSize, Tiled,
-    WINDOW_TOKENS, WindowButton, WindowFrame, WindowRequest,
+    BAR_HEIGHT, Event, Input, Outputs, TargetId, TargetSize, WINDOW_TOKENS, WindowFrame,
+    WindowRequest,
 };
 use uwui::input::{
     ButtonState, CursorShape, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer, PointerId,
@@ -34,6 +34,7 @@ use uwui::tree::{
     Along, Element, ElementAction, ElementId, Layer, LayoutDirection, Notification,
     NotificationKind, Place, RootSettings, Side, Ui,
 };
+use uwui::window::{Edge, Margins, PointKind, Tiled, WindowButton};
 
 const MAIN: TargetId = TargetId::MAIN;
 /// The window's size, in logical pixels, at scale 1.

@@ -23,12 +23,13 @@ use std::task::Waker;
 
 use accesskit::{Affine, TreeUpdate};
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
-use uwui_types::input::{CursorShape, Pointer};
+use uwui_types::input::{CursorShape, Pointer, TextCause};
 use uwui_types::time::Instant;
+use uwui_types::window::{Edge, PointKind};
 
 use crate::{
-    Activation, ClipboardRead, Control, Drawn, Edge, Error, Handler, Happened, Layer, Opening,
-    Region, Shape, Stopped, TextCause, TextField, TextStart, WindowId,
+    Activation, ClipboardRead, Control, Drawn, Error, Handler, Happened, Layer, Opening, Shape,
+    Stopped, TextField, TextStart, WindowId,
 };
 
 /// A platform's layer, its first window asked open: what the loop reads and waits for, and the
@@ -166,7 +167,7 @@ pub(crate) trait Turn {
             reason = "only Windows asks the host what a point of its bar is"
         )
     )]
-    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region;
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> PointKind;
 }
 
 /// A handler, and the windows that it was told opened and not yet closing.
@@ -211,12 +212,12 @@ impl<H: Handler> Turn for Host<H> {
         self.handler.session_ends()
     }
 
-    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> PointKind {
         // A window that the handler was not told opened is none of its own yet.
         if self.opened.contains(&window) {
             self.handler.point(window, at)
         } else {
-            Region::Client
+            PointKind::Interface
         }
     }
 }

@@ -23,10 +23,10 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::task::Waker;
 use std::time::{Duration, Instant};
 
-use uwui_types::input::{ButtonState, Key, KeyEvent, NamedKey};
+use uwui_types::input::{ButtonState, Key, KeyEvent, NamedKey, TextCause};
 use uwui_windowing::{
-    Activation, Control, Drawn, Handler, Happened, Input, Layer, Opening, Stopped, TextCause,
-    TextEdit, TextField, TextPurpose, TextStart, WindowId,
+    Activation, Control, Drawn, Handler, Happened, Input, Layer, Opening, Stopped, TextEdit,
+    TextField, TextPurpose, TextStart, WindowId,
 };
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{

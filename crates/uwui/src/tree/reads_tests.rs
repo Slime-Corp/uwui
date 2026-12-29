@@ -52,11 +52,12 @@ use super::{
     RootSettings, Ui, Units, kind_name,
 };
 use crate::display::{DisplayList, ImageKey, Primitive};
+use crate::host::TargetId;
 use crate::host::TargetSize;
-use crate::host::{TargetId, WindowButton};
 use crate::style::{Dimension, FlexDirection, Sides, Style, StyleDeclaration};
 use crate::text::Fonts;
 use crate::theme::{self, KindName};
+use crate::window::WindowButton;
 
 pub(super) const DIRECTIONS: [LayoutDirection; 2] =
     [LayoutDirection::LeftToRight, LayoutDirection::RightToLeft];

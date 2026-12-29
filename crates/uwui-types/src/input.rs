@@ -372,6 +372,20 @@ pub enum Ime {
     Disabled,
 }
 
+/// Who changed the text around the caret of the field that takes text
+/// (`uwui::host::Outputs::text_changed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::exhaustive_enums,
+    reason = "the input method, or anything else"
+)]
+pub enum TextCause {
+    /// The input method's own edits alone: a commit, a deletion.
+    InputMethod,
+    /// Anything else: a key, the pointer, a paste, the program, an agent.
+    Other,
+}
+
 /// The shape of the pointer over the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]

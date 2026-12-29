@@ -15,12 +15,12 @@ use parley::{Affinity as ParleyAffinity, Cursor, Layout, Selection};
 
 use super::meaning::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 use super::{ElementId, Kind, Ui};
-use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
-use crate::host::{TargetId, TextCause, TextInput, TextUnit};
+use crate::host::{TargetId, TextInput, TextUnit};
 use crate::one_line::{composed, on_one_line, whole_characters, written};
 use crate::shortcuts::{self, Platform};
 use crate::text::{Affinity, Alignment, TextBounds, TextLayout, TextPosition};
+use crate::{Rect, input::TextCause};
 
 /// How many edits a field undoes.
 const UNDO_DEPTH: usize = 100;

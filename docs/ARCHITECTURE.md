@@ -9,10 +9,10 @@ A Rust workspace holds uwui's crates and its [benchmarks](../benches/README.md).
 window, the GPU and the main loop, and gives uwui what happens in them. uwui has one of its own for the desktop; SlimeEngine is
 another. From the bottom up:
 
-- **What everything shares, depending on nothing:** `uwui-types`, a colour, a person's input and the host's times; `uwui-kdl`, the
-  reader of KDL, the notation of uwui's documents; `uwui-xml`, the reader of XML, which nothing of uwui's uses yet and Yuna does;
-  `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a program and an AI agent's tool,
-  without input or output.
+- **What everything shares, depending on nothing:** `uwui-types`, a colour, a person's input and preferences, the host's times
+  and a window's frame; `uwui-kdl`, the reader of KDL, the notation of uwui's documents; `uwui-xml`, the reader of XML, which nothing
+  of uwui's uses yet and Yuna does; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a
+  program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
   shows, and draws nothing. With its feature `agents`, it answers an agent about the interface.
 - **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the

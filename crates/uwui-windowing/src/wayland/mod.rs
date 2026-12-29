@@ -52,8 +52,8 @@ use accesskit::{Affine, TreeUpdate, Vec2};
 use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle,
 };
-use uwui_types::input::{CursorShape, Pointer};
-use uwui_types::time::Instant;
+use uwui_types::input::{CursorShape, Pointer, TextCause};
+use uwui_types::{time::Instant, window::Edge};
 use wayland_client::globals::{GlobalList, registry_queue_init};
 use wayland_client::protocol::{wl_compositor, wl_seat, wl_surface};
 use wayland_client::{Connection, EventQueue, Proxy, QueueHandle};
@@ -72,8 +72,8 @@ use crate::clock::{self, Suspends};
 use crate::readers::Reader;
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, Allows, ClipboardRead, Configured, Drawn, Edge, Error, Happened, Input, Opening,
-    Shape, TextCause, TextField, TextStart, WindowHappened, WindowId, running,
+    Activation, Allows, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening, Shape,
+    TextField, TextStart, WindowHappened, WindowId, running,
 };
 
 use crate::wait::Waits;

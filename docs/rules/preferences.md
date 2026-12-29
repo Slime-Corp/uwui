@@ -1,6 +1,6 @@
 # The user's layer: what a person chose over every look
 
-Concerns: `crates/uwui/src/preferences.rs`
+Concerns: `crates/uwui-types/src/preferences.rs`
 
 **A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
 

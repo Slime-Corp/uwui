@@ -6,10 +6,10 @@ use crate::Rect;
 use crate::display::{
     BoxPrimitive, DisplayList, ImagePrimitive, Primitive, ShadowPrimitive, TextPrimitive, snap,
 };
-use crate::host::WindowButton;
 use crate::style::{Display, PaintStyle};
 use crate::text::{TextBounds, TextStyle};
 use crate::tree::{ElementId, Kind, LayoutDirection, Ui};
+use crate::window::WindowButton;
 
 /// Draws again the elements of `root` that changed since they were last drawn, and gives how
 /// many, and how many elements it walked.

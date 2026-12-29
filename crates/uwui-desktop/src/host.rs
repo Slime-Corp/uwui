@@ -37,15 +37,15 @@ use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
 use uwui::host::{
-    BAR_HEIGHT, Edge, Event, Input, Margins, PointKind, ReadId, TargetId, TargetSize, Tiled,
-    WindowButton, WindowFrame, WindowRequest, WindowShape,
+    BAR_HEIGHT, Event, Input, ReadId, TargetId, TargetSize, WindowFrame, WindowRequest, WindowShape,
 };
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
+use uwui::window::{Margins, PointKind};
 use uwui_accesskit::accesskit::Rect;
 use uwui_windowing::{
-    BarButton, ClipboardRead, Configured, Control, Drawn, Handler, Happened, Layer, Opening,
-    ReaderAsked, Reads, Region, Shape, Stopped, WindowHappened, WindowId,
+    ClipboardRead, Configured, Control, Drawn, Handler, Happened, Layer, Opening, ReaderAsked,
+    Reads, Shape, Stopped, WindowHappened, WindowId,
 };
 
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
@@ -426,7 +426,7 @@ impl<A: App> Handler for Host<A> {
         self.end_application(Ok(()), false)
     }
 
-    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> PointKind {
         self.guarded(|host| {
             let target = host
                 .windows
@@ -434,10 +434,10 @@ impl<A: App> Handler for Host<A> {
                 .find(|shown| shown.window == window)?
                 .target;
             let session = host.session.as_ref()?;
-            Some(region_of(session.ui.point_kind(target, at[0], at[1])))
+            Some(session.ui.point_kind(target, at[0], at[1]))
         })
         .flatten()
-        .unwrap_or(Region::Client)
+        .unwrap_or(PointKind::Interface)
     }
 }
 
@@ -1620,7 +1620,7 @@ fn serve_outputs(
         match request {
             WindowRequest::Move { pointer } => layer.start_move(window, pointer),
             WindowRequest::Resize { pointer, edge } => {
-                layer.start_resize(window, pointer, edge_of(edge));
+                layer.start_resize(window, pointer, edge);
             }
             WindowRequest::Menu { pointer, at } => layer.show_menu(window, pointer, at),
             WindowRequest::Minimize => layer.minimize(window),
@@ -1657,12 +1657,7 @@ fn frame_of(configured: &Configured, solid: bool) -> WindowFrame {
     let mut frame = WindowFrame::new("");
     frame.maximized = configured.maximized;
     frame.fullscreen = configured.fullscreen;
-    frame.tiled = Tiled {
-        top: configured.tiled.top,
-        bottom: configured.tiled.bottom,
-        left: configured.tiled.left,
-        right: configured.tiled.right,
-    };
+    frame.tiled = configured.tiled;
     frame.active = configured.active;
     frame.minimize = configured.allows.minimize;
     frame.maximize = configured.allows.maximize;
@@ -1689,15 +1684,9 @@ fn solid_frame(device: Option<&Device>, shown: &Shown, shadow_forced: bool) -> b
 
 /// The layer's shape of uwui's `shape`, its radii rounded up to whole logical pixels.
 fn layer_shape(shape: WindowShape) -> Shape {
-    let margins = |margins: Margins| uwui_windowing::Margins {
-        top: margins.top,
-        bottom: margins.bottom,
-        left: margins.left,
-        right: margins.right,
-    };
     Shape {
-        margins: margins(shape.margins),
-        reach: margins(shape.reach),
+        margins: shape.margins,
+        reach: shape.reach,
         radii: shape.radii.map(|radius| radius.max(0.0).ceil() as u32),
     }
 }
@@ -1726,35 +1715,6 @@ fn content_size(configured: &Configured) -> [u32; 2] {
     }
 }
 
-/// The layer's region of uwui's kind of a point: the caption and the edges, which the platform acts
-/// on itself where it keeps a frame of its own; the bar's buttons, named to it but the window's
-/// input still; anything else the window's input alone.
-fn region_of(kind: PointKind) -> Region {
-    match kind {
-        PointKind::Button(WindowButton::Minimize) => Region::Button(BarButton::Minimize),
-        PointKind::Button(WindowButton::Maximize) => Region::Button(BarButton::Maximize),
-        PointKind::Button(WindowButton::Close) => Region::Button(BarButton::Close),
-        PointKind::Caption => Region::Caption,
-        PointKind::Edge(edge) => Region::Edge(edge_of(edge)),
-        _ => Region::Client,
-    }
-}
-
-/// The layer's edge of uwui's `edge`.
-fn edge_of(edge: Edge) -> uwui_windowing::Edge {
-    use uwui_windowing::Edge as Layered;
-    match edge {
-        Edge::Top => Layered::Top,
-        Edge::Bottom => Layered::Bottom,
-        Edge::Left => Layered::Left,
-        Edge::Right => Layered::Right,
-        Edge::TopLeft => Layered::TopLeft,
-        Edge::TopRight => Layered::TopRight,
-        Edge::BottomLeft => Layered::BottomLeft,
-        Edge::BottomRight => Layered::BottomRight,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -1763,6 +1723,7 @@ mod tests {
 
     use uwui::input::Pointer;
     use uwui::text::Fonts;
+    use uwui::window::Tiled;
     use uwui_windowing::Input as Given;
 
     use super::*;
@@ -2071,7 +2032,7 @@ mod tests {
                         size: [8, 8],
                         fullscreen: false,
                         maximized: false,
-                        tiled: uwui_windowing::Tiled::default(),
+                        tiled: Tiled::default(),
                         active: true,
                         host_bar: false,
                         allows: uwui_windowing::Allows::ALL,
@@ -2270,7 +2231,7 @@ mod tests {
         let given = layer_shape(shape);
         assert_eq!(
             given.margins,
-            uwui_windowing::Margins {
+            Margins {
                 top: 22,
                 bottom: 26,
                 left: 24,
@@ -2282,27 +2243,6 @@ mod tests {
         assert_eq!(layer_shape(WindowShape::default()), Shape::default());
     }
 
-    /// The platform acts on the caption and the edges itself, and is told the buttons; the
-    /// interface's points and those that it lets through are the window's input.
-    #[test]
-    fn the_caption_the_edges_and_the_buttons_are_told_the_platform_the_rest_the_client() {
-        assert_eq!(region_of(PointKind::Caption), Region::Caption);
-        assert_eq!(
-            region_of(PointKind::Edge(Edge::TopLeft)),
-            Region::Edge(uwui_windowing::Edge::TopLeft)
-        );
-        for (button, told) in [
-            (WindowButton::Minimize, BarButton::Minimize),
-            (WindowButton::Maximize, BarButton::Maximize),
-            (WindowButton::Close, BarButton::Close),
-        ] {
-            assert_eq!(region_of(PointKind::Button(button)), Region::Button(told));
-        }
-        for kind in [PointKind::Interface, PointKind::Through] {
-            assert_eq!(region_of(kind), Region::Client, "{kind:?}");
-        }
-    }
-
     /// The content's size is the window's less uwui's bar, where uwui draws one and the window
     /// does not fill its display; uwui's frame follows the window's states and what the platform
     /// allows.
@@ -2312,9 +2252,9 @@ mod tests {
             size: [720, 516],
             fullscreen: false,
             maximized: true,
-            tiled: uwui_windowing::Tiled {
+            tiled: Tiled {
                 left: true,
-                ..uwui_windowing::Tiled::default()
+                ..Tiled::default()
             },
             active: false,
             host_bar: true,

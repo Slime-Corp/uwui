@@ -32,9 +32,11 @@ use wayland_protocols::wp::text_input::zv3::client::{
 
 use super::names::without_nul;
 use super::protocol::{Told, window_of};
+use uwui_types::input::TextCause;
+
 use crate::WindowId;
 use crate::clock;
-use crate::text::{self, TextCause, TextEdit, TextField, TextPurpose, TextStart};
+use crate::text::{self, TextEdit, TextField, TextPurpose, TextStart};
 
 /// The most bytes of the text around the caret that the protocol carries.
 const MOST: usize = 4000;

@@ -8,14 +8,15 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use uwui::Rect;
+use uwui::host::TargetSize;
 use uwui::host::{Answer, Event, Input, RangeBox, TargetId, TextAround, TextQuery, TextUnit};
-use uwui::host::{PointKind, TargetSize};
 use uwui::input::{ButtonState, Ime, Key, KeyCode, KeyEvent, NamedKey, Pointer};
 use uwui::shortcuts::Platform;
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::EventTime;
 use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::window::PointKind;
 
 const MAIN: TargetId = TargetId::MAIN;
 

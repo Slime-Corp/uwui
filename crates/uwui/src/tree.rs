@@ -421,7 +421,7 @@ pub enum Kind {
     /// text's size and in its color. It takes no focus.
     WindowButton {
         /// What it does.
-        button: crate::host::WindowButton,
+        button: crate::window::WindowButton,
         /// Whether its window is maximized: the button of maximizing restores it, and shows so.
         restore: bool,
     },

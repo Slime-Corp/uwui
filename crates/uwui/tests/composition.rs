@@ -8,9 +8,10 @@ use uwui::Rect;
 use uwui::action::ActionKind;
 use uwui::display::Primitive;
 use uwui::host::{
-    Event, Input, InputMethod, Outputs, Person, TargetId, TargetSize, TextCause, TextInput,
-    TextQuery, TextUnit,
+    Event, Input, InputMethod, Outputs, Person, TargetId, TargetSize, TextInput, TextQuery,
+    TextUnit,
 };
+use uwui::input::TextCause;
 use uwui::input::{ButtonState, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
 use uwui::shortcuts::Platform;
 use uwui::style::{Dimension, StyleBuilder};

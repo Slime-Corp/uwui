@@ -13,8 +13,7 @@ use std::time::Duration;
 use uwui::action::{Action, ActionKind, Intent, Origin};
 use uwui::display::DisplayList;
 use uwui::host::{
-    Answer, Event, Input, InputMethod, PointKind, TargetId, TargetSize, TextInput, TextQuery,
-    TextUnit,
+    Answer, Event, Input, InputMethod, TargetId, TargetSize, TextInput, TextQuery, TextUnit,
 };
 use uwui::input::{
     ButtonState, CursorShape, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer,
@@ -29,6 +28,7 @@ use uwui::tree::{
     Along, Element, ElementId, FrameStats, Layer, Notification, NotificationKind, Place,
     RootSettings, Side, Ui,
 };
+use uwui::window::PointKind;
 
 /// The two targets of the tests, neither of them the main one.
 const A: TargetId = TargetId(1);

@@ -14,7 +14,6 @@ pub mod host;
 mod layout;
 mod one_line;
 mod paint;
-pub mod preferences;
 mod rect;
 pub mod shortcuts;
 pub mod style;
@@ -28,6 +27,7 @@ mod versions_tests;
 
 pub use document::{DocumentError, DocumentErrors};
 pub use rect::Rect;
-/// The colors that an interface draws, and the input and the times that a host gives, held by the
-/// crate `uwui-types`, below uwui and its desktop host's platform layer.
-pub use uwui_types::{color, input, time};
+/// The colors that an interface draws, the input, the times and the preferences that a host gives,
+/// and the words of a window, held by the crate `uwui-types`, below uwui and its desktop host's
+/// platform layer.
+pub use uwui_types::{color, input, preferences, time, window};
