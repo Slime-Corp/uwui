@@ -47,7 +47,7 @@ that uwui lacks.
 ## Trees and drags
 
 - **A tree is a list whose rows the program flattens,** each with its level and whether it opens (`Role::Tree`, `Role::TreeItem`,
-  `Element::level`, `Element::expandable`), so that only the rows [in sight](tree.md) are built. Checked by
+  `Element::level`, `Element::expandable`), so that only the rows [in sight](lists.md) are built. Checked by
   `a_tree_s_items_mean_their_levels_and_whether_they_open`.
 - **Any element is dragged onto any other** that says so (`Element::draggable`, `Element::drop_target`). uwui tells where over the target
   the pointer is (`Ui::dragging`); whether that means before, after or into is the program's to say, and to show. An agent drops by

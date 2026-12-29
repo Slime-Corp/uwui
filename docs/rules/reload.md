@@ -78,7 +78,7 @@ All of it comes with uwui's [Stage 1](stages.md), but the web and Android.
   A part that keeps a signal, used twice in one scope, panics so: whether it gets a scope of its own is left to Stage 1.
   ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md))
 - **A scope is found again by the keys of its element,** from the window's root down. A key [names the entry
-  shown](tree.md), not its place, so that a row moved keeps its values.
+  shown](lists.md), not its place, so that a row moved keeps its values.
   ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md),
   [ADR-0402](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0402-an-element-kept-by-the-key-of-what-it-shows-a-persons-text-never-lost.md))
 - **The value goes through `serde`,** by its fields' names, into the type that the new code has: a field added takes its

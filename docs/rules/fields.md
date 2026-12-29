@@ -101,4 +101,4 @@ typed in one.
 ## See also
 
 - [The clipboard](clipboard.md)
-- [The tree of elements](tree.md): a row kept while a person types in it
+- [Lists](lists.md): a row kept while a person types in it
