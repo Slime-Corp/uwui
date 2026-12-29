@@ -59,6 +59,8 @@ runs an application in windows of its own, does when a run fails.
   the user's home directory is written `~` in them. A test or a tool that runs an application gives it an `XDG_STATE_HOME`
   of its own, or it writes in the user's.
   ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
+- **The user alone reads them,** where the system has modes: the directory and its files are made so. Checked by
+  `what_a_run_leaves_is_the_user_s_alone`.
 - **They are never a reason to stop:** what fails there is told on standard error, and the run goes on.
   ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
 - **The hook of panics writes nothing,** since a panic within a hook aborts the process, and a write may fail. It keeps what
