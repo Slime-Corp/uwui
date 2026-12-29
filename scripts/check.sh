@@ -165,7 +165,7 @@ if runs lint; then
     # `--all-targets` leaves out the test targets marked `test = false`, so they are named here, in a
     # separate command: cargo ignores `--test` when `--all-targets` is given.
     lint -p uwui-desktop --features agents --test rest
-    lint -p uwui-windowing --test x11_clipboard
+    lint -p uwui-windowing --test x11 --test x11_clipboard
     # The renderer with each system's interface, as a program of that system builds it: elsewhere than on
     # its system, a feature brings nothing and breaks nothing.
     lint -p uwui-render --features vulkan --all-targets
