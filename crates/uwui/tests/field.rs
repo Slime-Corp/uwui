@@ -1091,6 +1091,12 @@ fn a_field_of_one_line_holds_one_whatever_breaks_lines_and_whoever_writes_it() {
         assert_eq!(ui.field_text(field), Some(composed.as_str()), "{text:?}");
         ui.ime(&Ime::Commit(text.clone()));
         assert_eq!(ui.field_text(field), Some("one two"), "{text:?} written");
+        // A key that types several characters, but the controls, which no key types.
+        if !broken.chars().any(char::is_control) {
+            assert!(ui.restore_typed(field, ""));
+            assert!(ui.key(&typed(&text)));
+            assert_eq!(ui.field_text(field), Some("one two"), "{text:?} typed");
+        }
         let (ui, _, area, _) = interface(Element::text_area(text.as_str()).style(style));
         assert_eq!(ui.field_text(area), Some(text.as_str()), "kept by an area");
     }

@@ -1062,7 +1062,7 @@ impl Ui {
         if let Some(text) = typed
             && platform.types(modifiers)
         {
-            let text = text.to_owned();
+            let text = written(text, self.of_one_line(id));
             self.edit_text(id, |field, _| field.insert(&text, true));
             return true;
         }
