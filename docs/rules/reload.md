@@ -16,7 +16,8 @@ project's library, has the running program call the functions of the last patch.
 
 ## Not built yet
 
-All of it comes with uwui's [Stage 1](stages.md), but the web and Android.
+The files come with uwui's Stage 1, by [a theme's change seen](../plan/1-beside-themes-live.md); Rust's code and what a reload keeps, [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left); the web and
+Android, with their hosts.
 
 ### The tool
 
@@ -64,7 +65,7 @@ All of it comes with uwui's [Stage 1](stages.md), but the web and Android.
   ([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
 - **A patch links again the whole crate that changed:** a smaller crate for the interface reloads faster.
   ([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
-- **Stage 1 measures it on Windows and in the engine's host,** where it was not tried, any more than on macOS, the web and
+- **It comes [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left), after a theme's change seen at once, and is measured on Windows and in the engine's host,** where it was not tried, any more than on macOS, the web and
   Android. ([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md),
   [ADR-0357](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md))
 
@@ -75,10 +76,10 @@ All of it comes with uwui's [Stage 1](stages.md), but the web and Android.
   starts again; none is ever matched by the order in which it was made.
   ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md))
 - **A name is unique in its [scope](state.md),** the root's, a row's or a dynamic view's: a second one alike panics, at the first run.
-  A part that keeps a signal, used twice in one scope, panics so: whether it gets a scope of its own is left to Stage 1.
+  A part that keeps a signal, used twice in one scope, panics so: whether it gets a scope of its own is settled as signals are built.
   ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md))
 - **A scope is found again by the keys of its element,** from the window's root down. A key [names the entry
-  shown](tree.md), not its place, so that a row moved keeps its values.
+  shown](lists.md), not its place, so that a row moved keeps its values.
   ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md),
   [ADR-0402](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0402-an-element-kept-by-the-key-of-what-it-shows-a-persons-text-never-lost.md))
 - **The value goes through `serde`,** by its fields' names, into the type that the new code has: a field added takes its

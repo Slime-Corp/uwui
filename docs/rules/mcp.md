@@ -77,7 +77,7 @@ MCP, the Model Context Protocol, is the open protocol through which AI agents ca
 
 ## Not built yet
 
-- **A server of uwui's own, as a program,** at uwui's first stage. It will also start the application that it drives;
+- **A server of uwui's own, as a program,** [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left). It will also start the application that it drives;
   until then, a person starts it and turns listening on.
   ([ADR-0269](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md),
   [ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md))

@@ -56,7 +56,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 
 ## What is planned
 
-- **Gestures**: [Stage 1](ROADMAP.md#stage-1-writing-an-application).
+- **Gestures**: [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **The rest of macOS**, its screen readers among it, and **drawing without Vulkan or Direct3D 12**, on the
   processor by uwui's own means: [after the 1.0](ROADMAP.md#after-the-10).
 

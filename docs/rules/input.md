@@ -96,8 +96,8 @@ An interface stacks one tree of elements or several over a window, each with its
 
 ## Not built yet
 
-- **Touch,** at uwui's Stage 1, before its components: hover, press and capture (what holds the pointer) kept for each pointer; the
-  gestures of the fingers and the touchpad, recognised by uwui; scrolling with inertia. A press then tells its pointer, device and
+- **Touch,** in two times. At [1.14](../plan/1.14-pointers.md), hover, press and capture (what holds the pointer) kept for each pointer. [Before
+  Stage 5](../ROADMAP.md#beside-pluto-what-stage-1-left), the gestures of the fingers and the touchpad, recognised by uwui; scrolling with inertia. A press then tells its pointer, device and
   button. ([ADR-0285](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0285-every-pointer-named-in-the-hosts-events-the-tree-following-each-with-touch.md),
   [ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md))
 - **Gamepads,** at Stage 2: the same intents, on the one focus that serves the keyboard and screen readers.

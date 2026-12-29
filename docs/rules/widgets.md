@@ -47,7 +47,7 @@ that uwui lacks.
 ## Trees and drags
 
 - **A tree is a list whose rows the program flattens,** each with its level and whether it opens (`Role::Tree`, `Role::TreeItem`,
-  `Element::level`, `Element::expandable`), so that only the rows [in sight](tree.md) are built. Checked by
+  `Element::level`, `Element::expandable`), so that only the rows [in sight](lists.md) are built. Checked by
   `a_tree_s_items_mean_their_levels_and_whether_they_open`.
 - **Any element is dragged onto any other** that says so (`Element::draggable`, `Element::drop_target`). uwui tells where over the target
   the pointer is (`Ui::dragging`); whether that means before, after or into is the program's to say, and to show. An agent drops by
@@ -75,9 +75,13 @@ prototype did not try, are in
   build, the tree keeps its *state*. A call reaches the world through its context alone, never another element. Refused: one large trait
   for every widget, composition alone, and a trait for programs while uwui's kinds stay as they are.
 - **The contract is placed beside `Kind`, and the kinds move one at a time** (owner). A kind that moves leaves the old way in the same
-  milestone. `Kind` ends with a box, a text, an image and a behaviour. Refused: a new core beside the old one.
+  milestone, but where another part of the core is still made of it, as the palette is of a field: its old form then stays for that part alone (owner), closed to
+  programs, until its last user leaves, at 1.24 at the latest. CI holds the list of these forms, which only shortens. Refused: what is made of others moved first, on the old kinds,
+  then written again, some two milestones more. `Kind` ends with a box, a text, an image and a behaviour. Refused: a new core beside the old one; and `Ui` cut first, since layers, seats and the field would be cut twice.
 - **The core stays small** (owner): every other kind, the text field included, and what uwui builds for every program leave for a crate of
   components, free to change after the 1.0. Stage 1 does not end while the core names one component.
+- **The colour picker, and the units and expressions of the field of numbers, leave uwui for a time** (owner), at [1.15](../plan/1.15-field-moves.md):
+  Pluto needs none. They come back on the contract before the engine's editor, from Git. Refused: to move them before Pluto.
 - **A surface declares its actions,** as it declares its role and name. A choice gives its option's key, not its place.
 
 ## See also

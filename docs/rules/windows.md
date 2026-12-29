@@ -107,8 +107,7 @@ Windows tells no window that others cover it: one thread for the process looks t
 
 ## Not built yet
 
-- **An application's own choice to draw while covered,** as a game that must go on, waits for uwui's first stage; until then, the
-  variable alone. ([ADR-0322](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md))
+- **An application's own choice to draw while covered,** as a game that must go on, comes [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left); until then, the variable alone. ([ADR-0322](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md))
 
 ## See also
 

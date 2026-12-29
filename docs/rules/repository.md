@@ -10,8 +10,8 @@ repository is, and on which terms, is [another page](public.md).
 - **A repository of its own, apart from the engine's** (owner), looked at again and kept on 2026-12-28. uwui breaks its API for Pluto before the engine is
   ported, and most commits that touched both sides that month were the work of parting them, now done.
   ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
-- **Its [`AGENTS.md`](../../AGENTS.md) stands alone,** in at most 1,200 words, and sends nobody to the engine's rules. Its rules of
-  code are the engine's, shortened, until [M6d.10b](../plan/m6d.10b.md) decides uwui's own.
+- **Its [`AGENTS.md`](../../AGENTS.md) stands alone,** in at most 1,200 words, and sends nobody to the engine's rules. Its rules of code
+  came from the engine's, and are uwui's own since its Stage 1 was cut: each repository changes its own.
   ([ADR-0396](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0396-uwuis-rules-for-agents-its-own-and-short-written-as-its-code-arrives.md))
 - **Some rules are written in both repositories:** a change that both need is made twice. A decision that binds both is written where
   the check that holds it is; the other links to it.

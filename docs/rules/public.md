@@ -57,11 +57,17 @@ terms it is public, what its crates are called, and what waits for its *public l
 
 - **Two modules join `uwui-types`** in uwui's first stage: `window`, whose words are written twice today, in `uwui` and `uwui-windowing`,
   and `preferences`. ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
+- **Four crates are born in Stage 1 under these names** (owner): `uwui-components`; `uwui-testing`, which tests a program without a window;
+  `uwui-dbus`, which Yuna uses too; `uwui-dev`, the tool that shows a theme's change at once. Refused: a name without `uwui` for the
+  client of D-Bus, an exception to the rule above for a crate that needs no other of uwui's. Their names are not held on crates.io yet.
 - **`uwui-system-preferences` reads the system's preferences,** from the first stage on. uwui's hosts and `slime-platform` name it, never
   an application. `uwui::preferences` stays [what the person chose](preferences.md), which comes before the system's.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **The 1.0 freezes `uwui` and `uwui-types`,** which reach it together; the renderer, the hosts and the components keep versions of
-  their own. The types of `uwui-kdl` and `uwui-agent` that the core shows are hidden or frozen too before it.
+  their own. The core shows no type of
+  `uwui-kdl`. What it shows of `uwui-agent` stands behind the feature `agents`, meant for hosts, which takes a name that says unstable, and
+  leaves for a crate above the core before the 1.0. `cargo-semver-checks` finds in CI what breaks a program, not every break: reviews still
+  look. Refused: `cargo public-api`, which needs a nightly Rust.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 
 ### At the public launch

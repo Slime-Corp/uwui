@@ -186,7 +186,7 @@ A budget missed is debt until it is met. No application runs on uwui yet; its de
 | The interface's GPU time | what an interface adds to its host's frame: 0.5 ms on each tier's own machine, 3840 × 2160 on the high tier and 1280 × 800 on the Steam Deck; on the RX 6900 XT, 50 µs at 1280 × 800, 250 µs at 1920 × 1080, 500 µs at 3840 × 2160, the tiers' ratio scaling its passes' work, not the boundaries between them ([ADR-0245](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md)) | SlimeEngine's benchmarks `render.canvas` and `ui.draw.menu`, over a view that its renderer draws, until Stage 2 has a scene of uwui's own; the passes that a frame takes, counted in CI ([ADR-0394](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0394-each-interface-budget-in-the-repository-of-the-code-it-judges.md)) |
 | A list's frame | 0.25 ms of CPU at the 90th percentile, 100,000 rows, scrolled or still, on a Ryzen 7 5800X | the benchmark [`ui.tree.list.100k`](../benches/README.md) |
 | An answer of the channel for agents | a median under 20 ms | `uwui-agent-channel`'s test `a_request_is_answered_in_well_under_the_delay_of_an_acknowledgement`, whose bound CI's shared machines keep |
-| A game's interface | a HUD, within the interface's GPU time, above; a pause menu, a budget of its own, set at the end of Stage 1 from paths, a mask and a blur timed on the high tier and the Steam Deck; no allocation at a frame once steady | the HUD and the menu of Stage 2, on a scene that stands for the game's |
+| A game's interface | a HUD, within the interface's GPU time, above; a pause menu, a budget of its own, set as Stage 2 opens from paths, a mask and a blur timed on the high tier and the Steam Deck; no allocation at a frame once steady | the HUD and the menu of Stage 2, on a scene that stands for the game's |
 | Input to present | at the 99th percentile, 1 frame, 4.17 ms on the high tier, at rest; in motion, the next image, a refresh of the display plus the frame's work; input to shown measured beside it ([ADR-0189](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0189-first-measures-of-time.md), [ADR-0309](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0309-input-to-shown-measured-beside-input-to-present-in-motion-an-input-reaches-the-next-image.md)) | a person's input given through the compositor, `input to present` in a trace; the desktop host by [`scripts/host-cost.py`](../scripts/host-cost.py) |
 | Start | a typical application on the high tier, warm, to its first useful frame, 100 ms; cold, 500 ms ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md), [ADR-0192](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0192-the-budget-of-a-cold-start.md)) | the log's times, and the launch timed by `hyperfine` |
 | Size and changes | a typical application on the high tier: at most 100 MB resident at rest, a binary of at most 20 MB, a change of its interface seen within 2 s ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)) | the programs ported, Stages 3 to 6 |
@@ -194,7 +194,7 @@ A budget missed is debt until it is met. No application runs on uwui yet; its de
 | The lead | on each machine and screen, subtract from each program the cost of a *blank window* that only clears and presents: what is left of uwui's, its *own cost*, is at most a third of the best rival's: memory, the start, the processor, power, a frame's time and the package's size; at rest and from input to present, the blank window's figure ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)). Where the rival's own cost is within the measures' noise, beating the line is the bar ([ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)). Known debt: "Hello, World!"'s memory, where Slint's whole program takes 39.8 MB and uwui's blank window alone 32.4 | the blank window measured beside each screen, from SlimeEngine's M6d.7 |
 | Porting | an application on uwui's APIs alone runs on Linux and Windows with no line written for one of them; on Android, a phone's screens and its package apart ([ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)) | each program ported |
 | Input to photon | timed by a light sensor on the screen, so that the rivals compare from outside ([ADR-0215](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0215-the-engine-measured-against-the-market.md)) | the light sensor's bench, from SlimeEngine's Stage 6e |
-| Compiling | SlimeEngine's budgets of compiling, applied to an application on uwui; their figures for an application weighed at [M6d.10b](plan/m6d.10b.md) ([ADR-0215](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0215-the-engine-measured-against-the-market.md), [ADR-0220](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0220-the-roadmap-reshaped-by-the-market.md)) | at each milestone, on the high tier |
+| Compiling | an application on uwui: a change seen in 2 s, a build that ships in 10 min, as SlimeEngine's budgets; from nothing in debug, 60 s proposed, set on the first figures, at [1.3](plan/1.03-tests-without-a-window.md) | at each milestone, on the high tier |
 | Hours without a crash | at least 99.9 % of an application's hours of use without a crash, no work lost after one ([ADR-0215](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0215-the-engine-measured-against-the-market.md)) | the hours and crashes counted on the machine |
 | Agents | at the public launch, an *agent bench*: a screen from a mock-up, a feature added, a bug fixed, a port to the web, given to the same agents in the same words with uwui and with GPUI and gpui-kit, Flutter, Compose, Electron, Tauri and Slint; at least the best rival's success, on fewer tokens; provisional ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)) | success, tries, tokens and time, with the models, their versions and the date |
 
@@ -256,9 +256,9 @@ judge SlimeEngine's code are [in its quality bar](https://github.com/Slime-Corp/
 | Topic | Candidates | Decided at |
 |---|---|---|
 | Games' interfaces on uwui's core with a layer of the engine's, or a framework of their own | the core, the direction that [SlimeEngine's ADR-0209](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0209-platforms-the-editor-and-agents.md) takes, confirmed by [the engine's measure](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md#the-measure-of-games-interfaces) | Stage 2's end |
-| How vector shapes are drawn | by measurement: tessellated on the CPU, distance fields, or stencil then cover | Stage 1's end, timed on the Steam Deck |
+| How vector shapes are drawn | by measurement: tessellated on the CPU, distance fields, or stencil then cover | as Stage 2 opens, timed on the Steam Deck |
 | The fifth screen of reference | Stage 2's pause menu, or Opium's song playing | Stage 2's start |
-| What the pause menu may cost | a budget apart from the HUD's: the game behind it is still | Stage 1's end |
+| What the pause menu may cost | a budget apart from the HUD's: the game behind it is still | as Stage 2 opens |
 | The components held by the freeze | the core alone is frozen; which components follow, and when, by their use | the 1.0 |
 | iOS, tvOS and Android TV | with Aerith, once Apple's review accepts a minimal build of it ([ADR-0233](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)) | after the 1.0 |
 | Glass over a plane that uwui cannot read on Apple's platforms | the system's glass as one step of the fallback, taken by the owner ([ADR-0235](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0235-content-from-outside-the-tree.md)) | after the 1.0, with the whole element |
@@ -276,7 +276,7 @@ estimates in milestones, a program's own port apart; Stage 6d did 94 in 48 days,
 | Stage | It ends when | Size |
 |---|---|---|
 | Before | uwui's code is here, since 2026-12-28; the contract with Yuna is written, [ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md); the owner's machine is calibrated | 2 |
-| 1. Writing an application | "Hello, World!" and Slatty's library take no more code than with GPUI, and one value changed draws one element again | 16 |
+| 1. Writing an application | "Hello, World!" and Slatty's library take no more code than with GPUI, and one value changed draws one element again | 33 to 35 in sequence, 4 beside |
 | 4. Pluto on the desktop | it holds no egui, at least as good as today | 10, 3 for its effects, and what else it takes from 2 and 3 |
 | 5. Pluto on Android phones, uwui tried first on the Pixel | at least as good as its Kotlin application | 12, 3 for its effects, and the trial |
 | 5b. Pluto on the web | the desktop's interface runs in a browser, on Pluto's server | not estimated |
@@ -298,14 +298,18 @@ corrects them.
 
 | When | What uwui writes | Size |
 |---|---|---|
-| Before Pluto on the desktop | interfaces of uwui's own over text, D-Bus, screen readers and images, so that what is under them changes later; parley raised to 0.14 with the long texts by paragraph, already planned | 0 to 2 |
+| Before Pluto on the desktop | interfaces of uwui's own over text, D-Bus and screen readers, so that what is under them changes later, and over images with Stage 4; parley raised to 0.14 with the long texts by paragraph, already planned | within Stage 1: 1.12, 1.13 and two beside it |
 | With Stages 5 and 5b | Android's bridge to screen readers and the web's, never through AccessKit; Android's fonts found through its own interface, and its functions' names; emoji of `COLR`'s second version | 7 to 12 |
-| Between Pluto and the 1.0, beside the rest | D-Bus and Linux's bridge, then Windows'; text's layout; Unicode's algorithms; glyphs drawn, with Stage 2; JSON, the log, the small parts | 45 to 80 |
+| Between Pluto and the 1.0, beside the rest | D-Bus's encoding and Linux's bridge, then Windows'; text's layout; Unicode's algorithms; glyphs drawn, with Stage 2; JSON, the log, the small parts | 45 to 80 |
 | After the 1.0, before the public launch | macOS's bridge, with the rest of macOS; boxes; fonts read and found; images; the names of the systems' functions; the shaping of text, last | 100 to 190 |
 
 That is some 150 to 280 milestones, more than all the others to the 1.0, which therefore comes later and still holds
 libraries of others; what it freezes does not show them. Refused by the owner: text's layout before Pluto, which would
 wait 10 to 20 milestones for a gain hardly seen; and all of it before the 1.0.
+
+Parts that Yuna needs too are born here, under uwui's licences. It writes two of them first, X11's wire and the reader of the
+descriptions of Wayland's protocols ([its plan](https://github.com/Slime-Corp/Yuna/blob/6c10a91797507f678fe80f71116b2e111b2e64aa/docs/plan/README.md)); it waits
+for [the client of D-Bus](plan/1-beside-d-bus.md).
 
 ### What comes first
 
@@ -315,127 +319,43 @@ the tree and the renderer, and styles.
 ### Stage 1: writing an application
 
 **Goal.** A person or an agent writes an application, and a component of its own, more easily than with
-GPUI and gpui-kit, in Rust. Its milestones are cut on E1's figures, at [M6d.10b](plan/m6d.10b.md).
+GPUI and gpui-kit, in Rust. Cut on 2026-12-29 with the owner; [the plan](PLAN.md#stage-1) lists its milestones, each with its file.
 
-- The element's contract that E1 designed
-  ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)
-  to [ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md)): a widget that a program writes can do all that uwui's own can;
-  uwui's own widgets moved onto it. An item's state follows its key; a change draws again only what it touches.
-  The contract leaves room to keep the display list across frames: on a large still tree, what is sent again
-  unchanged is some half to nearly two thirds of a frame ([figures](measurements.md#an-indicator-that-moves)).
-- An application started in one call, `uwui_app::run`, under an attribute that writes each platform's entry,
-  from the one crate that an application names, its *facade*, `uwui-app`; the engine and libraries of components
-  name the core, `uwui` ([ADR-0408](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0408-uwui-names-the-core-that-its-1-0-freezes-the-facade-is-uwui-app.md)). Each root given its target and its look, replaced while it runs with its state kept;
-  the application's themes, sheets and parts stacked over it
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
-- State that changes the interface through signals, and the frame's values through live values,
-  cells that any thread writes and an element reads as it is drawn
-  ([ADR-0205](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0205-signals-change-uwuis-interface.md),
-  chosen from [the four models measured](measurements.md#three-models-beside-the-control-on-m6d1bs-bench-2026-11-07)):
-  a list fed by its changes by key, signals fed by a state outside uwui in batches, and a timer
-  that wakes only when what it shows changes, once a second for seconds.
-- The interface's tasks on an executor of uwui's own, each owned by the scope that started it and
-  cancelled with it, its timers on their root's clock, whose next deadline the host waits for and
-  meets at a wake that runs tasks and draws nothing, a task woken outside a frame too, so that a
-  hidden window's timers end
-  ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md)): no thread of uwui's for them. Other threads change signals through a channel that a task of the
-  view receives, a burst taken whole in the next frame; a channel made outside the view outlives
-  a reload
-  ([ADR-0211](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0211-the-executor-and-other-threads-through-channels.md),
-  [measured](measurements.md#the-interfaces-executor-and-other-threads-2026-11-07)). The adapter
-  for tokio apart.
-- Rust's code reloaded while the application runs: a function's body through `subsecond`, its
-  patches compiled and sent by `dx` and applied by the host between two frames, `uwui dev`
-  compiling with line tables alone
-  ([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md),
-  [measured](measurements.md#a-functions-body-reloaded-through-subsecond-2026-11-07), beside
-  [the rivals' reloads](measurements.md#the-rivals-reloads-2026-11-07)); a type's state through
-  signals named by their authors, kept through `serde`
-  ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md),
-  [measured](measurements.md#signals-named-across-a-reload-2026-11-07)). Measured here on Windows and
-  within the engine's own host too, where it was not tried.
-- A library of components in layers: behaviour, state, focus and meaning in uwui's components, the look
-  apart. A component is drawn by a tree of named parts, built in Rust, which a program or a game
-  replaces from its own crate; states reach the parts through rules, values that move as shares read
-  when drawn, content through slots
-  ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md), [ADR-0357](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md));
-  rules typed for each part
-  ([ADR-0229](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0229-styles-typed-as-declarations.md)). A test kit renders each component in
-  each state, density and direction, at 200 % text too.
-- One virtual list for every use: rows of any height, one axis or two, keyed, its selection a model that
-  reaches rows not built, its scroll anchored; grids and trees on it.
-- Styles written in code: an element's own style, typed, with its states, naming the themes'
-  values by tokens; over the rules' bases, under their states and the user's size of text;
-  density and contrast reaching them by the themes' names alone, a number written in code staying
-  the author's
-  ([ADR-0223](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0223-styles-written-in-code-through-tokens.md),
-  [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md)).
-  Built in the engine before the move: the declarations that code writes, with their states, in
-  the mask order, a rule's state over a base written in code, a hover or a press that never
-  changes the box, the place of each call kept
-  ([ADR-0231](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0231-an-elements-own-style-written-in-code.md));
-  transitions that move every colour that a style holds, from the derive's list, elements that
-  move alike sharing the style shown, the frame after a change of theme and each frame of its
-  transition within targets of allocations
-  ([ADR-0232](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md));
-  the user's size of text, a curve of stops, over every text but icons and a list's rows, given
-  with less motion as the user's preferences, the frame after its change within a target of
-  allocations ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md));
-  tokens, the themes' values named in code by four kinds, a colour, a length, a duration and a
-  number, each crate's list declared to the interface, which reads each token in its kind when it
-  takes its themes, the core's roles among them
-  ([ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md)). Built here: the look's own tokens, its spacings, radii, sizes of text,
-  durations and colours, declared by the look as a value; under forced colours, which leaves of a
-  rule named a role, recorded as the sheets are read; less transparency through a set of values
-  by their names, as contrast; a style's reload through `uwui dev` timed again, a token that it
-  adds read at the next taking of the themes ([ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md)). A token and less motion read when a component, a knob or a meter, is drawn, with live values, a component their first reader, so that a change of theme or of the preferences draws again without running a view ([ADR-0242](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0242-the-canvas-moved-in-three-steps-tokens-read-when-drawn-later.md)). A theme's or a style sheet's file changed is sent by `uwui dev` over its one connection,
-  which relays `dx`'s patches, after an interval of 50 ms and a few milliseconds of the program's ([ADR-0224](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0224-a-files-change-reaches-the-application-through-the-development-tool.md),
-  [measured](measurements.md#a-style-sheets-change-seen-2026-11-09)). One macro, `files!`, names an
-  application's files and embeds them in every build
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)).
-- Values that move declared in style sheets, so that a transition is tuned without compiling.
-- Every document of uwui in KDL, a theme's values and rules, shortcuts, docks' layouts and games'
-  screens, read by uwui's own reader, which SlimeEngine's Stage 6d built: without recursion, its size, depth and count of items bounded,
-  checked against KDL's official tests, its errors at their line and column; a theme's values in
-  groups of their kinds; a table of shortcuts a node for each scope, `scope global { Primary+Z
-  edit.undo }`, its chords naming `Primary`, Ctrl or ⌘ after the platform, a value, and shown as
-  the platform writes them, `Ctrl+Shift+Z` or `⇧⌘Z`; a dock's layout `version 1` first, then the
-  default that it was made from, then its tree, read leniently within its version, a later version
-  left as it is and a breaking one written under another name, its numbers read back to the same
-  `f32`; the cooked form a document's text
-  ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
-- The base look, light, dark and of high contrast, in three densities, compact, comfortable and couch; a
-  root may name none, and its components then draw only what its program gives them
-  ([ADR-0356](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)). The system's preferences followed, light or dark, contrast and
-  forced colours, less motion and transparency, the size of text and saving power, read by a crate of
-  uwui's that the engine's platform layer calls too; the user's own choice over the system's. Under
-  forced colours, the colours that code writes give way by property, with an opt-out for content that
-  the elements below inherit; the roles that they add beside the seven that the components' defaults
-  read ([ADR-0230](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md),
-  [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md)).
-  How a game shows the focus its own way, the core's ring kept wherever nothing else does.
-- Each pointer named and followed, hover, press and capture kept for each; touch, gestures, inertia, the
-  long press; double clicks, the pointer's shapes, smooth and sideways scrolling
-  ([ADR-0285](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0285-every-pointer-named-in-the-hosts-events-the-tree-following-each-with-touch.md)).
-- Text as a message or a literal, a locale and a fake language of test
-  ([ADR-0284](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md)).
-- The colour model's types alone, so that a wide display breaks no API later: a description on every
-  surface and image, one way to blend, in sRGB's encoding, on every target; the rest of it after the 1.0
-  ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md)).
-- A kind registered by its name and an element reached by its own, for screens in files and for agents;
-  a surface that declares its actions; a short reference for the agents that write the ports.
-- Fuzzing under guidance of coverage in CI, of the reader of KDL first.
-- Paths, a mask and a blur timed on the high tier and on the Steam Deck: Stage 2's budgets are set from
-  these figures. The path of WebGL2 and OpenGL ES removed first.
-- Its windows drawn by Vulkan on Linux, Direct3D 12 on Windows and Metal on macOS, and its canvas by WebGPU, are done
-  before this stage ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md));
-  a graphics card, a phone or a Mac that shows a fault is mended here.
+- *Foundations*, 1.1 to 1.4: types that may grow, a closed display list, a program tested without a window, a bench of the agents that write with uwui.
+- *State*, 1.5 to 1.7: [signals, tasks and live values](rules/state.md); [who caused](rules/agent-acts.md) each change.
+- *The contract*, 1.8 to 1.11: [a widget that a program writes](rules/widgets.md) can do all that uwui's own can; [parts and looks](rules/parts.md).
+- *Text and input*, 1.12 to 1.16: [messages, long texts](rules/text.md), [pointers](rules/input.md), [the field](rules/fields.md).
+- *Lists and layers*, 1.17 to 1.20: [one list](rules/lists.md), [layers](rules/layers.md), then Pluto tried on Linux and thrown away.
+- *Components*, 1.21 to 1.25: every kind moved onto the contract, in a crate apart; the old way closes.
+- *What a frame costs*, 1.26 to 1.29: [what changed, and nothing else](rules/tree.md), the canvas included. 1.28 and 1.29 may be two each.
+- *The end*, 1.30 to 1.33: uwui's one look, [`uwui-app`](rules/start.md), the reference for agents, two programs.
+- *Beside*: uwui's client of D-Bus, its interface over screen readers, [the system's preferences](rules/preferences.md), a theme's change seen at once.
+
+It was estimated at 16 on 2026-12-24, before a core that every kind leaves, long texts, D-Bus, a bench of agents and a
+frame that follows what changes were decided. Refused by the owner: all of Stage 1's first list before Pluto, some 40 milestones,
+built without a real program to judge it.
 
 **Exit.** "Hello, World!" and Slatty's library, written on it, take no more lines nor concepts than with
 GPUI and gpui-kit, counted as [the ideal code](ideal-code/README.md) is; no widget of uwui's is left on the old way; one value changed in an
-inspector written on uwui alone draws one element again, the items sent to the GPU within the bound of [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md), one for each box, shadow, gradient, image and glyph that shows; the time spent
-walking the tree follows what changes, not the number of elements, within a bound that [M6d.10b](plan/m6d.10b.md) sets;
-Stage 2's budgets are written.
+inspector written on uwui alone draws one element again, and [what a frame visits](rules/tree.md) follows what changed, one item sent for each box, shadow,
+gradient, image and glyph that did.
+
+### Beside Pluto: what Stage 1 left
+
+Put off by the owner on 2026-12-29, since Pluto starts without them. Each is a milestone or two, done while Pluto is written unless it says otherwise.
+
+- **Touch**, before Stage 5: gestures, inertia, the long press; the trackpad's pinch and rotation.
+- **What agents see**: a capture of the window that leaves out what is the person's, refused until then; an act refused when the element
+  changed since it was read; a server of uwui's own that starts the program that it drives.
+- **The agents' protocol**: major and minor versions; the bounds of memory in the core; the pages of a list, the waits, a cancel, the time that requests take from a frame.
+- **Rust's code reloaded** while the program runs, by [`uwui dev`](rules/reload.md), on Windows and in the engine's host too.
+- **The kit of images**: every component in each state, density and direction, at 200 % too, compared in CI.
+- **Fuzzing guided by coverage** in CI, KDL first; one crate that writes files safely.
+- **What the desktop host lacks**: a scale for each display on X11, a second seat, the cost of many windows, the middle button's paste, a program that draws while covered;
+  on Windows, the battery saver's state read, and a restart after an update.
+- **With the first program that needs them**: the density for a couch, forced colours.
+- **Before the engine's editor**: the colour picker, and the units and calculations of the field of numbers, taken out at 1.15.
+- **As Stage 2 opens**: paths, a mask and a blur timed on the high tier and on the Steam Deck, from which its budgets are set.
 
 ### Stage 4: Pluto on the desktop
 
@@ -454,7 +374,7 @@ Stage 2's budgets are written.
   crate apart from the core.
 - Text selected and found across a long list's rows, built or not; text with elements within its lines,
   a dialogue of a game's among its uses; a grid of glyphs drawn fast; popups anchored to a range of
-  text; the same view shown twice.
+  text; the same view shown twice. The prototype's `mentions` and `twice` pass.
 - An image from outside that takes the pointer, the keyboard and an input method, and gives its own
   tree of meaning.
 - A sidebar, tabs, stacked screens; forms; settings, and a window's state kept; dragging between
@@ -467,11 +387,10 @@ display's rate at the 99th percentile.
 
 ### Between Stages 4 and 5: only what changed is drawn
 
-Proposed to the owner on 2026-12-28; its detail is settled at [M6d.10b](plan/m6d.10b.md).
+Three milestones, estimated: Linux and Android; Windows and the web; the energy measured.
 
-**Goal.** A caret, a spinner or a bar costs the area that it covers, not the window. The canvas keeps its items from one
-frame to the next, already planned there, then draws the changed area alone and names it to the compositor. In a
-prototype, one bar's GPU time fell from 65–89 to 6.6 µs ([figures](measurements.md#an-indicator-that-moves)).
+**Goal.** A caret, a spinner or a bar costs the area that it covers, not the window. The canvas keeps its items since [1.29](plan/1.29-canvas-keeps-its-items.md); it then
+draws the changed area alone and names it to the compositor. In a prototype, one bar's GPU time fell from 65–89 to 6.6 µs ([figures](measurements.md#an-indicator-that-moves)).
 
 - Linux and Android: Vulkan's incremental present. Windows: `Present1`'s rectangles. The web: a texture kept, then copied.
 - macOS: no such call was found on a `CAMetalLayer`; several layers, as Firefox does, with the rest of macOS.
@@ -486,6 +405,10 @@ lower than with the whole window drawn; the image is the same, to the pixel.
 **Goal.** One interface's code for the desktop and the phone, a phone's screens apart. First, a trial thrown
 away, with its report: uwui on the owner's Pixel, in an Android view that a Kotlin activity holds, a blur timed on it.
 
+- The core of the desktop host, which knows no platform, first takes a crate of its own. [MyGo](https://github.com/egoist/mygo) is read before for its contracts with the platforms and
+  its delivery: the policy in the core, tried on a host of test; the host waited for before the application goes to the background or loses its surface; a surface shown, hidden and
+  made again; low memory.
+- A phone's life cycle is tried early, on a host of test, and a page's before Stage 5b.
 - The host, an Android view, which Opium's Kotlin application can hold too; the surface lost and made
   again; the system's keyboard; Back, predicted; TalkBack; one pane or two; notifications.
 - Fonts given as bytes and loaded when a text first needs them, with a fallback for each writing system.
@@ -540,8 +463,7 @@ device and its pass, so that uwui waits for no game.
   morph; blend modes; several shadows; an outline
   and a gradient on text.
 - Any group drawn apart into an image of its own, kept while it does not change; what lies behind an
-  element bent, tinted and lit, beside blurred: glass, a material of uwui's. The canvas draws them in passes,
-  keeps its items across frames and writes what changed
+  element bent, tinted and lit, beside blurred: glass, a material of uwui's. The canvas draws them in passes
   ([ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)). Its
   prototype's glass, four panels, kept 0.5 ms at 3840 × 2160 on what it adds to the frame; at 1280 ×
   800, its passes' boundaries alone went past the share of the RX 6900 XT that stands for the Steam
@@ -562,8 +484,8 @@ device and its pass, so that uwui waits for no game.
   following it, hover, press, focus and uwui's own timings on the host's clock, a layer on the clock of the root that it opens over, a pause menu a root of its own; input's events in the
   host's clock, a fling starting at its input, a transition at its first frame; a motion asking for
   a frame when its drawing changes visibly, under a cap of one frame in n refreshes, halved for
-  lasting motion while saving power; `now`, `shown_at` and `next_frame` in place of a signal of the
-  frame's time; the civil time, its zone and offset, through the timer at a granularity.
+  lasting motion while saving power. What code reads of the time, and the time of day, come at [1.6](plan/1.06-tasks-channels-live-values.md).
+- What the contract's prototype tried of it, its branch `e1c-prototype`, passes: `group`, a widget in a group turned and scaled, and `seats`, two persons before one screen.
 - Text revealed letter by letter after it is shaped, measured whole before.
 - Images cropped to cover and cross-faded; an element that shows a 3D image of the game's.
 - A switch for each effect, by tier and by the player, from the start.
@@ -598,7 +520,7 @@ layer.
 
 **Exit.** By gamepad alone, on the high tier at 3840 × 2160 and 240 Hz and on the Steam Deck: a HUD
 within 0.5 ms of GPU, a pause menu written in files within its own budget, two players each with their
-menu; the interface's share of the main thread that Stage 1's end set; no allocation at a frame once
+menu; the interface's share of the main thread, set as this stage opens; no allocation at a frame once
 steady; the power of each effect measured, at rest and in motion; the owner judges the menu beside the references. Games'
 interfaces on uwui's core are then confirmed, or not; an inventory and a dialogue come later, held to the
 same criteria.

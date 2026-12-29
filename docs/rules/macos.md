@@ -71,7 +71,7 @@ tested there](platforms.md), no more.
   AppKit's own title bar.
   ([ADR-0338](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md),
   [ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md))
-- **Pinching and rotating on the trackpad** come with touch and gestures, at uwui's first stage, on every system at once.
+- **Pinching and rotating on the trackpad** come with touch's gestures, [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left), on every system at once.
   ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md))
 - **An application's own commands join the menu bar** once uwui [declares actions](actions.md).
   ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md))

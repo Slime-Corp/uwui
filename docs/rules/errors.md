@@ -76,10 +76,8 @@ runs an application in windows of its own, does when a run fails.
 
 ## Not built yet
 
-- **How uwui's errors are written,** derived with `thiserror` or by hand, is set at
-  [M6d.10b](../plan/m6d.10b.md). Until then they are derived, but in `uwui-kdl`, which
-  depends on nothing; some others are written by hand: [known debt](../debt.md). `uwui-types`, which depends on nothing
-  either, will write its own by hand.
+- **uwui's errors are derived with `thiserror`,** which shows in no public type; those of a crate that depends on nothing, `uwui-kdl` and
+  `uwui-types`, are written by hand. Five others are too, until [1.1](../plan/1.01-types-that-grow.md).
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md),
   [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **A panic in a widget is caught by the host, never by uwui,** with uwui's first stage. The interface, a `Ui`, is then only

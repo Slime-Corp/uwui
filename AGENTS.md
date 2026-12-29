@@ -21,7 +21,7 @@ The code and its checks are the truth. Where a document and the code disagree, f
 plan, or what the owner asks; an idea outside it is written down, not done on the side.
 
 uwui was written in SlimeEngine's repository until 2026-12-28. A path `docs/adr/…` in a comment of the code names a decision kept in
-[that repository](https://github.com/Slime-Corp/SlimeEngine/tree/main/docs/adr): why, never what is in force. No new one is written.
+[that repository](https://github.com/Slime-Corp/SlimeEngine/tree/main/docs/adr): why, never what is in force. No new one is written; a comment that you touch gives the reason itself in the path's place.
 
 ## Commands
 
@@ -55,7 +55,7 @@ Traps:
 
 ## Code
 
-SlimeEngine's rules, shortened, until [M6d.10b](docs/plan/m6d.10b.md) decides uwui's own.
+These are uwui's own; SlimeEngine, where they began, changes its own apart.
 
 - Before a helper, a type or a pattern, search the workspace for one. One way to do a thing: unify two that you find, or report them.
 - An abstraction needs a gain today: reuse, or a dependency, an invariant or a test kept apart. Delete dead code and unused parameters. Nothing is stable before the 1.0.

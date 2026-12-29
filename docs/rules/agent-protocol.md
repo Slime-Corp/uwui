@@ -121,7 +121,7 @@ answers. The *carrier* owns the connection. Both ends of the session are in `uwu
 
 ## Not built yet
 
-- **A major and a minor version,** at uwui's first stage, with the connection of `uwui dev`, its development tool. An
+- **A major and a minor version,** [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left). An
   addition raises the minor, any other change the major. An older end ignores what it does not know; a newer one reads
   what is left out as its default, and asks nothing beyond the program's minor. A program serves one major of each
   family; a tool may speak several.
