@@ -49,7 +49,7 @@ pub use accesskit;
 use std::borrow::Cow;
 
 use accesskit::{
-    Action as AccessAction, ActionData, ActionRequest, HasPopup, Live, Node, NodeId,
+    Action as AccessAction, ActionData, ActionRequest, AriaCurrent, HasPopup, Live, Node, NodeId,
     Rect as AccessRect, Role as AccessRole, ScrollUnit, TextDirection, TextPosition, TextSelection,
     Toggled, TreeId, TreeInfo, TreeUpdate,
 };
@@ -415,6 +415,11 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
         Role::Tab | Role::ListBoxOption | Role::ListItem | Role::TreeItem
     ) {
         element.set_selected(meaning.state.selected);
+    }
+    // A button has no state of being chosen: the one among others that shows it, as a step of a
+    // history, is said to be the current one.
+    if meaning.role == Role::Button && meaning.state.selected {
+        element.set_aria_current(AriaCurrent::True);
     }
     if meaning.role == Role::RadioButton {
         element.set_toggled(if meaning.state.selected {
