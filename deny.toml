@@ -50,7 +50,7 @@ wildcards = "deny"
 allow-wildcard-paths = true
 deny = [
     # Its idle threads wake every 500 ms forever; 1.6.2's end.
-    { crate = "blocking@>=1.7.0", reason = "an idle thread of its pool wakes a program at rest; held at 1.6.2 (docs/debt.md)" },
+    { crate = "blocking:>=1.7.0", reason = "an idle thread of its pool wakes a program at rest; held at 1.6.2 (docs/debt.md)" },
 ]
 
 [sources]
