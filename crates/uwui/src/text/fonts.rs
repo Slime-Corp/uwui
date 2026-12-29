@@ -114,7 +114,7 @@ impl Reach {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum FontError {
-    /// The bytes hold no font that the engine reads: an OpenType or TrueType font, or a collection
+    /// The bytes hold no font that uwui reads: an OpenType or TrueType font, or a collection
     /// of them.
     #[error("the data holds no font: an OpenType or TrueType font, or a collection of them")]
     NoFont,
@@ -445,7 +445,7 @@ mod tests {
                 for glyph in 0..glyphs {
                     let (key, _) =
                         GlyphKey::at(FontId(0), u32::from(glyph), SIZE, 0.0, representation);
-                    let Some(image) = rasterizer.rasterize(&fonts, key) else {
+                    let Ok(Some(image)) = rasterizer.rasterize(&fonts, key, 1024) else {
                         continue;
                     };
                     drawn += 1;

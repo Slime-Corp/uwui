@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::io::Write;
+use std::io::{Read, Write};
 
 use uwui_agent::{CORE_VERSION, Family, FromProgram, Hello, Message, Named, ToolSession, encode};
 
@@ -7,6 +7,7 @@ use uwui_agent::interface;
 
 use super::*;
 use crate::families::testing::{Edit, Event, Reply, Request, Test, Time};
+use crate::last_answers::STILL;
 use crate::wire::{MAX_BYTES, MAX_LINE};
 
 type Listener = super::Listener<Test>;
@@ -1231,7 +1232,7 @@ fn a_request_and_its_cancel_wake_the_program_and_an_answer_after_a_close_is_drop
         locked(&connection.state).outbox.is_empty(),
         "nothing left to write"
     );
-    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+    assert_eq!(connection.bytes.unwritten.load(Ordering::Relaxed), 0);
 }
 
 #[test]
@@ -1597,7 +1598,7 @@ fn cancel_read_while_blocked(connection: &Connection, id: u64) {
             Instant::now() < until,
             "the cancel of {id} was not read: {} bytes unwritten, {} items to write, cancels \
              {:?}, the connection {}",
-            connection.unwritten.load(Ordering::Relaxed),
+            connection.bytes.unwritten.load(Ordering::Relaxed),
             state.outbox.len(),
             state.cancelled,
             if state.closed { "closed" } else { "open" },
@@ -2098,6 +2099,7 @@ fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
         &user.other(),
         listener.address(),
         &token.to_string(),
+        Duration::from_secs(10),
         &agent(),
         &client(),
         Test::families(),
@@ -2110,6 +2112,100 @@ fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
     );
     // The program never read a hello, which holds the token.
     assert_eq!(listener.shared.welcomed.load(Ordering::Relaxed), 0);
+}
+
+/// A tool thinks as long as it likes between two requests: neither side keeps the time that it gave
+/// the other to say hello.
+#[test]
+fn a_connection_idle_for_longer_than_a_hello_may_take_is_served_on() {
+    let (listener, token) = opened();
+    let (client, _) = Client::connect_for(
+        &crate::sys::user().expect("this process's user"),
+        listener.address(),
+        &token.to_string(),
+        HELLO_TIMEOUT,
+        &agent(),
+        &client(),
+        Test::families(),
+        Box::new(|_| {}),
+    )
+    .expect("welcomed");
+    // Well past it: on a loaded machine the program began to wait later than the tool did.
+    thread::sleep(HELLO_TIMEOUT + Duration::from_secs(1));
+    let pending = client.send(&Request::Pause).expect("sent");
+    taken(&listener).answer(Reply::Done);
+    pending.wait_for(Duration::from_secs(10)).expect("answered");
+}
+
+/// What a tool that left never read counts no more against the bound that all share.
+#[test]
+fn a_connection_closed_with_answers_unread_leaves_nothing_counted() {
+    let (listener, token) = opened();
+    let mut deaf = deaf(&listener, &token);
+    for id in 1..=3 {
+        deaf.write_all(&state_line(id)).expect("sent");
+    }
+    let payload = blocking();
+    // The third waits in the queue, past the bound of what a connection holds unwritten.
+    let held: Vec<_> = (0..3).map(|_| taken(&listener)).collect();
+    for incoming in held {
+        incoming.answer_with(Reply::Done, Arc::clone(&payload));
+    }
+    let shared = &listener.shared;
+    assert!(shared.unwritten.load(Ordering::Relaxed) > 2 * blocking().len() as u64);
+    deaf.shutdown();
+    drop(deaf);
+    eventually("nothing stays counted", || {
+        shared.unwritten.load(Ordering::Relaxed) == 0
+    });
+}
+
+/// The program remembers the last agents that left, no more of them than it serves at once.
+#[test]
+fn the_agents_that_left_are_remembered_up_to_a_bound() {
+    let listener = asking();
+    for number in 0..=MAX_WELCOMED {
+        let name = format!("agent {number}");
+        let (client, _) = let_in(&listener, &name, |session| {
+            Decision::AllowOnce(session, Level::Look)
+        });
+        drop(client);
+        eventually("it left", || {
+            assert!(listener.next().is_none());
+            locked(&listener.shared.left)
+                .back()
+                .is_some_and(|agent| agent.agent.name == name)
+        });
+    }
+    let left = locked(&listener.shared.left);
+    assert_eq!(left.len(), MAX_WELCOMED);
+    assert_eq!(left[0].agent.name, "agent 1", "the first one forgotten");
+}
+
+/// A program stopped in a terminal, or hung, whose system takes the connection still.
+#[cfg(unix)]
+#[test]
+fn a_program_that_never_welcomes_a_tool_is_given_up() {
+    let socket = std::env::temp_dir().join(format!("uwui-hung-{}", std::process::id()));
+    let _ = std::fs::remove_file(&socket);
+    let _hung = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
+    let address = socket.display().to_string().parse().expect("an address");
+    let given_up = Client::connect_for(
+        &crate::sys::user().expect("this process's user"),
+        &address,
+        &Token::generate().expect("random bits").to_string(),
+        Duration::from_millis(50),
+        &agent(),
+        &client(),
+        Test::families(),
+        Box::new(|_| {}),
+    );
+    let _ = std::fs::remove_file(&socket);
+    assert!(
+        matches!(&given_up, Err(ChannelError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock),
+        "{:?}",
+        given_up.err()
+    );
 }
 
 #[test]
@@ -2886,10 +2982,43 @@ fn a_listener_dropped_waits_for_its_last_answers_to_be_written() {
     let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
     taken(&listener).answer_with(Reply::Done, blocking());
     drop(listener);
-    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+    assert_eq!(connection.bytes.unwritten.load(Ordering::Relaxed), 0);
     let (reply, bytes) = pending.wait_for(Duration::from_secs(10)).expect("answered");
     assert_eq!(reply, Reply::Done);
     assert_eq!(bytes.len(), blocking().len());
+}
+
+/// A tool that reads slowly, as one on a loaded machine, still gets the whole of its last answer.
+#[test]
+fn a_listener_dropped_waits_while_a_slow_tool_reads_its_last_answer() {
+    let (listener, token) = opened();
+    let mut slow = deaf(&listener, &token);
+    slow.write_all(&state_line(1)).expect("sent");
+    taken(&listener).answer_with(Reply::Done, blocking());
+    let answer = blocking().len();
+    let read = std::thread::spawn(move || {
+        let mut piece = vec![0; 2 << 20];
+        let mut read = 0;
+        loop {
+            // Twice the wait for a tool that reads nothing, for the whole answer.
+            std::thread::sleep(STILL / 8);
+            let mut held = 0;
+            while held < piece.len() {
+                match slow.read(&mut piece[held..]) {
+                    Ok(0) | Err(_) => return read + held,
+                    Ok(count) => held += count,
+                }
+                if read + held > answer {
+                    return read + held;
+                }
+            }
+            read += held;
+        }
+    });
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    drop(listener);
+    assert_eq!(connection.bytes.unwritten.load(Ordering::Relaxed), 0);
+    assert!(read.join().expect("read") > answer);
 }
 
 /// Tools that read nothing hold up a program's end for one bounded wait, however many they are.
@@ -2908,8 +3037,8 @@ fn a_listener_dropped_leaves_tools_that_read_nothing() {
     let before = Instant::now();
     drop(listener);
     let took = before.elapsed();
-    assert!(took >= LAST_ANSWERS, "it waited: {took:?}");
-    assert!(took < LAST_ANSWERS * 8, "one wait for them all: {took:?}");
+    assert!(took >= STILL, "it waited: {took:?}");
+    assert!(took < STILL * 8, "one wait for them all: {took:?}");
     drop(deaf);
 }
 

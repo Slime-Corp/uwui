@@ -13,7 +13,7 @@ Which crate an application on uwui names, and how it starts. The *core* is the c
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
   [ADR-0270](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md))
 - **An application on uwui builds nothing of the engine's** renderer, world or editor, and the engine
-  [builds none of uwui's hosts](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/engine-host.md), nor the facade once it exists. `scripts/check.sh` checks both ways.
+  [builds none of uwui's hosts](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/engine-host.md), nor the facade once it exists. Each repository's `scripts/check.sh` checks its own half.
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
 
 ## Not built yet

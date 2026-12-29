@@ -38,7 +38,7 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **An agent's tool does not find an application in Apple's sandbox** ([ADR-0338](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0338-m6d7d-cut-in-four-uwuis-crates-tested-on-a-hosted-mac-the-channels-sockets-in-the-users-folder.md)).
   Such an application, as every one of the Mac App Store, gets from macOS a folder of caches of its own, where it listens and no tool looks; with a long identifier, the path leaves no room for a socket's name, and it does not listen.
   Read in Apple's sources of OS X 10.9, the last published, and not tried.
-  Followed at uwui's packaging for macOS.
+  Followed after the 1.0, with uwui's packaging for macOS.
 - **An application on uwui alone gives agents no capture, and no tool starts one** ([ADR-0336](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md)).
   `uwui-desktop` answers the interface's family but `interface/capture_element`, which it refuses: it has no path that reads its window's image back from the GPU.
   An agent reaches such an application once the person started it and turned listening on; no tool starts one with a token, as SlimeEngine's `slime-mcp` starts a game.
@@ -55,21 +55,21 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **`uwui-agent-channel` writes its files and reads their version itself** ([ADR-0333](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md)).
   Its grants' documents are written whole by a writer of its own, the third beside SlimeEngine's `slime-files`' and `uwui-desktop`'s crash directory's, and their `version` node read by a reader of its own, the second beside `uwui`'s: it may depend on no crate of SlimeEngine's nor on `uwui`.
   Its writer syncs the file and, on Unix, its folder, and locks the document while it reads it again and writes it; it keeps no backup, which `slime-files` does not either for such small state.
-  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), where one small crate writes and reads such files for the others.
+  uwui's desktop host writes again what SlimeEngine's files and signals do, one copy under each licence: its crash directory finds the user's state directory, writes the tally beside and renames it, and holds its marker by a lock (`crates/uwui-desktop/src/crash.rs`), as `slime-files` does; its second termination signal follows SlimeEngine's `crates/slime-app/src/signal.rs` (`crates/uwui-windowing/src/wake.rs`).
+  Its tally's write does not sync its directory, which `slime-files` does: a power cut just after may leave one run uncounted.
+  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), where one small crate writes and reads such files for the others; the engine takes it as it stands on uwui's host.
 - **`scripts/host-cost.py` still runs in a headless sway** ([ADR-0337](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0337-yuna-in-westons-place.md)).
   It moves to Yuna at its next measure, against a new baseline: no figure compares across compositors.
   SlimeEngine's debt holds the three other measures, of its own programs, whose baselines in Yuna are not taken.
+  Followed by [N1](PLAN.md#beside-it), which measures again on the present machine.
 - **No compositor of the series lacks the protocols that Weston lacked** ([ADR-0337](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0337-yuna-in-westons-place.md)).
   Weston gave integer scales alone, `CLOCK_MONOTONIC_RAW` as its presentation's clock, and neither `wp_cursor_shape_v1` nor `xdg_activation_v1`.
   An image drawn at an integer scale, and a time of that clock placed on the host's, are tested in `uwui-windowing` without a compositor.
   Nothing tests the scale read from the outputs that a window lies on, where the compositor prefers none for its surface, nor the desktop host's start where either protocol is missing.
   Followed when a compositor of the series lacks one of them, or a person's report names one that does.
 - **The code's comments, its public documentation among them, name decisions by a path that this repository does not have**, `docs/adr/…`.
-  They are SlimeEngine's files, where uwui was written: some 700 comments, left as they were so that each file moved is the same to the byte. [`AGENTS.md`](../AGENTS.md) says where to read them.
+  They are SlimeEngine's files, where uwui was written: some 500 comments, left as they were so that each file moved is the same to the byte. [`AGENTS.md`](../AGENTS.md) says where to read them.
   A reader of uwui's rustdoc finds no such file. The reason itself takes the path's place wherever a comment is touched; what is left in a public item goes at [1.33](plan/1.33-stage-ends.md).
-- **`uwui-windowing`'s X11 test is linted by no one**.
-  It is declared `test = false`, which `--all-targets` leaves out, and SlimeEngine's `scripts/check.sh`, which linted uwui until the move, named the others of its kind but not this one: clippy finds 66 faults there, nearly all an `unwrap`, which the workspace's lints refuse.
-  Found at M6d.7c3a; it compiles and runs in the series' column of X11. Followed by its own change: the faults fixed, then the test named in `scripts/check.sh`.
 - **A test of the channel's subscriptions fails on Windows now and then** ([ADR-0254](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md)).
   `a_subscription_cancelled_before_its_answer_is_answered_so_and_starts_nothing`, `slime-channel`'s until M6d.9a3a2b and `uwui-agent-channel`'s since, failed twice in a row on `feeb792`, then passed on `e3ba654`, the same binary passing on `b1bd343`: the cancel of a subscription was not seen in ten seconds.
   The test sees the cancel only while the connection's writer, blocked by an answer of 32 MiB that the tool does not read, has not taken the subscription; if the system lets the writer write it whole, the writer takes the subscription at once, and the cancel is gone before the test looks. Not confirmed.
@@ -85,7 +85,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   uwui writes no words of its own to a person but those that the program gives it; followed at [1.24](plan/1.24-palette-notices-prompt.md), with its own texts.
 - **Nothing checks that an action's name never comes back for another** ([ADR-0382](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0382-the-declared-action-its-names-text-and-typed-parameters-asked-of-the-person-by-default.md)).
   `Actions::new` sees one version's set alone; a record of the names that a program gave, held by a test, would.
-  Followed at [M6d.12](https://github.com/Slime-Corp/SlimeEngine/blob/75ac7667f1082859fe998850ee66ac4ac7f4e71a/docs/plan/m6d.12.md): no name is promised before a first stable version.
+  Followed at [1.32](plan/1.32-reference-for-agents.md), which writes the reference that agents read: no name is promised before a first stable version.
 - **The core for agents writes a float that is not finite as `null`** ([ADR-0246](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0246-one-core-for-agents-cut-in-five-a-session-without-input-or-output.md)).
   JSON holds no other; a family's float reads `null` as a fault, so such a float is refused where it is read, not where it is written, and a family holds no optional float, which would read it as none (`uwui_agent::write`).
   Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), whose carrier of the core writes its messages.
@@ -104,7 +104,7 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **Part of the core's messages is described by hand** ([ADR-0308](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md)).
   The envelope, written by two private types, and the replies to `subscribe` and `unsubscribe` are lines that the core's test writes by hand; the parameters of `subscribe`, typed for their description, are still read by hand, to say what is wrong with each name.
   A change of them escapes the test, which a review catches; so does a field read or written by a function of its own, which `schemars` describes as its type says.
-  Followed at the milestone of `uwui dev`'s carrier, which adds the minor to the descriptions ([ADR-0278](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0278-families-versioned-by-major-and-minor-tools-speaking-several-majors.md)).
+  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), with `uwui dev`'s carrier, which adds the minor to the descriptions ([ADR-0278](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0278-families-versioned-by-major-and-minor-tools-speaking-several-majors.md)).
 - **The process's number that binds the cursors has no randomness on the web** ([ADR-0260](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md)).
   `uwui-agent-channel` draws it with `getrandom`, falling back on `std`'s hashing keys, which are not random on `wasm32-unknown-unknown`.
   Followed at the web's carrier, which draws it from its host.
@@ -126,7 +126,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   A dead key that Windows keeps across a change of the focus or of the layout gives the next key's press its character, and Space after it the dead key's, which Windows types: it keeps it from one window of the program to another, and spends it in another program's (seen on 2026-12-25). While AltGr is held, Windows' state does not tell the person's own left Control from the one that AltGr adds: it is told released.
   The layout's table, 2,048 calls of `ToUnicodeEx`, is built as the window opens and again at each change of layout; its cost at the start is not measured.
   A pen that Windows cancels, or whose capture another window takes, lets the mouse leave without its release: uwui gives up a mouse's press only at its next press, so that a drag that the pen began follows the mouse until then. A move of the mouse that Windows makes of touch without its signature, which another framework's report describes, reaches the host as the mouse's. Each point's time is the performance counter's, the host's own clock, but given as anchored: `uwui::time` has no source yet for a clock that the host knows.
-  Its frames start on the signal, not just in time, unless `UWUI_JUST_IN_TIME=1` asks it, since M6d.7c3b ([ADR-0341](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)): the gain, input to shown and the frames missed, was measured on no graphics card, as the hosted machines have none, so that the default waits. `scripts/windows-host-times.ps1` makes the measure in about two minutes, in the virtual machine that the owner may give the graphics card, or on any Windows PC that has one ([checks by hand](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/checks-by-hand.md)); its result decides the default, in an ADR.
+  Its frames start on the signal, not just in time, unless `UWUI_JUST_IN_TIME=1` asks it, since M6d.7c3b ([ADR-0341](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md)): the gain, input to shown and the frames missed, was measured on no graphics card, as the hosted machines have none, so that the default waits. `scripts/windows-host-times.ps1` makes the measure in about two minutes, in the virtual machine that the owner may give the graphics card, or on any Windows PC that has one ([checks by hand](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/checks-by-hand.md)); its result decides the default, on the page of rules.
   No frame drawn just in time was seen on Windows: WARP's last longer than half a period, which keeps them on the signal, so that the rule of the miss runs on a model alone (`pacing`'s tests), and nothing tests that the variable, and the period that DXGI's refreshes tell, reach the pacing: without either, frames would stay on the signal. When an image showed is read on `windows-2022` in CI, whose GitHub image will one day go, where DXGI tells it: `windows-2025` gives no time. What a real driver tells is not seen: several displays, which Microsoft calls unreliable, a variable refresh, a window on a plane of its own, and Hardware Flip Queue, which may need a `DwmFlush` that the host does not make. The last image shown alone is told: one followed by another before a reading is left out of the trace.
   A window covered whole by others holds its frames since M6d.7c4, computed from Windows' events and the windows' rectangles by a rule that cannot see everything. A window seen through a translucent window that Windows describes as opaque, drawn through DirectComposition with alpha or with a redirection bitmap's alpha, is held while seen, as through Windows Terminal at an opacity (seen on 2026-12-25), which ADR-0322 names as a reason to reconsider its rule; so is one that another program captures (a screen's sharing, a recording) while it is covered, which no API tells. `UWUI_COVERED_DRAWS=1` keeps such a window drawing; the application's own choice, with a game that must go on while hidden, waits for [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left). A borderless window that fills its display, in the foreground, covers: a surface of the shell's or an overlay of that shape whose class the rule does not know would hold a window seen through it; the classes of Alt+Tab, the tasks' view, the taskbar's previews and Snap Assist were read on Windows Server 2025, whose shell is Windows 11's; those of Windows 10's shell come from Chromium's source, and Game Bar, which the server lacks, was not seen. An event that Windows does not tell, as a cover made translucent, is found by the walks made while the window is held, seconds later; a window that comes over the one followed without an event that the hooks hear keeps it drawing. Windows' moves are heard for a bounded number of processes. Windows gives a layered window a region of many rectangles, as CI's runner shows: an opaque layered window covers nothing, as in Chromium. The watch, and its hooks, end as the host waits without a frame asked and without a deadline soon: an application whose frames come further apart than that, on a timer, is never held, and each of its frames walks the windows anew. A click's end anywhere, which ends a capture, walks the windows while the host draws, as Chromium does for the taskbar's list of buttons, which ends one. The walk's cost among many windows is not measured; CI's runner has few. CI covers the example with a window of the test's own, opaque, partly, translucent, hidden, shown and closed, and previews it by Alt+Tab, on one display; the taskbar's previews, the tasks' view, a window at a scale of 150 %, and a window and a browser that fill the display without borders were seen once on a hosted machine; several displays are checked by hand. One cover's thread follows every window of the run since M6d.7e1b, the program's own among those that cover, their events told by their procedures ([ADR-0325](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)): a window that the program makes outside the layer, as a system's dialog, is walked but its events, which the hooks skip as the program's own, are not heard, so that its move is found by the walks made while a window is held. A window minimized, cloaked, its session locked or its display off holds its frames since M6d.7c3a; CI posts the lock's message and has the example cloak its own window; a cloak by the shell, on another virtual desktop, a session really locked or disconnected and a display off were seen once on hosted machines, the frames stopping and coming back each time. One cloak's hook serves every window of the run. A registration that Windows refuses leaves its reason unheard, with a warning: the session's lock, which may fail early in a log-on, is not tried again. A window that opens in a session already locked is held where another window of the run was told the lock; else it is not held until the session changes: Windows tells the lock's changes alone. The cloak's hook follows the program's own windows, so that other programs' cloaks wake nothing.
   Windows' notice of a resume turns the loop at once since M6d.7c3a; CI posts the suspend's and the resume's notices. Whether the clocks part on Modern Standby, and whether Windows tells the suspend there before it freezes the program, are not known: the time since the suspend's notice may then be short of the time frozen. A real sleep and hibernation are checked by hand.
@@ -172,7 +172,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   What uwui draws is tested without a compositor (`uwui-render`'s `drawing` test). Followed by Yuna, asked for an option of tests that leaves the frame to the program.
   A tiled side has no margin, so no edge: a tiled window is resized from its shared side by the compositor's own means alone, where libadwaita keeps a transparent margin there.
   A floating panel's place is kept in the target's pixels, its margins included: it moves by the margins against the content as the window is maximized or restored.
-  The minimal tier's machine keeps the shadow, unmeasured; what the compositor pays to blend the margins, and the power, are unmeasured: they need a compositor on a real display, the owner's machine, out of service since 2026-12-12, then GNOME's by hand ([`checks-by-hand.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/checks-by-hand.md)).
+  The minimal tier's machine keeps the shadow, unmeasured; what the compositor pays to blend the margins, and the power, are unmeasured: they need a compositor on a real display, the owner's present machine, then GNOME's by hand ([`checks-by-hand.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/checks-by-hand.md)).
   The opaque region spares the compositor the window's inside.
   On Windows, uwui's bar lies within Windows' own frame ([ADR-0334](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)). A finger held on the button of maximizing is told to uwui alone: whether Windows would show Snap Layouts to it is not looked into, and the pen's and a finger's contact there are checked through injected ones alone. Snap Layouts are seen on CI's Windows Server 2025 alone, whose shell is Windows 11's: Windows 11 itself is unchecked. macOS's bar comes in uwui's layout at [M6d.7d4](plan/m6d.7d4.md).
   Windows 10's top, without DWM's visible border, is unchecked: CI's runner is Windows Server 2025, whose shell is Windows 11's.
@@ -219,7 +219,7 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **That uwui's desktop host lets go of a window's surface in `Handler::closing` is checked by the runs alone** ([ADR-0302](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0302-m6d7a2b-cut-in-three-the-platform-layer-runs-the-loop-waylands-mouse-and-touch.md), [ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The host's surface stands on the layer's raw handles. The layer's side is tested: every layer runs through `crates/uwui-windowing/src/running.rs`, whose tests on a fake platform find each window told closing before it is destroyed, those that the host closes during the run and those left as it ends, and the handler dropped before the windows, a panic's unwinding included.
   The host's side, a window's surface dropped in `closing` and the device with the last (`crates/uwui-desktop/src/host.rs`), fails no unit test if it changes: no test drives the host on a fake platform, whose windows the layer keeps private. The `rest` test that closes a window while another goes on runs it in each compositor of the series and under Xvfb, without telling the order apart.
-  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), if a host on a fake layer is wanted.
+  Followed at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones), whose test host stands on a fake layer.
 - **The cursor over a button was twice not the arrow on CI's Windows runner** ([ADR-0329](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md)).
   On 2026-12-14, on a slow runner, `the_application_rests_wakes_for_the_mouse_and_closes_when_asked`
   (`crates/uwui-desktop/tests/windows.rs`) found another cursor than the arrow over *Add* for 2 s,
@@ -236,19 +236,12 @@ names again first, since one of them may have settled it. Once answered, it goes
   arrow within 0.7 s, never that one. Another program that starts on the runner may show it, over any
   window; not confirmed. If it comes again, the test may wait for that cursor to end, the owner's
   choice, as it waits longer.
-- **A test of a covered window fails where another program's window lies above its own**
-  (`crates/uwui-windowing/src/windows/cover.rs`).
-  `a_window_under_a_topmost_one_of_its_size_is_covered` expects its window seen once its own cover
-  moved away: run after the `windows` tests of `uwui-desktop`, on a hosted machine on 2026-12-25, a
-  window of the runner's covered it. CI runs it before them, and this crate's tests one at a time: at once,
-  a window of another test may cover it, and two runs of three failed so on 2026-12-28. To fix with the next change there: the
-  test's walk kept to the test's windows.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, up to three times if a screen reader reads it, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.
   A window whose surface cannot be made, as one on a display that the device's GPU does not draw, ends the run, as a surface lost past its budget does.
   On Windows, the windows share the host's one deadline: a window at rest stays watched by the cover's thread, its hooks alive, while another window's timer comes within a second. A later window opens beside the window in use, on its display; several displays, of different rates and scales, are checked by hand ([ADR-0325](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md)).
-  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), whose hosts hold many windows, and at [the audit of SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/75ac7667f1082859fe998850ee66ac4ac7f4e71a/docs/plan/m6d.12.md) for the figures.
+  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), whose hosts hold many windows, the figures with them.
 - **On X11, a window covered whole keeps drawing under a compositing manager** ([ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)).
   Such a window holds its frames once the system says so; under a compositing manager, Xwayland included, the X server reports every window visible, and the window keeps drawing.
   uwui's layer reads that same notice, `VisibilityNotify` (`crates/uwui-windowing/src/x11/mod.rs`). SlimeEngine's debt holds what its own host does.
@@ -319,7 +312,9 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **uwui's desktop host woke once on Windows while it should rest** (`the_application_draws_again_after_its_device_and_its_surface_are_lost`, `crates/uwui-desktop/tests/windows.rs`).
   On GitHub's machine, on 2026-12-28, the main thread ran for 2.6 million cycles, about a millisecond, in the 10 s watched after the start, and drew nothing; the five other runs read, the same code among them, rested.
   It came back the same day, in the third run of this repository's CI, after `the_application_draws_while_the_person_resizes_its_window_down_to_its_smallest`: 2.2 million cycles of the main thread, nothing drawn.
-  Not explained: the trace names no input nor frame. To do, now that it came back: the messages that the window took meanwhile, traced, tell which.
+  Twice more on 2026-12-29. The test now tells the messages that the windows took meanwhile, and they name the cause: `WM_NCHITTEST`, `WM_SETCURSOR` and `WM_MOUSEMOVE`, twice in the 10 s, for a mouse that nobody moved.
+  Windows makes them itself, as when windows elsewhere come or go; the program can neither refuse them nor sleep through them, and it draws nothing for them.
+  The test still fails on them. To do, a decision of the owner's: to watch again there, a few times at most, as where the system's pool lets its idle threads go ([when the host draws](rules/frames.md#at-rest)).
 - **No blank window is free of uwui** since `uwui-blank-winit` left with wgpu ([ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md)).
   uwui's lead is judged on what each program costs above a window that only clears and presents ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); `uwui-desktop`'s example `blank` holds uwui's device and renderer, whose cost would not count.
   To write, by the system's own calls, before uwui's programs are next measured beside their rivals.
@@ -327,27 +322,31 @@ names again first, since one of them may have settled it. Once answered, it goes
   ADR-0245 takes the difference there on the wall time of a loop that the GPU bounds; SlimeEngine's benchmarks `render.canvas` and `ui.draw.menu`, which judge it, give what the interface adds only from timestamps, and on OpenGL ES nothing but its passes' count.
   Their frames with and without the interface alternate in blocks of three, the times of a block's second frame kept, rather than frame by frame as ADR-0245 writes: a frame's times come back at the next frame, so that a block reports a frame of its own kind.
   Followed at the web's trial, which measures on devices without timestamps ([`stage-6d.md`](https://github.com/Slime-Corp/SlimeEngine/blob/21a3c678541b01d74cd614354d939970b984b0a2/docs/stage-6d.md#stage-6d--uwui-leaves-the-engine)).
-- **uwui writes five of its errors by hand** ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md)), where `uwui-render` and uwui's others derive them with `thiserror`.
-  They are `DocumentError` and `DocumentErrors` in `document.rs`, `ReadError` and `WriteError` in `dock/document.rs`, and `TokenError` in `theme/token.rs`.
+- **uwui writes eleven of its errors by hand** ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md)), where `uwui-render` and uwui's others derive them with `thiserror`.
+  Five are in `uwui`: `DocumentError` and `DocumentErrors` in `document.rs`, `ReadError` and `WriteError` in `dock/document.rs`, and `TokenError` in `theme/token.rs`.
   Four could be derived; `DocumentErrors` could not, its message walking a list.
   A document of a later version is told two ways: a dock's layout by `ReadError::Later`, a theme, a style sheet or a table of shortcuts by `DocumentError::later`, a field of a struct not `#[non_exhaustive]` ([ADR-0286](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0286-every-document-of-uwui-versioned-as-dock-layouts-are.md)).
-  uwui's desktop host and its platform layer write theirs by hand too, each over a `String`: `HostError` and `GpuError` in `uwui-desktop`, `Error` in `uwui-windowing`.
+  uwui's desktop host and its platform layer write theirs by hand too: `HostError`, `GpuError` and `StartError` in `uwui-desktop`, `Error` and `KeyboardError` in `uwui-windowing`; and `uwui-mcp` writes `Taken`.
   `uwui-kdl` writes its own by hand on purpose: it depends on nothing ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
   [The rule](rules/errors.md) is set; followed at [1.1](plan/1.01-types-that-grow.md).
 - **The interface's images are textures that the program gives** for the keys of its display list ([ADR-0139](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0139-text-drawn-and-the-display-list.md)).
   SlimeEngine's cooked images, which its asset cache holds, come with their first user, [M6c.7](https://github.com/Slime-Corp/SlimeEngine/blob/75ac7667f1082859fe998850ee66ac4ac7f4e71a/docs/plan/m6c.7.md)'s asset browser.
   A draw that asks for more glyphs than the atlas's budget holds leaves some out; a glyph larger than a page is never drawn.
   A draw that meets glyphs no draw has asked for rasterizes them on the thread that draws: a few milliseconds for a menu's first draw ([`measurements.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md), M6b.3b).
+  uwui's desktop host takes none from a program: it gives `uwui-render` none, and its `App` has no way to give one.
+  When it takes them, a program gives each with its source, a file or its encoded bytes, which the host decodes and makes again after a lost device, the program told nothing ([ADR-0305](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md)).
+  Followed at [Stage 4](ROADMAP.md#stage-4-pluto-on-the-desktop).
 - **The interface's text has one style per text** ([ADR-0136](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0136-the-interfaces-text.md)): spans of several styles in one text come with their first user.
   An italic or a weight that a family lacks is drawn with its closest face, its slant or boldness not made up.
   A face whose colors are only of `COLR`'s second version, as some emoji fonts of systems, draws no color: swash draws the first version alone.
   A word wider than its box, on a line before the last one shown, overflows the box rather than being cut.
   The cache's memory is an estimate fitted once to a measurement, of texts not cut.
   Fonts registered are never let go.
+  Followed at [Stage 4](ROADMAP.md#stage-4-pluto-on-the-desktop), whose texts have several styles.
 - **The system's list of fonts is read on the caller's thread, as a program starts** (`Fonts::with_system_fonts`, [ADR-0133](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0133-font-files-under-the-open-font-license.md)).
   fontconfig's list took some 55 to 75 ms on a Ryzen 7 5800X, measured once in a release build; the first text in a writing system found that way, some 4 ms more.
   Reading the list in the background, or at the first character that no font registered has, would take it off the start.
-  SlimeEngine follows it for its editor's start.
+  Followed at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones), with its fonts.
 - **uwui's budgets are checked by hand, or not measured yet** ([ADR-0175](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0175-the-quality-bar.md)).
   CI keeps the benchmarks' counters ([ADR-0186](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0186-counters-and-ratios-in-ci.md)), on Linux only; every time is measured by hand.
   Starts and input to present are measured on the owner's machine only, their times absolute, in a headless compositor: a person's path through the desktop's compositor and display is not measured ([ADR-0189](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0189-first-measures-of-time.md)).
@@ -366,6 +365,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   A text in a root laid out from right to left keeps its own direction: a Latin paragraph starts at its box's left.
   No element is placed out of its parent's flow but in a layer of its own ([ADR-0150](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0150-layers.md)).
   The marks of what changed hold an element's style, layout, paint and meaning ([ADR-0146](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0146-screen-readers.md)).
+  Followed at [1.26](plan/1.26-visit-what-changed.md), then [1.27](plan/1.27-fades-and-scroll-apart.md) and [1.28](plan/1.28-items-kept.md).
 - **Input and focus** ([ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md)).
   Only buttons, fields and widgets hold the focus; only buttons and widgets are pressed; boxes that scroll and lists scroll with the wheel.
   A press on what the interface draws is taken whether or not it does anything, from what its last frame drew: a game's interface that lets presses through draws nothing where they fall, and the wheel with it.
@@ -384,9 +384,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   It lays its text out one caret's width within its content box, so that the caret shows at either end.
   It does not scroll up and down: a text taller than its box is cut above and below.
   Escape in a field leaves the focus, which commits what the user typed rather than giving back what it held.
-  Each edit lays the field's whole text out again, at a cost that grows with its length: about 1.1 ms for 4,000 bytes on the high tier, so about a quarter of a second for each keystroke in a field of 1 MB.
+  Each edit lays the field's whole text out again, at a cost that grows with its length: about 1.1 ms for 4,000 bytes on the high tier, a third to three quarters of a second for each letter typed in an area of 1 MB, and past two seconds at 4 MB, on a loaded machine.
   A field undoes up to 100 edits, each a whole copy of its text, and forgets them when the program gives it another text.
-  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again; not measured.
+  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again. Measured at the audit of 2026-12-29: a paste of 4 MB in an area takes 1.6 s and 1.4 GB, and one of 16 MB, which the clipboard accepts, passes 3 GB at the first letter typed after it.
   Followed at [1.13](plan/1.13-long-texts.md), the layout by paragraph and a large layout outside the cache's budget, then at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
   A field of numbers has no bounds, and reads a full stop alone as its decimal mark, whatever the user's language.
   A field of numbers without a prefix is dragged only while it does not hold the focus.
@@ -407,6 +407,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   Two panels are two, of no least size, and a third child is folded; [M6c.8](https://github.com/Slime-Corp/SlimeEngine/blob/75ac7667f1082859fe998850ee66ac4ac7f4e71a/docs/plan/m6c.8.md) gives panels a least size.
   Scroll bars show over the content as long as it does not fit, and have no arrows.
   Whether a section is open, which tab is chosen and where a handle stands are the interface's alone: they tell the program nothing, and an element that a builder removes forgets them.
+  Followed at [1.21](plan/1.21-simple-controls.md) and [1.22](plan/1.22-tabs-and-splits.md).
 - **The look's foundations** ([ADR-0149](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0149-the-looks-foundations.md)).
   The color functions are four, and work on whole colors, not on their lightness, chroma or hue alone.
   Transitions move colors, opacity and a section's height, not sizes, places nor what a layout gives.
@@ -441,6 +442,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   A question over a field of 4,000 bytes whose long word follows text of two directions costs about 0.2 ms, ten times as much as over one direction, the character at a point included; the cause, found neither in uwui nor yet in parley, is not known ([`measurements.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d5c2-the-clipboard-and-the-hosts-questions)).
   Followed by a layer's own target with its reader; the pen, inertial scrolling and the hosts of Android and the web, which read the rest.
   SlimeEngine's debt holds the moves of a frame that its host gives as one.
+  Followed at [1.19](plan/1.19-layers.md).
 - **Starting many transitions at once looks each one up in the list of those under way** ([ADR-0232](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md)).
   `Ui`'s styling and a section's reveal search the list of transitions under way before adding an element to it: a change of look that starts a transition on each of the 12,487 elements of SlimeEngine's editor makes about 78 million comparisons, inside the frame of the change that `ui.tree.look` times.
   Its share of that frame is not measured; found by M6d.5c3b's closing review, outside its change.
@@ -488,8 +490,10 @@ names again first, since one of them may have settled it. Once answered, it goes
   Two presses of an arrow on a splitter before the dock is built again move it once.
   A window smaller than its regions' least sizes cuts them off.
   `uwui` splits a box two ways: two panels and their handle, the share the interface's; and splitters, the shares the program's; the first is to be built on the second.
+  Followed at [1.22](plan/1.22-tabs-and-splits.md) and [1.23](plan/1.23-docks-and-the-bar.md).
 - **A label cannot be cut to one line** ([ADR-0163](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0163-placing-prefabs-and-the-history-panel.md)): a long name wraps.
   A list that builds only the rows in view, whose rows have one height, waits for it: SlimeEngine's history panel builds them all.
+  The text itself can be, with an ellipsis (`TextBounds::line`): no style asks for it. Followed at [1.13](plan/1.13-long-texts.md).
 - **What agents see** ([ADR-0143](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0143-what-agents-see-of-the-interface.md)).
   A tool reads an interface from its last frame; a list of its elements walks the tree by pages, each within its share of a frame ([ADR-0260](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md)).
   A list's rows named by number keep their ids while their content shifts: a list read by pages while rows come and go may skip or double one, as the hierarchy of SlimeEngine's editor; so may siblings that change their order between pages, one moved to another parent, and the element where a page ended removed with the sibling that followed it ([ADR-0263](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0263-the-cursor-of-elements-anchored-on-its-next-sibling-what-a-list-may-skip-the-slots-read.md)).
@@ -514,12 +518,11 @@ names again first, since one of them may have settled it. Once answered, it goes
   Screen readers scroll by an item or by what shows, not to an offset.
   A host that gives `uwui-accesskit`'s tree another interface leaves the window's reader in the one it left, which keeps it until it goes, of 64 at most ([ADR-0262](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0262-uwui-accesskits-api-one-tree-per-window-the-hosts-node-made-when-needed.md)).
   `deny.toml` ignores three advisories of unmaintained crates that the adapter on Linux brings through zbus 5, zvariant, zbus_names and zvariant_derive, which zbus 6 holds: they go once AccessKit's adapter moves to zbus 6.
-  It also ignores a vulnerability of zbus 5, [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724), which zbus corrects in 6.9.0 alone: another program of the person's session can cut an application off from its screen readers until it runs again, and do nothing more. It goes the same way, or once zbus corrects its version 5 too, [asked on 2026-12-27](https://github.com/z-galaxy/zbus/issues/2264); each release looks at it again.
   Of AccessKit's adapters, in uwui's desktop host, each to be looked at again at AccessKit's next release:
   AT-SPI turned off then on within a few milliseconds is seen as one change: the program comes back on the bus without its windows, until it is turned off again.
   AT-SPI hears neither that a section opens or folds nor what a list to choose from holds ([its issue 824](https://github.com/AccessKit/accesskit/issues/824)); on Linux, a program is named after its executable's file; one object stays on the bus for each window closed while it is read.
   Its queue to AT-SPI has no bound; its thread ends with the bus, and nothing is read again until the program restarts; the text of a field is compared whole at each change.
-  Where Windows refuses an event, AccessKit panics ([912](https://github.com/AccessKit/accesskit/issues/912)): uwui's layer catches it, and the change is not announced, the panic's backtrace captured each time at a cost not measured.
+  Where Windows refuses an event, AccessKit panics ([912](https://github.com/AccessKit/accesskit/issues/912), corrected since, for its next release): uwui's layer catches it, and the change is not announced, the panic's backtrace captured each time at a cost not measured.
   A client of UI Automation that asks an element's box as its window is destroyed can end the program.
   Once a window was read there, a worker of Windows' own thread pool runs for some 30 µs now and then, though the program rests: the test lets it.
   On uwui's desktop host, the end of a motion longer than some 200 ms, in a hidden window, is told at the next ask; while a window's surface is given up, what changes waits.
@@ -541,7 +544,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   CI's Mac runs their tests, which press no key of a window; followed by the owner's check on macOS ([`checks-by-hand.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/checks-by-hand.md)).
 - **A build for the web holds the paths of the machine that built it.**
   The probe's module, that of the item on the package's budget, holds some 160 absolute paths, of `cargo`'s registry under the home folder and of the repository, where a panic's place is written: a package for the web built on a person's machine would publish their user name.
-  Nothing remaps them (`--remap-path-prefix`); followed at uwui's packaging for the web, before a package is published.
+  The `shipping` profile's `trim-paths` now takes them out of what it builds; the probe's module, built with `release`, was not built again with it: checked at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web), before a package is published: the maker's own path would go out with it.
 - **Style sheets and themes** ([ADR-0141](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0141-style-sheets-and-themes.md), [ADR-0229](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0229-styles-typed-as-declarations.md), [ADR-0231](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0231-an-elements-own-style-written-in-code.md)).
   A token has no kind of text, though a theme gives texts in a group of their own and a sheet's field of text names them: code gets no token of text until something reads one ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
   A token names a colour, a length, a duration or a number alone: no shadow, easing nor font, and a shadow written in code stays under high contrast; followed at [1.30](plan/1.30-uwuis-look.md).
@@ -573,6 +576,37 @@ names again first, since one of them may have settled it. Once answered, it goes
   `uwui-desktop`'s `rest` test finds its example in its nearest ancestor that holds one: with `build.build-dir` set outside the target directory, it finds none and fails.
   Asking cargo for the example's path, as SlimeEngine's `scripts/canvas-cost.sh` does, would settle it, once cargo inside `cargo test` is shown not to wait on the build directory's lock.
   SlimeEngine's debt holds another such reading, its editor's.
+
+## Left by the audit that closed Stage 6d
+
+Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its exact lines, then left to the milestone that writes the part again.
+
+- **The palette tells a screen reader neither the command chosen nor how many it found.**
+  The focus stays in its field, and nothing names the row chosen as the active one: Enter runs a command that was never said. Followed at [1.24](plan/1.24-palette-notices-prompt.md).
+- **In a long list, the keys reach only the rows built.**
+  Down or Tab on the last row that shows leaves the list, and Page Down and End do nothing. A reader is told neither how many rows there are nor the place of one.
+  Followed at [1.17](plan/1.17-one-list.md).
+- **What scrolls and holds nothing to focus cannot be read with the keyboard:** the end of the sheet of shortcuts, a long proposal, a console.
+  No key scrolls a box. A box that scrolls and holds nothing to focus should take the focus itself. Followed at [1.17](plan/1.17-one-list.md).
+- **F6, a program or a screen reader can give the focus to an element scrolled out of sight.**
+  Only Tab and the arrows bring it into view (`move_focus`, `crates/uwui/src/tree/interact.rs`). Followed at [1.17](plan/1.17-one-list.md).
+- **Once the element in focus goes or is disabled, Tab starts again from the window's first element.** Followed at [1.19](plan/1.19-layers.md).
+- **A notice leaves while the keyboard is on its button,** where the pointer's rest holds it. Followed at [1.24](plan/1.24-palette-notices-prompt.md).
+- **A button that opens a menu is not told as one,** nor whether the menu is open. Followed at [1.19](plan/1.19-layers.md).
+- **The colour picker's square and strips are told as sliders without a range,** which a reader's *increase* does not move. Followed at [1.21](plan/1.21-simple-controls.md).
+- **A list of a million rows loses its precision.**
+  Its scroll and its rows' places are `f32`: at a million rows and a scale of 1.5, a slow touchpad cannot leave the end; at ten million, rows overlap.
+  Followed at [1.17](plan/1.17-one-list.md): the scroll held as a row and an offset within it.
+- **A deep tree of elements ends the program.**
+  taffy lays out by recursion: on a stack of 1 MiB, Windows' own, some 200 levels pass and 300 overflow it. No depth is refused, and no error told.
+  Followed at [1.26](plan/1.26-visit-what-changed.md).
+- **A damaged color bitmap of a font can ask for gigabytes.**
+  An outline too large is refused before it is filled, but swash does not say a bitmap's size before it decodes it. skrifa, which swash brings already, says it: naming it as a dependency
+  waits for the owner.
+- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. Followed at [1.13](plan/1.13-long-texts.md).
+- **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
+- **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.
+  To cut into its phases before it grows: what the windows told, the person's input, the agents, the step, the frames.
 
 ## Left by the review of the architecture before M6d.10
 
@@ -614,8 +648,6 @@ How SlimeEngine follows uwui is [ADR-0276](https://github.com/Slime-Corp/SlimeEn
   macOS may slow a display of 120 Hz while a list scrolls at a steady speed, as it does for others whose frames are light: no hosted Mac has such a display. Checked by hand.
   On macOS 26, AppKit kept one closed window of forty, its images with it, for the 75 s watched after the last was closed: probably that last one, until the next event. Not seen on macOS 15.
   Its crash reports and tallies are in `~/.local/state`, as on Linux, not in `~/Library/Application Support`, where macOS's own applications keep theirs (`crates/uwui-desktop/src/crash.rs`): a decision for uwui's packaging for macOS.
-- **The test of the system menu on uwui's bar may find it still open after Escape on Windows** ([ADR-0334](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md)).
-  `uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window` (`crates/uwui-desktop/tests/windows.rs`) taps Escape as soon as Windows says that the thread is in a menu. It failed so once, in CI's `windows (host)` on 2026-12-24, on `459f4ecb`; the same code of the program had passed on the commit before, and passed when run again. The key may come before the menu reads any: not verified. Followed by whoever changes the bar on Windows next.
 - **The whole check needs Nix** ([ADR-0292](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0292-a-quick-check-without-nix-when-contributions-open.md)).
   It draws with the lavapipe that the Nix shell names in `SLIME_LAVAPIPE_ICD`; images of reference are strict for any adapter named llvmpipe (`crates/uwui-render/tests/common/on_vulkan.rs`), so another Mesa's lavapipe may fail them (not tried).
   A contributor without Nix runs cargo's commands by hand.
@@ -633,9 +665,10 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **An agent can keep a guarded element waiting.**
   What covered it makes it wait for half a second once it goes, whoever covered it (`crates/uwui/src/tree/person.rs`, `guards_wait_under`): an agent that opens and closes a list of its own over it, again and again, leaves the person no time to answer.
   It never answers in their place, and the person can detach it. To be settled with a limit on what an agent covers, if one ever does it.
+  Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **A focused field shorter than its line moves its text at every other frame.**
   The field scrolls to keep its caret in view (`crates/uwui/src/tree/field.rs`, `settle_field`), and a line taller than the field never fits: U1's review found it on fields drawn at random.
-  Whether the look has a field so short was not checked. To be settled with uwui's fields.
+  Whether the look has a field so short was not checked. Followed at [1.16](plan/1.16-field-rules.md).
 - **An agent that scrolls a list commits what a person is typing in one of its rows.**
   While a person types, an agent may still scroll (`crates/uwui/src/agents.rs`); the list then drops the row that left, whose field commits the half-typed text (`crates/uwui/src/tree.rs`, `free_subtree`).
   Read, not run, by E1a's reviews. The person's own scroll does the same.
@@ -646,6 +679,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   The program receives the text in its actions, which a `Debug` print would show.
   Screen readers cannot follow its caret nor tell each character typed: it gives them no runs, as ADR-0319 chose, where AccessKit's adapters read the runs of a text, here of its mask, for both.
   Followed at uwui's stages, [the third](ROADMAP.md#stage-3-slatty) at the latest ([`uwui-needs.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md)): a type that holds a secret, wipes it and prints a mask ([ADR-0403](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0403-every-change-to-an-interface-carries-who-caused-it-what-an-agent-may-do.md), rule 8).
+  Followed at [1.16](plan/1.16-field-rules.md), which holds that type.
 - **An agent's levels have limits** ([ADR-0343](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0343-m6d9a3b-cut-in-three-an-agent-looks-or-acts-the-rest-the-starting-tools-passes-drawn-from-its-token.md), [ADR-0360](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md)).
   A lowering and a detach hold by the names that an agent gives, as a refusal does: the token's holder comes back under another name at the token's level.
   Another run of the same program, already open, keeps the grants that it read: it learns of a lowering or of a grant forgotten as it next changes a grant itself, or starts again.
@@ -654,22 +688,21 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   The levels bind a program, not the tools of an MCP server's own, as `start_game`, `cook` and `run_tests` of SlimeEngine's `slime-mcp`, which the agent's client allows or not.
   Followed when a program shows agents what a person must be able to withhold, or when agents prove who they are.
   SlimeEngine's debt holds what a level says of the game that its editor plays.
+  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **What agents run by name has limits** ([ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
   An action of a program's is answered `given`: whether it failed shows in the window alone. Followed when a program needs to tell uwui how an action ended.
   A program built with uwui's feature `agents` listens when `UWUI_AGENTS=listen` is in its environment, a shipped one too: who can set it can already run what they want as the person.
   To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
   SlimeEngine's debt holds its editor's own actions.
+  Followed at [1.7](plan/1.07-who-caused-it.md).
 - **The threads of the channel for agents are not joined** (`crates/uwui-agent-channel/src/listener.rs`).
   The thread that accepts connections ends with its `Listener` since M6d.9a3a2b, but is not joined; nor are the threads that serve them, which write the answers.
   A guess, not checked: an answer given as a run ends may be lost so, which would explain why SlimeEngine's tests of its channel fail now and then under a heavy load.
-  No milestone holds it yet.
+  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **uwui's crash reports hold no lines of the log.**
   uwui's desktop host keeps no log: it emits `tracing`'s events, which the application sends where it chooses (`crates/uwui-desktop/src/crash.rs`), so a report cannot say what came before the panic.
   The owner's choice ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)); followed when uwui keeps a log ([`uwui-needs.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md)).
-- **uwui's desktop host writes again what SlimeEngine's files and signals do.**
-  Its crash directory finds the user's state directory, writes the tally beside and renames it, and holds its marker by a lock (`crates/uwui-desktop/src/crash.rs`), as SlimeEngine's `slime-files` does (`directories.rs`, `write.rs`, `held.rs`); its second termination signal follows SlimeEngine's `crates/slime-app/src/signal.rs` (`crates/uwui-windowing/src/wake.rs`); one copy under each licence.
-  Its tally's write does not sync its directory, which `slime-files` does: a power cut just after may leave one run uncounted.
-  Followed when SlimeEngine stands on uwui's host, at a port ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)).
+  SlimeEngine's log goes to a home below both at its [M7.6](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/plan/m7.6.md), part 1: uwui's could be the same.
 - **uwui drawn with Vulkan itself is tried on AMD's cards and on the processor alone.**
   Its tests run on lavapipe in CI (`crates/uwui-render/tests/canvas_vulkan.rs`, `drawing_vulkan.rs`, and `crates/uwui-desktop/src/gpu/vulkan/tests.rs` for the desktop host's device and swap chains), and by hand on RADV; none runs on Windows, a phone, or a card of NVIDIA's or Intel's, and no device was really lost, no GPU stayed silent and no driver forgot the end of a present: their answers are imitated.
   On the integrated GPU tried, a Ryzen 7 7800X3D's under RADV, a pixel or a few come out otherwise in about one image in thirty of hundreds of small shapes, in SlimeEngine's drawing through wgpu as in uwui's own, and never on an RX 9070 XT nor on lavapipe: the tests that compare such images to the byte fail there now and then. The cause was not looked for.
@@ -681,12 +714,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **The canvas's shader cannot be replaced while a program runs, and few of uwui's objects have a name in a captured frame.**
   Each way of drawing compiles or loads the shader once, as its renderer is made (`crates/uwui-render/src/vulkan.rs`, `d3d12.rs`, `metal.rs`, `webgpu.rs`): who changes it builds the program again. On Linux, Windows and macOS the crate holds no compiler of its WGSL, which would weigh on every program.
   With Vulkan and Direct3D 12, a tool that captures a frame, as RenderDoc, shows the renderer's objects by their addresses: nothing names them.
-  Followed when somebody works on the shader for long enough to need either.
+  The names, in Metal alone today, are followed by [G](PLAN.md#beside-it); the shader, by whoever works on it for long enough to need it.
 - **uwui drawn with the browser's WebGPU itself is tried in Chromium and on the processor alone.**
   Its tests run in CI on SwiftShader (`crates/uwui-render/tests/canvas_webgpu.rs`, `drawing_webgpu.rs`); none runs in Firefox, in Safari, on a phone or on a graphics card, and what a browser refuses is imitated, but for a pipeline that it really refuses.
   Its times on a graphics card are not measured, nor what a page of the atlas copied while frames are in flight costs there.
-  Followed by [the plan](PLAN.md#beside-it), after [ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md).
-- **uwui's desktop host takes no image from a program.**
-  uwui holds images' keys alone, the program their textures (`crates/uwui-render/src/display_list.rs`); the host gives `uwui-render` none, and its `App` has no way to give one.
-  When it takes them, a program gives each with its source, a file or its encoded bytes, which the host decodes and makes again after a lost device, the program told nothing ([ADR-0305](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0305-uwuis-desktop-host-makes-its-device-and-surface-again-a-programs-images-made-again-from-their-source.md)).
-  Followed by the milestone that gives the host images, which [Stage 4](ROADMAP.md#stage-4-pluto-on-the-desktop) asks.
+  Followed at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).

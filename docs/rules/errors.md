@@ -59,6 +59,8 @@ runs an application in windows of its own, does when a run fails.
   the user's home directory is written `~` in them. A test or a tool that runs an application gives it an `XDG_STATE_HOME`
   of its own, or it writes in the user's.
   ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
+- **The user alone reads them,** where the system has modes: the directory and its files are made so. Checked by
+  `what_a_run_leaves_is_the_user_s_alone`.
 - **They are never a reason to stop:** what fails there is told on standard error, and the run goes on.
   ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
 - **The hook of panics writes nothing,** since a panic within a hook aborts the process, and a write may fail. It keeps what
@@ -77,7 +79,7 @@ runs an application in windows of its own, does when a run fails.
 ## Not built yet
 
 - **uwui's errors are derived with `thiserror`,** which shows in no public type; those of a crate that depends on nothing, `uwui-kdl` and
-  `uwui-types`, are written by hand. Five others are too, until [1.1](../plan/1.01-types-that-grow.md).
+  `uwui-types`, are written by hand. Eleven others are too, until [1.1](../plan/1.01-types-that-grow.md).
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md),
   [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **A panic in a widget is caught by the host, never by uwui,** with uwui's first stage. The interface, a `Ui`, is then only

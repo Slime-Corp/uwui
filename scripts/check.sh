@@ -102,7 +102,9 @@ serve_method() {
 # The packages that the change not committed yet touches, one a line.
 changed_packages() {
     local file directory
-    { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | while read -r file; do
+    # Without quotes around a name of other letters than ASCII's, which would name no file.
+    { git -c core.quotePath=false diff --name-only HEAD
+      git -c core.quotePath=false ls-files --others --exclude-standard; } | while read -r file; do
         directory=$(dirname "$file")
         while [ "$directory" != . ] && [ ! -f "$directory/Cargo.toml" ]; do
             directory=$(dirname "$directory")
@@ -163,7 +165,7 @@ if runs lint; then
     # `--all-targets` leaves out the test targets marked `test = false`, so they are named here, in a
     # separate command: cargo ignores `--test` when `--all-targets` is given.
     lint -p uwui-desktop --features agents --test rest
-    lint -p uwui-windowing --test x11_clipboard
+    lint -p uwui-windowing --test x11 --test x11_clipboard
     # The renderer with each system's interface, as a program of that system builds it: elsewhere than on
     # its system, a feature brings nothing and breaks nothing.
     lint -p uwui-render --features vulkan --all-targets
@@ -485,6 +487,9 @@ if runs lint || [ "$part" = docs ] || [ "$part" = --fast ]; then
     step "The pages of rules, the platforms' page, and the length of what every session reads"
     python3 -I scripts/rules.py
     python3 -I scripts/platforms.py
+
+    step "The tests that the scripts and the workflows ask for by their names are there"
+    python3 -I scripts/named_tests.py
 
     step "The scripts: their syntax, and their tests"
     for script in scripts/*.sh; do

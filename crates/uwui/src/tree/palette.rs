@@ -1,6 +1,6 @@
 //! The palette of commands and the sheet of shortcuts (`docs/adr/0151-rich-widgets.md`): layers that
 //! the interface opens for the program, the palette finding the actions that the program declares by
-//! what is typed, ranked by a match of the engine's own, the sheet listing the shortcuts of the
+//! what is typed, ranked by a match of uwui's own, the sheet listing the shortcuts of the
 //! tables by scope.
 
 use std::collections::HashMap;

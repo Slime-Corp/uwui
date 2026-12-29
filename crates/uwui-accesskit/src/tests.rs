@@ -933,6 +933,31 @@ fn layers_are_given_with_their_roles_popups_and_descriptions_and_take_a_choice()
     assert_eq!(ui.color(element), Some(Color::BLACK));
 }
 
+/// The button that stands out among others, as the step of a history that the program is at.
+#[test]
+fn a_chosen_button_is_given_as_the_current_one() {
+    let (mut ui, root) = empty();
+    let mut steps = Vec::new();
+    ui.build(root, 0, |children| {
+        for step in ["first", "second"] {
+            steps.push(children.add(step, Element::button(step), |_| {}));
+        }
+    });
+    let mut state = ui.state(steps[1]).expect("built");
+    state.selected = true;
+    ui.set_state(steps[1], state);
+    ui.frame(TargetId::MAIN);
+    let mut readers = ScreenReaderTree::new(TargetId::MAIN);
+    let update = readers.translate(whole(&mut ui), false, || window(SIZE));
+    let accessible = Tree::new(update, true);
+    let root = accessible.state().root();
+    let current: Vec<_> = root
+        .children()
+        .map(|step| step.data().aria_current())
+        .collect();
+    assert_eq!(current, [None, Some(AriaCurrent::True)]);
+}
+
 /// A tree's items are given with their levels, opened or not where they hold others, and
 /// selected or not; a request to show one scrolls it into view
 /// (`docs/adr/0167-the-hierarchy.md`).

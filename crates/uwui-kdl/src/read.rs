@@ -731,6 +731,18 @@ mod tests {
     use crate::{Limits, read, read_within};
 
     #[test]
+    fn a_slashdash_with_nothing_after_it_is_told_where_it_stands() {
+        for text in ["a; /-", "a; /-;", "a { /- }", "a /- ; b"] {
+            let error = read(text).expect_err(text);
+            assert_eq!(
+                error.offset,
+                text.find("/-").expect("one"),
+                "{text}: {error}"
+            );
+        }
+    }
+
+    #[test]
     fn slashdashed_nodes_and_entries_count_toward_the_limits() {
         let two_items = Limits {
             items: 2,

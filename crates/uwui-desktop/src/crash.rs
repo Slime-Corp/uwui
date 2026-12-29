@@ -20,7 +20,7 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, Read as _, Seek as _, Write as _};
 use std::panic;
 use std::path::{Path, PathBuf};
@@ -187,7 +187,7 @@ impl Crashes {
             return None;
         };
         let directory = directory.join("crashes");
-        if let Err(error) = std::fs::create_dir_all(&directory) {
+        if let Err(error) = private_directory(&directory) {
             warn(&format!(
                 "the host keeps no crash report of this run: {}: {error}",
                 directory.display()
@@ -222,23 +222,29 @@ impl Crashes {
             .map(|(_, _, text)| read_marker(text, &crashes.directory))
             .collect();
         // Counted before the markers go: a run stopped between the two counts a crash twice, never
-        // none, so that the share of hours without a crash is never overstated.
-        if !unended.is_empty()
-            && let Some(tally) = read_tally(&crashes.directory)
-        {
-            let tally = unended.iter().fold(tally, |tally, run| {
-                let lasted = match run.how {
-                    How::Panicked { lasted, .. } => lasted.as_secs(),
-                    How::Unknown => 0,
-                };
-                tally.with_run(lasted, true)
+        // none, so that the share of hours without a crash is never overstated. A tally that this
+        // version does not read counts none of its runs, crashed or not.
+        let counted = unended.is_empty()
+            || read_tally(&crashes.directory).is_none_or(|tally| {
+                let tally = unended.iter().fold(tally, |tally, run| {
+                    let lasted = match run.how {
+                        How::Panicked { lasted, .. } => lasted.as_secs(),
+                        How::Unknown => 0,
+                    };
+                    tally.with_run(lasted, true)
+                });
+                write_tally(&crashes.directory, tally)
+                    .inspect_err(|error| {
+                        warn(&format!("the crashes found are not counted: {error}"))
+                    })
+                    .is_ok()
             });
-            if let Err(error) = write_tally(&crashes.directory, tally) {
-                warn(&format!("the crashes found are not counted: {error}"));
-            }
-        }
         for (path, marker, _) in found {
             drop(marker);
+            // Kept for a later start to count, and told of again then.
+            if !counted {
+                continue;
+            }
             if let Err(error) = std::fs::remove_file(&path) {
                 warn(&format!("a marker stays, {}: {error}", path.display()));
             }
@@ -308,7 +314,7 @@ impl Crashes {
         let text = report(&self.facts, &panic, home.as_deref());
         let name = format!("crash-{}-{}.txt", stamp(at), std::process::id());
         let path = self.directory.join(&name);
-        let written = OpenOptions::new()
+        let written = private_file()
             .write(true)
             .create_new(true)
             .open(&path)
@@ -348,12 +354,31 @@ fn warn(warning: &str) {
     tell(&format!("uwui's desktop host: {warning}"));
 }
 
+/// Makes `directory` and those above it that are missing, for the user alone where the system has
+/// modes: a report says what they ran, when, and where it failed.
+fn private_directory(directory: &Path) -> io::Result<()> {
+    let mut builder = DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(directory)
+}
+
+/// The options of a file that the user alone reads, where the system has modes.
+fn private_file() -> OpenOptions {
+    #[cfg_attr(not(unix), expect(unused_mut, reason = "only Unix has modes to give"))]
+    let mut options = OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
 /// Makes and holds this run's marker in `directory`, started at `now`; none, told, where it cannot
 /// be, the file left removed.
 fn make_marker(directory: &Path, now: SystemTime) -> Option<(PathBuf, File)> {
     let at = since_epoch(now);
     let path = directory.join(format!("session-{}-{}", stamp(at), std::process::id()));
-    let made = OpenOptions::new()
+    let made = private_file()
         .read(true)
         .write(true)
         .create_new(true)
@@ -530,7 +555,11 @@ fn read_tally(directory: &Path) -> Option<Tally> {
 /// bring the tally before back, a run uncounted.
 fn write_tally(directory: &Path, tally: Tally) -> io::Result<()> {
     let beside = directory.join(format!("hours.{}", std::process::id()));
-    let written = File::create(&beside)
+    let written = private_file()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&beside)
         .and_then(|mut file| {
             file.write_all(tally.text().as_bytes())?;
             file.sync_all()
@@ -834,7 +863,7 @@ mod tests {
             .join(format!("uwui-desktop-crash-{}", std::process::id()))
             .join(name);
         let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("its directory");
+        private_directory(&directory).expect("its directory");
         (directory.clone(), Removed(directory))
     }
 
@@ -1088,6 +1117,30 @@ mod tests {
         next.end();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn what_a_run_leaves_is_the_user_s_alone() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (directory, _removed) = directory("private");
+        let mode = |path: &Path| {
+            let metadata = std::fs::metadata(path).expect("it is there");
+            metadata.permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&directory), 0o700);
+        let (run, _) = start(&directory, 1_795_012_205);
+        run.panicked("the run ends");
+        let mut names = Vec::new();
+        for entry in std::fs::read_dir(&directory).expect("the directory reads") {
+            let entry = entry.expect("an entry");
+            // The lock of the tally is empty.
+            if entry.metadata().expect("its metadata").len() > 0 {
+                assert_eq!(mode(&entry.path()), 0o600, "{entry:?}");
+                names.push(entry.file_name());
+            }
+        }
+        assert!(names.len() >= 2, "a report and a marker: {names:?}");
+    }
+
     #[test]
     fn a_tally_that_does_not_read_is_left_as_it_is() {
         let (directory, _removed) = directory("unread");
@@ -1098,6 +1151,34 @@ mod tests {
             std::fs::read_to_string(directory.join("hours")).expect("the tally"),
             "# hours 2\nweeks 1\n"
         );
+    }
+
+    /// As on a full disk: the next start counts the crash.
+    #[cfg(unix)]
+    #[test]
+    fn a_crash_that_could_not_be_counted_is_counted_by_a_later_start() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (directory, _removed) = directory("uncounted");
+        let (first, _) = start(&directory, 0);
+        first.end();
+        let crashed = directory.join("session-20261118T150000Z-1");
+        let text = format!("{MARKER_HEADER}\nstarted 1795014000\npanicked 42 crash-x.txt\n");
+        std::fs::write(&crashed, text).expect("a marker");
+        let mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&directory, mode).expect("set");
+        };
+        mode(0o500);
+        let (run, unended) = start(&directory, 0);
+        mode(0o700);
+        assert_eq!(unended.len(), 1);
+        assert!(crashed.exists());
+        assert_eq!(tally(&directory).crashes, 0);
+        run.end();
+        let (_run, unended) = start(&directory, 0);
+        assert_eq!(unended.len(), 1);
+        assert!(!crashed.exists());
+        assert_eq!(tally(&directory).crashes, 1);
     }
 
     #[test]

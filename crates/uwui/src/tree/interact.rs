@@ -372,13 +372,20 @@ impl Ui {
     /// lets go of what the press held, without an action.
     pub(super) fn press_given_up(&mut self, t: TargetId) {
         self.frame_press_lost(t);
+        self.let_go_of_primary(t);
+        let input = self.interaction.of_mut(t);
+        input.surface = None;
+        input.held.clear();
+    }
+
+    /// Lets go of all that the last press of the primary button held on `t`, but a surface, without
+    /// an action: its release never came.
+    fn let_go_of_primary(&mut self, t: TargetId) {
         let input = self.interaction.of_mut(t);
         input.drag = None;
         input.splitting = None;
         input.bar = None;
         input.panel = None;
-        input.surface = None;
-        input.held.clear();
         if let Some(before) = input.captured.take() {
             self.change_state(before, |state| state.pressed = false);
             self.field_press_lost(before);
@@ -419,6 +426,10 @@ impl Ui {
                     self.raise_panel(hit);
                 }
             }
+        }
+        // A press without the release of the one before lets go of what that one held.
+        if primary && state == ButtonState::Pressed {
+            self.let_go_of_primary(t);
         }
         // The window's frame takes a press on its caption or its edges, and its release.
         if self.frame_button(t, pointer, button, state) {
@@ -475,16 +486,6 @@ impl Ui {
                 true
             }
             ButtonState::Pressed => {
-                // A press without the release of the one before lets go of what that one held,
-                // and of its drag.
-                if primary {
-                    self.interaction.of_mut(t).drag = None;
-                    self.interaction.of_mut(t).splitting = None;
-                }
-                if primary && let Some(before) = self.interaction.of_mut(t).captured.take() {
-                    self.change_state(before, |state| state.pressed = false);
-                    self.field_press_lost(before);
-                }
                 let target = if primary {
                     self.pointer_target(t, Kind::takes_pointer)
                 } else {
@@ -638,9 +639,7 @@ impl Ui {
             }
             return true;
         }
-        let Some(target) =
-            self.pointer_target(t, |kind| matches!(kind, Kind::Scroll | Kind::List { .. }))
-        else {
+        let Some(target) = self.wheel_target(t, delta) else {
             return self.holds_pointer(t);
         };
         let scale = self.scale_of(target);
@@ -1410,10 +1409,11 @@ impl Ui {
     }
 
     /// Whether the person is typing in the field that holds the focus of `target`: what they changed
-    /// there, or what an input method composes, is not committed yet. An agent's value, committed at
-    /// once, never counts. What a program does for an agent then leaves that field as it is: the
-    /// interface keeps its focus from an agent ([`Ui::as_origin`]), and the program, what would take
-    /// the field away.
+    /// there, or what an input method composes, is not committed yet. A field of a secret counts as
+    /// soon as it holds the focus: the keys that come next are the secret's, and an ordinary field
+    /// that took them would show it. An agent's value, committed at once, never counts. What a
+    /// program does for an agent then leaves that field as it is: the interface keeps its focus from
+    /// an agent ([`Ui::as_origin`]), and the program, what would take the field away.
     pub fn typing_in(&self, target: TargetId) -> bool {
         self.focus_in(target)
             .and_then(|focus| self.node(focus)?.field.as_ref())
@@ -1799,7 +1799,7 @@ impl Ui {
 
     /// `at`, the element under the point `x` and `y`, or its nearest ancestor, of a kind that
     /// `takes`, as [`Ui::pointer_target`] says.
-    fn target_from(
+    pub(super) fn target_from(
         &self,
         mut at: Option<ElementId>,
         [x, y]: [f32; 2],

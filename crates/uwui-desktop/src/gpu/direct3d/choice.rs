@@ -50,6 +50,16 @@ impl Gpu {
     }
 }
 
+/// The longest side of an image, in pixels, that Direct3D 12 makes.
+const LONGEST_SIDE: u32 = 16_384;
+
+/// The size of the images of a window of `size` pixels, one pixel at least each way: of zero, DXGI
+/// takes the window's own. A window larger than Direct3D's images shows part of itself empty, where
+/// a size refused would end the run.
+pub(super) fn image_size(size: [u32; 2]) -> [u32; 2] {
+    size.map(|side| side.clamp(1, LONGEST_SIDE))
+}
+
 /// `color` without its opacity, encoded as sRGB: how the canvas writes it into the window's images,
 /// and how DXGI takes the one around them. DXGI refuses what is not from 0 to 1.
 pub(super) fn encoded(color: Color) -> [f32; 3] {
@@ -68,6 +78,13 @@ mod tests {
             device,
             said_software: false,
         }
+    }
+
+    #[test]
+    fn images_are_of_the_window_s_size_within_what_direct3d_makes() {
+        assert_eq!(image_size([1920, 1080]), [1920, 1080]);
+        assert_eq!(image_size([0, 100]), [1, 100]);
+        assert_eq!(image_size([20_000, 100]), [16_384, 100]);
     }
 
     #[test]

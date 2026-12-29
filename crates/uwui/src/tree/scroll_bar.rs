@@ -7,6 +7,7 @@ use super::{ElementId, Kind, LayoutDirection, Ui};
 use crate::Rect;
 use crate::display::{BoxPrimitive, Primitive};
 use crate::host::TargetId;
+use crate::input::ScrollDelta;
 use crate::layout;
 
 /// A scroll bar of an element: its axis, its track and its thumb, in pixels of the surface.
@@ -28,6 +29,29 @@ pub(crate) struct Held {
 }
 
 impl Ui {
+    /// The box or the list that `delta`, a turn of the wheel, scrolls on `t`: the nearest one under
+    /// the pointer whose content passes it along the wheel's axis, whether it is at its end or not,
+    /// or the nearest of all where none has anything to scroll that way.
+    pub(super) fn wheel_target(&self, t: TargetId, delta: ScrollDelta) -> Option<ElementId> {
+        let scrolls = |kind: &Kind| matches!(kind, Kind::Scroll | Kind::List { .. });
+        let nearest = self.pointer_target(t, scrolls)?;
+        let pointer = self.interaction.of(t).pointer?;
+        let turned = match delta {
+            ScrollDelta::Lines { x, y } => [x != 0.0, y != 0.0],
+            ScrollDelta::Pixels { x, y } => [x != 0.0, y != 0.0],
+            _ => return Some(nearest),
+        };
+        let mut at = Some(nearest);
+        while let Some(id) = at {
+            let most = layout::scroll_most(self, id);
+            if (turned[0] && most[0] > 0.0) || (turned[1] && most[1] > 0.0) {
+                return Some(id);
+            }
+            at = self.target_from(self.node(id)?.parent, pointer, scrolls);
+        }
+        Some(nearest)
+    }
+
     /// The scroll bars of `id`, a box that scrolls or a list, while its content does not fit:
     /// as thick as half its control's size, inside its border, at its end side and its bottom.
     pub(crate) fn scroll_bars(&self, id: ElementId) -> impl Iterator<Item = Bar> + Clone {

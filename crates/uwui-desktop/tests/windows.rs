@@ -1053,6 +1053,7 @@ impl Example {
         let mut child = command
             .env("UWUI_TRACE", &trace)
             .env("LOCALAPPDATA", &state)
+            .env("APPLICATION_MESSAGES", "1")
             .creation_flags(CREATE_NEW_PROCESS_GROUP)
             .stdout(Stdio::piped())
             .stderr(errors)
@@ -1210,6 +1211,7 @@ impl Example {
             .collect();
         let foreground_before = foreground();
         let traced_before = self.read_trace().lines().count();
+        let logged_before = self.read_log().lines().count();
         std::thread::sleep(REST);
         let after = threads(self.pid());
         if after == *before {
@@ -1273,9 +1275,12 @@ impl Example {
             .filter(|tid| !after.contains_key(tid))
             .map(|tid| &names[tid])
             .collect();
+        // The messages that its windows took meanwhile, by their numbers, whatever they drew.
+        let log = self.read_log();
+        let logged: Vec<&str> = log.lines().skip(logged_before).take(24).collect();
         let told = format!(
             "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}, \
-             modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
+             logged {logged:?}, modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
              {foreground_before} then {foreground_after}"
         );
         let pool_alone = after
@@ -1365,6 +1370,19 @@ impl Example {
         // Its output ended with it: the thread sends what is left, then stops.
         let rest = self.lines.iter().collect();
         (status.code(), rest)
+    }
+
+    /// Waits until its window was given `message`, for at most 10 s: whether it was.
+    fn took(&self, message: u32) -> bool {
+        let told = format!("a window's message {message} ");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !self.read_log().contains(&told) {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        true
     }
 
     /// Waits until it draws no frame for a second, for at most 10 s: whether it did.
@@ -1460,7 +1478,10 @@ impl Drop for Example {
         let _ = self.child.kill();
         let _ = self.child.wait();
         let log = self.read_log();
-        eprint!("{log}");
+        // The messages of its windows are left out, by hundreds, which a wake at rest tells itself.
+        for line in log.lines().filter(|line| !line.starts_with("TRACE")) {
+            eprintln!("{line}");
+        }
         if std::thread::panicking() {
             return;
         }
@@ -2551,16 +2572,24 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
     send_mouse(0, 0, MOUSEEVENTF_RIGHTUP);
     let menu = within_two_seconds(|| in_menu(window));
     let flags = thread_flags(window);
-    let mut keys = Keys::default();
-    keys.tap(SCAN_ESCAPE);
     assert!(
         menu,
         "a secondary click on the caption at {caption:?} opened no menu: the thread's flags \
          {flags:x?}, under the caption {}",
         described(window_at(caption))
     );
+    // Pressed again while the menu shows: Windows says that the thread runs a menu before the menu
+    // reads a key.
+    let mut keys = Keys::default();
+    let closed = || {
+        let open = in_menu(window);
+        if open {
+            keys.tap(SCAN_ESCAPE);
+        }
+        !open
+    };
     assert!(
-        within_two_seconds(|| !in_menu(window)),
+        within_two_seconds(closed),
         "Escape did not close the system menu"
     );
 
@@ -3672,6 +3701,11 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
 
     // Its session locked, then unlocked.
     example.post(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK as usize, 0);
+    // A machine that stalls for a second would pass for a window that stopped.
+    assert!(
+        example.took(WM_WTSSESSION_CHANGE),
+        "the window was not told of its session's lock"
+    );
     assert!(
         example.stopped_drawing(),
         "the window kept drawing while its session was locked"

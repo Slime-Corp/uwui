@@ -74,7 +74,7 @@ iOS and tvOS come after it ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine
 
 Four screens, chosen with the owner on 2026-11-06 before any work on them, measure uwui
 ([ADR-0198](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0198-screens-of-reference-and-the-rivals-measured.md)).
-They are never changed to suit a benchmark: a change is the owner's decision, in an ADR. Each has
+They are never changed to suit a benchmark: a change is the owner's decision, written on its page of rules. Each has
 two figures, in [`measurements.md`](measurements.md): the owner's program, the floor that a port
 must not fall under; and its rivals, the bar to beat, the best of them criterion by criterion.
 
@@ -178,7 +178,7 @@ Zed's file, Zed itself:
 
 ### Budgets
 
-A budget missed is debt until it is met. No application runs on uwui yet; its desktop host's example and a blank window are measured since SlimeEngine's M6d.7a2c ([`measurements.md`](measurements.md#the-desktop-hosts-first-figures-2026-11-18)).
+A budget missed is debt until it is met. No application runs on uwui yet; its desktop host's example is measured since SlimeEngine's M6d.7a2c, beside a window that uwui's host draws empty ([`measurements.md`](measurements.md#the-desktop-hosts-first-figures-2026-11-18)).
 
 | Budget | Figure | Measured by |
 |---|---|---|
@@ -191,7 +191,7 @@ A budget missed is debt until it is met. No application runs on uwui yet; its de
 | Start | a typical application on the high tier, warm, to its first useful frame, 100 ms; cold, 500 ms ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md), [ADR-0192](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0192-the-budget-of-a-cold-start.md)) | the log's times, and the launch timed by `hyperfine` |
 | Size and changes | a typical application on the high tier: at most 100 MB resident at rest, a binary of at most 20 MB, a change of its interface seen within 2 s ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)) | the programs ported, Stages 3 to 6 |
 | Power | each effect at rest and in motion, the GPU's and the CPU's, on the owner's machine and on a modest one ([ADR-0171](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0171-effects-of-the-interface.md)); its figure from the lead, below | decided with the effects |
-| The lead | on each machine and screen, subtract from each program the cost of a *blank window* that only clears and presents: what is left of uwui's, its *own cost*, is at most a third of the best rival's: memory, the start, the processor, power, a frame's time and the package's size; at rest and from input to present, the blank window's figure ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)). Where the rival's own cost is within the measures' noise, beating the line is the bar ([ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)). Known debt: "Hello, World!"'s memory, where Slint's whole program takes 39.8 MB and uwui's blank window alone 32.4 | the blank window measured beside each screen, from SlimeEngine's M6d.7 |
+| The lead | on each machine and screen, subtract from each program the cost of a *blank window* that only clears and presents: what is left of uwui's, its *own cost*, is at most a third of the best rival's: memory, the start, the processor, power, a frame's time and the package's size; at rest and from input to present, the blank window's figure ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)). Where the rival's own cost is within the measures' noise, beating the line is the bar ([ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)). Known debt: "Hello, World!"'s memory, where Slint's whole program takes 39.8 MB and uwui's blank window alone 32.4 | the blank window, still [to be written](rules/measures.md#not-built-yet), measured beside each screen |
 | Porting | an application on uwui's APIs alone runs on Linux and Windows with no line written for one of them; on Android, a phone's screens and its package apart ([ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)) | each program ported |
 | Input to photon | timed by a light sensor on the screen, so that the rivals compare from outside ([ADR-0215](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0215-the-engine-measured-against-the-market.md)) | the light sensor's bench, from SlimeEngine's Stage 6e |
 | Compiling | an application on uwui: a change seen in 2 s, a build that ships in 10 min, as SlimeEngine's budgets; from nothing in debug, 60 s proposed, set on the first figures, at [1.3](plan/1.03-tests-without-a-window.md) | at each milestone, on the high tier |

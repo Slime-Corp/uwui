@@ -478,6 +478,25 @@ fn a_splitter_follows_the_pointer_from_right_to_left_and_up_and_down() {
     assert!((a.height - 146.0).abs() < 1.0, "{a:?}");
 }
 
+/// The program reads nothing meanwhile: what it reads last is where the border was let go, not a
+/// place that the drag passed.
+#[test]
+fn a_splitter_dragged_and_brought_back_ends_where_it_started() {
+    let (mut ui, _dock, _slot, splitter) = halves(LayoutDirection::LeftToRight, true);
+    let rect = ui.rect(splitter).expect("laid out");
+    let start = [rect.x + rect.width / 2.0, rect.y + rect.height / 2.0];
+    ui.pointer_moved(start[0], start[1]);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(start[0] + 50.0, start[1]);
+    ui.pointer_moved(start[0], start[1]);
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    let last = ui.take_actions().pop().expect("a share").kind;
+    assert_eq!(
+        last,
+        ActionKind::Committed(uwui::action::FieldValue::Number(0.5))
+    );
+}
+
 #[test]
 fn a_click_on_a_splitter_moves_nothing() {
     let (mut ui, _dock, _slot, splitter) = halves(LayoutDirection::LeftToRight, true);

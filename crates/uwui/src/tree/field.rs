@@ -18,6 +18,7 @@ use super::{ElementId, Kind, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
 use crate::host::{TargetId, TextCause, TextInput, TextUnit};
+use crate::one_line::{composed, on_one_line, whole_characters, written};
 use crate::shortcuts::{self, Platform};
 use crate::text::{Affinity, Alignment, TextBounds, TextLayout, TextPosition};
 
@@ -156,7 +157,7 @@ impl Field {
         self.given = text.to_owned();
         if self
             .value(kind)
-            .is_some_and(|value| value_text(&value) == text)
+            .is_some_and(|value| self.is_given_back(kind, &value, text))
         {
             return false;
         }
@@ -346,9 +347,27 @@ impl Field {
         true
     }
 
-    /// Whether it holds what the user typed and has not committed.
+    /// Whether `text`, which the program gives this field of `kind`, is `value` given back, which
+    /// leaves the field as the user has it. A number that the program holds in an `f32` comes back
+    /// as that `f32`: what is being typed stays, and what was committed shows what the program kept.
+    fn is_given_back(&self, kind: &Kind, value: &FieldValue, text: &str) -> bool {
+        let as_single = match (kind, value) {
+            (
+                Kind::NumberField {
+                    single_precision: true,
+                    ..
+                },
+                FieldValue::Number(number),
+            ) if self.edited => single_text(*number) == text,
+            _ => false,
+        };
+        as_single || value_text(value) == text
+    }
+
+    /// Whether it holds what the user typed and has not committed, or, with the focus, waits for a
+    /// secret ([`Ui::typing_in`]).
     pub(crate) fn is_half_typed(&self) -> bool {
-        self.edited || self.compose.is_some()
+        self.edited || self.compose.is_some() || self.secret
     }
 
     /// Commits what the field of `kind` holds, as [`Ui::commit`] says: gives the value committed,
@@ -424,10 +443,13 @@ pub(crate) fn is_secret(kind: &Kind) -> bool {
     matches!(kind, Kind::TextField { secret: true, .. })
 }
 
-/// The text that the program gives a field of `kind`; none for an element that is no field.
+/// The text that the program gives a field of `kind`, on one line for a field of one; none for an
+/// element that is no field.
 pub(crate) fn given(kind: &Kind) -> Option<String> {
     match kind {
-        Kind::TextField { text, .. } => Some(text.clone()),
+        Kind::TextField {
+            text, multiline, ..
+        } => Some(written(text, !multiline)),
         Kind::NumberField {
             value,
             single_precision,
@@ -578,7 +600,7 @@ impl Ui {
         let text = if multiline {
             text.to_owned()
         } else {
-            text.replace(['\r', '\n'], " ")
+            on_one_line(text)
         };
         self.replace_all(id, &text);
         self.commit(id);
@@ -602,7 +624,7 @@ impl Ui {
         {
             return false;
         }
-        self.replace_all(id, text);
+        self.replace_all(id, &written(text, self.of_one_line(id)));
         true
     }
 
@@ -734,10 +756,9 @@ impl Ui {
             return false;
         }
         let one_line = self.of_one_line(focus);
-        let taken = |text: &str| written(text, one_line);
         self.edit_by_method(focus, |field| match ime {
             Ime::Preedit { text, cursor } => {
-                let text = taken(text);
+                let text = composed(text, one_line);
                 let mut changed = false;
                 let start = match field.uncompose() {
                     Some(start) => start,
@@ -773,7 +794,7 @@ impl Ui {
                 field.pending = Some((caret, caret));
                 changed
             }
-            Ime::Commit(text) => field.insert(&taken(text), true),
+            Ime::Commit(text) => field.insert(&written(text, one_line), true),
             Ime::Enabled => false,
             // An event of input methods that `uwui-types` gained changes no field yet.
             _ => false,
@@ -904,7 +925,7 @@ impl Ui {
     }
 
     /// A key reached the field `id`, which holds the focus: gives whether the field took it. It
-    /// takes what it types and edits with, a dead key and a key that the engine does not name,
+    /// takes what it types and edits with, a dead key and a key that uwui does not name,
     /// which type through an input method, and leaves Tab, Escape, the keys that it has no use
     /// for and, in a field of one line, the up and down arrows, but ⌘ and them on macOS, which go
     /// to the text's ends, to the focus and the shortcuts.
@@ -940,11 +961,7 @@ impl Ui {
         let word = platform.word_held(modifiers);
         let mac = platform == Platform::Mac;
         // The letter of a chord, as shortcuts read it.
-        let letter = match &event.logical {
-            Key::Character(character) if character.is_ascii() => character.to_lowercase(),
-            Key::Character(_) => shortcuts::position_letter(event).unwrap_or_default(),
-            _ => String::new(),
-        };
+        let letter = shortcuts::letter(event);
         if primary {
             match letter.as_str() {
                 "a" => {
@@ -1051,7 +1068,7 @@ impl Ui {
             return true;
         }
         // The keys that type through an input method without text of their own: a dead key, which
-        // the key after it combines with, and one that the engine does not name, with which an
+        // the key after it combines with, and one that uwui does not name, with which an
         // input method begins to compose on Windows, before it says so.
         matches!(event.logical, Key::Dead(_) | Key::Unidentified)
     }
@@ -1908,29 +1925,4 @@ fn text_end(selection: &Selection, layout: &Layout<()>, extend: bool) -> Selecti
     } else {
         end.into()
     }
-}
-
-/// `text` as an input method writes it in a field: a line break in a field of one line is a space,
-/// as pasted, of as many bytes, so that a place within stays true.
-fn written(text: &str, one_line: bool) -> String {
-    if one_line {
-        text.replace(['\r', '\n'], " ")
-    } else {
-        text.to_owned()
-    }
-}
-
-/// How many bytes the characters of `characters` take, taken in their order while their units,
-/// counted in `unit`, stay within `count`: never half a character.
-fn whole_characters(characters: impl Iterator<Item = char>, count: usize, unit: TextUnit) -> usize {
-    let mut counted = 0;
-    let mut bytes = 0;
-    for character in characters {
-        counted += unit.of(character);
-        if counted > count {
-            break;
-        }
-        bytes += character.len_utf8();
-    }
-    bytes
 }
