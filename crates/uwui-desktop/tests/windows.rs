@@ -141,6 +141,7 @@
 //! that stayed idle for a while, by itself: a watch where nothing ran but such workers that ended
 //! is made again, a whole watch where nothing runs still asked
 //! (`docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md`).
+//! So is one where Windows alone told the window again of a mouse that did not move.
 //! A test that fails names what lay around: each thread that ran or ended by its name and the
 //! module where it started, the modules loaded meanwhile and the foreground; the cursor shown and
 //! the window under it; the window under a dragged title and its thread's state.
@@ -226,8 +227,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     IDC_ARROW, IDC_IBEAM, IsWindowVisible, LoadCursorW, PT_TOUCH, PostMessageW, SM_CXSCREEN,
     SM_CYSCREEN, SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE,
     SWP_NOZORDER, SetForegroundWindow, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE,
-    TOUCH_MASK_CONTACTAREA, TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WS_CAPTION,
-    WS_POPUP,
+    TOUCH_MASK_CONTACTAREA, TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WM_MOUSEMOVE,
+    WM_SETCURSOR, WS_CAPTION, WS_POPUP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetMessageW, HWND_TOPMOST,
@@ -260,9 +261,13 @@ use uwui::host::BAR_HEIGHT;
 
 /// How long the program is watched: the quality bar's window of rest.
 const REST: Duration = Duration::from_secs(10);
-/// How many times a watch at rest is made again where Windows' thread pool released idle workers
-/// and nothing else ran: the pool keeps a worker idle for a while after its work, then ends it.
-const POOL_RELEASES: usize = 3;
+/// How many times a watch at rest is made again where all that happened was Windows' own: its
+/// thread pool released idle workers, which it ends a while after their work, or it told the
+/// window again of a mouse that did not move.
+const WATCHED_AGAIN: usize = 3;
+/// What Windows sends a window for the mouse over it, moved or not: where in the window it lies,
+/// the cursor to show, then its move.
+const OF_THE_MOUSE: [u32; 3] = [WM_NCHITTEST, WM_SETCURSOR, WM_MOUSEMOVE];
 
 /// The most that a worker of Windows' thread pool runs in a watch without being told as a wake, in
 /// cycles, some 0.3 ms: COM's own, once a window was read, takes 0.05 to 0.13 million.
@@ -1005,12 +1010,60 @@ fn in_menu(window: HWND) -> bool {
         .is_some_and(|flags| flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE) != 0)
 }
 
+/// Where the mouse lies on the screen, if it can be read.
+fn mouse_place() -> Option<[i32; 2]> {
+    let mut info = CURSORINFO {
+        cbSize: u32::try_from(size_of::<CURSORINFO>()).expect("a small structure"),
+        ..Default::default()
+    };
+    // SAFETY: a live structure whose size its field says.
+    (unsafe { GetCursorInfo(&raw mut info) } != 0)
+        .then_some([info.ptScreenPos.x, info.ptScreenPos.y])
+}
+
+/// Whether all that the example `logged` are Windows' messages of the mouse, a move among them:
+/// any other line, or none at all, tells of something else that woke it.
+fn only_the_mouse(logged: &[&str]) -> bool {
+    let messages: Option<Vec<u32>> = logged
+        .iter()
+        .map(|line| {
+            let (_, message) = line.split_once(" a window's message ")?;
+            message.split(' ').next()?.parse().ok()
+        })
+        .collect();
+    messages.is_some_and(|messages| {
+        messages.contains(&WM_MOUSEMOVE)
+            && messages
+                .iter()
+                .all(|message| OF_THE_MOUSE.contains(message))
+    })
+}
+
+#[test]
+fn only_messages_of_the_mouse_are_windows_own() {
+    let hit = "TRACE uwui_windowing::windows: a window's message 132 posted=false";
+    let cursor = "TRACE uwui_windowing::windows: a window's message 32 posted=false";
+    let moved = "TRACE uwui_windowing::windows: a window's message 512 posted=false";
+    let timer = "TRACE uwui_windowing::windows: a window's message 275 posted=true";
+    assert!(only_the_mouse(&[hit, cursor, moved, hit, cursor, moved]));
+    assert!(!only_the_mouse(&[]), "nothing tells what woke it");
+    assert!(!only_the_mouse(&[hit, cursor]), "no move");
+    assert!(!only_the_mouse(&[hit, cursor, moved, timer]), "a timer too");
+    assert!(
+        !only_the_mouse(&[moved, "INFO uwui_desktop::gpu: the device"]),
+        "a line of the program's own"
+    );
+}
+
 /// What a watch at rest found.
 enum Watched {
     /// Nothing ran.
     Still,
     /// Nothing ran but workers of Windows' thread pool that ended: the threads left.
     PoolReleased(Threads),
+    /// Nothing ran but the main thread, which Windows told again of a mouse that did not move, and
+    /// the program drew nothing: the threads as they are then, and what lay around.
+    MouseTold(Threads, String),
     /// Something ran: what, and what lay around.
     Woke(String),
     /// Workers of Windows' thread pool alone ran, each briefly, and the program drew nothing: which.
@@ -1149,51 +1202,53 @@ impl Example {
 
     /// Waits until it settles, then watches it for `REST`: what woke, if anything did.
     ///
-    /// A watch where nothing ran but workers of Windows' thread pool that ended, released after
-    /// their idle time by the pool itself, is made again, [`POOL_RELEASES`] times at most: a whole
-    /// watch where nothing at all runs is still asked.
+    /// A watch where all that happened was Windows' own is made again, [`WATCHED_AGAIN`] times at
+    /// most: idle workers of its thread pool ended by the pool itself, or a mouse that did not move
+    /// told again. A whole watch where nothing at all runs is still asked.
     fn at_rest(&self) -> Result<(), String> {
-        let mut before = self.settled()?;
-        println!("at rest: {} threads watched", before.len());
-        for watch in 0..=POOL_RELEASES {
-            match self.watched(&before) {
-                Watched::Still => return Ok(()),
-                Watched::PoolReleased(after) if watch < POOL_RELEASES => {
-                    println!(
-                        "at rest: Windows' pool released {} idle workers, watched again",
-                        before.len() - after.len()
-                    );
-                    before = after;
-                }
-                Watched::PoolReleased(after) => {
-                    let ended: Vec<&u32> = before
-                        .keys()
-                        .filter(|tid| !after.contains_key(tid))
-                        .collect();
-                    return Err(format!(
-                        "Windows' pool released workers within each of {} watches, the last {ended:?}",
-                        POOL_RELEASES + 1
-                    ));
-                }
-                Watched::Woke(error) | Watched::PoolRan(error) => return Err(error),
-            }
-        }
-        unreachable!("the last watch returns")
+        self.rests(false)
     }
 
     /// Waits until it settles, then watches it for `REST`: what of the program's own woke, if anything
     /// did. Workers of Windows' thread pool may run briefly: once a client of UI Automation read the
     /// window, COM keeps its house there, at times of its own.
     fn at_rest_once_read(&self) -> Result<(), String> {
-        let before = self.settled()?;
-        match self.watched(&before) {
-            Watched::Still | Watched::PoolReleased(_) => Ok(()),
-            Watched::PoolRan(which) => {
-                println!("at rest once read, but for Windows' pool: {which}");
-                Ok(())
-            }
-            Watched::Woke(error) => Err(error),
+        self.rests(true)
+    }
+
+    /// [`Self::at_rest`], or [`Self::at_rest_once_read`] where a client read the window.
+    fn rests(&self, once_read: bool) -> Result<(), String> {
+        let mut before = self.settled()?;
+        println!("at rest: {} threads watched", before.len());
+        let mut last = String::new();
+        for _ in 0..=WATCHED_AGAIN {
+            (before, last) = match self.watched(&before) {
+                Watched::Still => return Ok(()),
+                Watched::PoolReleased(_) if once_read => return Ok(()),
+                Watched::PoolRan(which) if once_read => {
+                    println!("at rest once read, but for Windows' pool: {which}");
+                    return Ok(());
+                }
+                Watched::PoolReleased(after) => {
+                    let ended: Vec<&u32> = before
+                        .keys()
+                        .filter(|tid| !after.contains_key(tid))
+                        .collect();
+                    let told = format!("its pool released the idle workers {ended:?}");
+                    (after, told)
+                }
+                Watched::MouseTold(after, told) => (
+                    after,
+                    format!("it told again of a mouse that did not move: {told}"),
+                ),
+                Watched::Woke(error) | Watched::PoolRan(error) => return Err(error),
+            };
+            println!("at rest, but for Windows: {last}");
         }
+        Err(format!(
+            "Windows itself disturbed each of {} watches, the last: {last}",
+            WATCHED_AGAIN + 1
+        ))
     }
 
     /// Watches it for `REST` from `before`, its threads as they were: what woke, if anything did.
@@ -1210,10 +1265,12 @@ impl Example {
             .filter(|&tid| pool_worker(tid))
             .collect();
         let foreground_before = foreground();
+        let mouse_before = mouse_place();
         let traced_before = self.read_trace().lines().count();
         let logged_before = self.read_log().lines().count();
         std::thread::sleep(REST);
         let after = threads(self.pid());
+        let mouse_still = mouse_before.is_some() && mouse_before == mouse_place();
         if after == *before {
             return Watched::Still;
         }
@@ -1277,12 +1334,18 @@ impl Example {
             .collect();
         // The messages that its windows took meanwhile, by their numbers, whatever they drew.
         let log = self.read_log();
-        let logged: Vec<&str> = log.lines().skip(logged_before).take(24).collect();
+        let logged: Vec<&str> = log.lines().skip(logged_before).collect();
         let told = format!(
             "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}, \
-             logged {logged:?}, modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
-             {foreground_before} then {foreground_after}"
+             logged {:?}, modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
+             {foreground_before} then {foreground_after}",
+            &logged[..logged.len().min(24)]
         );
+        let main_alone = gone.is_empty()
+            && after
+                .iter()
+                .filter(|(tid, cycles)| before.get(tid) != Some(cycles))
+                .all(|(tid, _)| before.contains_key(tid) && thread_name(*tid) == "main");
         let pool_alone = after
             .iter()
             .filter(|(tid, cycles)| before.get(tid) != Some(cycles))
@@ -1296,6 +1359,8 @@ impl Example {
                 .all(|tid| pool.contains(tid));
         if pool_alone && traced.is_empty() {
             Watched::PoolRan(told)
+        } else if main_alone && mouse_still && traced.is_empty() && only_the_mouse(&logged) {
+            Watched::MouseTold(after, told)
         } else {
             Watched::Woke(told)
         }
