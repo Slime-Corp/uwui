@@ -445,7 +445,7 @@ mod tests {
                 for glyph in 0..glyphs {
                     let (key, _) =
                         GlyphKey::at(FontId(0), u32::from(glyph), SIZE, 0.0, representation);
-                    let Some(image) = rasterizer.rasterize(&fonts, key) else {
+                    let Ok(Some(image)) = rasterizer.rasterize(&fonts, key, 1024) else {
                         continue;
                     };
                     drawn += 1;

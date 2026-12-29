@@ -1,8 +1,9 @@
 //! Glyphs rasterized into images.
 
-use swash::scale::image::Content;
+use swash::scale::image::{Content, Image};
+use swash::scale::outline::Outline;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
-use swash::zeno::{Format, Vector};
+use swash::zeno::{Format, Mask, Origin, Scratch, Vector};
 
 use super::fonts::{FontId, Fonts};
 
@@ -118,10 +119,25 @@ pub enum GlyphPixels {
     Color(Vec<u8>),
 }
 
+/// A glyph whose image would be larger than its caller holds: of a text of a great size, or of a
+/// font whose bytes are damaged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlyphTooLarge;
+
+impl std::fmt::Display for GlyphTooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the glyph's image is larger than what holds it")
+    }
+}
+
+impl std::error::Error for GlyphTooLarge {}
+
 /// Rasterizes glyphs into images, without hinting: their outlines filled with antialiasing, or
 /// their color bitmaps and layers. It keeps what it learns of each face from one glyph to the next.
 pub struct GlyphRasterizer {
     context: ScaleContext,
+    outline: Outline,
+    scratch: Scratch,
 }
 
 impl GlyphRasterizer {
@@ -129,19 +145,38 @@ impl GlyphRasterizer {
     pub fn new() -> Self {
         Self {
             context: ScaleContext::new(),
+            outline: Outline::new(),
+            scratch: Scratch::new(),
         }
     }
 
-    /// The image of the glyph that `key` names, a face of `fonts`. None for a glyph that draws
-    /// nothing, as a space, or that its face cannot draw as the key asks. A glyph of a color face
-    /// that has no colors of its own is drawn as coverage, even when the key asks for color.
+    /// The image of the glyph that `key` names, a face of `fonts`, of at most `longest` pixels a
+    /// side. None for a glyph that draws nothing, as a space or any of a size of zero or below, or
+    /// that its face cannot draw as the key asks. A glyph of a color face that has no colors of its
+    /// own is drawn as coverage, even when the key asks for color.
+    ///
+    /// # Errors
+    ///
+    /// [`GlyphTooLarge`] if its image would pass `longest`, known before an outline is filled: a
+    /// damaged font can ask for one that takes minutes to fill.
     ///
     /// # Panics
     ///
     /// If the key's face was not given by `fonts`.
-    pub fn rasterize(&mut self, fonts: &Fonts, key: GlyphKey) -> Option<GlyphImage> {
+    pub fn rasterize(
+        &mut self,
+        fonts: &Fonts,
+        key: GlyphKey,
+        longest: u32,
+    ) -> Result<Option<GlyphImage>, GlyphTooLarge> {
+        // Of zero, swash would take the font's own units, some hundreds of pixels.
+        if key.size() <= 0.0 {
+            return Ok(None);
+        }
         let face = fonts.face(key.font);
-        let font = swash::FontRef::from_index(face.data.data(), face.index as usize)?;
+        let Some(font) = swash::FontRef::from_index(face.data.data(), face.index as usize) else {
+            return Ok(None);
+        };
         let mut scaler = self
             .context
             // Keyed by the font's bytes and index, unique across fonts, so that swash finds what it
@@ -151,35 +186,70 @@ impl GlyphRasterizer {
             .hint(false)
             .normalized_coords(face.coords.iter())
             .build();
-        let sources: &[Source] = match key.representation {
-            Representation::Coverage => &[Source::Outline],
-            Representation::Color => &[
-                Source::ColorOutline(0),
-                Source::ColorBitmap(StrikeWith::BestFit),
-                Source::Outline,
-            ],
+        let subpixel = f32::from(key.subpixel) / f32::from(SUBPIXEL_POSITIONS);
+        let offset = Vector::new(subpixel, 0.0);
+        // What is not a number is not within either.
+        let fits = |width: f32, height: f32| width <= longest as f32 && height <= longest as f32;
+        let outline = &mut self.outline;
+        let mut image = Image::new();
+        let of_colors = key.representation == Representation::Color;
+        let drawn = if of_colors && scaler.scale_color_outline_into(key.glyph, outline) {
+            let bounds = outline.bounds();
+            if !fits(bounds.width(), bounds.height()) {
+                return Err(GlyphTooLarge);
+            }
+            Render::new(&[Source::ColorOutline(0)])
+                .format(Format::Alpha)
+                .offset(offset)
+                .render_into(&mut scaler, key.glyph, &mut image)
+        } else {
+            false
         };
-        let offset = f32::from(key.subpixel) / f32::from(SUBPIXEL_POSITIONS);
-        let image = Render::new(sources)
-            .format(Format::Alpha)
-            .offset(Vector::new(offset, 0.0))
-            .render(&mut scaler, key.glyph)?;
-        if image.placement.width == 0 || image.placement.height == 0 {
-            return None;
+        // swash does not say a bitmap's size before it decodes it (docs/debt.md).
+        let drawn = drawn
+            || of_colors
+                && scaler.scale_color_bitmap_into(key.glyph, StrikeWith::BestFit, &mut image);
+        if !drawn {
+            if !scaler.scale_outline_into(key.glyph, outline) {
+                return Ok(None);
+            }
+            let bounds = outline.bounds();
+            if !fits(bounds.width(), bounds.height()) {
+                return Err(GlyphTooLarge);
+            }
+            image.clear();
+            image.placement = Mask::with_scratch(outline.path(), &mut self.scratch)
+                .format(Format::Alpha)
+                .origin(Origin::BottomLeft)
+                .offset(offset)
+                .render_offset(offset)
+                .inspect(|format, width, height| {
+                    image.data.resize(format.buffer_size(width, height), 0);
+                })
+                .render_into(&mut image.data, None);
+            image.content = Content::Mask;
+        }
+        let (width, height) = (image.placement.width, image.placement.height);
+        if width == 0 || height == 0 {
+            return Ok(None);
+        }
+        // The pixels that its edges touch may be one more than its outline is wide.
+        if width > longest || height > longest {
+            return Err(GlyphTooLarge);
         }
         let pixels = match image.content {
             Content::Mask => GlyphPixels::Coverage(image.data),
             Content::Color => GlyphPixels::Color(image.data),
             // Not asked for: `Format::Alpha` gives no subpixel masks.
-            Content::SubpixelMask => return None,
+            Content::SubpixelMask => return Ok(None),
         };
-        Some(GlyphImage {
+        Ok(Some(GlyphImage {
             left: image.placement.left,
             top: image.placement.top,
-            width: image.placement.width,
-            height: image.placement.height,
+            width,
+            height,
             pixels,
-        })
+        }))
     }
 }
 
