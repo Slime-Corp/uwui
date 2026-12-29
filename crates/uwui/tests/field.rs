@@ -253,6 +253,40 @@ fn text_is_copied_cut_and_pasted_through_the_hosts_clipboard() {
     );
 }
 
+/// The last hundred edits are undone, no more: what a field keeps has a bound.
+#[test]
+fn a_hundred_edits_are_undone_and_the_first_stays() {
+    let (mut ui, _, field, _) = interface(Element::text_field("").style(style));
+    ui.set_focus(Some(field));
+    for edit in 1..=101 {
+        assert!(ui.restore_typed(field, &edit.to_string()));
+    }
+    for undone in (1..=100).rev() {
+        chord(&mut ui, control(), &typed("z"));
+        assert_eq!(ui.field_text(field), Some(undone.to_string().as_str()));
+    }
+    chord(&mut ui, control(), &typed("z"));
+    assert_eq!(ui.field_text(field), Some("1"), "nothing before it is kept");
+}
+
+/// A place given inside a character, by an input method or by the program, is that of its start.
+#[test]
+fn a_place_inside_a_character_is_that_of_its_start() {
+    let (mut ui, _, field, _) = interface(Element::text_field("").style(style));
+    ui.set_focus(Some(field));
+    // The second of the two bytes of `é`.
+    assert!(ui.ime(&Ime::Preedit {
+        text: "é".to_owned(),
+        cursor: Some((1, 1)),
+    }));
+    ui.frame(TargetId::MAIN);
+    assert!(ui.ime(&Ime::Commit("é".to_owned())));
+    assert!(ui.select_text(field, 1, 1));
+    ui.frame(TargetId::MAIN);
+    type_text(&mut ui, "x");
+    assert_eq!(ui.field_text(field), Some("xé"));
+}
+
 #[test]
 fn an_input_method_composes_text_which_one_undo_takes_back() {
     let (mut ui, _, field, _) = interface(Element::text_field("").style(style));

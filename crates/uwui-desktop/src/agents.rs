@@ -441,12 +441,11 @@ mod tests {
 
     impl Bench {
         /// A program that the person turned listening on, its grants for the run, of one window.
-        /// None where the environment gives no directory for sockets: the channel cannot listen
-        /// there.
-        fn new() -> Option<Self> {
-            if cfg!(target_os = "linux") && std::env::var_os("XDG_RUNTIME_DIR").is_none() {
-                return None;
-            }
+        fn new() -> Self {
+            assert!(
+                !cfg!(target_os = "linux") || std::env::var_os("XDG_RUNTIME_DIR").is_some(),
+                "the channel's sockets go in XDG_RUNTIME_DIR, which is not set"
+            );
             let waker = Waker::from(Arc::new(Unparks(thread::current())));
             let mut ui = Ui::new(Fonts::new());
             let save = Declaration::new("file.save", "Save", "file").described("Saves.");
@@ -466,7 +465,7 @@ mod tests {
             bench.windows.listen_for_agents(true);
             bench.turn();
             assert!(bench.windows.listens_for_agents(), "it listens");
-            Some(bench)
+            bench
         }
 
         /// Adds the button on `target`.
@@ -659,9 +658,7 @@ mod tests {
     /// refused a capture, and is let go from the mark, which goes with it.
     #[test]
     fn an_agent_drives_the_interface_once_the_person_allowed_it() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         assert_eq!(bench.answer(&client, &press()), Ok(Reply::Done));
         assert_eq!(bench.ui.take_actions().len(), 1, "the program reads it");
@@ -701,9 +698,7 @@ mod tests {
     /// declare are refused for what they are, not for the agent's level.
     #[test]
     fn an_agent_runs_the_declared_actions_but_the_person_s() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         let listed = bench.actions(&client, &every());
         let Ok(actions::Reply::Actions { actions, .. }) = listed else {
@@ -742,9 +737,7 @@ mod tests {
     /// acts once the person lets it from there, until they take that back.
     #[test]
     fn an_agent_let_in_to_look_acts_once_the_person_lets_it() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let attaching = bench.attaching();
         bench.until("no agent asked", |bench| bench.agents.person.asks());
         bench.click("agents-prompt/panel/buttons/allow-once", TargetId::MAIN);
@@ -785,9 +778,7 @@ mod tests {
     /// comes in no more, and the other acts again. A program that stopped listening keeps it.
     #[test]
     fn no_agent_acts_while_the_prompt_asks_the_person() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         let side = bench
             .windows
@@ -817,9 +808,7 @@ mod tests {
     /// no window shows, is refused, and the run's end answers those that stay.
     #[test]
     fn a_wait_is_answered_by_its_window_s_frames_and_refused_as_it_closes() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         let side = bench
             .windows
@@ -854,9 +843,7 @@ mod tests {
     /// host has a hidden window run the frame that answers it; one that takes none says nothing.
     #[test]
     fn every_turn_that_takes_a_request_says_so() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         assert_eq!(bench.turn(), Served::default());
         // More than one turn takes: each page reads the whole list, whose name matches nothing.
@@ -904,9 +891,7 @@ mod tests {
     /// prompt once one shows.
     #[test]
     fn a_grant_lets_an_agent_in_only_where_a_window_shows_the_mark() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let attaching = bench.attaching();
         bench.until("no agent asked", |bench| bench.agents.person.asks());
         bench.click("agents-prompt/panel/buttons/allow-always", TargetId::MAIN);
@@ -939,9 +924,7 @@ mod tests {
     /// While no window shows its mark, an agent attached reads, and acts on nothing, until one does.
     #[test]
     fn an_agent_attached_acts_only_while_a_window_shows_its_mark() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         let cancel = Request::Act {
             element: String::new(),
@@ -978,9 +961,7 @@ mod tests {
     /// there lets the agent in.
     #[test]
     fn a_prompt_asks_for_attention_and_follows_the_windows() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         let side = bench
             .windows
@@ -1019,9 +1000,7 @@ mod tests {
     /// another; one past what a connection may hold is answered busy.
     #[test]
     fn waits_are_cancelled_and_bounded() {
-        let Some(mut bench) = Bench::new() else {
-            return;
-        };
+        let mut bench = Bench::new();
         let client = bench.attached();
         let never = wait_for("Never", TargetId::MAIN);
         let held: Vec<_> = (0..MAX_WAITS)
