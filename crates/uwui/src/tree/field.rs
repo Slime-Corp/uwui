@@ -364,10 +364,9 @@ impl Field {
         as_single || value_text(value) == text
     }
 
-    /// Whether it holds what the user typed and has not committed, or, with the focus, waits for a
-    /// secret ([`Ui::typing_in`]).
+    /// Whether it holds what the user typed and has not committed.
     pub(crate) fn is_half_typed(&self) -> bool {
-        self.edited || self.compose.is_some() || self.secret
+        self.edited || self.compose.is_some()
     }
 
     /// Commits what the field of `kind` holds, as [`Ui::commit`] says: gives the value committed,

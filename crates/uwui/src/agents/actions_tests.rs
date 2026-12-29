@@ -517,8 +517,6 @@ fn an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in() {
     run(&mut ui, "view.move", &moving, None, AGENT).expect("done with the field");
 }
 
-/// The palette that the person opened runs what they chose there: no agent writes in its field
-/// while they type, nor has the program put its own in its place.
 /// The person clicked a field for a secret and has typed nothing yet: an agent that moved the focus
 /// to an ordinary field would read there what they type next.
 #[test]
@@ -550,6 +548,36 @@ fn an_agent_takes_no_focus_from_a_secret_field_still_empty() {
     assert_eq!(ui.focus_in(TargetId(2)), Some(password));
 }
 
+/// An agent that went through a form by itself, and came to its secret, goes on.
+#[test]
+fn an_agent_moves_on_from_a_secret_field_that_it_gave_the_focus() {
+    let mut ui = interface();
+    let main = ui.element_by_path("main").expect("the root");
+    ui.build(main, 1, |children| {
+        children.add("name", Element::text_field(""), |_| {});
+        children.add("password", Element::secret_field(""), |_| {});
+        children.add("after", Element::text_field(""), |_| {});
+    });
+    ui.frame(TargetId::MAIN);
+    let mut act = |element: &str, action| {
+        let request = Request::Act {
+            element: element.to_owned(),
+            action,
+        };
+        super::answer(&mut ui, &request, AGENT, page(), || false)
+            .map(|_| ui.focus_in(TargetId::MAIN))
+    };
+    act("main/name", AgentAction::Focus).expect("done");
+    let password = act("", AgentAction::Next).expect("done");
+    let after = act("", AgentAction::Next).expect("not held in the secret's field");
+    assert_ne!(password, after);
+    assert_eq!(password, ui.element_by_path("main/password"));
+    assert_eq!(after, ui.element_by_path("main/after"));
+    assert!(!ui.typing_in(TargetId::MAIN));
+}
+
+/// The palette that the person opened runs what they chose there: no agent writes in its field
+/// while they type, nor has the program put its own in its place.
 #[test]
 fn an_agent_leaves_the_palette_that_the_person_opened() {
     let mut ui = interface();

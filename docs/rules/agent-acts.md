@@ -49,12 +49,14 @@ for its own.
 ## While the person types
 
 - **In a window where the person is typing, an agent only scrolls.** *Typing* is a field whose text is not committed yet, or an input
-  method composing there (`Ui::typing_in`), or a [secret](fields.md)'s as soon as it holds the focus, still empty: an agent that moved the
-  focus would read the password typed next in the field beside. Any other act could replace that text, or send the next keys elsewhere. What a program opens
+  method composing there (`Ui::typing_in`), or a [secret](fields.md)'s as soon as the person or the program gave it the
+  focus, still empty: an agent that moved the focus would read the password typed next in the field beside. The focus that an agent gave a
+  secret is the agent's to move on, or it would lock itself out of the window. Any other act could replace that text, or send the next keys elsewhere. What a program opens
   for an agent takes no focus from that field either.
 - **By name, it runs only what does not work on the window** (`Declaration::in_the_window`): a save goes on, a panel moved is refused. A
   program whose other actions would take the field away refuses them itself, by `Ui::typing_in`. Checked by
-  `an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in` and `an_agent_takes_no_focus_from_a_secret_field_still_empty`.
+  `an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in`, `an_agent_takes_no_focus_from_a_secret_field_still_empty` and
+  `an_agent_moves_on_from_a_secret_field_that_it_gave_the_focus`.
 
 ## What the program judges
 
