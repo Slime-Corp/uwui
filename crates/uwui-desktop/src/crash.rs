@@ -222,23 +222,29 @@ impl Crashes {
             .map(|(_, _, text)| read_marker(text, &crashes.directory))
             .collect();
         // Counted before the markers go: a run stopped between the two counts a crash twice, never
-        // none, so that the share of hours without a crash is never overstated.
-        if !unended.is_empty()
-            && let Some(tally) = read_tally(&crashes.directory)
-        {
-            let tally = unended.iter().fold(tally, |tally, run| {
-                let lasted = match run.how {
-                    How::Panicked { lasted, .. } => lasted.as_secs(),
-                    How::Unknown => 0,
-                };
-                tally.with_run(lasted, true)
+        // none, so that the share of hours without a crash is never overstated. A tally that this
+        // version does not read counts none of its runs, crashed or not.
+        let counted = unended.is_empty()
+            || read_tally(&crashes.directory).is_none_or(|tally| {
+                let tally = unended.iter().fold(tally, |tally, run| {
+                    let lasted = match run.how {
+                        How::Panicked { lasted, .. } => lasted.as_secs(),
+                        How::Unknown => 0,
+                    };
+                    tally.with_run(lasted, true)
+                });
+                write_tally(&crashes.directory, tally)
+                    .inspect_err(|error| {
+                        warn(&format!("the crashes found are not counted: {error}"))
+                    })
+                    .is_ok()
             });
-            if let Err(error) = write_tally(&crashes.directory, tally) {
-                warn(&format!("the crashes found are not counted: {error}"));
-            }
-        }
         for (path, marker, _) in found {
             drop(marker);
+            // Kept for a later start to count, and told of again then.
+            if !counted {
+                continue;
+            }
             if let Err(error) = std::fs::remove_file(&path) {
                 warn(&format!("a marker stays, {}: {error}", path.display()));
             }
@@ -1145,6 +1151,34 @@ mod tests {
             std::fs::read_to_string(directory.join("hours")).expect("the tally"),
             "# hours 2\nweeks 1\n"
         );
+    }
+
+    /// As on a full disk: the next start counts the crash.
+    #[cfg(unix)]
+    #[test]
+    fn a_crash_that_could_not_be_counted_is_counted_by_a_later_start() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (directory, _removed) = directory("uncounted");
+        let (first, _) = start(&directory, 0);
+        first.end();
+        let crashed = directory.join("session-20261118T150000Z-1");
+        let text = format!("{MARKER_HEADER}\nstarted 1795014000\npanicked 42 crash-x.txt\n");
+        std::fs::write(&crashed, text).expect("a marker");
+        let mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&directory, mode).expect("set");
+        };
+        mode(0o500);
+        let (run, unended) = start(&directory, 0);
+        mode(0o700);
+        assert_eq!(unended.len(), 1);
+        assert!(crashed.exists());
+        assert_eq!(tally(&directory).crashes, 0);
+        run.end();
+        let (_run, unended) = start(&directory, 0);
+        assert_eq!(unended.len(), 1);
+        assert!(!crashed.exists());
+        assert_eq!(tally(&directory).crashes, 1);
     }
 
     #[test]

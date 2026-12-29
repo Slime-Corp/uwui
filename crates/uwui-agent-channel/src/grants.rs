@@ -124,10 +124,19 @@ impl Granted {
 }
 
 impl Grants {
-    /// Grants kept for the run alone, written nowhere: a program that has no state directory, or
-    /// whose grants' file cannot be read.
+    /// Grants kept for the run alone, written nowhere: those of a program that has no state directory.
     pub fn for_the_run() -> Self {
         Self::default()
+    }
+
+    /// The grants of a run whose file at `path` cannot be read ([`Grants::open`]): none, those that
+    /// come kept for the run. Each change tries the file again, and fails while it cannot be read,
+    /// so that nobody takes a forgetting for one that lasts.
+    pub fn unread(path: PathBuf) -> Self {
+        Self {
+            path: Some(path),
+            ..Self::default()
+        }
     }
 
     /// The grants kept at `path`, none where no file lies there yet; written back there at each
@@ -137,7 +146,7 @@ impl Grants {
     ///
     /// When the file cannot be read, past 16 MiB, or is not a grants' document of a version that
     /// this crate reads, `InvalidData`, saying why: the caller keeps the run's grants alone then
-    /// ([`Grants::for_the_run`]), and the file is left as it is.
+    /// ([`Grants::unread`]), and the file is left as it is.
     pub fn open(path: PathBuf) -> io::Result<Self> {
         let granted = read_list(&path, program_grants)?;
         Ok(Self {

@@ -157,7 +157,7 @@ impl Agents {
         };
         Grants::open(path.clone()).unwrap_or_else(|error| {
             tracing::warn!(%error, "the grants of agents are not read, and last this run");
-            Grants::for_the_run()
+            Grants::unread(path.clone())
         })
     }
 

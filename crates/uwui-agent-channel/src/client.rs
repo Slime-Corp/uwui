@@ -27,6 +27,10 @@ use crate::{AGENTS_ENV_VAR, ANNOUNCEMENT, TOKEN_ENV_VAR};
 /// a step of many fixed steps once the frames have run them all.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(600);
 
+/// How long a program may take to welcome or refuse a tool that gives its token, which its listener
+/// does without a person nor a frame: one that is stopped or hung is given up.
+const WELCOME_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// How long a connection waits while every instance of a program's pipe is taken, on Windows.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -185,6 +189,7 @@ impl<F: Families> Client<F> {
             &sys::user()?,
             address,
             &token.to_string(),
+            WELCOME_TIMEOUT,
             agent,
             client,
             families,
@@ -221,6 +226,7 @@ impl<F: Families> Client<F> {
             &sys::user()?,
             address,
             &secret,
+            ANSWER_TIMEOUT,
             agent,
             client,
             F::families(),
@@ -231,11 +237,16 @@ impl<F: Families> Client<F> {
     }
 
     /// Connects as [`Client::connect_speaking`] does, to a program of `user` alone, giving `secret`,
-    /// a token, a grant or nothing.
+    /// a token, a grant or nothing, and waits for its welcome at most `welcomed`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what a connection is made of, each said once, by three callers"
+    )]
     pub(crate) fn connect_for(
         user: &User,
         address: &Address,
         secret: &str,
+        welcomed: Duration,
         agent: &Named,
         client: &Named,
         families: Vec<Family>,
@@ -249,7 +260,7 @@ impl<F: Families> Client<F> {
             )
             .into());
         }
-        stream.set_read_timeout(Some(ANSWER_TIMEOUT))?;
+        stream.set_read_timeout(Some(welcomed))?;
         let limits = Limits {
             line: MAX_LINE,
             bytes: MAX_BYTES,

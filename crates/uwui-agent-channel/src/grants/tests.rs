@@ -153,6 +153,17 @@ fn a_later_or_malformed_document_is_refused_and_left_as_it_is() {
     assert!(error.to_string().contains("version 2"), "{error}");
     assert!(Keys::open(folder.file()).is_err());
     assert_eq!(fs::read_to_string(folder.file()).expect("kept"), later);
+    // The person's changes hold for the run, and say that they do not last.
+    let mut run = Grants::unread(folder.file());
+    let (secret, name) = (token(), "claude");
+    let kept = run.grant(&secret, EXECUTABLE, name, "slime-mcp", Level::Act);
+    kept.expect_err("not written");
+    assert!(proved(&run, &secret.to_string(), Some(EXECUTABLE), name).is_some());
+    let named = |name| Named::new(name, "1");
+    run.forget(&named(name), &named("slime-mcp"))
+        .expect_err("not written");
+    assert!(proved(&run, &secret.to_string(), Some(EXECUTABLE), name).is_none());
+    assert_eq!(fs::read_to_string(folder.file()).expect("kept"), later);
     let hash = blake3::hash(b"x").to_hex();
     for wrong in [
         "grant \"zz\" executable=a agent=b client=c",

@@ -2098,6 +2098,7 @@ fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
         &user.other(),
         listener.address(),
         &token.to_string(),
+        Duration::from_secs(10),
         &agent(),
         &client(),
         Test::families(),
@@ -2110,6 +2111,32 @@ fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
     );
     // The program never read a hello, which holds the token.
     assert_eq!(listener.shared.welcomed.load(Ordering::Relaxed), 0);
+}
+
+/// A program stopped in a terminal, or hung, whose system takes the connection still.
+#[cfg(unix)]
+#[test]
+fn a_program_that_never_welcomes_a_tool_is_given_up() {
+    let socket = std::env::temp_dir().join(format!("uwui-hung-{}", std::process::id()));
+    let _ = std::fs::remove_file(&socket);
+    let _hung = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
+    let address = socket.display().to_string().parse().expect("an address");
+    let given_up = Client::connect_for(
+        &crate::sys::user().expect("this process's user"),
+        &address,
+        &Token::generate().expect("random bits").to_string(),
+        Duration::from_millis(50),
+        &agent(),
+        &client(),
+        Test::families(),
+        Box::new(|_| {}),
+    );
+    let _ = std::fs::remove_file(&socket);
+    assert!(
+        matches!(&given_up, Err(ChannelError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock),
+        "{:?}",
+        given_up.err()
+    );
 }
 
 #[test]
