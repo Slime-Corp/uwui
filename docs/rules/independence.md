@@ -9,8 +9,7 @@ A *part* is what one library does today: text's layout, the bridge to a system's
 
 - **A library stays until uwui's part has proved itself, whatever the date.** Nothing below forbids a library in use today, nor its new versions. A new one that does what uwui is to write is
   put to the owner as any dependency is, and stays behind an interface of uwui's. Pluto is not delayed for a replacement (owner).
-- **One reader of XML, `uwui-xml`, for all that uwui and Yuna read in it (owner):** the descriptions of Wayland, X11 and Vulkan, then SVG. It knows none of them. Yuna, which needed it first, wrote it
-  here. It refuses a document type, whose entities may grow without end. Refused: a reader that also knows Wayland's protocols, from which X11 or SVG would have to take the general part out again.
+- **One reader of XML, `uwui-xml`, for all that uwui and Yuna read in it (owner).** It knows no format. Refused: one that also knows Wayland's protocols, no use for X11, Vulkan or SVG.
 
 ## Not built yet
 
