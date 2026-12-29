@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::io::Write;
+use std::io::{Read, Write};
 
 use uwui_agent::{CORE_VERSION, Family, FromProgram, Hello, Message, Named, ToolSession, encode};
 
@@ -2890,6 +2890,39 @@ fn a_listener_dropped_waits_for_its_last_answers_to_be_written() {
     let (reply, bytes) = pending.wait_for(Duration::from_secs(10)).expect("answered");
     assert_eq!(reply, Reply::Done);
     assert_eq!(bytes.len(), blocking().len());
+}
+
+/// A tool that reads slowly, as one on a loaded machine, still gets the whole of its last answer.
+#[test]
+fn a_listener_dropped_waits_while_a_slow_tool_reads_its_last_answer() {
+    let (listener, token) = opened();
+    let mut slow = deaf(&listener, &token);
+    slow.write_all(&state_line(1)).expect("sent");
+    taken(&listener).answer_with(Reply::Done, blocking());
+    let answer = blocking().len();
+    let read = std::thread::spawn(move || {
+        let mut piece = vec![0; 2 << 20];
+        let mut read = 0;
+        loop {
+            // Twice the wait for a tool that reads nothing, for the whole answer.
+            std::thread::sleep(LAST_ANSWERS / 8);
+            let mut held = 0;
+            while held < piece.len() {
+                match slow.read(&mut piece[held..]) {
+                    Ok(0) | Err(_) => return read + held,
+                    Ok(count) => held += count,
+                }
+                if read + held > answer {
+                    return read + held;
+                }
+            }
+            read += held;
+        }
+    });
+    let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
+    drop(listener);
+    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+    assert!(read.join().expect("read") > answer);
 }
 
 /// Tools that read nothing hold up a program's end for one bounded wait, however many they are.
