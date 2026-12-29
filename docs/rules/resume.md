@@ -48,7 +48,9 @@ session ends: a restart, a shutdown, a log-off. Its [layer](desktop.md), `uwui-w
   handler of a process's exit runs: one could wait for a thread that Windows already stopped.
   ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md),
   [ADR-0342](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md))
-- **On Windows, `stop` has five seconds:** Windows may then end the process, and what is not saved is lost.
+- **On Windows, `stop` has five seconds:** Windows may then end the process, and what is not saved is lost. The host waits for nothing
+  before it: the agents' channel, which waits for those that read slowly, goes last, after the crash record. Checked by
+  `the_application_stops_before_the_agents_channel_goes`.
   ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md))
 - **An end that comes during the host's own turn is logged,** and the system ends the process without `App::stop`.
   ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md))
