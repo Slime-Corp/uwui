@@ -19,6 +19,9 @@ use crate::text::TextLayout;
 /// from its top left corner, y down: an interface lays itself out at the screen's scale.
 /// `uwui-render` draws it through its canvas.
 ///
+/// How it keeps its items is no promise: whoever draws it asks how many it holds, and reads them in
+/// their order, one after the other ([`DisplayList::items`]).
+///
 /// ```
 /// use uwui::color::Color;
 /// use uwui::Rect;
@@ -35,7 +38,7 @@ use crate::text::TextLayout;
 /// ```
 #[derive(Clone, Debug, Default)]
 pub struct DisplayList {
-    items: Vec<DisplayItem>,
+    items: Vec<Listed>,
     window: Option<WindowPrimitive>,
     within: Option<(Rect, [f32; 4])>,
 }
@@ -49,7 +52,7 @@ impl DisplayList {
     /// Adds `primitive`, cut to `clip` when there is one, at the identity transform and in the
     /// root layer.
     pub fn push(&mut self, primitive: impl Into<Primitive>, clip: Option<Rect>) {
-        self.items.push(DisplayItem {
+        self.items.push(Listed {
             primitive: primitive.into(),
             clip,
             transform: TransformId::IDENTITY,
@@ -81,9 +84,14 @@ impl DisplayList {
         self.within
     }
 
-    /// Its items, in the order they are drawn.
-    pub fn items(&self) -> &[DisplayItem] {
-        &self.items
+    /// Its items, in the order they are drawn, [`DisplayList::len`] of them.
+    pub fn items(&self) -> impl Iterator<Item = DisplayItem<'_>> {
+        self.items.iter().map(|listed| DisplayItem {
+            primitive: &listed.primitive,
+            clip: listed.clip,
+            transform: listed.transform,
+            layer: listed.layer,
+        })
     }
 
     /// How many items it holds.
@@ -97,13 +105,22 @@ impl DisplayList {
     }
 }
 
-/// An item of a [`DisplayList`]: what it draws, the rectangle it is cut to, its transform and its
-/// layer.
+/// An item as the list keeps it, which [`DisplayItem`] shows.
 #[derive(Clone, Debug)]
+struct Listed {
+    primitive: Primitive,
+    clip: Option<Rect>,
+    transform: TransformId,
+    layer: LayerId,
+}
+
+/// An item of a [`DisplayList`], as the list gives it to whoever reads it: what it draws, the
+/// rectangle it is cut to, its transform and its layer.
+#[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
-pub struct DisplayItem {
+pub struct DisplayItem<'l> {
     /// What it draws.
-    pub primitive: Primitive,
+    pub primitive: &'l Primitive,
     /// The rectangle outside which it is not drawn; none for the whole screen.
     pub clip: Option<Rect>,
     /// How it is placed: the identity until Stage 6d gives the interface its transforms

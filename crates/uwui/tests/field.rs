@@ -771,8 +771,7 @@ fn a_field_keeps_its_caret_in_view_and_places_a_line_written_from_right_to_left_
     let (list, _) = ui.frame(TargetId::MAIN);
     let start = list
         .items()
-        .iter()
-        .find_map(|item| match &item.primitive {
+        .find_map(|item| match item.primitive {
             Primitive::Text(text) => Some(text.origin[0]),
             _ => None,
         })
@@ -1135,9 +1134,9 @@ fn an_empty_field_shows_its_placeholder_in_its_quieter_color_until_it_holds_text
     let (mut ui, _, field, _) = interface(field);
     let placeholder_drawn = |ui: &mut Ui| {
         let (list, _) = ui.frame(TargetId::MAIN);
-        list.items().iter().any(|item| {
+        list.items().any(|item| {
             matches!(
-                &item.primitive,
+                item.primitive,
                 uwui::display::Primitive::Text(text)
                     if text.layout.shown() == "Search entities"
                         && text.color == uwui::color::Color::linear(0.5, 0.5, 0.5)
@@ -1159,8 +1158,7 @@ fn an_empty_field_shows_its_placeholder_in_its_quieter_color_until_it_holds_text
 fn drawn_texts(ui: &mut Ui) -> Vec<String> {
     let (list, _) = ui.frame(TargetId::MAIN);
     list.items()
-        .iter()
-        .filter_map(|item| match &item.primitive {
+        .filter_map(|item| match item.primitive {
             Primitive::Text(text) => Some(text.layout.shown().to_owned()),
             _ => None,
         })

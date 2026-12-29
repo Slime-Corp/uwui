@@ -85,7 +85,7 @@ impl<V: Copy> Listed<V> {
         let mut placed = Placed::default();
         let mut places = Vec::new();
         for item in list.items() {
-            if let Primitive::Text(text) = &item.primitive {
+            if let Primitive::Text(text) = item.primitive {
                 for run in text.layout.runs() {
                     for glyph in run.placed() {
                         places.push(atlas.place(fonts, glyph.key, &mut placed));
@@ -132,7 +132,7 @@ impl<V: Copy> Listed<V> {
         let page_side = ATLAS_PAGE_SIZE as f32;
         for item in list.items() {
             let clip = item.clip.map(pixel_rect);
-            match &item.primitive {
+            match item.primitive {
                 Primitive::Box(shape) => canvas.draw_box(&CanvasBox {
                     rect: pixel_rect(shape.rect),
                     radii: shape.radii,

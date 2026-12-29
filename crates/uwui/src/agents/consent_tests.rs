@@ -1314,7 +1314,7 @@ fn the_person_s_roots_are_drawn_apart() {
     assert_eq!(drawn(&program), drawn(&alone), "the program's is the same");
     let person = ui.person_frame(TargetId::MAIN).expect("the person's");
     let text = drawn(&person);
-    assert!(!person.items().is_empty());
+    assert!(!person.is_empty());
     assert!(person.window().is_none(), "it draws no window");
     assert_eq!(
         person.within(),
@@ -1686,7 +1686,7 @@ fn the_prompt_dims_what_lies_below_it() {
     let (mut ui, _) = interface();
     let first = |ui: &Ui| {
         let list = ui.person_frame(TargetId::MAIN).expect("the person's");
-        match &list.items()[0].primitive {
+        match list.items().next().expect("an item").primitive {
             Primitive::Box(first) => (first.rect.width, first.rect.height, first.fill.alpha()),
             other => panic!("a box first, not {other:?}"),
         }

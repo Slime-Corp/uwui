@@ -82,8 +82,7 @@ fn a_surface_draws_its_image_into_its_box() {
     let (list, _) = ui.frame(TargetId::MAIN);
     let drawn = list
         .items()
-        .iter()
-        .any(|item| matches!(&item.primitive, Primitive::Image(image) if image.image == ImageKey(7) && image.rect == rect));
+        .any(|item| matches!(item.primitive, Primitive::Image(image) if image.image == ImageKey(7) && image.rect == rect));
     assert!(drawn);
 }
 
