@@ -80,7 +80,7 @@ sets a signal, and a dialog opens a frame later. Until then the rules above hold
   would else keep agents out all night. The text not committed stays protected after it: no agent changes it nor takes its field away.
   The refusal says why, and an agent may wait for the end of the typing rather than ask again.
 - **An agent acts on what it read:** each answer carries a mark, which the request gives back; if the element changed since, the act is
-  refused.
+  refused. This comes [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left).
 - **Two holes are accepted** (owner), so that most dialogs still take the focus: a view that the person opens on an agent's older text may
   open a dialog that takes it; and one line that the person ticks in an agent's list makes the whole list theirs.
 - **A kit of tests for the author of any widget** tries each rule by each way in, by an agent and by the person.

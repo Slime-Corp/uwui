@@ -63,7 +63,7 @@ its style sheets, its fonts with their icons.
 
 ## Not built yet
 
-All of it comes with [uwui's Stage 1](stages.md), but for the catalogue.
+All of it comes with [uwui's Stage 1](stages.md), but for the catalogue, and for the density for a couch, forced colours and the test kit for looks, which come [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left).
 
 ### Looks
 

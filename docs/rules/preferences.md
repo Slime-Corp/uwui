@@ -74,7 +74,7 @@ They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
   [ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
   [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **A look follows each of them, and its changes.** Forced colours join `Preferences` with the first code that reads them; light
-  or dark and more contrast, when the look becomes [a value](themes.md).
+  or dark and more contrast, with the reader; the look chooses its values by them once it is [a value](themes.md).
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
   [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
 - **Where a platform says nothing:** no preference of light or dark, normal contrast, no forced colours, full motion and
@@ -93,7 +93,7 @@ They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
   it takes the one that the look's author chose. The system's accent is not followed.
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
   [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
-- **Forced colours,** Windows' contrast themes and the web's `forced-colors`: the system gives a few colours by role, for text and
+- **Forced colours,** Windows' contrast themes and the web's `forced-colors`, come [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left): the system gives a few colours by role, for text and
   its background, selected text and its background, disabled text, links, a button's face and its text.
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
   [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md),

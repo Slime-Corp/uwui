@@ -16,7 +16,8 @@ project's library, has the running program call the functions of the last patch.
 
 ## Not built yet
 
-All of it comes with uwui's [Stage 1](stages.md), but the web and Android.
+The files come with uwui's Stage 1, by [a theme's change seen](../plan/1-beside-themes-live.md); Rust's code and what a reload keeps, [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left); the web and
+Android, with their hosts.
 
 ### The tool
 

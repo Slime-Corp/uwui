@@ -85,6 +85,9 @@ typed in one.
   read by one explicit call. It comes with the field, before Pluto holds the keys of its services: another type later would change every program that
   holds one. Until then, an action printed shows it. Refused: all of it at Stage 3; and the wiped memory and the button that shows it now, which nothing waits for.
 - **Any element may be marked sensitive** (owner): no agent reads it. An agent's capture that would hold one is refused.
+- **A longest text for a field,** set by the program and counted in characters as a person sees them, the cut told to the person.
+  Until then a field takes any length.
+  ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md))
 
 ### Later
 
@@ -95,9 +98,6 @@ typed in one.
   agents and captures read.
   ([ADR-0403](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0403-every-change-to-an-interface-carries-who-caused-it-what-an-agent-may-do.md))
 - **The system's keyring keeps secrets:** no milestone brings it yet. ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
-- **A longest text for a field,** set by the program and counted in characters as a person sees them, the cut told to the
-  person, with a milestone of its own on what a huge text costs. Until then a field takes any length.
-  ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md))
 
 ## See also
 

@@ -4,7 +4,7 @@ Concerns: `crates/uwui`
 
 How an application's state changes its interface, how a value that moves at each frame reaches the screen, what runs the interface's asynchronous tasks, and how other threads take part.
 
-- **The one call from uwui to its host is the waker** (`Ui::waker`). Any thread may make it, and it only asks the [host](host-api.md), what runs the interface, for a step: it carries nothing and runs nothing.
+- **Any thread may wake the host, by its waker** (`Ui::waker`), which the [host](host-api.md), what runs the interface, gives and the tree hands out. It only asks for a step: it carries nothing and runs nothing.
   Checked by `the_hosts_waker_wakes_the_host_from_any_thread`.
 - **The interface runs on its host's thread.** No type nor test holds it yet.
 
@@ -39,8 +39,7 @@ All of it comes with uwui's [Stage 1](stages.md), but tokio's adapter. Until the
 - **The *executor* runs them within a frame, after its input, or at a *wake*,** which draws nothing: the tasks run, then the closures that read what they changed; styles, layout and drawing wait for a frame. It outlives
   a [reload](reload.md), and the waker of a task that a reload cancelled wakes no other.
 - **A task woken outside a frame asks for a wake, not a frame,** as by another thread's message. The wake asks for a frame when what changed shows in a tree on screen. A hidden window runs its tasks and never draws for them.
-- **No task holds the interface.** Each is polled once a frame at most, after the closures that the view's own changes touched. Woken again in that frame, it waits for the next one and asks for it. One poll takes a
-  bounded number of messages, then waits for the next frame: a sender faster than the interface slows the frames, never stops them.
+- **No task holds the interface.** Each is polled once a frame at most, after the closures that the view's own changes touched. Woken again in that frame, it waits for the next one and asks for it. One poll takes messages for a share of the frame's time, then waits for the next frame: a sender faster than the interface slows the frames, never stops them.
 - **`sleep` waits on its [clock](time.md),** the host's, or its root's at the root's speed; tests simulate it. uwui starts no thread for its timers: the host waits for the next one, and forgets one dropped with its task.
 
 - **Heavy work runs where the application chooses:** tokio, a pool of its own, a thread. Its result comes back through a channel. uwui gives a neutral adapter for it, apart from the core,
