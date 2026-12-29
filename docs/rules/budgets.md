@@ -91,6 +91,8 @@ figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are take
   missed today ([known debt](../debt.md)). The web is measured on the laptop, in Chrome and Firefox, and on the
   phone, in Chrome, the first load over Chrome's "slow 4G" profile. ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md),
   [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
+- **Before Stage 2, CI counts what the canvas gives the GPU,** its passes, its items and its bytes, each within a bound, and a milestone that touches the
+  renderer times it by hand on the owner's machine.
 - **On a device that gives no GPU times,** the interface's budget is judged on the same difference, of the wall time of
   a loop that the GPU bounds. ([ADR-0245](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0245-the-interfaces-gpu-budget-counts-what-it-adds-to-the-frame.md))
 - **Lower machines, after the 1.0:** a computer without Vulkan nor Direct3D 12, drawn on the processor with fewer

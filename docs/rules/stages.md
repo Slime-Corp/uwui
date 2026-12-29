@@ -10,7 +10,7 @@ a stage holds in full is in [uwui's roadmap](../ROADMAP.md#4-stages).
 The programs are the owner's: *Pluto*, a client that drives AI agents; *Slatty*, a launcher of games; *Opium*, a music player;
 *Yuna*, a compositor, the program that puts every window on the screen.
 
-No stage has begun: [M6d.10b](../plan/m6d.10b.md) cuts the first into milestones.
+No stage has begun. The first is cut into milestones, in [the plan](../PLAN.md#stage-1).
 
 - **The 1.0 is for the owner's own projects:** the engine and its games, and the programs below. [The public launch](public.md)
   is a stage of its own, after it.
@@ -51,7 +51,7 @@ No stage has begun: [M6d.10b](../plan/m6d.10b.md) cuts the first into milestones
 
 ### What the stages hold
 
-- **Stage 1 times paths, a mask and a blur,** since what tries the renderer hardest comes after Pluto.
+- **Stage 2 opens by timing paths, a mask and a blur,** from which its budgets are set.
   ([ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
 - **Stage 4 takes what Pluto needs of Stages 2 and 3:** text styled by ranges, images decoded aside in a bounded cache, a
   texture updated at each frame, a short motion of a place, a size or an opacity; notifications, the tray, choosing files, one
@@ -77,11 +77,12 @@ No stage has begun: [M6d.10b](../plan/m6d.10b.md) cuts the first into milestones
   ([ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
 - **From Stage 2, a motion's target has a name that stays,** and its time can be set from outside, for the engine's visual
   timeline. ([ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
-- **Still open,** for [M6d.10b](../plan/m6d.10b.md): Stage 1's milestones, the sizes of Pluto's
-  effects and of Stage 5b, and whether Pluto begins with one thin slice, a list of threads, a conversation read and a message
-  sent, on Linux, on the Pixel and in a browser.
-  ([ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md),
-  [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
+- **Pluto is tried once on Linux inside Stage 1** (owner), at [1.20](../plan/1.20-trial-of-pluto.md), once the field, the lists and the layers
+  stand on the contract, and thrown away. Refused: no trial, a fault of the contract then showing once every component stands on it; and
+  one on three platforms at once, whose hosts Stages 5 and 5b bring, each with its own trial.
+- **What Pluto starts without waits beside it** (owner): [the list](../ROADMAP.md#beside-pluto-what-stage-1-left). A theme's change seen at
+  once does not wait, since Pluto's look is tuned with it.
+- **Pluto's five effects** are three milestones in Stage 4 and three in Stage 5. Stage 5b is not estimated.
 
 ### The 1.0
 

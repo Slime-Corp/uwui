@@ -85,10 +85,13 @@ It comes with uwui's [first stage](stages.md), but for Fluent. Until then, a lab
   ([ADR-0136](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0136-the-interfaces-text.md),
   [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
 - **An element in a line of text** is one character, U+FFFC, whose room is the element's. Erasing takes it whole, and an input
-  method sees one character. The same character typed, pasted or given by an agent names no element. A later stage builds it,
-  unless [M6d.10b](../plan/m6d.10b.md) brings it sooner; the first leaves its types room.
+  method sees one character. The same character typed, pasted or given by an agent names no element. Stage 4 builds it; Stage 1 leaves its types room.
   ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md),
   [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md))
+- **A text is laid out by paragraph** (owner), shown or edited, before Stage 4; code, line by line. Only the paragraph that changed is laid out again, and one
+  not seen yet waits, its height estimated. It stays on the interface's thread, as the web needs: a huge paragraph in one piece stays slow. Refused:
+  texts laid out in the background, a case for each component to handle without a proof of the need; and fields alone, where each program would cut
+  its long texts itself.
 - **Text shown may be selected and copied,** across elements, as the application chooses.
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **For Android and the web, fonts come without the system's:** given as bytes, loaded when a text first needs them, with a

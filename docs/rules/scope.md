@@ -76,7 +76,8 @@ to them.
 ### The parts beside the core
 
 - **The library of components becomes a crate apart from the core,** which an application has by default. Until then, uwui's
-  components are in the crate `uwui`; [M6d.10b](../plan/m6d.10b.md) says when they leave it.
+  components are in the crate `uwui`; they leave it one kind at a time, from [1.8](../plan/1.08-contract.md) to
+  [1.25](../plan/1.25-the-old-way-closes.md), for `uwui-components`.
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **An application also has by default** the GPU's drawing, its platform's host and the crash report, which exist, and, to
   come: uwui's [look and its densities](themes.md), the common images, translation, its settings, its window's state, a

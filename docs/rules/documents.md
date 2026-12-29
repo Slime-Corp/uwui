@@ -106,7 +106,7 @@ Agents' grants, which `uwui-agent-channel` reads apart, do not follow all of the
 - **Two things are shown as it is built:** a plain `cargo build` ships each file as saved, one added or removed included, which stable
   Rust does not track by itself; and a save under `uwui dev` does not make `dx`, which reloads Rust's code, build again.
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
-- **A fuzzer guided by coverage** runs on the reader in uwui's CI, at its Stage 1. It calls the function that the random inputs call
+- **A fuzzer guided by coverage** runs on the reader in uwui's CI, [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left). It calls the function that the random inputs call
   today, unchanged. ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
 - **A tool that edits a file** changes its text there alone, and keeps the order, the comments and the formatting of the rest. It
   waits for the engine's visual editor, before the engine's Stage 11.

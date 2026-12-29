@@ -52,7 +52,8 @@ They come before the core is frozen, so that no later screen breaks its API ([th
   Wayland's protocol. What changes at each frame (HDR10+, Dolby Vision) stays with the plane that carries it.
   ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md),
   [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
-- **What the colour well's fields show to an application** is decided then.
+- **What the colour well's fields show to an application** is decided as the colour picker comes back, [before the engine's
+  editor](../ROADMAP.md#beside-pluto-what-stage-1-left).
   ([ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
 
 ### With HDR images, after uwui's 1.0

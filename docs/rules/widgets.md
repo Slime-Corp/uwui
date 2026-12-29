@@ -78,6 +78,8 @@ prototype did not try, are in
   milestone. `Kind` ends with a box, a text, an image and a behaviour. Refused: a new core beside the old one.
 - **The core stays small** (owner): every other kind, the text field included, and what uwui builds for every program leave for a crate of
   components, free to change after the 1.0. Stage 1 does not end while the core names one component.
+- **The colour picker, and the units and expressions of the field of numbers, leave uwui for a time** (owner), at [1.25](../plan/1.25-the-old-way-closes.md):
+  Pluto needs none. They come back on the contract before the engine's editor, from Git. Refused: to move them before Pluto.
 - **A surface declares its actions,** as it declares its role and name. A choice gives its option's key, not its place.
 
 ## See also

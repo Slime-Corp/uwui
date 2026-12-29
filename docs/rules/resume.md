@@ -73,7 +73,7 @@ session ends: a restart, a shutdown, a log-off. Its [layer](desktop.md), `uwui-w
   Linux, logind tells a suspend, with a lock that delays it, if a program ever needs to save before one.
   ([ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
   [ADR-0315](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md))
-- **An application that Windows starts again after an update** (`RegisterApplicationRestart`) is left for uwui's first stage.
+- **An application that Windows starts again after an update** (`RegisterApplicationRestart`) waits for a program that asks for it.
   ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md))
 
 ## See also
