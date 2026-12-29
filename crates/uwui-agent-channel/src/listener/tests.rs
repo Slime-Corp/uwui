@@ -2114,6 +2114,73 @@ fn a_tool_refuses_a_program_of_another_user_before_its_hello() {
     assert_eq!(listener.shared.welcomed.load(Ordering::Relaxed), 0);
 }
 
+/// A tool thinks as long as it likes between two requests: neither side keeps the time that it gave
+/// the other to say hello.
+#[test]
+fn a_connection_idle_for_longer_than_a_hello_may_take_is_served_on() {
+    let (listener, token) = opened();
+    let (client, _) = Client::connect_for(
+        &crate::sys::user().expect("this process's user"),
+        listener.address(),
+        &token.to_string(),
+        HELLO_TIMEOUT,
+        &agent(),
+        &client(),
+        Test::families(),
+        Box::new(|_| {}),
+    )
+    .expect("welcomed");
+    thread::sleep(HELLO_TIMEOUT + Duration::from_millis(200));
+    let pending = client.send(&Request::Pause).expect("sent");
+    taken(&listener).answer(Reply::Done);
+    pending.wait_for(Duration::from_secs(10)).expect("answered");
+}
+
+/// What a tool that left never read counts no more against the bound that all share.
+#[test]
+fn a_connection_closed_with_answers_unread_leaves_nothing_counted() {
+    let (listener, token) = opened();
+    let mut deaf = deaf(&listener, &token);
+    for id in 1..=3 {
+        deaf.write_all(&state_line(id)).expect("sent");
+    }
+    let payload = blocking();
+    // The third waits in the queue, past the bound of what a connection holds unwritten.
+    let held: Vec<_> = (0..3).map(|_| taken(&listener)).collect();
+    for incoming in held {
+        incoming.answer_with(Reply::Done, Arc::clone(&payload));
+    }
+    let shared = &listener.shared;
+    assert!(shared.unwritten.load(Ordering::Relaxed) > 2 * blocking().len() as u64);
+    deaf.shutdown();
+    drop(deaf);
+    eventually("nothing stays counted", || {
+        shared.unwritten.load(Ordering::Relaxed) == 0
+    });
+}
+
+/// The program remembers the last agents that left, no more of them than it serves at once.
+#[test]
+fn the_agents_that_left_are_remembered_up_to_a_bound() {
+    let listener = asking();
+    for number in 0..=MAX_WELCOMED {
+        let name = format!("agent {number}");
+        let (client, _) = let_in(&listener, &name, |session| {
+            Decision::AllowOnce(session, Level::Look)
+        });
+        drop(client);
+        eventually("it left", || {
+            assert!(listener.next().is_none());
+            locked(&listener.shared.left)
+                .back()
+                .is_some_and(|agent| agent.agent.name == name)
+        });
+    }
+    let left = locked(&listener.shared.left);
+    assert_eq!(left.len(), MAX_WELCOMED);
+    assert_eq!(left[0].agent.name, "agent 1", "the first one forgotten");
+}
+
 /// A program stopped in a terminal, or hung, whose system takes the connection still.
 #[cfg(unix)]
 #[test]

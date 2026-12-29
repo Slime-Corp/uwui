@@ -488,6 +488,9 @@ if runs lint || [ "$part" = docs ] || [ "$part" = --fast ]; then
     python3 -I scripts/rules.py
     python3 -I scripts/platforms.py
 
+    step "The tests that the scripts and the workflows ask for by their names are there"
+    python3 -I scripts/named_tests.py
+
     step "The scripts: their syntax, and their tests"
     for script in scripts/*.sh; do
         bash -n "$script"

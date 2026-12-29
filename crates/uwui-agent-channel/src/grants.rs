@@ -597,6 +597,20 @@ fn hash_of_text(text: &str) -> io::Result<[u8; 32]> {
         .map_err(|_| invalid("the program's grants hold a hash that is not one"))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many files and folders this thread forced to the disk: no test can cut the power to see
+    /// that they were.
+    static SYNCED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Forces `file`, a file or a folder, to the disk.
+fn sync(file: &fs::File) -> io::Result<()> {
+    #[cfg(test)]
+    SYNCED.set(SYNCED.get() + 1);
+    file.sync_all()
+}
+
 /// Writes `text` at `path` whole or not at all: a file beside it, named after the process and a
 /// count of its own, of mode 0600 on Unix, synced, then renamed over it, and on Unix the folder
 /// synced, so that the rename outlasts a power cut. Its folder is made if it is not.
@@ -618,7 +632,7 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let written = options.open(&beside).and_then(|mut file| {
         file.write_all(text.as_bytes())?;
-        file.sync_all()
+        sync(&file)
     });
     let renamed = written.and_then(|()| fs::rename(&beside, path));
     if renamed.is_err() {
@@ -634,7 +648,7 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
         } else {
             folder
         };
-        if let Err(error) = fs::File::open(folder).and_then(|folder| folder.sync_all()) {
+        if let Err(error) = fs::File::open(folder).and_then(|folder| sync(&folder)) {
             tracing::warn!(%error, "the grants' folder is not synced");
         }
     }
