@@ -19,6 +19,7 @@ class HostCost(unittest.TestCase):
         percentile = load().percentile
         self.assertEqual(percentile(list(range(1, 101)), 0.99), 99)
         self.assertEqual(percentile([1, 2, 3], 0.99), 3)
+        self.assertEqual(percentile([1, 2, 3, 4, 5], 0.25), 2)
         self.assertEqual(percentile([7], 0.5), 7)
 
 

@@ -198,7 +198,7 @@ A budget missed is debt until it is met. No application runs on uwui yet; its de
 | Hours without a crash | at least 99.9 % of an application's hours of use without a crash, no work lost after one ([ADR-0215](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0215-the-engine-measured-against-the-market.md)) | the hours and crashes counted on the machine |
 | Agents | at the public launch, an *agent bench*: a screen from a mock-up, a feature added, a bug fixed, a port to the web, given to the same agents in the same words with uwui and with GPUI and gpui-kit, Flutter, Compose, Electron, Tauri and Slint; at least the best rival's success, on fewer tokens; provisional ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)) | success, tries, tokens and time, with the models, their versions and the date |
 
-The interface's GPU time, a list's frame and the channel's answer are met, in SlimeEngine's measures.
+The interface's GPU time, a list's frame and the channel's answer are met, in [SlimeEngine's measures](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d12-every-budget-measured-again-rx-9070-xt-and-ryzen-7-7800x3d), but at 1280 × 800, where the editor's screen adds 52 µs for 50, on 2026-12-29.
 
 A budget lives in the repository of the code that it judges: those of SlimeEngine's editor and games are in
 [its quality bar](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/quality-bar.md), measured again each time it takes a new commit of
