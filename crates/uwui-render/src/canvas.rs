@@ -20,8 +20,8 @@
 //! interface is in `canvas.rs`, which knows no GPU, and is written once: the shapes, the items, the
 //! bytes that the shader reads and the draws that they take (`Drawn`).
 //!
-//! [`ImagePart`] and the writer of values as bytes, `push_f32s`, mirror `slime-render`'s:
-//! `uwui-render` leaves the engine's repository with uwui, and cannot depend on its renderer
+//! [`ImagePart`] and the writer of values as bytes, `push_f32s`, mirror SlimeEngine's
+//! `slime-render`'s, on which uwui cannot depend
 //! (`docs/adr/0244-the-engine-lends-its-device-through-a-guarded-door.md`).
 
 #[cfg(any(

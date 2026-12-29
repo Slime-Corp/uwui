@@ -29,7 +29,7 @@ pub(crate) fn lay_out(ui: &mut Ui, root: ElementId) {
         return;
     };
     let scale = settings.scale;
-    convert(ui, root, None, settings, false);
+    convert(ui, root, None, settings);
     let available = Size {
         width: AvailableSpace::Definite(settings.size[0] * scale),
         height: AvailableSpace::Definite(settings.size[1] * scale),
@@ -41,7 +41,7 @@ pub(crate) fn lay_out(ui: &mut Ui, root: ElementId) {
     // A section that starts to open was laid out open, to measure the height that it grows to:
     // laid out again at the height that it starts from.
     if ui.measure_reveals(root) {
-        convert(ui, root, None, settings, false);
+        convert(ui, root, None, settings);
         let mut tree = Tree { ui, scale };
         compute_root_layout(&mut tree, root_node, available);
         round_layout(&mut tree, root_node);
@@ -63,7 +63,7 @@ pub(crate) fn lay_out_list(ui: &mut Ui, list: ElementId) -> Vec<ElementId> {
     };
     let row_pixels = ui.row_pixels(list);
     for row in ui.children(list).to_vec() {
-        convert(ui, row, row_pixels, settings, false);
+        convert(ui, row, row_pixels, settings);
     }
     // Each list after the one that holds it, whose rows give it its box.
     let lists = ui.lists(list);
@@ -75,17 +75,10 @@ pub(crate) fn lay_out_list(ui: &mut Ui, list: ElementId) -> Vec<ElementId> {
 }
 
 /// Converts the styles of `start` and the elements below it that changed into taffy's, `start`
-/// being a row of `row_pixels` pixels of the screen when given, and converted whatever changed
-/// when `forced`.
-fn convert(
-    ui: &mut Ui,
-    start: ElementId,
-    row_pixels: Option<f32>,
-    settings: RootBox,
-    forced: bool,
-) {
+/// being a row of `row_pixels` pixels of the screen when given.
+fn convert(ui: &mut Ui, start: ElementId, row_pixels: Option<f32>, settings: RootBox) {
     let scale = settings.scale;
-    let mut stack = vec![(start, row_pixels, forced)];
+    let mut stack = vec![(start, row_pixels, false)];
     while let Some((id, row_pixels, forced)) = stack.pop() {
         let header = section_header(ui, id, scale);
         let header_box = header_box_height(ui, id, settings);

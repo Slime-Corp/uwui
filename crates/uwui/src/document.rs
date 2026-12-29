@@ -177,7 +177,7 @@ impl std::error::Error for DocumentErrors {
 /// ([`DocumentError::later`]). A version that is not a whole number from 1 that an `i64` holds is
 /// an error, and the rest of the document is read as of the reader's version, so that its other
 /// errors are told too. A node `version` anywhere but first is refused, so that no rule of a style
-/// sheet is named `version`, the owner's choice of 2026-11-17.
+/// sheet is named `version`.
 ///
 /// A theme, a style sheet or a table of shortcuts without the node is of version 1, the format of
 /// before the versions ([`Format::nodes`]); a dock's layout requires it, read by its own reader

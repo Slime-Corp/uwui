@@ -629,7 +629,7 @@ fn text_of(buffer: &[u8], written: i32) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// The named key of `keysym`, if the engine names it.
+/// The named key of `keysym`, if uwui names it.
 fn named_key(keysym: u32) -> Option<NamedKey> {
     use keysyms as k;
     let named = match keysym {
@@ -1045,7 +1045,7 @@ mod tests {
             press(&mut keyboard, KEY_LEFTBRACE),
             (Key::Dead(Some('^')), None)
         );
-        // Its release names no character, as the engine's layer on winit gives it.
+        // Its release names no character, as SlimeEngine's layer on winit gives it.
         let release = keyboard.key(KEY_LEFTBRACE, ButtonState::Released, false);
         assert_eq!((release.logical, release.text), (Key::Unidentified, None));
         assert_eq!(

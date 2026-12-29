@@ -114,7 +114,7 @@ impl Reach {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum FontError {
-    /// The bytes hold no font that the engine reads: an OpenType or TrueType font, or a collection
+    /// The bytes hold no font that uwui reads: an OpenType or TrueType font, or a collection
     /// of them.
     #[error("the data holds no font: an OpenType or TrueType font, or a collection of them")]
     NoFont,

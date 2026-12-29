@@ -14,7 +14,7 @@
 //!   doubles, which no event hastens. The fourth surface given up or attempt failed within five
 //!   minutes ends the run.
 //!
-//! Adapted from the engine's windowed loop (`crates/slime-app/src/windowed.rs`, its `Budget` and
+//! Adapted from SlimeEngine's windowed loop (its `crates/slime-app/src/windowed.rs`, `Budget` and
 //! `Remake`), under uwui's licence, its owner the author of both (ADR-0270).
 
 use std::time::Duration;

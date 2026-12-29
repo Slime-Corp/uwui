@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 /// Signals that come within this time of the first repeat it rather than insist: a terminal that
 /// closes sends SIGHUP twice, from the shell and then from the kernel, less than a millisecond
-/// apart; the engine's own host waits as long (`crates/slime-app/src/signal.rs`).
+/// apart; SlimeEngine's host waits as long.
 const REPEAT_WINDOW: Duration = Duration::from_millis(500);
 
 /// What a termination signal asks.
