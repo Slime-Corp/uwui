@@ -75,7 +75,9 @@ prototype did not try, are in
   build, the tree keeps its *state*. A call reaches the world through its context alone, never another element. Refused: one large trait
   for every widget, composition alone, and a trait for programs while uwui's kinds stay as they are.
 - **The contract is placed beside `Kind`, and the kinds move one at a time** (owner). A kind that moves leaves the old way in the same
-  milestone. `Kind` ends with a box, a text, an image and a behaviour. Refused: a new core beside the old one; and `Ui` cut first, since layers, seats and the field would be cut twice.
+  milestone, but where another part of the core is still made of it, as the palette is of a field: its old form then stays for that part alone (owner), closed to
+  programs, until its last user leaves, at 1.24 at the latest. CI holds the list of these forms, which only shortens. Refused: what is made of others moved first, on the old kinds,
+  then written again, some two milestones more. `Kind` ends with a box, a text, an image and a behaviour. Refused: a new core beside the old one; and `Ui` cut first, since layers, seats and the field would be cut twice.
 - **The core stays small** (owner): every other kind, the text field included, and what uwui builds for every program leave for a crate of
   components, free to change after the 1.0. Stage 1 does not end while the core names one component.
 - **The colour picker, and the units and expressions of the field of numbers, leave uwui for a time** (owner), at [1.15](../plan/1.15-field-moves.md):

@@ -23,7 +23,7 @@ Nothing. A session that takes a milestone writes it here, with its branch; one t
 - *Beside.* [uwui's client of D-Bus](plan/1-beside-d-bus.md); [uwui's own interface over screen readers](plan/1-beside-screen-readers.md); [the system's preferences read](plan/1-beside-system-preferences.md), after 1.1 and the client of D-Bus; [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
 
 **How each is held.** It starts from its share of the 293 tests of the contract's prototype, uwui's branch `e1c-prototype` at `68d774d`, in `crates/uwui-e1-widgets/tests`, failing first, and lists the old tests that a
-decision changes; `moved` is shared by 1.8 and 1.19, and the four files of later stages, `group`, `seats`, `mentions` and `twice`, are named in the [roadmap](ROADMAP.md#4-stages). It checks the [pages of rules](rules/README.md) that it touches, and writes the counters that it moves. A kind that moves leaves the old way in the same milestone. `role_warnings.rs`,
+decision changes; `moved` is shared by 1.8 and 1.19, and the four files of later stages, `group`, `seats`, `mentions` and `twice`, are named in the [roadmap](ROADMAP.md#4-stages). It checks the [pages of rules](rules/README.md) that it touches, and writes the counters that it moves. A kind that moves leaves the old way in the same milestone; [the one exception](rules/widgets.md#not-built-yet) is a form that another part of the core still uses. `role_warnings.rs`,
 `token_warnings.rs` and `vain_states.rs` stay programs of test alone.
 
 After the 1.0: [M6d.7d3](plan/m6d.7d3.md) and [M6d.7d4](plan/m6d.7d4.md), the rest of macOS.
