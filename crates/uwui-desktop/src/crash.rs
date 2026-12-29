@@ -367,10 +367,20 @@ fn private_directory(directory: &Path) -> io::Result<()> {
     {
         use std::os::unix::fs::PermissionsExt;
         if std::fs::metadata(directory)?.permissions().mode() & 0o077 != 0 {
-            // Another account's, or on a disk without modes: what a run leaves there is still its own.
+            // Another account's, or on a disk that refuses modes: a crash is still reported there.
             let closed = std::fs::Permissions::from_mode(0o700);
             if let Err(error) = std::fs::set_permissions(directory, closed) {
                 warn(&format!("{} stays open: {error}", directory.display()));
+            }
+            // Its files too, which the directory shields only if it could be closed; never through a
+            // link, which leads to a file that is not the directory's.
+            for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+                if entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                    let closed = std::fs::Permissions::from_mode(0o600);
+                    if let Err(error) = std::fs::set_permissions(entry.path(), closed) {
+                        warn(&format!("{} stays open: {error}", entry.path().display()));
+                    }
+                }
             }
         }
     }
@@ -1160,11 +1170,25 @@ mod tests {
     fn a_directory_left_open_is_closed_at_the_next_start() {
         use std::os::unix::fs::PermissionsExt as _;
         let (directory, _removed) = directory("open");
-        let open = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(&directory, open).expect("set");
+        let (elsewhere, _removed_too) = self::directory("open-elsewhere");
+        let (lock, other) = (directory.join("hours.lock"), elsewhere.join("other"));
+        let set = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        for file in [&lock, &other] {
+            std::fs::write(file, "").expect("written");
+            set(file, 0o644);
+        }
+        std::os::unix::fs::symlink(&other, directory.join("link")).expect("linked");
+        set(&directory, 0o755);
         private_directory(&directory).expect("closed");
-        let mode = std::fs::metadata(&directory).expect("it is there");
-        assert_eq!(mode.permissions().mode() & 0o777, 0o700);
+        let mode = |path: &Path| {
+            let metadata = std::fs::metadata(path).expect("it is there");
+            metadata.permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&directory), 0o700);
+        assert_eq!(mode(&lock), 0o600, "its files too");
+        assert_eq!(mode(&other), 0o644, "not a link's");
     }
 
     #[test]
