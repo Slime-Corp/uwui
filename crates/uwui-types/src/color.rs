@@ -24,7 +24,7 @@ use std::sync::LazyLock;
 /// Its numbers have no bounds: 1.0 is *SDR white*, the white of an ordinary interface, above it is
 /// brighter, and a number below 0 or above 1 may lie outside sRGB's gamut. Beyond 0 to 1, the
 /// encoding is sRGB's curve, mirrored below 0, as CSS defines it. What draws a color may show less:
-/// uwui's canvas cuts what lies below 0, and above 1 where it encodes. The opacity, `alpha`, is
+/// uwui's canvas cuts what lies beyond 0 to 1 into a target of 8 bits. The opacity, `alpha`, is
 /// straight, not multiplied into the rest: from 0, transparent, to 1, opaque.
 ///
 /// What it promises: linear numbers given are read back the same to the bit, and so are encoded

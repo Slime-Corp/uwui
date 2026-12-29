@@ -103,8 +103,8 @@ impl Setup {
     }
 }
 
-/// The red of white glyphs laid over black, as the GPU lays them over a target of floats, each
-/// glyph's image rasterized by the CPU and placed where the layout puts it, from `origin`.
+/// The red of white glyphs laid over black, encoded as sRGB, as the GPU lays them over a target of
+/// floats, each glyph's image rasterized by the CPU and placed where the layout puts it, from `origin`.
 pub fn reference(fonts: &Fonts, layout: &TextLayout, origin: [i32; 2]) -> Vec<f32> {
     let mut red = vec![0.0f32; (WIDTH * HEIGHT) as usize];
     let mut rasterizer = GlyphRasterizer::new();
@@ -131,10 +131,7 @@ pub fn reference(fonts: &Fonts, layout: &TextLayout, origin: [i32; 2]) -> Vec<f3
                         }
                         GlyphPixels::Color(pixels) => {
                             let alpha = f32::from(pixels[at * 4 + 3]) / 255.0;
-                            (
-                                Color::srgb8(pixels[at * 4], 0, 0).to_linear()[0] * alpha,
-                                alpha,
-                            )
+                            (f32::from(pixels[at * 4]) / 255.0 * alpha, alpha)
                         }
                         _ => unreachable!("a case that this test does not know"),
                     };
@@ -576,6 +573,7 @@ async fn a_tree_of_elements_is_drawn_where_its_layout_places_it_and_mirrored_fro
         for (&id, color) in ids.iter().zip(colors) {
             let rect = ui.rect(id).expect("laid out");
             let inside = pixel(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
+            // 0 and 1 are encoded as themselves.
             assert_eq!(inside, color.to_linear()[..3], "{direction:?} {rect:?}");
             assert_eq!(pixel(rect.x + 1.0, rect.y + rect.height + 1.0), [0.0; 3]);
         }

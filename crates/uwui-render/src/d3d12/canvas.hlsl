@@ -8,7 +8,7 @@ ConstantBuffer<NagaConstants> _NagaConstants: register(b0);
 
 struct Frame {
     float2 size;
-    float encode;
+    float bounded;
     uint transforms;
     float4 window;
     float4 window_radii;
@@ -101,8 +101,9 @@ float erf(float x)
 
 float3 linear_to_srgb(float3 linear_)
 {
-    float3 curve = ((1.055 * pow(linear_, (0.41666666).xxx)) - (0.055).xxx);
-    return ((linear_ <= (0.0031308).xxx) ? (linear_ * 12.92) : curve);
+    float3 size = abs(linear_);
+    float3 curve = ((1.055 * pow(size, (0.41666666).xxx)) - (0.055).xxx);
+    return (sign(linear_) * ((size <= (0.0031308).xxx) ? (size * 12.92) : curve));
 }
 
 uint naga_div(uint lhs, uint rhs) {
@@ -275,8 +276,8 @@ float4 fs_main(FragmentInput_fs_main fragmentinput_fs_main) : SV_Target0
             const float4 _e198 = field(index_4, RADII);
             const float _e199 = rounded_box(p_1, _e196, _e198);
             const float _e200 = coverage(_e199);
-            float2 size = max((_e196.zw - _e196.xy), (1e-6).xx);
-            float2 t = clamp(((p_1 - _e196.xy) / size), (0.0).xx, (1.0).xx);
+            float2 size_1 = max((_e196.zw - _e196.xy), (1e-6).xx);
+            float2 t = clamp(((p_1 - _e196.xy) / size_1), (0.0).xx, (1.0).xx);
             const float4 _e216 = field(index_4, COLOR);
             const float4 _e218 = field(index_4, BORDER);
             float4 top_1 = lerp(_e216, _e218, t.x);
@@ -295,19 +296,24 @@ float4 fs_main(FragmentInput_fs_main fragmentinput_fs_main) : SV_Target0
         default: {
             float4 texel_1 = image.SampleLevel(image_sampler, in_.uv, 0.0);
             rgb = texel_1.xyz;
-            float _e248 = frame.encode;
+            float _e248 = frame.bounded;
             if ((_e248 > 0.0)) {
                 float3 _e251 = rgb;
-                const float3 _e255 = linear_to_srgb(min(_e251, (1.0).xxx));
-                rgb = _e255;
+                const float3 _e257 = linear_to_srgb(clamp(_e251, (0.0).xxx, (1.0).xxx));
+                rgb = _e257;
+            } else {
+                float3 _e258 = rgb;
+                const float3 _e259 = linear_to_srgb(_e258);
+                float3 _e262 = rgb;
+                rgb = ((_e262 == (1.0).xxx) ? (1.0).xxx : _e259);
             }
-            float3 _e256 = rgb;
-            const float4 _e262 = field(index_4, COLOR);
-            color = (float4((_e256 * texel_1.w), texel_1.w) * _e262.w);
+            float3 _e267 = rgb;
+            const float4 _e273 = field(index_4, COLOR);
+            color = (float4((_e267 * texel_1.w), texel_1.w) * _e273.w);
             break;
         }
     }
-    float4 _e265 = color;
-    float _e266 = clipped;
-    return (_e265 * _e266);
+    float4 _e276 = color;
+    float _e277 = clipped;
+    return (_e276 * _e277);
 }

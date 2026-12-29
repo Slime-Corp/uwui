@@ -216,7 +216,7 @@ impl CanvasRenderer {
     /// ([`ImageKind::Coverage`]); of colors, drawn as they are ([`ImageKind::Color`]), not multiplied
     /// by their alpha, decoded first if the view is sRGB. Texels are filtered before they are
     /// multiplied by their alpha: a transparent texel beside an opaque one should hold its color, or
-    /// the edge between them darkens. [`TargetFormat`] says how colors mix in each format.
+    /// the edge between them darkens. Colors mix encoded as sRGB, whatever the target's format.
     ///
     /// An image is a view of two dimensions, of a format that the device filters, of a texture that
     /// allows `TEXTURE_BINDING` and is not the target.
@@ -293,8 +293,8 @@ impl CanvasRenderer {
         if stats.passes == 0 {
             return Ok(stats);
         }
-        let encode = self.format.encodes();
-        let store = drawn.store(encode);
+        let bounded = self.format.bounded();
+        let store = drawn.store(bounded);
         // Every device of core WebGPU binds a storage buffer of 128 MiB, which holds the largest.
         let length = store.len() as u64;
         let gpu = &self.gpu;
@@ -319,10 +319,10 @@ impl CanvasRenderer {
             &context.encoder,
             &target.texture,
             &slot.held.memory,
-            &drawn.frame([width, height], encode),
+            &drawn.frame([width, height], bounded),
             &store,
             drawn
-                .clear(encode)
+                .clear(bounded)
                 .as_ref()
                 .map_or(&[], <[f32; 4]>::as_slice),
             &runs,

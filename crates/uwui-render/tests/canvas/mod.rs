@@ -26,7 +26,7 @@ mod shared;
 
 use crate::images::FloatImage;
 use crate::interface::{Bare, Error, Renderer, Texture, TextureFormat, TextureView, view};
-use crate::scene::{BLUE, GREY, RED, SIZE, every_kind, every_kind_in_a_window};
+use crate::scene::{BLUE, GREY, RED, SIZE, every_kind, every_kind_in_a_window, held};
 use references::Reference;
 use uwui::color::Color;
 use uwui_render::canvas::{
@@ -292,7 +292,7 @@ fn erf(x: f64) -> f64 {
     x.signum() * (1.0 - polynomial * (-x * x).exp())
 }
 
-async fn into_an_srgb_target_colors_mix_as_srgb_values_and_into_another_as_linear_ones() {
+async fn colors_mix_as_srgb_values_whatever_the_target_holds() {
     let mut setup = setup().await;
     let gpu = setup.gpu.clone();
     // Black of alpha one half over white, and the same at a pixel that a box covers by half; then
@@ -341,12 +341,79 @@ async fn into_an_srgb_target_colors_mix_as_srgb_values_and_into_another_as_linea
     }
     let red = image.pixels[((32 * SIZE + 60) * 4) as usize];
     assert!(red.abs_diff(188) <= 1, "{red}");
-    // Into a target of floats, linear: one half.
-    let linear = setup.draw(&canvas, &images).await;
+    // Into a target of floats, the same.
+    let floats = setup.draw(&canvas, &images).await;
     for x in [16, 48] {
-        assert!(close(pixel(&linear, (x, 32))[0], 0.5));
+        assert!(close(pixel(&floats, (x, 32))[0], 0.5));
     }
-    assert!(close(pixel(&linear, (60, 32))[0], 0.5));
+    assert!(close(pixel(&floats, (60, 32))[0], 188.0 / 255.0));
+}
+
+async fn a_target_of_floats_holds_colors_beyond_sdr_and_one_of_8_bits_the_nearest() {
+    let mut setup = setup().await;
+    let gpu = setup.gpu.clone();
+    // -1, 4 and 0.25, opaque, as linear floats of 16 bits.
+    let texel = [0x00, 0xbc, 0x00, 0x44, 0x00, 0x34, 0x00, 0x3c];
+    let bright = gpu.texture("bright", 1, 1, TextureFormat::Rgba16Float, &texel);
+    let images = [&view(&bright)];
+    let beyond = Color::linear(-1.0, 4.0, 0.25);
+    let mut canvas = Canvas::new();
+    canvas.draw_box(&CanvasBox {
+        fill: beyond,
+        ..shape(PixelRect::new(0.0, 0.0, 16.0, 64.0))
+    });
+    canvas.draw_image(&ImageQuad {
+        rect: PixelRect::new(16.0, 0.0, 16.0, 64.0),
+        image: ImageId(0),
+        part: ImagePart::WHOLE,
+        kind: ImageKind::Color,
+        color: Color::WHITE,
+        clip: None,
+    });
+    // Half of it over black: half of what it encodes to, cut first where the target cuts it.
+    canvas.draw_box(&CanvasBox {
+        fill: beyond.with_alpha(0.5),
+        ..shape(PixelRect::new(32.0, 0.0, 16.0, 64.0))
+    });
+    // What is no number is black, and what has no end is the largest that the target holds.
+    canvas.draw_box(&CanvasBox {
+        fill: Color::linear(f32::NAN, f32::INFINITY, 0.0),
+        ..shape(PixelRect::new(48.0, 0.0, 16.0, 64.0))
+    });
+    let floats = setup.draw(&canvas, &images).await;
+    let [red, green, blue, _] = beyond.to_srgb();
+    assert!(close(red, -1.0) && green > 1.8, "{red} {green}");
+    for (x, share) in [(8, 1.0), (24, 1.0), (40, 0.5)] {
+        let [r, g, b, _] = pixel(&floats, (x, 32));
+        assert!(
+            close(r, red * share) && close(g, green * share) && close(b, blue * share),
+            "{x}: {r} {g} {b}"
+        );
+    }
+    let [r, g, b, _] = pixel(&floats, (56, 32));
+    assert!(
+        r == 0.0 && b == 0.0 && g > 1.0 && g.is_finite(),
+        "{r} {g} {b}"
+    );
+    let mut renderer = gpu
+        .renderer(TextureFormat::Rgba8Unorm)
+        .expect("the renderer is created");
+    let target = gpu.target("bounded", SIZE, SIZE, TextureFormat::Rgba8Unorm);
+    gpu.record(|context| renderer.draw(context, &canvas, &images, &target))
+        .expect("drawn");
+    let image = answer!(gpu.read_bytes(&target));
+    for (x, expected) in [
+        (8, [0, 255, 137]),
+        (24, [0, 255, 137]),
+        (40, [0, 128, 68]),
+        (56, [0, 255, 0]),
+    ] {
+        let at = ((32 * SIZE + x) * 4) as usize;
+        for (channel, expected) in expected.into_iter().enumerate() {
+            let held = image.pixels[at + channel];
+            assert!(held.abs_diff(expected) <= 1, "{x}, {channel}: {held}");
+        }
+    }
 }
 
 async fn into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_shape() {
@@ -381,8 +448,8 @@ async fn into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_
     assert!(red((1, 32)).abs_diff(128) <= 1, "{}", red((1, 32)));
     // On the arc, the shadow covers as much of the pixel as in a target of floats: white over
     // black is its coverage in either.
-    let linear = setup.draw(&canvas, &[]).await;
-    let covered = pixel(&linear, (36, 4))[0];
+    let floats = setup.draw(&canvas, &[]).await;
+    let covered = pixel(&floats, (36, 4))[0];
     assert!(covered > 0.05 && covered < 0.95, "{covered}");
     let stored = f32::from(red((36, 4))) / 255.0;
     assert!((stored - covered).abs() < 0.02, "{stored} {covered}");
@@ -547,9 +614,10 @@ async fn an_image_is_drawn_in_a_color_or_as_it_is() {
     let image = setup.draw(&canvas, &images).await;
     // Coverage: none at the left, the color at the right, between in the middle.
     assert_eq!(pixel(&image, (4, 8))[..3], [0.0; 3]);
-    assert!(close(pixel(&image, (60, 8))[0], 0.5));
+    let [grey, ..] = held(GREY);
+    assert!(close(pixel(&image, (60, 8))[0], grey));
     let middle = pixel(&image, (32, 8))[0];
-    assert!(middle > 0.1 && middle < 0.4, "{middle}");
+    assert!(middle > 0.2 * grey && middle < 0.8 * grey, "{middle}");
     // Colors: the red, faded by half; the transparent texel lays nothing, not its green.
     let [r, g, b, _] = pixel(&image, (4, 40));
     assert!(close(r, 0.5) && g == 0.0 && b == 0.0, "{r} {g} {b}");
@@ -699,10 +767,10 @@ async fn a_gradient_mixes_its_corners_by_each_point_s_place() {
         corners: [Color::WHITE, RED, Color::BLACK, Color::BLACK],
         clip: None,
     });
-    // Into a target of floats, linear: the corners at the corners, their mixes between.
-    let linear = setup.draw(&canvas, &[]).await;
-    let top_left = pixel(&linear, (0, 0));
-    let top_right = pixel(&linear, (63, 0));
+    // Into a target of floats: the corners at the corners, their mixes between.
+    let floats = setup.draw(&canvas, &[]).await;
+    let top_left = pixel(&floats, (0, 0));
+    let top_right = pixel(&floats, (63, 0));
     assert!(
         top_left[1] > 0.97 && top_right[1] < 0.03,
         "{top_left:?} {top_right:?}"
@@ -712,13 +780,13 @@ async fn a_gradient_mixes_its_corners_by_each_point_s_place() {
         "{top_right:?}"
     );
     // Half way across the top: white mixed with red by half, green one half.
-    let middle = pixel(&linear, (32, 0));
+    let middle = pixel(&floats, (32, 0));
     assert!((middle[1] - 0.5).abs() < 0.03, "{middle:?}");
     // Half way down the left edge: white mixed with black by half.
-    let down = pixel(&linear, (0, 32));
+    let down = pixel(&floats, (0, 32));
     assert!((down[0] - 0.5).abs() < 0.03, "{down:?}");
-    assert!(pixel(&linear, (40, 63))[0] < 0.03, "black at the bottom");
-    // Into an sRGB target, mixed on the encoding, as CSS mixes: half of 255, not linear's 188.
+    assert!(pixel(&floats, (40, 63))[0] < 0.03, "black at the bottom");
+    // Into an sRGB target too, on the encoding, as CSS mixes: half of 255, not linear's 188.
     let mut renderer = gpu
         .renderer(gpu.encoded())
         .expect("the renderer is created");
@@ -945,6 +1013,7 @@ async fn a_window_of_fractional_corners_is_opaque_but_beyond_their_arcs() {
     });
     let (image, _) = over_red(&mut setup, &canvas).await;
     // Every pixel whose middle lies a pixel within the rounded window is its grey, opaque.
+    let [grey, ..] = held(GREY);
     let (left, top, right, bottom) = (12.0_f32, 10.0_f32, 52.0_f32, 52.0_f32);
     let r = radius.ceil();
     for y in 10..52 {
@@ -956,7 +1025,7 @@ async fn a_window_of_fractional_corners_is_opaque_but_beyond_their_arcs() {
             if inside {
                 let [red, g, b, a] = pixel(&image, (x, y));
                 assert!(
-                    close(red, 0.5) && close(g, 0.5) && close(b, 0.5) && close(a, 1.0),
+                    [red, g, b].iter().all(|&each| close(each, grey)) && close(a, 1.0),
                     "({x}, {y}): {red} {g} {b} {a}"
                 );
             }
@@ -988,7 +1057,7 @@ async fn a_window_without_a_shadow_to_draw_leaves_its_margins_transparent() {
     for at in [(2, 2), (8, 30), (12, 10)] {
         assert_eq!(pixel(&image, at), [0.0; 4], "{at:?}");
     }
-    assert_eq!(pixel(&image, (30, 30)), [0.5, 0.5, 0.5, 1.0]);
+    assert_eq!(pixel(&image, (30, 30)), held(GREY));
 }
 
 async fn a_window_alone_clears_its_target_and_one_over_items_leaves_its_margins_as_they_were() {
@@ -1006,8 +1075,8 @@ async fn a_window_alone_clears_its_target_and_one_over_items_leaves_its_margins_
     assert_eq!((alone.len(), alone.is_empty()), (0, false));
     let (image, stats) = over_red(&mut setup, &alone).await;
     assert_eq!(stats.passes, 1);
-    assert_eq!(pixel(&image, (0, 0)), [0.5, 0.5, 0.5, 1.0]);
-    assert_eq!(pixel(&image, (63, 63)), [0.5, 0.5, 0.5, 1.0]);
+    assert_eq!(pixel(&image, (0, 0)), held(GREY));
+    assert_eq!(pixel(&image, (63, 63)), held(GREY));
     // Drawn after an item: its color fills it, its shadow lies over what the margins held.
     let mut after = Canvas::new();
     after.draw_box(&CanvasBox {
@@ -1034,7 +1103,7 @@ async fn a_window_alone_clears_its_target_and_one_over_items_leaves_its_margins_
     assert_eq!(pixel(&image, (0, 0))[..3], [0.0, 0.0, 1.0]);
     let [_, _, b, _] = pixel(&image, (10, 30));
     assert!(b > 0.4 && b < 0.95, "the blue darkened by the shadow: {b}");
-    assert_eq!(pixel(&image, (30, 30)), [0.5, 0.5, 0.5, 1.0]);
+    assert_eq!(pixel(&image, (30, 30)), held(GREY));
 }
 
 async fn a_window_drawn_first_leaves_its_shadows_in_its_margins_and_what_follows_within_it() {
@@ -1089,7 +1158,7 @@ async fn a_window_drawn_first_leaves_its_shadows_in_its_margins_and_what_follows
     assert!(below > above && above > 0.0, "{above} {below}");
     // Within it, its color under the box drawn after it: half grey, half blue, opaque.
     let [r, g, b, a] = pixel(&image, (30, 30));
-    let expected = 0.5 * 0.5;
+    let expected = held(GREY)[0] * 0.5;
     assert!(close(r, expected) && close(g, expected) && close(b, expected + 0.5) && close(a, 1.0));
     // In its top left corner beyond the arc, the shadow, not the window: the box drawn after it
     // is kept within the corner too.
@@ -1126,7 +1195,8 @@ tests! {
     a_box_fills_inside_its_rounded_corners_and_its_border_inside_its_edges,
     a_shadow_fades_from_under_its_box_where_its_offset_puts_it,
     a_shadow_is_its_box_blurred_by_a_gaussian_within_a_few_hundredths,
-    into_an_srgb_target_colors_mix_as_srgb_values_and_into_another_as_linear_ones,
+    colors_mix_as_srgb_values_whatever_the_target_holds,
+    a_target_of_floats_holds_colors_beyond_sdr_and_one_of_8_bits_the_nearest,
     into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_shape,
     a_clip_between_two_pixels_covers_them_in_part_and_an_empty_one_leaves_its_item_out,
     an_image_cut_by_its_clip_keeps_its_place,

@@ -10,7 +10,7 @@ struct _mslBufferSizes {
 
 struct Frame {
     metal::float2 size;
-    float encode;
+    float bounded;
     uint transforms;
     metal::float4 window;
     metal::float4 window_radii;
@@ -102,8 +102,9 @@ float erf(
 metal::float3 linear_to_srgb(
     metal::float3 linear
 ) {
-    metal::float3 curve = (1.055 * metal::pow(linear, metal::float3(0.41666666))) - metal::float3(0.055);
-    return metal::select(curve, linear * 12.92, linear <= metal::float3(0.0031308));
+    metal::float3 size = metal::abs(linear);
+    metal::float3 curve = (1.055 * metal::pow(size, metal::float3(0.41666666))) - metal::float3(0.055);
+    return metal::sign(linear) * metal::select(curve, size * 12.92, size <= metal::float3(0.0031308));
 }
 
 struct vs_mainInput {
@@ -287,8 +288,8 @@ fragment fs_mainOutput fs_main(
             metal::float4 _e198 = field(index_2, RADII, store, _buffer_sizes);
             float _e199 = rounded_box(p_1, _e196, _e198);
             float _e200 = coverage(_e199);
-            metal::float2 size = metal::max(_e196.zw - _e196.xy, metal::float2(0.000001));
-            metal::float2 t = metal::clamp((p_1 - _e196.xy) / size, metal::float2(0.0), metal::float2(1.0));
+            metal::float2 size_1 = metal::max(_e196.zw - _e196.xy, metal::float2(0.000001));
+            metal::float2 t = metal::clamp((p_1 - _e196.xy) / size_1, metal::float2(0.0), metal::float2(1.0));
             metal::float4 _e216 = field(index_2, COLOR, store, _buffer_sizes);
             metal::float4 _e218 = field(index_2, BORDER, store, _buffer_sizes);
             metal::float4 top_1 = metal::mix(_e216, _e218, t.x);
@@ -307,19 +308,24 @@ fragment fs_mainOutput fs_main(
         default: {
             metal::float4 texel_1 = image.sample(image_sampler, in.uv, metal::level(0.0));
             rgb = texel_1.xyz;
-            float _e248 = frame.encode;
+            float _e248 = frame.bounded;
             if (_e248 > 0.0) {
                 metal::float3 _e251 = rgb;
-                metal::float3 _e255 = linear_to_srgb(metal::min(_e251, metal::float3(1.0)));
-                rgb = _e255;
+                metal::float3 _e257 = linear_to_srgb(metal::clamp(_e251, metal::float3(0.0), metal::float3(1.0)));
+                rgb = _e257;
+            } else {
+                metal::float3 _e258 = rgb;
+                metal::float3 _e259 = linear_to_srgb(_e258);
+                metal::float3 _e262 = rgb;
+                rgb = metal::select(_e259, metal::float3(1.0), _e262 == metal::float3(1.0));
             }
-            metal::float3 _e256 = rgb;
-            metal::float4 _e262 = field(index_2, COLOR, store, _buffer_sizes);
-            color = metal::float4(_e256 * texel_1.w, texel_1.w) * _e262.w;
+            metal::float3 _e267 = rgb;
+            metal::float4 _e273 = field(index_2, COLOR, store, _buffer_sizes);
+            color = metal::float4(_e267 * texel_1.w, texel_1.w) * _e273.w;
             break;
         }
     }
-    metal::float4 _e265 = color;
-    float _e266 = clipped;
-    return fs_mainOutput { _e265 * _e266 };
+    metal::float4 _e276 = color;
+    float _e277 = clipped;
+    return fs_mainOutput { _e276 * _e277 };
 }

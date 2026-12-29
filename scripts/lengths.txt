@@ -13,7 +13,7 @@
 376 crates/uwui-desktop/src/host.rs turn_of
 337 crates/uwui-macros/src/lib.rs expand
 109 crates/uwui-macros/src/lib.rs shape
-1053 crates/uwui-render/src/canvas.rs
+1044 crates/uwui-render/src/canvas.rs
 157 crates/uwui-render/src/display_list.rs new
 105 crates/uwui-render/src/vulkan.rs draw_after
 1156 crates/uwui-windowing/src/wayland/mod.rs

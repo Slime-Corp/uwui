@@ -71,9 +71,9 @@ compiled ("The shaders kept compiled", below).
   item's kind needs it, from the *store*, a storage buffer, which `read_buffer.wgsl`, appended to
   the shader, reads
   ([ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
-  Into an sRGB target, its colors mix as their sRGB values do, as design tools mix them, through a
-  view of the target without its encoding, which the target must allow; into `Rgba8Unorm` or
-  `Bgra8Unorm`, they are written encoded the same way.
+  Its colors mix as their sRGB values do, as design tools mix them, whatever the target holds: an
+  sRGB target is drawn into through a view without its encoding, which the target must allow, and one
+  of floats holds what lies beyond 0 and 1 too.
 - Turns a `uwui::display::DisplayList`, data that knows no GPU, into a canvas, and draws it: its
   window first, if it has one, or the window that it is kept within, as the list of the person's
   roots over a window drawn already
