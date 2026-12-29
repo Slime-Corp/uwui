@@ -61,6 +61,7 @@ cargo test -p uwui-render --test shaders_d3d12 -- --ignored                    #
 cargo test -p uwui-render --features metal --test shader_metal -- --ignored    # on a Mac with Xcode, its files for Metal (same README)
 UWUI_DESCRIBE=write cargo test -p uwui-agent --lib described                   # write the families' descriptions again, and the kept copy of a version raised
 UWUI_KDL_SEED=<seed> cargo test -p uwui-kdl --test hostile                     # replay the random inputs that failed the reader of KDL, from the seed it printed
+UWUI_XML_SEED=<seed> cargo test -p uwui-xml --test hostile                     # replay the random inputs that failed the reader of XML, from the seed it printed
 scripts/subset-fonts.sh <noto> <noto-cjk> <noto-emoji>    # make the fonts of the tests again (crates/uwui/tests/fonts/README.md)
 
 cargo run --release -p uwui-benches -- [<name>...]        # the benchmarks (benches/README.md)

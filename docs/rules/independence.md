@@ -1,6 +1,6 @@
 # What uwui writes itself, and what proves it
 
-Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`
+Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`, `crates/uwui-xml`
 
 Which parts of an interface uwui writes, which it takes from others for good, and what a part of its own must prove before it takes a library's place. The owner's choice of 2026-12-28:
 independence, with the highest bar. The order and the sizes are in [the roadmap](../ROADMAP.md#uwuis-own-parts). SlimeEngine and Yuna may take these rules up; each decides for itself.
@@ -9,6 +9,8 @@ A *part* is what one library does today: text's layout, the bridge to a system's
 
 - **A library stays until uwui's part has proved itself, whatever the date.** Nothing below forbids a library in use today, nor its new versions. A new one that does what uwui is to write is
   put to the owner as any dependency is, and stays behind an interface of uwui's. Pluto is not delayed for a replacement (owner).
+- **One reader of XML, `uwui-xml`, for all that uwui and Yuna read in it (owner):** the descriptions of Wayland, X11 and Vulkan, then SVG. It knows none of them. Yuna, which needed it first, wrote it
+  here. It refuses a document type, whose entities may grow without end. Refused: a reader that also knows Wayland's protocols, from which X11 or SVG would have to take the general part out again.
 
 ## Not built yet
 
