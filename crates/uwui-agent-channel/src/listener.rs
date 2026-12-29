@@ -17,6 +17,7 @@ use crate::address::Address;
 use crate::error::ChannelError;
 use crate::families::Families;
 use crate::grants::{Granted, Grants};
+use crate::last_answers::{Advancing, Bytes, Patience};
 use crate::sys::{Place, Socket, Stream, User};
 use crate::token::{Holder, Token};
 use crate::wire::{MAX_REQUEST, receive, send, why};
@@ -48,15 +49,6 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// How long a listener dropped waits for its own pipe to take the connection that ends its thread
 /// of accepts, while every instance is taken.
 const WAKE_TIMEOUT: Duration = Duration::from_secs(1);
-/// How long a listener dropped waits, for every connection together, while no byte of the answers
-/// left is written: little for a person who closes a program whose tool reads no more.
-const LAST_ANSWERS: Duration = Duration::from_millis(500);
-/// How long it waits at most while bytes are written still: a tool on a loaded machine reads a
-/// capture slowly.
-const LAST_ANSWERS_AT_MOST: Duration = Duration::from_secs(5);
-/// The most bytes that a writer gives the system at once, so that a listener dropped sees an answer
-/// advance.
-const PIECE: usize = 256 * 1024;
 /// What a request that reaches no program is answered.
 const STOPPED: &str = "the program has stopped";
 
@@ -159,13 +151,10 @@ struct Connection<F: Families> {
     /// What its threads and the program change, under a lock that none holds while it reads or
     /// writes the connection, encodes or decodes.
     state: Mutex<State<F>>,
-    /// Told each time its state changes in a way that a thread waits for: an answer left to write,
-    /// bytes written, the connection closed.
+    /// Told at each change that a thread waits for: an answer to write, bytes written, its end.
     changed: Condvar,
-    /// The bytes unwritten on this connection.
-    unwritten: AtomicU64,
-    /// The bytes that its writer gave the system since it began.
-    written: AtomicU64,
+    /// The bytes unwritten on this connection, and those that its writer gave the system.
+    bytes: Bytes,
     /// How large an answer's line, and the bytes after it, its tool reads, as its hello said.
     reads: Limits,
     /// Its agent, as it names itself and as the system names its process's executable.
@@ -1068,7 +1057,7 @@ impl<F: Families> Shared<F> {
 
     /// Whether `connection`'s writer is too far behind for the program to take its requests.
     fn behind(&self, connection: &Connection<F>) -> bool {
-        let own = connection.unwritten.load(Ordering::Relaxed);
+        let own = connection.bytes.unwritten.load(Ordering::Relaxed);
         own > MAX_UNWRITTEN
             || (own > 0 && self.unwritten.load(Ordering::Relaxed) > MAX_UNWRITTEN_ALL)
     }
@@ -1076,7 +1065,8 @@ impl<F: Families> Shared<F> {
     /// Counts `bytes` of `connection` written or dropped, and wakes the program when a connection may
     /// give requests again.
     fn release(&self, connection: &Connection<F>, bytes: u64) {
-        let own = connection.unwritten.fetch_sub(bytes, Ordering::Relaxed);
+        let unwritten = &connection.bytes.unwritten;
+        let own = unwritten.fetch_sub(bytes, Ordering::Relaxed);
         let all = self.unwritten.fetch_sub(bytes, Ordering::Relaxed);
         // Behind no longer: past its own bound before, or past the program's while it held
         // something, which it no longer does.
@@ -1092,9 +1082,8 @@ impl<F: Families> Shared<F> {
 impl<F: Families> Drop for Listener<F> {
     /// Answers every request that the program did not take that it has stopped, and every one that
     /// comes on a connection welcomed; ends the thread that accepts the connections, through a
-    /// connection of its own, then removes the socket's name. Waits for the answers left to be
-    /// written, until none advances for half a second, and 5 s at most: the program may end as this
-    /// returns, and its writers with it.
+    /// connection of its own, then removes the socket's name. Waits for the answers left while
+    /// they advance ([`Patience`]): the program may end as this returns, and its writers with it.
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.closing.store(true, Ordering::Relaxed);
@@ -1117,27 +1106,13 @@ impl<F: Families> Drop for Listener<F> {
                 );
             }
         }
-        let end = Instant::now() + LAST_ANSWERS_AT_MOST;
-        let mut still = Instant::now() + LAST_ANSWERS;
-        let written = || -> u64 {
-            let each = connections.iter();
-            each.map(|connection| connection.written.load(Ordering::Relaxed))
-                .sum()
-        };
-        let mut seen = written();
+        let mut patience = Patience::new(connections.iter().map(|each| &each.bytes));
         for connection in &connections {
             let mut state = locked(&connection.state);
-            while !state.closed && connection.unwritten.load(Ordering::Relaxed) > 0 {
-                let now = Instant::now();
-                let written = written();
-                if written != seen {
-                    seen = written;
-                    still = now + LAST_ANSWERS;
-                }
-                let left = still.min(end).saturating_duration_since(now);
-                if left.is_zero() {
+            while !state.closed && connection.bytes.unwritten.load(Ordering::Relaxed) > 0 {
+                let Some(left) = patience.left(connections.iter().map(|each| &each.bytes)) else {
                     break;
-                }
+                };
                 state = connection
                     .changed
                     .wait_timeout(state, left)
@@ -1194,7 +1169,8 @@ fn post<F: Families>(
         return;
     }
     let size = outgoing.size();
-    connection.unwritten.fetch_add(size, Ordering::Relaxed);
+    let unwritten = &connection.bytes.unwritten;
+    unwritten.fetch_add(size, Ordering::Relaxed);
     shared.unwritten.fetch_add(size, Ordering::Relaxed);
     state.outbox.push_back(outgoing);
     connection.changed.notify_all();
@@ -1410,8 +1386,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         number,
         state: Mutex::new(State::default()),
         changed: Condvar::new(),
-        unwritten: AtomicU64::new(0),
-        written: AtomicU64::new(0),
+        bytes: Bytes::default(),
         reads: judged.reads,
         agent,
         holder: judged.holder,
@@ -1745,7 +1720,7 @@ fn read_requests<F: Families>(
 /// is written alone, and the reading goes on once it is. Whether the connection is still open.
 fn wait_for_room<F: Families>(connection: &Connection<F>) -> bool {
     let mut state = locked(&connection.state);
-    while connection.unwritten.load(Ordering::Relaxed) > MAX_UNWRITTEN && !state.closed {
+    while connection.bytes.unwritten.load(Ordering::Relaxed) > MAX_UNWRITTEN && !state.closed {
         state = waited(&connection.changed, state);
     }
     !state.closed
@@ -1815,7 +1790,7 @@ enum Next<F: Families> {
 fn write_answers<F: Families>(stream: Stream, connection: &Connection<F>, shared: &Shared<F>) {
     let mut stream = Advancing {
         stream,
-        written: &connection.written,
+        written: &connection.bytes.written,
     };
     // Whether the events that wait go before the outbox's next item: once after each item, so
     // that an event waits behind one message at most, and an event that changes as often as it is
@@ -1908,25 +1883,6 @@ fn write_answers<F: Families>(stream: Stream, connection: &Connection<F>, shared
             stream.stream.shutdown();
             return;
         }
-    }
-}
-
-/// A connection's stream that counts what is written, piece by piece: a write that the system holds
-/// up until the tool read it all would tell nothing meanwhile.
-struct Advancing<'a> {
-    stream: Stream,
-    written: &'a AtomicU64,
-}
-
-impl Write for Advancing<'_> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let count = self.stream.write(&bytes[..bytes.len().min(PIECE)])?;
-        self.written.fetch_add(count as u64, Ordering::Relaxed);
-        Ok(count)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.stream.flush()
     }
 }
 

@@ -506,6 +506,18 @@ pub(crate) fn position_letter(event: &KeyEvent) -> Option<String> {
         .map(str::to_lowercase)
 }
 
+/// The letter that `event` types, lowercase, as a chord reads it: [`position_letter`]'s for a
+/// character of another script, and none, an empty text, for a key that types no character.
+pub(crate) fn letter(event: &KeyEvent) -> String {
+    match &event.logical {
+        Key::Character(character) if is_of_another_script(character) => {
+            position_letter(event).unwrap_or_default()
+        }
+        Key::Character(character) => character.to_lowercase(),
+        _ => String::new(),
+    }
+}
+
 /// Reads the shortcuts of `tables`, in their order, those of a later table after an earlier one's;
 /// `takes` says why a chord cannot name a command, if it cannot, told whether it is a button's.
 ///
