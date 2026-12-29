@@ -759,7 +759,10 @@ impl Ui {
         };
         let share = self.splitter_kept(id, share);
         let value = FieldValue::Number(f64::from(share));
-        if share != given {
+        // The share given last may be a place that this drag only passed, which it now leaves for the
+        // program's own.
+        let passed = self.interaction.of(t).splitting;
+        if share != given || passed.is_some_and(|passed| passed != share) {
             self.interaction.of_mut(t).splitting = Some(share);
             self.queue(Some(id), ActionKind::Changed(value.clone()));
         }

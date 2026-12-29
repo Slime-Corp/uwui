@@ -156,7 +156,7 @@ impl Field {
         self.given = text.to_owned();
         if self
             .value(kind)
-            .is_some_and(|value| value_text(&value) == text)
+            .is_some_and(|value| self.is_given_back(kind, &value, text))
         {
             return false;
         }
@@ -344,6 +344,23 @@ impl Field {
         self.typing = false;
         self.edited = true;
         true
+    }
+
+    /// Whether `text`, which the program gives this field of `kind`, is `value` given back, which
+    /// leaves the field as the user has it. A number that the program holds in an `f32` comes back
+    /// as that `f32`: what is being typed stays, and what was committed shows what the program kept.
+    fn is_given_back(&self, kind: &Kind, value: &FieldValue, text: &str) -> bool {
+        let as_single = match (kind, value) {
+            (
+                Kind::NumberField {
+                    single_precision: true,
+                    ..
+                },
+                FieldValue::Number(number),
+            ) if self.edited => single_text(*number) == text,
+            _ => false,
+        };
+        as_single || value_text(value) == text
     }
 
     /// Whether it holds what the user typed and has not committed.
@@ -941,8 +958,10 @@ impl Ui {
         let mac = platform == Platform::Mac;
         // The letter of a chord, as shortcuts read it.
         let letter = match &event.logical {
-            Key::Character(character) if character.is_ascii() => character.to_lowercase(),
-            Key::Character(_) => shortcuts::position_letter(event).unwrap_or_default(),
+            Key::Character(character) if shortcuts::is_of_another_script(character) => {
+                shortcuts::position_letter(event).unwrap_or_default()
+            }
+            Key::Character(character) => character.to_lowercase(),
             _ => String::new(),
         };
         if primary {

@@ -42,7 +42,7 @@ pub(crate) struct Hsva {
 impl Hsva {
     /// The hue, saturation, value and alpha of `color`, each channel held within 0 and 1; `hue`
     /// where the color is a gray, which has none, and `saturation` where it is black, which has
-    /// none either.
+    /// none either. A red whose `hue` is 360, the end of the strip, stays there: 0 is the same red.
     pub(crate) fn of(color: Color, hue: f32, saturation: f32) -> Self {
         let [r, g, b, a] = color.to_linear().map(unit);
         let [r, g, b, a] = Color::linear(r, g, b).with_alpha(a).to_srgb();
@@ -57,6 +57,7 @@ impl Hsva {
         } else {
             60.0 * ((r - g) / delta + 4.0)
         };
+        let h = if h == 0.0 && hue == 360.0 { hue } else { h };
         Self {
             h,
             s: if max > 0.0 { delta / max } else { saturation },
