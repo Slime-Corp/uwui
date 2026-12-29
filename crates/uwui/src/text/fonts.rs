@@ -199,7 +199,7 @@ impl Fonts {
     }
 
     /// Whether these fonts draw no text at all: none is registered, and the system's are left out.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn is_empty(&self) -> bool {
         self.registered.is_empty() && self.found.is_none()
     }

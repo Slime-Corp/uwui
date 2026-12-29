@@ -217,11 +217,7 @@ async fn draws_that_record_nothing_copy_a_page_once_whatever_their_number() {
     let [shown, hidden] = [None, Some(Rect::new(0.0, 0.0, 0.0, 0.0))].map(|clip| {
         layouts.each_ref().map(|layout| {
             let mut list = DisplayList::new();
-            let text = TextPrimitive {
-                origin: [0.0, 0.0],
-                layout: Arc::clone(layout),
-                color: Color::WHITE,
-            };
+            let text = TextPrimitive::new([0.0, 0.0], Arc::clone(layout), Color::WHITE);
             list.push(text, clip);
             list
         })
@@ -335,11 +331,7 @@ async fn a_list_that_draws_nothing_leaves_its_glyphs_to_the_next() {
     let layout = Arc::new(sentence(&mut fonts, SCRIPTS[0], 1.0));
     let mut hidden = DisplayList::new();
     hidden.push(
-        TextPrimitive {
-            origin: [0.0, 0.0],
-            layout: Arc::clone(&layout),
-            color: Color::WHITE,
-        },
+        TextPrimitive::new([0.0, 0.0], Arc::clone(&layout), Color::WHITE),
         Some(Rect::new(0.0, 0.0, 0.0, 0.0)),
     );
     let [first, second] = targets(&gpu);
@@ -374,11 +366,11 @@ async fn a_steady_frame_makes_nothing_writes_no_glyph_and_rasterizes_none() {
         }
         let mut list = DisplayList::new();
         for (row, layout) in layouts.iter().enumerate() {
-            let text = TextPrimitive {
-                origin: [0.0, (frame * 7 % 40 + row * 30) as f32],
-                layout: Arc::clone(layout),
-                color: Color::WHITE,
-            };
+            let text = TextPrimitive::new(
+                [0.0, (frame * 7 % 40 + row * 30) as f32],
+                Arc::clone(layout),
+                Color::WHITE,
+            );
             list.push(text, None);
         }
         let mut now = gpu.begin();

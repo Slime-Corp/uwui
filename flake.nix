@@ -57,6 +57,8 @@
             # The toolchain pinned in rust-toolchain.toml, the same one rustup users get.
             (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
             pkgs.cargo-deny
+            # Finds what breaks a program that uses the core, for scripts/check.sh.
+            pkgs.cargo-semver-checks
             pkgs.lychee
             # Links the programs built for Linux, faster than rustc's own lld.
             pkgs.mold

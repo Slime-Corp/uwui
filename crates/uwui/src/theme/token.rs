@@ -62,15 +62,18 @@ pub trait TokenKind: sealed::Sealed + Copy + fmt::Debug + Send + Sync + 'static 
 /// A length in logical pixels, an `f32`, which a theme writes as a number: a padding, a radius, a
 /// size of text, or a size, which it gives as [`Dimension::Pixels`](crate::style::Dimension).
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Length;
 
 /// A time, a [`std::time::Duration`], which a theme writes with its unit, `(ms)120` or `(s)0.12`,
 /// never negative: how long a transition takes. It never changes with the density.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Duration;
 
 /// A number that is neither a length nor a time, an `f32`: an opacity, a weight, a share.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Number;
 
 /// A color, which a theme writes as `"#rrggbb"`, a value's name or a color function.
@@ -251,41 +254,30 @@ impl Tokens {
 }
 
 /// Why an interface refuses a list of tokens ([`Ui::declare_tokens`](crate::tree::Ui::declare_tokens)).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TokenError {
     /// The list declares a name that another token already declared, of another kind or another
     /// fallback: a value is replaced by a theme, not declared again.
+    #[error(
+        "the token `{name}` is declared twice: a theme replaces a token's value, and an \
+         application's own tokens take its name as a prefix"
+    )]
     DeclaredTwice {
         /// The name declared twice.
         name: &'static str,
     },
     /// The list declares a token whose fallbacks, each naming the next token, come back to it:
     /// tokens written as `static`, which the compiler does not stop.
+    #[error(
+        "the fallbacks of the token `{name}` name tokens that come back to it: a token is \
+         written as a `const`"
+    )]
     FallbackCycle {
         /// The token whose fallbacks come back to it.
         name: &'static str,
     },
 }
-
-impl fmt::Display for TokenError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::DeclaredTwice { name } => write!(
-                f,
-                "the token `{name}` is declared twice: a theme replaces a token's value, and an \
-                 application's own tokens take its name as a prefix"
-            ),
-            Self::FallbackCycle { name } => write!(
-                f,
-                "the fallbacks of the token `{name}` name tokens that come back to it: a token is \
-                 written as a `const`"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for TokenError {}
 
 /// A literal or a token of the kind `K`, which a setter of an own style takes: `padding_top(12.0)`
 /// or `padding_top(SPACE_M)`.
@@ -339,6 +331,7 @@ pub(crate) use sealed::{KindId, Resolved};
 /// What an own style and a list keep of a token, any kind alike: `pub` in a module that is not, so
 /// that the sealed traits name it, and never reached from outside uwui.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Erased {
     pub(crate) name: &'static str,
     pub(crate) kind: KindId,

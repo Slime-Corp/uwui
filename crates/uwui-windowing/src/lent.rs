@@ -121,7 +121,9 @@ mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     use super::*;
-    use crate::{Control, Happened, Region, WindowId, running};
+    use uwui_types::window::PointKind;
+
+    use crate::{Control, Happened, WindowId, running};
 
     /// A host that counts its session's ends.
     #[derive(Default)]
@@ -135,8 +137,8 @@ mod tests {
             self.0 += 1;
             self.0
         }
-        fn point(&mut self, _: WindowId, _: [f32; 2]) -> Region {
-            Region::Client
+        fn point(&mut self, _: WindowId, _: [f32; 2]) -> PointKind {
+            PointKind::Interface
         }
     }
 

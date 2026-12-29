@@ -57,12 +57,7 @@ fn interface() -> (Ui, ElementId) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([800, 600], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s.fonts(vec!["Noto Sans".to_owned()]));
     ui.frame(TargetId::MAIN);
     (ui, root)
@@ -103,13 +98,10 @@ fn declare_sixty(ui: &mut Ui) {
 }
 
 fn key(ui: &mut Ui, logical: Key, text: Option<&str>) {
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical,
-        text: text.map(str::to_owned),
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(
+        &KeyEvent::new(KeyCode::Unidentified, logical, ButtonState::Pressed)
+            .text(text.map(str::to_owned)),
+    );
     ui.frame(TargetId::MAIN);
 }
 
@@ -289,13 +281,11 @@ fn the_palette_scrolls_past_its_height_and_keeps_the_chosen_command_in_sight() {
     }
     // Two keys before a frame scroll to the second one's row, no further.
     for _ in 0..2 {
-        ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(NamedKey::ArrowDown),
-            text: None,
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        ui.key(&KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Named(NamedKey::ArrowDown),
+            ButtonState::Pressed,
+        ));
     }
     ui.frame(TargetId::MAIN);
     chosen += 2;
@@ -313,10 +303,10 @@ fn the_palette_scrolls_past_its_height_and_keeps_the_chosen_command_in_sight() {
 #[test]
 fn a_layer_laid_out_from_right_to_left_keeps_its_rows_within_it_as_it_scrolls() {
     let (mut ui, root) = interface();
-    let rtl = RootSettings {
-        direction: LayoutDirection::RightToLeft,
-        ..ui.root_settings(root).expect("a root")
-    };
+    let rtl = ui
+        .root_settings(root)
+        .expect("a root")
+        .direction(LayoutDirection::RightToLeft);
     ui.set_root(root, rtl);
     declare_sixty(&mut ui);
     ui.open_palette("Type a command");
@@ -366,16 +356,11 @@ fn the_sheet_lists_the_shortcuts_by_scope_and_escape_closes_it() {
 fn notifications_stack_at_the_bottom_end_and_go_after_their_kinds_time() {
     let mut at = Instant::ZERO;
     let (mut ui, _) = interface();
-    let saved = ui.notify(Notification {
-        kind: NotificationKind::Success,
-        text: "Level saved".to_owned(),
-        ..Notification::default()
-    });
-    let failed = ui.notify(Notification {
-        kind: NotificationKind::Error,
-        text: "A texture is missing".to_owned(),
-        ..Notification::default()
-    });
+    let saved = ui.notify(Notification::new(NotificationKind::Success, "Level saved"));
+    let failed = ui.notify(Notification::new(
+        NotificationKind::Error,
+        "A texture is missing",
+    ));
     let (_, stats) = ui.frame(TargetId::MAIN);
     assert!(stats.animating, "a notification waits for its time");
     // The success's five seconds, the error staying until it is closed; no frame needed meanwhile.
@@ -419,12 +404,10 @@ fn notifications_stack_at_the_bottom_end_and_go_after_their_kinds_time() {
 fn the_pointer_resting_keeps_a_notification_and_its_buttons_give_commands() {
     let mut at = Instant::ZERO;
     let (mut ui, _) = interface();
-    let cooking = ui.notify(Notification {
-        kind: NotificationKind::Information,
-        text: "3 textures to cook".to_owned(),
-        buttons: vec![("Cook".to_owned(), call(&ui, "cook"))],
-        ..Notification::default()
-    });
+    let cook = call(&ui, "cook");
+    let cooking = ui.notify(
+        Notification::new(NotificationKind::Information, "3 textures to cook").button("Cook", cook),
+    );
     ui.frame(TargetId::MAIN);
     let card = ui
         .element_by_path("notifications/notifications/#0")
@@ -454,20 +437,17 @@ fn the_pointer_resting_keeps_a_notification_and_its_buttons_give_commands() {
     assert_eq!(runs(&mut ui), ["cook"]);
     assert!(ui.notifications().is_empty());
     // One with a bar of progress stays, and more than five keep the newest.
-    let bar = ui.notify(Notification {
-        text: "Cooking".to_owned(),
-        progress: Some(Some(0.3)),
-        ..Notification::default()
-    });
+    let bar =
+        ui.notify(Notification::new(NotificationKind::Information, "Cooking").progress(Some(0.3)));
     at += Duration::from_secs(30);
     ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(at));
     ui.frame(TargetId::MAIN);
     assert_eq!(ui.notifications(), [bar]);
     for number in 0..5 {
-        ui.notify(Notification {
-            text: format!("note {number}"),
-            ..Notification::default()
-        });
+        ui.notify(Notification::new(
+            NotificationKind::Information,
+            format!("note {number}"),
+        ));
     }
     ui.frame(TargetId::MAIN);
     assert_eq!(ui.notifications().len(), 5);
@@ -486,22 +466,15 @@ fn a_notification_takes_the_focus_from_no_one_and_an_update_shows_at_once() {
     ui.frame(TargetId::MAIN);
     let field = field.expect("built");
     ui.set_focus(Some(field));
-    let cooking = ui.notify(Notification {
-        text: "Cooking".to_owned(),
-        progress: Some(Some(0.1)),
-        ..Notification::default()
-    });
+    let cooking =
+        ui.notify(Notification::new(NotificationKind::Information, "Cooking").progress(Some(0.1)));
     ui.frame(TargetId::MAIN);
     assert_eq!(ui.focus(), Some(field), "the field keeps the focus");
     at += Duration::from_secs(30);
     ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(at));
     ui.update_notification(
         cooking,
-        Notification {
-            kind: NotificationKind::Success,
-            text: "Cooked".to_owned(),
-            ..Notification::default()
-        },
+        Notification::new(NotificationKind::Success, "Cooked"),
     );
     ui.frame(TargetId::MAIN);
     // Its text shows at once, and its time starts again: it is not gone for the time before.
@@ -537,21 +510,20 @@ fn a_shortcut_works_while_the_palette_is_open_and_enter_finds_what_was_just_type
     assert_eq!(runs(&mut ui), ["save"]);
     // Typed and Enter in one batch, before a frame finds the commands again.
     for character in "quit".chars() {
-        ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Character(character.to_string()),
-            text: Some(character.to_string()),
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        ui.key(
+            &KeyEvent::new(
+                KeyCode::Unidentified,
+                Key::Character(character.to_string()),
+                ButtonState::Pressed,
+            )
+            .text(character.to_string()),
+        );
     }
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(NamedKey::Enter),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::Enter),
+        ButtonState::Pressed,
+    ));
     assert_eq!(runs(&mut ui), ["quit"]);
 }
 

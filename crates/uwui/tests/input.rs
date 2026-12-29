@@ -30,10 +30,9 @@ const COMMANDS: &[&str] = &[
 
 /// Settings of a root on the main target, modal or not.
 fn settings(modal: bool) -> RootSettings {
-    RootSettings {
-        modal,
-        ..RootSettings::on(TargetId::MAIN)
-    }
+    let mut settings = RootSettings::on(TargetId::MAIN);
+    settings.modal = modal;
+    settings
 }
 
 /// An interface whose main target is 400 by 300 logical pixels, at scale 1.
@@ -92,13 +91,7 @@ fn row() -> (Ui, Vec<ElementId>) {
 
 /// A press of the key that means `key`, at the position `code`.
 fn press(code: KeyCode, key: Key) -> KeyEvent {
-    KeyEvent {
-        physical: code,
-        logical: key,
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(code, key, ButtonState::Pressed)
 }
 
 fn named(key: NamedKey) -> KeyEvent {
@@ -106,11 +99,7 @@ fn named(key: NamedKey) -> KeyEvent {
 }
 
 fn press_action(element: ElementId) -> Action {
-    Action {
-        element: Some(element),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    }
+    Action::new(Some(element), ActionKind::Press, Origin::Person)
 }
 
 /// An agent, by the number of its session.
@@ -118,10 +107,7 @@ const AGENT: Origin = Origin::Agent(1);
 
 /// A press of `element` by [`AGENT`].
 fn agent_press(element: ElementId) -> Action {
-    Action {
-        origin: AGENT,
-        ..press_action(element)
-    }
+    Action::new(Some(element), ActionKind::Press, AGENT)
 }
 
 #[test]
@@ -161,32 +147,16 @@ fn a_button_pressed_and_let_go_over_it_gives_a_press_and_holds_the_pointer_meanw
 fn an_agent_s_actions_reach_the_queue_as_a_person_s() {
     let (mut ui, buttons) = row();
     ui.act(agent_press(buttons[2]));
-    ui.act(Action {
-        element: None,
-        kind: ActionKind::Intent(Intent::Next),
-        origin: AGENT,
-    });
+    ui.act(Action::new(None, ActionKind::Intent(Intent::Next), AGENT));
     assert_eq!(ui.focus(), Some(buttons[0]));
-    ui.act(Action {
-        element: None,
-        kind: ActionKind::Intent(Intent::Accept),
-        origin: AGENT,
-    });
-    ui.act(Action {
-        element: None,
-        kind: ActionKind::Intent(Intent::Cancel),
-        origin: AGENT,
-    });
+    ui.act(Action::new(None, ActionKind::Intent(Intent::Accept), AGENT));
+    ui.act(Action::new(None, ActionKind::Intent(Intent::Cancel), AGENT));
     assert_eq!(
         ui.take_actions(),
         [
             agent_press(buttons[2]),
             agent_press(buttons[0]),
-            Action {
-                element: None,
-                kind: ActionKind::Intent(Intent::Cancel),
-                origin: AGENT,
-            },
+            Action::new(None, ActionKind::Intent(Intent::Cancel), AGENT),
         ]
     );
 }
@@ -542,11 +512,11 @@ fn a_modal_root_takes_the_pointer_and_the_focus_and_gives_the_focus_back_when_it
     ui.key(&named(NamedKey::Escape));
     assert_eq!(
         ui.take_actions(),
-        [Action {
-            element: Some(inside[0]),
-            kind: ActionKind::Intent(Intent::Cancel),
-            origin: Origin::Person,
-        }]
+        [Action::new(
+            Some(inside[0]),
+            ActionKind::Intent(Intent::Cancel),
+            Origin::Person
+        )]
     );
     ui.remove(modal);
     assert_eq!(ui.focus(), Some(buttons[1]));
@@ -620,7 +590,7 @@ fn shortcuts_name_commands_by_the_key_s_meaning_in_the_scopes_of_the_focus() {
     let z = press(KeyCode::KeyW, Key::Character("z".to_owned()));
     assert_eq!(command(&mut ui, z.clone()), ["undo"]);
     // Held, it gives its command once: its repeats are taken, and give none.
-    let held = KeyEvent { repeat: true, ..z };
+    let held = z.repeat(true);
     assert!(ui.key(&held));
     assert!(ui.take_actions().is_empty());
     let w = press(KeyCode::KeyZ, Key::Character("w".to_owned()));
@@ -825,29 +795,19 @@ fn a_disabled_or_hidden_button_is_not_pressed_and_loses_the_focus() {
         buttons
     };
     let buttons = build(&mut ui, 0, Display::Flex);
-    let accept = Action {
-        element: None,
-        kind: ActionKind::Intent(Intent::Accept),
-        origin: Origin::Person,
-    };
+    let accept = Action::new(None, ActionKind::Intent(Intent::Accept), Origin::Person);
     // Disabled while it holds the focus: Accept presses nothing, and the next frame drops it.
     ui.set_focus(Some(buttons[0]));
-    ui.set_state(
-        buttons[0],
-        ElementState {
-            disabled: true,
-            ..ElementState::default()
-        },
-    );
+    ui.set_state(buttons[0], ElementState::default().disabled(true));
     assert!(ui.state(buttons[0]).unwrap().focused, "the focus's own");
     ui.act(accept.clone());
     assert_eq!(
         ui.take_actions(),
-        [Action {
-            element: Some(buttons[0]),
-            kind: ActionKind::Intent(Intent::Accept),
-            origin: Origin::Person,
-        }]
+        [Action::new(
+            Some(buttons[0]),
+            ActionKind::Intent(Intent::Accept),
+            Origin::Person
+        )]
     );
     ui.frame(TargetId::MAIN);
     assert_eq!(ui.focus(), None);
@@ -861,11 +821,11 @@ fn a_disabled_or_hidden_button_is_not_pressed_and_loses_the_focus() {
     ui.act(accept);
     assert_eq!(
         ui.take_actions(),
-        [Action {
-            element: None,
-            kind: ActionKind::Intent(Intent::Accept),
-            origin: Origin::Person,
-        }]
+        [Action::new(
+            None,
+            ActionKind::Intent(Intent::Accept),
+            Origin::Person
+        )]
     );
     ui.key(&named(NamedKey::Tab));
     assert_eq!(
@@ -1080,11 +1040,7 @@ fn without_a_focus_only_tab_enters_the_interface_and_the_arrows_are_the_game_s()
 
 /// An intent of no element, as a key that the interface leaves to the program queues it.
 fn intent(intent: Intent) -> Action {
-    Action {
-        element: None,
-        kind: ActionKind::Intent(intent),
-        origin: Origin::Person,
-    }
+    Action::new(None, ActionKind::Intent(intent), Origin::Person)
 }
 
 /// A press and a release of the primary button at `x` and `y`.

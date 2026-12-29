@@ -61,6 +61,7 @@ use raw_window_handle::{
 };
 use uwui_types::input::{CursorShape, Pointer};
 use uwui_types::time::{EventTime, Instant};
+use uwui_types::window::Edge;
 
 use self::application::Delegate;
 use self::run_loop::RunLoop;
@@ -70,7 +71,7 @@ use crate::clock::{self, Suspends, Uptime};
 use crate::lent::Lent;
 use crate::running::{self, Turn, Waited};
 use crate::wake::{self, Asks};
-use crate::{Activation, Control, Drawn, Edge, Error, Happened, Input, Opening, WindowId};
+use crate::{Activation, Control, Drawn, Error, Happened, Input, Opening, WindowId};
 
 /// What the host asks of a window, done once its turn is off the stack.
 #[derive(Clone, Copy, Debug)]

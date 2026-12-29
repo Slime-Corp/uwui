@@ -25,6 +25,7 @@ pub enum ButtonState {
 /// AZERTY keyboard, the key at the position of Q on a US keyboard has the physical code
 /// [`KeyCode::KeyQ`] and the logical value `Key::Character("a")`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct KeyEvent {
     /// The position of the key on the keyboard, independent of the layout.
     pub physical: KeyCode,
@@ -53,6 +54,34 @@ pub struct KeyEvent {
     /// Whether this press comes from the key being held down (keyboard auto-repeat) rather than
     /// from a new press.
     pub repeat: bool,
+}
+
+impl KeyEvent {
+    /// The key `physical`, which means `logical`, going down or up by `state`: a new press rather
+    /// than a repeat, without a text.
+    pub fn new(physical: KeyCode, logical: Key, state: ButtonState) -> Self {
+        Self {
+            physical,
+            logical,
+            text: None,
+            state,
+            repeat: false,
+        }
+    }
+
+    /// The event, of a press that produces `text`, if any.
+    #[must_use]
+    pub fn text(mut self, text: impl Into<Option<String>>) -> Self {
+        self.text = text.into();
+        self
+    }
+
+    /// The event, of a press that comes from the key held down or not.
+    #[must_use]
+    pub fn repeat(mut self, repeat: bool) -> Self {
+        self.repeat = repeat;
+        self
+    }
 }
 
 /// What a key means with the current keyboard layout.
@@ -280,6 +309,7 @@ impl Pointer {
 
 /// A pointer's name, unique among the pointers that are down or near the window at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[allow(clippy::exhaustive_structs, reason = "a number, and nothing else")]
 pub struct PointerId(pub u32);
 
 impl PointerId {
@@ -370,6 +400,20 @@ pub enum Ime {
     Commit(String),
     /// The input method is off for the window.
     Disabled,
+}
+
+/// Who changed the text around the caret of the field that takes text
+/// (`uwui::host::Outputs::text_changed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::exhaustive_enums,
+    reason = "the input method, or anything else"
+)]
+pub enum TextCause {
+    /// The input method's own edits alone: a commit, a deletion.
+    InputMethod,
+    /// Anything else: a key, the pointer, a paste, the program, an agent.
+    Other,
 }
 
 /// The shape of the pointer over the window.

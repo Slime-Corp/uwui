@@ -10,6 +10,7 @@ use uwui::display::{
     BoxPrimitive, DisplayList, GradientPrimitive, ImageKey, ImageKind, ImagePrimitive, Primitive,
     ShadowPrimitive, TextPrimitive, WindowPrimitive,
 };
+use uwui::style::Shadow;
 use uwui::text::Fonts;
 
 use crate::texts::{SCRIPTS, sentence};
@@ -29,49 +30,36 @@ pub const COLORS: [u8; 16] = [
 pub fn every_text(fonts: &mut Fonts) -> DisplayList {
     let mut list = DisplayList::new();
     list.push(
-        Primitive::Gradient(GradientPrimitive {
-            rect: Rect::new(552.0, 0.0, 44.0, 30.0),
-            radii: [0.0; 4],
-            corners: [
+        Primitive::Gradient(GradientPrimitive::new(
+            Rect::new(552.0, 0.0, 44.0, 30.0),
+            [
                 Color::linear(0.1, 0.1, 0.3),
                 Color::linear(0.3, 0.1, 0.1),
                 Color::linear(0.05, 0.2, 0.1),
                 Color::linear(0.0, 0.0, 0.0).with_alpha(0.5),
             ],
-        }),
+        )),
         None,
     );
     for (index, &script) in SCRIPTS.iter().enumerate() {
         let (row, share) = (index as f32 * 58.0, index as f32 / SCRIPTS.len() as f32);
         let rect = Rect::new(8.0, row + 2.5, 624.0, 53.0);
+        let shadow = Shadow::new(Color::BLACK.with_alpha(0.5), [0.0, 2.0], 5.0);
+        let mut shadow = ShadowPrimitive::new(rect, [6.0; 4], shadow);
+        shadow.covered = true;
+        list.push(shadow, None);
+        let fill = Color::linear(0.2, 0.2 + share / 4.0, 0.25).with_alpha(0.8);
+        let mut bordered = BoxPrimitive::new(rect, fill);
+        bordered.radii = [6.0; 4];
+        bordered.border_width = 1.0;
+        bordered.border = Color::linear(0.5, 0.5, 0.6);
+        list.push(bordered, None);
         list.push(
-            ShadowPrimitive {
-                rect,
-                radii: [6.0; 4],
-                color: Color::linear(0.0, 0.0, 0.0).with_alpha(0.5),
-                offset: [0.0, 2.0],
-                blur: 5.0,
-                spread: 0.0,
-                covered: true,
-            },
-            None,
-        );
-        list.push(
-            BoxPrimitive {
-                rect,
-                radii: [6.0; 4],
-                fill: Color::linear(0.2, 0.2 + share / 4.0, 0.25).with_alpha(0.8),
-                border_width: 1.0,
-                border: Color::linear(0.5, 0.5, 0.6),
-            },
-            None,
-        );
-        list.push(
-            TextPrimitive {
-                origin: [16.4, row + 5.6],
-                layout: Arc::new(sentence(fonts, script, 1.0)),
-                color: Color::linear(1.0, 1.0 - share, 0.4 + share / 2.0).with_alpha(0.95),
-            },
+            TextPrimitive::new(
+                [16.4, row + 5.6],
+                Arc::new(sentence(fonts, script, 1.0)),
+                Color::linear(1.0, 1.0 - share, 0.4 + share / 2.0).with_alpha(0.95),
+            ),
             (index == 2).then(|| Rect::new(0.0, row, 500.5, 40.25)),
         );
     }
@@ -80,16 +68,11 @@ pub fn every_text(fonts: &mut Fonts) -> DisplayList {
         (2, ImageKind::Color, 560.0),
         (3, ImageKind::Color, 600.0),
     ] {
-        list.push(
-            ImagePrimitive {
-                rect: Rect::new(x, 130.5, 36.0, 30.0),
-                image: ImageKey(key),
-                part: Rect::new(0.25, 0.0, 0.75, 1.0),
-                kind,
-                color: Color::linear(1.0, 0.9, 0.8).with_alpha(0.9),
-            },
-            Some(Rect::new(0.0, 0.0, 640.0, 156.75)),
-        );
+        let mut image = ImagePrimitive::new(Rect::new(x, 130.5, 36.0, 30.0), ImageKey(key));
+        image.part = Rect::new(0.25, 0.0, 0.75, 1.0);
+        image.kind = kind;
+        image.color = Color::linear(1.0, 0.9, 0.8).with_alpha(0.9);
+        list.push(image, Some(Rect::new(0.0, 0.0, 640.0, 156.75)));
     }
     list
 }
@@ -98,22 +81,20 @@ pub fn every_text(fonts: &mut Fonts) -> DisplayList {
 pub fn in_a_window(list: &DisplayList) -> DisplayList {
     let mut list = list.clone();
     let rect = Rect::new(20.0, 16.0, 600.0, 440.0);
-    let shadow = |offset, blur, spread, alpha| ShadowPrimitive {
-        rect,
-        radii: [12.0; 4],
-        color: Color::linear(0.0, 0.0, 0.0).with_alpha(alpha),
-        offset: [0.0, offset],
-        blur,
-        spread,
-        covered: true,
+    let shadow = |offset, blur, spread, alpha| {
+        let shadow =
+            Shadow::new(Color::BLACK.with_alpha(alpha), [0.0, offset], blur).spread(spread);
+        let mut shadow = ShadowPrimitive::new(rect, [12.0; 4], shadow);
+        shadow.covered = true;
+        shadow
     };
-    list.set_window(Some(WindowPrimitive {
+    list.set_window(Some(WindowPrimitive::new(
+        Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
         rect,
-        radii: [12.0; 4],
-        background: Color::linear(0.02, 0.02, 0.03).with_alpha(0.9),
-        shadow: shadow(6.0, 14.0, 0.0, 0.5),
-        outline: shadow(0.0, 0.0, 1.0, 0.7),
-        bounds: Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
-    }));
+        [12.0; 4],
+        Color::linear(0.02, 0.02, 0.03).with_alpha(0.9),
+        shadow(6.0, 14.0, 0.0, 0.5),
+        shadow(0.0, 0.0, 1.0, 0.7),
+    )));
     list
 }

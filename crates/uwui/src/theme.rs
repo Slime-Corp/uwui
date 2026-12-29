@@ -60,7 +60,7 @@
 //! shortcut, [`BUTTON_FACE`] for what a control is drawn on, [`ACCENT`] for what it is filled with,
 //! [`HIGHLIGHT`] for a field's selection, [`HIGHLIGHT_TEXT`] for a tick over the accent, [`FOCUS`]
 //! for a ring that a component draws itself. Each kind's defaults take them, under every rule. With
-//! the feature `agents`, it declares nine more, the colors of the prompt and the mark of
+//! the feature `unstable-agents`, it declares nine more, the colors of the prompt and the mark of
 //! `crate::agents::consent`, `agents_panel` the first, which themes give together: themes that
 //! lack one leave them all to their fallbacks, chosen to stay legible together.
 //!
@@ -354,15 +354,15 @@ pub(crate) const ROLES: Tokens = Tokens::new(&[
     &FOCUS,
 ]);
 
-/// The tokens that the core declares to every interface: its roles, and with the feature `agents`
-/// the colors of the prompt and the mark, which a look gives with the roles.
+/// The tokens that the core declares to every interface: its roles, and with the feature
+/// `unstable-agents` the colors of the prompt and the mark, which a look gives with the roles.
 pub(crate) fn core_tokens() -> Vec<Erased> {
     #[cfg_attr(
-        not(feature = "agents"),
+        not(feature = "unstable-agents"),
         expect(unused_mut, reason = "the roles alone")
     )]
     let mut tokens: Vec<Erased> = ROLES.each().collect();
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     tokens.extend(crate::agents::consent::AGENTS_TOKENS.each());
     tokens
 }
@@ -717,12 +717,12 @@ pub(crate) fn read(
 /// Takes the colors of the prompt and the mark out of `tokens` where one of them is among those
 /// `lacking`, for each to take its fallback; gives those taken out.
 fn leave_agents_colors(lacking: &[&str], tokens: &mut TokenValues) -> Vec<&'static str> {
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     let together: Vec<&'static str> = crate::agents::consent::AGENTS_TOKENS
         .each()
         .map(|token| token.name)
         .collect();
-    #[cfg(not(feature = "agents"))]
+    #[cfg(not(feature = "unstable-agents"))]
     let together: Vec<&'static str> = Vec::new();
     if !together.iter().any(|name| lacking.contains(name)) {
         return Vec::new();

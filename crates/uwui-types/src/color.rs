@@ -121,6 +121,10 @@ impl Color {
 /// look equal, so that a color lightened by a step looks one step lighter whatever its hue, and its
 /// opacity. Themes compute their colors in it (`docs/adr/0149-the-looks-foundations.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(
+    clippy::exhaustive_structs,
+    reason = "a color in Oklab is these three numbers and its alpha"
+)]
 pub struct Oklch {
     /// Lightness, from 0, black, to 1, white.
     pub l: f32,

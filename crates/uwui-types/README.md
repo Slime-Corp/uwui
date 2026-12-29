@@ -2,8 +2,8 @@
 
 The types that uwui's core, `uwui`, shares with what stands beside or below it: with the layer over
 each system's windows, `uwui-windowing`, which knows nothing of the interface, and with a host's own
-platform layer, as the engine's `slime-platform`. `uwui` gives its modules again, `uwui::color`,
-`uwui::input` and `uwui::time`: what names `uwui` names this crate no more
+platform layer, as the engine's `slime-platform`. `uwui` gives its modules again under their own names,
+`uwui::color` or `uwui::window`: what names `uwui` names this crate no more
 ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md)).
 
 ## Role
@@ -27,6 +27,9 @@ that the core alone reads belongs to the core.
   - `Ime`: what an input method does while the person composes text through it, the text being
     composed, then the text committed. `CursorShape`: the pointer's shapes, which the interface asks
     for and the window shows.
+  - `TextCause`: what changed a field of text, the input method or something else.
+- `preferences`: `Preferences`, what a person chose over every look: `TextSize`, less motion, less
+  transparency (`docs/rules/preferences.md`).
 - `time`: the host's clock, when each event came and each frame shows, and each root's clock
   (`docs/adr/0227-the-time-that-motion-reads.md`).
   - `Instant`, a time of the host's clock, and `RootTime`, of a root's clock, in whole nanoseconds,
@@ -35,6 +38,11 @@ that the core alone reads belongs to the core.
     the host received it, or a test gave it.
   - `FrameShown` and its `FrameSource`: when a target's frame shows, and where that time comes from.
   - `RootClock`: a root's clock at a frame, its time and its speed.
+- `window`: a window's frame, as the interface that draws it and the layer that opens it both say it.
+  - `Tiled`, the sides of the screen that the window touches, and `Margins`, the room around it that
+    its shadow takes.
+  - `PointKind`: what a point of the window is, its bar, an `Edge` that resizes it, a `WindowButton`
+    or the interface.
 
 The macros `for_each_key_code!` and `for_each_named_key!` list the names of the key codes and of the
 named keys, once: the enumerations are declared from them, and a platform layer translates its
@@ -51,7 +59,8 @@ assert_eq!(amber.to_srgb8(), [0xE8, 0xA3, 0x3D, 0xFF]);
 assert_eq!(Color::linear(0.5, 0.2, 0.1).with_alpha(0.8).alpha(), 0.8);
 ```
 
-The rustdoc holds the contracts; programs read the crate through `uwui`.
+The rustdoc holds the contracts; programs read the crate through `uwui`. A structure that may gain
+fields is built by its constructor or by `Default`, never by a literal (`docs/rules/errors.md`).
 
 ## Depends on
 

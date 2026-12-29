@@ -42,12 +42,7 @@ impl Menu {
             uwui::host::TargetId::MAIN,
             TargetSize::new([400, 300], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN).direction(direction);
         let root = ui.add_root("main", settings, column);
         let mut button = None;
         ui.build(root, 0, |children| {
@@ -71,13 +66,7 @@ impl Menu {
             ],
         );
         let items = items(&ui, layer);
-        ui.set_state(
-            items[1],
-            ElementState {
-                disabled: true,
-                ..ElementState::default()
-            },
-        );
+        ui.set_state(items[1], ElementState::default().disabled(true));
         ui.frame(TargetId::MAIN);
         let items = [items[0], items[1], items[2], items[3]];
         Self {
@@ -90,13 +79,11 @@ impl Menu {
 
     /// Presses `key`, and lays out.
     fn key(&mut self, key: NamedKey) {
-        self.ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(key),
-            text: None,
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        self.ui.key(&KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Named(key),
+            ButtonState::Pressed,
+        ));
         self.ui.frame(TargetId::MAIN);
     }
 
@@ -129,15 +116,7 @@ impl Menu {
 /// Opens a layer at `place` that closes as the user leaves it, holding a menu of `items`, each a
 /// label, a shortcut and a mark: the layer.
 fn open_menu(ui: &mut Ui, place: Place, items: &[(&str, &str, ItemMark)]) -> ElementId {
-    let layer = ui.open_layer(
-        "layer",
-        Layer {
-            place,
-            modal: false,
-            dismiss: true,
-        },
-        column,
-    );
+    let layer = ui.open_layer("layer", Layer::new(place).dismiss(), column);
     ui.build(layer, 0, |children| {
         children.add("menu", Element::menu().style(column), |menu| {
             for &(label, shortcut, mark) in items {
@@ -293,11 +272,8 @@ fn the_pointer_over_an_item_gives_it_a_focus_that_does_not_show_and_its_press_cl
 fn an_agents_press_on_an_item_closes_its_menu_too() {
     let mut menu = Menu::open(LayoutDirection::LeftToRight);
     let new = menu.items[0];
-    menu.ui.act(Action {
-        element: Some(new),
-        kind: ActionKind::Press,
-        origin: Origin::Agent(1),
-    });
+    menu.ui
+        .act(Action::new(Some(new), ActionKind::Press, Origin::Agent(1)));
     assert_eq!(
         menu.actions(),
         [

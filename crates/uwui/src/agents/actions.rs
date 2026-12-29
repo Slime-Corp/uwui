@@ -30,6 +30,7 @@ const NEEDS_WINDOW: &str =
 
 /// What a program tells agents of its actions.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Offer<'a> {
     /// The actions that it declares.
     pub actions: &'a Actions,
@@ -40,7 +41,16 @@ pub struct Offer<'a> {
     pub unavailable: HashMap<String, String>,
 }
 
-impl Offer<'_> {
+impl<'a> Offer<'a> {
+    /// `actions`, all of which can run now, in a run with a window if `windowed`.
+    pub fn new(actions: &'a Actions, windowed: bool) -> Self {
+        Self {
+            actions,
+            windowed,
+            unavailable: HashMap::new(),
+        }
+    }
+
     /// Why no agent runs `declared` now; none for what it may run, and for what is the person's
     /// alone, which [`ActionSummary::asks`] says.
     fn why_not(&self, declared: &Declaration) -> Option<String> {

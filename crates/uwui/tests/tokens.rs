@@ -13,7 +13,7 @@ use uwui::text::Fonts;
 use uwui::theme::{
     self, Duration, Fallback, Length, Number, StyleSheet, Theme, Token, TokenError, Tokens,
 };
-use uwui::tree::{Element, ElementId, ElementState, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 const FACE: Token<Color> = Token::new("test_face", Fallback::Srgb(0xFFB000));
 const RING: Token<Color> = Token::new("test_ring", Fallback::Token(&theme::ACCENT));
@@ -43,12 +43,7 @@ fn styled(themes: &[Theme], elements: Vec<Element>) -> (Ui, Vec<ElementId>) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();
     ui.build(root, 0, |children| {
@@ -130,10 +125,7 @@ fn a_token_named_in_a_state_reads_the_themes_too() {
         &[theme("color {\n    test_face \"#2BB673\"\n}\n")],
         vec![button],
     );
-    let state = ElementState {
-        hovered: true,
-        ..ui.state(ids[0]).expect("an element")
-    };
+    let state = ui.state(ids[0]).expect("an element").hovered(true);
     ui.set_state(ids[0], state);
     ui.frame(TargetId::MAIN);
     assert_eq!(style(&ui, ids[0]).paint.background, srgb(0x2BB673));
@@ -248,12 +240,7 @@ fn a_value_of_another_kind_not_finite_or_a_negative_duration_refuses_the_themes(
             uwui::host::TargetId::MAIN,
             TargetSize::new([100, 100], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN);
         let root = ui.add_root("main", settings, |s| s.padding(GAP));
         ui.frame(TargetId::MAIN);
         assert_eq!(
@@ -312,12 +299,7 @@ fn a_name_declared_by_two_lists_is_refused_and_one_token_declared_again_is_one()
         uwui::host::TargetId::MAIN,
         TargetSize::new([100, 100], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = fresh.add_root("main", settings, |s| s.padding(GAP));
     fresh.frame(TargetId::MAIN);
     assert_eq!(fresh.style(root).expect("styled").layout.padding.start, 5.0);
@@ -389,12 +371,7 @@ fn an_element_built_again_naming_another_token_takes_its_value() {
         uwui::host::TargetId::MAIN,
         TargetSize::new([100, 100], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let mut id = None;
     ui.build(root, 0, |children| {
@@ -453,12 +430,7 @@ fn a_list_whose_static_tokens_fall_back_in_a_cycle_is_refused() {
         uwui::host::TargetId::MAIN,
         TargetSize::new([100, 100], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let mut id = None;
     ui.build(root, 0, |children| {

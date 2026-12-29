@@ -3,7 +3,6 @@
 //! layer drives it.
 
 use std::error::Error;
-use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::task::Waker;
 
@@ -15,30 +14,14 @@ use uwui::tree::Ui;
 use crate::app::{App, Asked, Close, Look, Windows};
 
 /// Why an application did not start.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum StartError {
     /// Its look's documents do not read.
+    #[error("{0}")]
     Look(DocumentErrors),
     /// Its [`App::start`] failed.
+    #[error(transparent)]
     App(Box<dyn Error>),
-}
-
-impl fmt::Display for StartError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Look(errors) => write!(f, "{errors}"),
-            Self::App(error) => write!(f, "{error}"),
-        }
-    }
-}
-
-impl Error for StartError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Look(_) => None,
-            Self::App(error) => error.source(),
-        }
-    }
 }
 
 /// A value that a panic's unwinding forgets rather than drops: an application's state after a
@@ -127,13 +110,7 @@ impl<A: App> Session<A> {
         ui.set_waker(waker);
         // What the application adds as it starts, a notification, waits from the host's time,
         // not from the clock's zero.
-        ui.set_frame_shown(
-            TargetId::MAIN,
-            FrameShown {
-                at: now,
-                source: FrameSource::Started,
-            },
-        );
+        ui.set_frame_shown(TargetId::MAIN, FrameShown::new(now, FrameSource::Started));
         Ok(Self {
             ui,
             windows,
@@ -682,10 +659,7 @@ mod tests {
         let (_, stats) = session.ui.frame(TargetId::MAIN);
         assert_eq!(
             stats.shown,
-            uwui::time::FrameShown {
-                at: Instant::from_nanos(7),
-                source: uwui::time::FrameSource::Started,
-            }
+            uwui::time::FrameShown::new(Instant::from_nanos(7), uwui::time::FrameSource::Started)
         );
     }
 }

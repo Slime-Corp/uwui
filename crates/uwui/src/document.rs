@@ -8,14 +8,19 @@ use uwui_kdl::{Document, Node, Value};
 
 /// Why a style sheet, a theme, a table of shortcuts or a dock's layout cannot be taken: the
 /// document at fault, and what is wrong, and where in it.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{document}: line {line}, column {column}: {message}")]
+#[non_exhaustive]
 pub struct DocumentError {
     /// The name of the document at fault.
     pub document: String,
-    /// What is wrong, and where in it: its line, its column and what is wrong, every document of
-    /// the interface being KDL
-    /// (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
-    pub error: uwui_kdl::Error,
+    /// The line where it is wrong, from 1.
+    pub line: u32,
+    /// The column where it is wrong, from 1, in characters: a character of several bytes counts
+    /// once.
+    pub column: u32,
+    /// What is wrong.
+    pub message: String,
     /// The version of the document's format, when it is later than the last that this crate
     /// reads: the document was refused whole, and a program that writes such a file never writes
     /// over it, so that what a later program wrote is neither misread nor lost
@@ -34,32 +39,18 @@ impl DocumentError {
         offset: usize,
         message: impl Into<String>,
     ) -> Self {
-        Self {
-            document: document.to_owned(),
-            error: uwui_kdl::Error::at(text, offset, message),
-            later: None,
-        }
+        Self::unreadable(document, uwui_kdl::Error::at(text, offset, message))
     }
 
     /// The error `error`, which the reader of KDL found in the document `document`.
     pub(crate) fn unreadable(document: &str, error: uwui_kdl::Error) -> Self {
         Self {
             document: document.to_owned(),
-            error,
+            line: error.line,
+            column: error.column,
+            message: error.message,
             later: None,
         }
-    }
-}
-
-impl fmt::Display for DocumentError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {}", self.document, self.error)
-    }
-}
-
-impl std::error::Error for DocumentError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.error)
     }
 }
 
@@ -97,11 +88,22 @@ impl DocumentErrors {
         self.push_with(|| error);
     }
 
-    /// Keeps `error`, a document's of a later version, however many are kept: a program must
-    /// learn that a file of its is of a later version, whatever errors the other documents hold.
-    /// One at most for each document read.
-    fn push_later(&mut self, error: DocumentError) {
-        self.errors.push(error);
+    /// Keeps the error that the document `document`, whose text is `text`, is of the later version
+    /// `version` of `format`, written at the byte `offset`, however many errors are kept: a program
+    /// must learn that a file of its is of a later version, whatever errors the other documents
+    /// hold. One at most for each document read.
+    pub(crate) fn push_later(
+        &mut self,
+        document: &str,
+        text: &str,
+        offset: usize,
+        format: Format,
+        version: i64,
+    ) {
+        self.errors.push(DocumentError {
+            later: Some(version),
+            ..DocumentError::at(document, text, offset, format.later(version))
+        });
     }
 
     /// Keeps the error that `make` gives, if fewer than [`DocumentErrors::MOST`] are kept; past
@@ -159,6 +161,7 @@ impl fmt::Display for DocumentErrors {
     }
 }
 
+/// Written by hand, as its message is: both walk the list, which `thiserror` does not.
 impl std::error::Error for DocumentErrors {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         self.errors
@@ -312,10 +315,7 @@ impl Format {
                         .arguments()
                         .next()
                         .map_or(0, |entry| entry.span().start);
-                    errors.push_later(DocumentError {
-                        later: Some(version),
-                        ..DocumentError::at(name, text, at, self.later(version))
-                    });
+                    errors.push_later(name, text, at, self, version);
                     return None;
                 }
                 Version::Wrong(at) | Version::Known { more: Some(at) } => {

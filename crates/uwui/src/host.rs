@@ -53,15 +53,18 @@ use std::ops::Range;
 
 use crate::input::{
     ButtonState, CursorShape, Ime, KeyEvent, Modifiers, MouseButton, Pointer, ScrollDelta,
+    TextCause,
 };
 
 use crate::Rect;
 use crate::color::Color;
 use crate::theme::{Fallback, Length, Token, Tokens};
 use crate::time::EventTime;
+use crate::window::{Edge, Margins, Tiled};
 
 /// A target of roots, named by the host: a window, a region of its image, a texture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs, reason = "a number, and nothing else")]
 pub struct TargetId(pub u32);
 
 impl TargetId {
@@ -143,6 +146,7 @@ impl TargetSize {
 /// An input event that the host gives ([`Ui::event`](crate::tree::Ui::event)): where it came, when,
 /// and what it is.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Event<'a> {
     /// The target that it came to.
     pub target: TargetId,
@@ -401,6 +405,7 @@ pub struct ReadId(pub(crate) u64);
 
 /// What the host asks of the text around the caret ([`Ui::text_around`](crate::tree::Ui::text_around)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct TextQuery {
     /// How many units before the selection, and the composition when the query counts it, at most.
     pub before: usize,
@@ -413,11 +418,32 @@ pub struct TextQuery {
     pub composition: bool,
 }
 
+impl TextQuery {
+    /// `before` units before the selection and `after` after it, at most, counted in `unit`, the
+    /// text that an input method composes left out.
+    pub fn new(before: usize, after: usize, unit: TextUnit) -> Self {
+        Self {
+            before,
+            after,
+            unit,
+            composition: false,
+        }
+    }
+
+    /// The query, the text that an input method composes counted as part of the text.
+    #[must_use]
+    pub fn composition(mut self) -> Self {
+        self.composition = true;
+        self
+    }
+}
+
 /// The text around the caret of the field that holds the focus
 /// ([`Ui::text_around`](crate::tree::Ui::text_around)): an excerpt, where it starts in the field's
 /// whole text, and the selection and the composition within the excerpt, as Wayland and Android
 /// count them; each place in the query's unit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextAround {
     /// The text before the selection, up to the count asked, never cutting a character; the
     /// selection and the composition that the query counts, whole, which the host cuts where its
@@ -438,6 +464,7 @@ pub struct TextAround {
 /// The box of the first line of a range of a field's text
 /// ([`Ui::range_box`](crate::tree::Ui::range_box)).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct RangeBox {
     /// The box, in the target's physical pixels; a caret's, one pixel wide, for an empty range.
     pub rect: Rect,
@@ -574,21 +601,6 @@ impl WindowFrame {
     }
 }
 
-/// The whole logical pixels on each side of a window between its edge and its image's: the
-/// frame's margins, which hold its shadow and the edges that resize it ([`WindowShape`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
-pub struct Margins {
-    /// Above the window.
-    pub top: u32,
-    /// Below it.
-    pub bottom: u32,
-    /// On its left.
-    pub left: u32,
-    /// On its right.
-    pub right: u32,
-}
-
 /// The shape of a window that uwui's frame draws, which a host gives the platform: the margins
 /// around the window within its image, how far its edges reach into them, and the radii of its
 /// corners
@@ -665,77 +677,6 @@ pub const WINDOW_TOKENS: Tokens = Tokens::new(&[
     &WINDOW_RADIUS,
 ]);
 
-/// The sides of a window that touch another window or its display's side, by a tiling of the
-/// compositor's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
-pub struct Tiled {
-    /// The top side.
-    pub top: bool,
-    /// The bottom side.
-    pub bottom: bool,
-    /// The left side.
-    pub left: bool,
-    /// The right side.
-    pub right: bool,
-}
-
-/// An edge of a window, a side or a corner, by which a press resizes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[allow(
-    clippy::exhaustive_enums,
-    reason = "a rectangle has four sides and four corners"
-)]
-pub enum Edge {
-    /// The top side.
-    Top,
-    /// The bottom side.
-    Bottom,
-    /// The left side.
-    Left,
-    /// The right side.
-    Right,
-    /// The top left corner.
-    TopLeft,
-    /// The top right corner.
-    TopRight,
-    /// The bottom left corner.
-    BottomLeft,
-    /// The bottom right corner.
-    BottomRight,
-}
-
-/// A button of a window's bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum WindowButton {
-    /// Minimizes the window.
-    Minimize,
-    /// Maximizes the window, or restores it while it is maximized.
-    Maximize,
-    /// Asks the window closed.
-    Close,
-}
-
-/// What a point of a target is, for the platform: the interface's, which a press there reaches,
-/// or a part of the window's frame, which the platform acts on, or neither, which the host lets
-/// through ([`Ui::point_kind`](crate::tree::Ui::point_kind)).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum PointKind {
-    /// Not the interface's: a click there goes to what lies beneath a window that lets it, or a
-    /// drop.
-    Through,
-    /// The interface's: what it draws there, or what takes the pointer there.
-    Interface,
-    /// The bar's caption, where no element takes the pointer: a drag moves the window.
-    Caption,
-    /// A button of the bar.
-    Button(WindowButton),
-    /// An edge of the frame, which resizes the window.
-    Edge(Edge),
-}
-
 /// What a window's frame asks of the platform ([`Outputs::window`]). Those that start from a press
 /// name the pointer that pressed, whose press the platform's own move, resize or menu then takes:
 /// the interface has given it up, and its release, if it comes, asks nothing.
@@ -798,19 +739,6 @@ pub struct TextInput {
     pub secret: bool,
     /// Whether it takes several lines.
     pub multiline: bool,
-}
-
-/// Who changed the text around the caret ([`Outputs::text_changed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[allow(
-    clippy::exhaustive_enums,
-    reason = "the input method, or anything else"
-)]
-pub enum TextCause {
-    /// The input method's own edits alone: a commit, a deletion.
-    InputMethod,
-    /// Anything else: a key, the pointer, a paste, the program, an agent.
-    Other,
 }
 
 #[cfg(feature = "test-input")]

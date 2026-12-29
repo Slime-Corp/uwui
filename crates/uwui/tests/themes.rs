@@ -12,7 +12,7 @@ use uwui::host::TargetId;
 use uwui::host::TargetSize;
 use uwui::text::Fonts;
 use uwui::theme::{Duration, Fallback, Length, Number, StyleSheet, Theme, Token, Tokens};
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 const FAST: Token<Duration> = Token::new("fast", Fallback::Value(std::time::Duration::ZERO));
 const GAP: Token<Length> = Token::new("gap", Fallback::Value(0.0));
@@ -29,12 +29,7 @@ fn styled(themes: &[(&str, &str)], fill: bool) -> Result<(Ui, ElementId), Docume
         uwui::host::TargetId::MAIN,
         TargetSize::new([100, 100], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| {
         s.padding_top(GAP)
             .transition_duration(FAST)
@@ -354,12 +349,7 @@ fn a_whole_number_of_a_theme_sets_a_field_of_whole_numbers_and_a_fraction_is_ref
         uwui::host::TargetId::MAIN,
         TargetSize::new([100, 100], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
         children.add("box", Element::container(), |_| {});

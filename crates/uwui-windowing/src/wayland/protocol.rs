@@ -13,8 +13,8 @@ use uwui_types::input::{
     ButtonState, CursorShape, Modifiers, MouseButton, Pointer, PointerDevice, PointerId,
     ScrollDelta,
 };
-
 use uwui_types::time::{EventTime, Instant};
+use uwui_types::window::Tiled;
 use wayland_client::backend::ObjectId;
 use wayland_client::globals::GlobalListContents;
 use wayland_client::protocol::{
@@ -43,7 +43,7 @@ use crate::anchor::Anchor;
 use crate::clock::{self, Clock};
 use crate::fingers::Fingers;
 use crate::xkb::{self, Keyboard};
-use crate::{Allows, Input, Presentation, TextEdit, TextStart, Tiled, WindowId};
+use crate::{Allows, Input, Presentation, TextEdit, TextStart, WindowId};
 
 /// Linux's codes of the mouse's buttons (`linux/input-event-codes.h`), which Wayland gives.
 const BTN_LEFT: u32 = 0x110;

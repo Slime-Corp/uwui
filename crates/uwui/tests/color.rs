@@ -11,7 +11,7 @@ use uwui::host::{Person, TargetId};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::style::{Align, Dimension, FlexDirection, StyleBuilder};
 use uwui::text::Fonts;
-use uwui::tree::{Element, ElementId, LayoutDirection, Meaning, Role, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, Meaning, Role, RootSettings, Ui};
 
 /// A color well of `color`, 60 logical pixels wide, at the top of a root of 600 by 500.
 struct Well {
@@ -33,12 +33,7 @@ impl Well {
             uwui::host::TargetId::MAIN,
             TargetSize::new([600, 500], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN);
         let root = ui.add_root("main", settings, |s| {
             s.direction(FlexDirection::Column)
                 .fonts(vec!["Noto Sans".to_owned()])
@@ -81,13 +76,11 @@ impl Well {
     }
 
     fn key(&mut self, key: NamedKey) {
-        self.ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(key),
-            text: None,
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        self.ui.key(&KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Named(key),
+            ButtonState::Pressed,
+        ));
         self.ui.frame(TargetId::MAIN);
     }
 
@@ -311,21 +304,20 @@ fn what_is_typed_in_a_field_is_committed_as_the_picker_closes() {
     well.click_well();
     let red = well.find(Role::SpinButton, "red").id;
     well.ui.set_focus(Some(red));
-    well.ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(NamedKey::Home),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    well.ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::Home),
+        ButtonState::Pressed,
+    ));
     for character in ["0", "."] {
-        well.ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Character(character.into()),
-            text: Some(character.into()),
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        well.ui.key(
+            &KeyEvent::new(
+                KeyCode::Unidentified,
+                Key::Character(character.into()),
+                ButtonState::Pressed,
+            )
+            .text(character.to_owned()),
+        );
     }
     let typed: f32 = well
         .ui
@@ -355,13 +347,14 @@ fn what_is_typed_in_a_field_is_committed_as_the_picker_closes() {
     well.ui.take_actions();
     let blue = well.find(Role::SpinButton, "blue").id;
     well.ui.set_focus(Some(blue));
-    well.ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Character("5".into()),
-        text: Some("5".into()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    well.ui.key(
+        &KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Character("5".into()),
+            ButtonState::Pressed,
+        )
+        .text("5".to_owned()),
+    );
     let rect = well.ui.rect(well.well).expect("laid out");
     well.ui.pointer_moved(rect.x + 10.0, rect.y + 10.0);
     well.ui
@@ -450,11 +443,11 @@ fn the_open_picker_shows_the_color_that_the_program_gives_and_one_picker_opens_a
     well.ui.frame(TargetId::MAIN);
     let (first, second) = (first.expect("built"), second.expect("built"));
     well.ui.set_focus(Some(second));
-    well.ui.act(uwui::action::Action {
-        element: Some(second),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    });
+    well.ui.act(uwui::action::Action::new(
+        Some(second),
+        ActionKind::Press,
+        Origin::Person,
+    ));
     well.ui.frame(TargetId::MAIN);
     assert!(well.ui.state(second).expect("there").expanded);
     assert!(!well.ui.state(first).expect("there").expanded);

@@ -18,6 +18,7 @@ pub(crate) use own::{OWN_STATES, state_bit};
 
 /// How an element is laid out and drawn.
 #[derive(Clone, Debug, Default, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct Style {
     /// How it and its children are laid out.
     #[declare(nested, lays_out)]
@@ -46,6 +47,7 @@ pub struct Style {
 /// for the shape that a control draws without it: a check box's square mark, a section's minus and
 /// plus, a bar for a chevron, a disc for a magnifier or a cross. They take the size of the control's part and its mark's color.
 #[derive(Clone, Debug, Default, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct Icons {
     /// The family of the font that holds them; empty for none, the controls drawing their shapes.
     pub font: String,
@@ -77,6 +79,7 @@ pub struct Icons {
 /// pointer, and a section growing or shrinking to its height as it opens or folds. Its layout, its
 /// text's fonts and size, and its border's width change at once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct Transition {
     /// How long a change takes, in seconds: 0, the default, for at once.
     #[declare(duration)]
@@ -120,6 +123,7 @@ impl Easing {
 
 /// How an element and its children are laid out, by CSS's flexbox or grid, in logical pixels.
 #[derive(Clone, Debug, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct LayoutStyle {
     /// How its children are laid out, or whether it is laid out at all.
     pub display: Display,
@@ -272,6 +276,7 @@ pub enum Dimension {
 
 /// The four sides of a box, by the start and the end of a line, in logical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Declare)]
+#[allow(clippy::exhaustive_structs, reason = "a box has four sides")]
 pub struct Sides {
     /// The side where a line starts: left from left to right, right from right to left.
     #[declare(length)]
@@ -331,11 +336,19 @@ pub enum Track {
 /// Where a grid's child lies among its columns or rows: from a line, numbered from 1 at the start,
 /// or after the children before it when none; across a number of tracks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Declare)]
+#[non_exhaustive]
 pub struct GridPlace {
     /// The line it starts at.
     pub start: Option<u16>,
     /// How many tracks it spans, at least 1.
     pub span: u16,
+}
+
+impl GridPlace {
+    /// `span` tracks from the line `start`, or after the children before it when none.
+    pub fn new(start: Option<u16>, span: u16) -> Self {
+        Self { start, span }
+    }
 }
 
 impl Default for GridPlace {
@@ -349,6 +362,7 @@ impl Default for GridPlace {
 
 /// How an element is drawn: a box behind its children, which lays nothing out.
 #[derive(Clone, Copy, Debug, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct PaintStyle {
     /// The box's fill; nothing is drawn where it is transparent and there is no border.
     #[declare(color)]
@@ -395,6 +409,7 @@ impl Default for PaintStyle {
 
 /// The shadow that an element's box casts.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Shadow {
     /// Its color, its alpha its darkness where it is whole.
     pub color: Color,
@@ -404,6 +419,26 @@ pub struct Shadow {
     pub blur: f32,
     /// How much larger than the box it is on each side, in logical pixels.
     pub spread: f32,
+}
+
+impl Shadow {
+    /// A shadow of `color`, `offset` from the box, whose edge fades over `blur`, as large as the
+    /// box.
+    pub fn new(color: Color, offset: [f32; 2], blur: f32) -> Self {
+        Self {
+            color,
+            offset,
+            blur,
+            spread: 0.0,
+        }
+    }
+
+    /// The shadow, `spread` larger than the box on each side.
+    #[must_use]
+    pub fn spread(mut self, spread: f32) -> Self {
+        self.spread = spread;
+        self
+    }
 }
 
 impl Default for Shadow {
@@ -421,6 +456,7 @@ impl Default for Shadow {
 /// The parts of a control drawn apart from its box: a check box's box and its mark, a slider's
 /// track, the part of the track up to its value and its thumb.
 #[derive(Clone, Copy, Debug, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct ControlStyle {
     /// The size of the part that the pointer takes, in logical pixels: the side of a check box's
     /// box, the width of a slider's thumb, the side of an item of a menu's mark and chevron, of a
@@ -461,6 +497,7 @@ impl Default for ControlStyle {
 
 /// The text of a label, a button, a field, a check box's label, a section's title or a tab's.
 #[derive(Clone, Debug, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct TextLook {
     /// Its fonts, size, weight and alignment, in logical pixels.
     #[declare(nested, lays_out)]

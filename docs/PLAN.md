@@ -5,16 +5,18 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 
 ## In progress
 
-Nothing. A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
+- [1.2](plan/1.02-display-list-opaque.md), the display list closed, and every walk counted: branch `1.2-display-list-closed`, since 2026-12-29.
+
+A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
 ## Stage 1
 
 [Writing an application](ROADMAP.md#stage-1-writing-an-application), validated by the owner on 2026-12-29: 33 milestones, one after another since each changes the core, and 4 beside. Then
 [Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). It waited for
-[the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29:
-1.1 may start, and beside it what needs nothing below.
+[the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
+Done: 1.1, the core's public types may grow. Beside it may start what needs nothing below.
 
-- *Foundations.* [1.1](plan/1.01-types-that-grow.md) the core's public types may grow; [1.2](plan/1.02-display-list-opaque.md) the display list closed, and every walk counted; [1.3](plan/1.03-tests-without-a-window.md) a program tested without a window; [1.4](plan/1.04-bench-of-agents.md) the bench of agents.
+- *Foundations.* [1.2](plan/1.02-display-list-opaque.md) the display list closed, and every walk counted; [1.3](plan/1.03-tests-without-a-window.md) a program tested without a window; [1.4](plan/1.04-bench-of-agents.md) the bench of agents.
 - *State.* [1.5](plan/1.05-signals.md) signals; [1.6](plan/1.06-tasks-channels-live-values.md) tasks, timers, channels, live values; [1.7](plan/1.07-who-caused-it.md) who caused it.
 - *The contract.* [1.8](plan/1.08-contract.md) the contract, and the first kind on it; [1.9](plan/1.09-kinds-of-any-crate.md) kinds, properties and parts of any crate; [1.10](plan/1.10-kit-of-tests.md) the kit of tests, and what fails; [1.11](plan/1.11-parts-and-looks.md) parts and looks.
 - *Text and input.* [1.12](plan/1.12-texts.md) texts: messages, a locale, and uwui's own interface; [1.13](plan/1.13-long-texts.md) long texts laid out by paragraph; [1.14](plan/1.14-pointers.md) pointers; [1.15](plan/1.15-field-moves.md) the fields move; [1.16](plan/1.16-field-rules.md) the field's new rules.
@@ -22,7 +24,7 @@ Nothing. A session that takes a milestone writes it here, with its branch; one t
 - *Components.* [1.21](plan/1.21-simple-controls.md) the simple controls; [1.22](plan/1.22-tabs-and-splits.md) tabs and splits; [1.23](plan/1.23-docks-and-the-bar.md) docks, floating panels, the window's bar; [1.24](plan/1.24-palette-notices-prompt.md) the palette, notices, shortcuts, the agents' prompt; [1.25](plan/1.25-the-old-way-closes.md) the old way closes.
 - *What a frame costs.* [1.26](plan/1.26-visit-what-changed.md) a frame visits what changed; [1.27](plan/1.27-fades-and-scroll-apart.md) fades and scrolling apart; [1.28](plan/1.28-items-kept.md) the list of items kept and corrected; [1.29](plan/1.29-canvas-keeps-its-items.md) the canvas keeps its items.
 - *The end.* [1.30](plan/1.30-uwuis-look.md) uwui's one look; [1.31](plan/1.31-facade.md) an application started in one call; [1.32](plan/1.32-reference-for-agents.md) the reference for agents, and the bench again; [1.33](plan/1.33-stage-ends.md) Stage 1's end.
-- *Beside.* [uwui's client of D-Bus](plan/1-beside-d-bus.md); [uwui's own interface over screen readers](plan/1-beside-screen-readers.md); [the system's preferences read](plan/1-beside-system-preferences.md), after 1.1 and the client of D-Bus; [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
+- *Beside.* [uwui's client of D-Bus](plan/1-beside-d-bus.md); [uwui's own interface over screen readers](plan/1-beside-screen-readers.md); [the system's preferences read](plan/1-beside-system-preferences.md), after the client of D-Bus; [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
 
 **How each is held.** It starts from its share of the 293 tests of the contract's prototype, uwui's branch `e1c-prototype` at `68d774d`, in `crates/uwui-e1-widgets/tests`, failing first, and lists the old tests that a
 decision changes; of the prototype's files, `moved` is for 1.8, its check box, and 1.19, its choice; `group`,

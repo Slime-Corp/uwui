@@ -17,10 +17,12 @@ use crate::style::{Dimension, FlexDirection, StyleBuilder};
 use crate::tree::{Children, Element, ElementId, Layer, Place, Role, Ui};
 
 mod document;
+mod pieces;
 #[cfg(test)]
 mod verdicts_tests;
 
-pub use document::{Read, ReadError, Reading, VERSION, WriteError, read, write};
+pub use document::{Read, Reading, VERSION, WriteError, read, write};
+pub use pieces::{Floating, Share};
 
 /// The least length of a child of a split along it, in logical pixels, which a border dragged
 /// keeps; and the least width and height of a floating panel that a layout read gives.
@@ -39,6 +41,7 @@ const SUM_ROUNDING: f32 = 1e-5;
 /// Normalized ([`Layout::normalize`]), it holds each panel once, docked or floating, its splits'
 /// shares summing to 1.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Layout {
     /// The panels docked: one stack of tabs, or a split of others.
     pub root: Node,
@@ -67,27 +70,6 @@ pub enum Node {
         /// The children, from the start or the top, their shares summing to 1.
         children: Vec<Share>,
     },
-}
-
-/// A child of a split, and its share of the split's length.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Share {
-    /// Its share of the split's length, from 0 to 1.
-    pub share: f32,
-    /// What it holds.
-    pub node: Node,
-}
-
-/// A panel that floats over the window, in a layer of its own ([`Place::Floating`]).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Floating {
-    /// Its key.
-    pub panel: String,
-    /// Where its top left corner stands, in logical pixels of the window.
-    pub origin: [f32; 2],
-    /// Its width and height, in logical pixels; `[0.0, 0.0]` for a panel yet to be placed, which
-    /// the dock places as it builds it ([`Dock::build`]).
-    pub size: [f32; 2],
 }
 
 /// An edge of the window.
@@ -822,18 +804,14 @@ impl Dock {
             if self.layers.contains_key(&floating.panel) {
                 continue;
             }
-            let layer = Layer {
-                place: Place::Floating {
-                    over: slot,
-                    origin: floating.origin,
-                    size: [
-                        floating.size[0].min(window[0]),
-                        floating.size[1].min(window[1]),
-                    ],
-                },
-                modal: false,
-                dismiss: false,
-            };
+            let layer = Layer::new(Place::Floating {
+                over: slot,
+                origin: floating.origin,
+                size: [
+                    floating.size[0].min(window[0]),
+                    floating.size[1].min(window[1]),
+                ],
+            });
             let key = format!("floating {}", floating.panel);
             let root = ui.open_layer(key, layer, |s| s);
             let (mut panel, mut content) = (None, None);

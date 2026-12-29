@@ -11,7 +11,7 @@ use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::{EventTime, Instant};
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 const MAIN: TargetId = TargetId::MAIN;
 
@@ -42,12 +42,7 @@ fn rooted_fields(texts: &[&str]) -> (Ui, ElementId, Vec<ElementId>) {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();
     ui.build(root, 0, |children| {
@@ -70,13 +65,8 @@ fn give(ui: &mut Ui, input: Input<'_>) -> Answer {
 }
 
 fn key(logical: Key, text: Option<&str>) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical,
-        text: text.map(str::to_owned),
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(KeyCode::Unidentified, logical, ButtonState::Pressed)
+        .text(text.map(str::to_owned))
 }
 
 /// Presses Ctrl and the key of `letter`, then lets Ctrl go: the key's answer.

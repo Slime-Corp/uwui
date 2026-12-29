@@ -77,8 +77,8 @@ use crate::readers::Reader;
 use crate::wait::Waits;
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, ClipboardRead, Configured, Drawn, Edge, Error, Happened, Input, Opening,
-    WindowHappened, WindowId, running,
+    Activation, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening, WindowHappened,
+    WindowId, running,
 };
 
 use clipboard::Clipboard;
@@ -1592,7 +1592,7 @@ impl running::Platform for Platform {
 
     // The window manager draws the bar, and acts on its own: the host draws none on X11.
     fn start_move(&mut self, _: WindowId, _: Pointer) {}
-    fn start_resize(&mut self, _: WindowId, _: Pointer, _: Edge) {}
+    fn start_resize(&mut self, _: WindowId, _: Pointer, _: uwui_types::window::Edge) {}
     fn show_menu(&mut self, _: WindowId, _: Pointer, _: [f32; 2]) {}
 
     fn set_maximized(&mut self, window: WindowId, maximized: bool) {

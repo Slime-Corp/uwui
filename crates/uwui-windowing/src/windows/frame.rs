@@ -16,7 +16,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
 };
 
-use crate::{BarButton, Edge, Region};
+use uwui_types::window::{Edge, PointKind, WindowButton};
 
 /// How far, in physical pixels, a maximized window leaves the side of its display that holds a
 /// taskbar hidden until the pointer reaches it, so that the pointer can: Windows Terminal's and
@@ -24,15 +24,17 @@ use crate::{BarButton, Edge, Region};
 pub(super) const AUTOHIDDEN_TASKBAR: i32 = 2;
 
 /// The code of `WM_NCHITTEST` for what the host tells of a point of its bar.
-pub(super) fn hit_code(region: Region) -> u32 {
-    match region {
-        Region::Caption => HTCAPTION,
-        Region::Button(button) => match button {
-            BarButton::Minimize => HTMINBUTTON,
-            BarButton::Maximize => HTMAXBUTTON,
-            BarButton::Close => HTCLOSE,
+pub(super) fn hit_code(point: PointKind) -> u32 {
+    match point {
+        PointKind::Caption => HTCAPTION,
+        PointKind::Button(button) => match button {
+            WindowButton::Minimize => HTMINBUTTON,
+            WindowButton::Maximize => HTMAXBUTTON,
+            WindowButton::Close => HTCLOSE,
+            // A button that Windows has no name for is the host's alone.
+            _ => HTCLIENT,
         },
-        Region::Edge(edge) => match edge {
+        PointKind::Edge(edge) => match edge {
             Edge::Top => HTTOP,
             Edge::Bottom => HTBOTTOM,
             Edge::Left => HTLEFT,
@@ -42,7 +44,8 @@ pub(super) fn hit_code(region: Region) -> u32 {
             Edge::BottomLeft => HTBOTTOMLEFT,
             Edge::BottomRight => HTBOTTOMRIGHT,
         },
-        Region::Client => HTCLIENT,
+        // The interface's, what it lets through, and any other: Windows gives the host the pointer.
+        _ => HTCLIENT,
     }
 }
 
@@ -63,20 +66,21 @@ mod tests {
 
     #[test]
     fn the_hosts_regions_are_windows_codes_its_buttons_told_from_the_rest() {
-        assert_eq!(hit_code(Region::Client), HTCLIENT);
-        assert_eq!(hit_code(Region::Caption), HTCAPTION);
+        assert_eq!(hit_code(PointKind::Interface), HTCLIENT);
+        assert_eq!(hit_code(PointKind::Through), HTCLIENT);
+        assert_eq!(hit_code(PointKind::Caption), HTCAPTION);
         for (button, code) in [
-            (BarButton::Minimize, HTMINBUTTON),
-            (BarButton::Maximize, HTMAXBUTTON),
-            (BarButton::Close, HTCLOSE),
+            (WindowButton::Minimize, HTMINBUTTON),
+            (WindowButton::Maximize, HTMAXBUTTON),
+            (WindowButton::Close, HTCLOSE),
         ] {
-            assert_eq!(hit_code(Region::Button(button)), code);
+            assert_eq!(hit_code(PointKind::Button(button)), code);
             assert!(on_button(code) && !on_bar(code), "{button:?}");
         }
-        assert_eq!(hit_code(Region::Edge(Edge::Top)), HTTOP);
-        assert_eq!(hit_code(Region::Edge(Edge::TopLeft)), HTTOPLEFT);
-        assert_eq!(hit_code(Region::Edge(Edge::TopRight)), HTTOPRIGHT);
-        assert_eq!(hit_code(Region::Edge(Edge::BottomRight)), HTBOTTOMRIGHT);
+        assert_eq!(hit_code(PointKind::Edge(Edge::Top)), HTTOP);
+        assert_eq!(hit_code(PointKind::Edge(Edge::TopLeft)), HTTOPLEFT);
+        assert_eq!(hit_code(PointKind::Edge(Edge::TopRight)), HTTOPRIGHT);
+        assert_eq!(hit_code(PointKind::Edge(Edge::BottomRight)), HTBOTTOMRIGHT);
         for code in [HTCAPTION, HTTOP, HTTOPLEFT, HTTOPRIGHT] {
             assert!(on_bar(code) && !on_button(code), "{code}");
         }

@@ -13,8 +13,7 @@ use std::time::Duration;
 use uwui::action::{Action, ActionKind, Intent, Origin};
 use uwui::display::DisplayList;
 use uwui::host::{
-    Answer, Event, Input, InputMethod, PointKind, TargetId, TargetSize, TextInput, TextQuery,
-    TextUnit,
+    Answer, Event, Input, InputMethod, TargetId, TargetSize, TextInput, TextQuery, TextUnit,
 };
 use uwui::input::{
     ButtonState, CursorShape, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer,
@@ -29,6 +28,7 @@ use uwui::tree::{
     Along, Element, ElementId, FrameStats, Layer, Notification, NotificationKind, Place,
     RootSettings, Side, Ui,
 };
+use uwui::window::PointKind;
 
 /// The two targets of the tests, neither of them the main one.
 const A: TargetId = TargetId(1);
@@ -141,21 +141,12 @@ fn click(ui: &mut Ui, target: TargetId, x: f32, y: f32) -> bool {
 
 /// A key's press that types `text`, or a named key's.
 fn key(logical: Key, text: Option<&str>) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical,
-        text: text.map(str::to_owned),
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(KeyCode::Unidentified, logical, ButtonState::Pressed)
+        .text(text.map(str::to_owned))
 }
 
 fn press(element: ElementId) -> Action {
-    Action {
-        element: Some(element),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    }
+    Action::new(Some(element), ActionKind::Press, Origin::Person)
 }
 
 #[test]
@@ -208,15 +199,12 @@ fn a_layer_over_another_targets_root_stands_on_that_target() {
         mut ui, buttons, ..
     } = two_targets();
     let [a, b] = buttons;
-    let layer = Layer {
-        place: Place::Beside {
-            element: b,
-            side: Side::Below,
-            along: Along::Start,
-        },
-        modal: false,
-        dismiss: true,
-    };
+    let layer = Layer::new(Place::Beside {
+        element: b,
+        side: Side::Below,
+        along: Along::Start,
+    })
+    .dismiss();
     let menu = ui.open_layer("menu", layer, |s| s);
     let mut item = None;
     ui.build(menu, 0, |children| {
@@ -259,10 +247,7 @@ fn a_modal_root_blocks_its_own_target_alone() {
     let [a, b] = buttons;
     let dialog = ui.add_root(
         "dialog",
-        RootSettings {
-            modal: true,
-            ..settings(B)
-        },
+        settings(B).modal(),
         // Its button at 200 and 200, away from the one below.
         |s| {
             s.padding(Sides {
@@ -378,12 +363,7 @@ fn the_questions_and_covers_answer_for_their_own_target() {
     assert!(click(&mut ui, B, 50.0, 60.0));
     let hello = key(Key::Character("hello".to_owned()), Some("hello"));
     assert!(give(&mut ui, B, Input::Key(&hello)).taken());
-    let query = TextQuery {
-        before: 10,
-        after: 10,
-        unit: TextUnit::Utf8,
-        composition: true,
-    };
+    let query = TextQuery::new(10, 10, TextUnit::Utf8).composition();
     let around = ui.text_around(B, query).expect("`b`'s field");
     assert_eq!(around.text, "hello");
     assert!(ui.text_around(A, query).is_none(), "`a` holds no focus");
@@ -478,14 +458,11 @@ fn a_root_moved_to_another_target_lets_go_of_what_the_old_one_held() {
 
 /// A modal layer at a point over `over`, holding one button: the layer and its button.
 fn dialog_over(ui: &mut Ui, over: ElementId) -> (ElementId, ElementId) {
-    let layer = Layer {
-        place: Place::At {
-            over,
-            point: [200.0, 200.0],
-        },
-        modal: true,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::At {
+        over,
+        point: [200.0, 200.0],
+    })
+    .modal();
     let dialog = ui.open_layer("dialog", layer, |s| s);
     let mut ok = None;
     ui.build(dialog, 0, |children| {
@@ -584,14 +561,9 @@ fn a_layers_target_follows_the_root_it_opens_over_whatever_set_root_says() {
     let (dialog, ok) = dialog_over(&mut ui, roots[1]);
     let rect = ui.rect(ok).expect("laid out");
     let (x, y) = (rect.x + 10.0, rect.y + 10.0);
-    let current = ui.root_settings(dialog).expect("a root");
-    ui.set_root(
-        dialog,
-        RootSettings {
-            target: A,
-            ..current
-        },
-    );
+    let mut settings = ui.root_settings(dialog).expect("a root");
+    settings.target = A;
+    ui.set_root(dialog, settings);
     assert_eq!(ui.element_at(B, x, y), Some(ok));
     assert_ne!(ui.element_at(A, x, y), Some(ok));
 }
@@ -602,10 +574,7 @@ fn a_modal_root_moved_gives_back_its_focus_and_blocks_its_new_target() {
         mut ui, buttons, ..
     } = two_targets();
     ui.set_focus(Some(buttons[1]));
-    let modal = |target| RootSettings {
-        modal: true,
-        ..settings(target)
-    };
+    let modal = |target| settings(target).modal();
     let dialog = ui.add_root("dialog", modal(B), |s| s);
     let mut ok = None;
     ui.build(dialog, 0, |children| {
@@ -636,15 +605,12 @@ fn a_root_moved_takes_the_layers_over_it_at_once() {
         buttons,
         ..
     } = two_targets();
-    let layer = Layer {
-        place: Place::Beside {
-            element: buttons[1],
-            side: Side::Below,
-            along: Along::Start,
-        },
-        modal: false,
-        dismiss: true,
-    };
+    let layer = Layer::new(Place::Beside {
+        element: buttons[1],
+        side: Side::Below,
+        along: Along::Start,
+    })
+    .dismiss();
     let menu = ui.open_layer("menu", layer, |s| s);
     let mut item = None;
     ui.build(menu, 0, |children| {
@@ -698,14 +664,7 @@ fn a_slider_held_commits_as_its_root_moves() {
 #[test]
 fn a_root_moved_onto_a_target_with_a_modal_root_stands_below_it() {
     let Two { mut ui, .. } = two_targets();
-    let dialog = ui.add_root(
-        "dialog",
-        RootSettings {
-            modal: true,
-            ..settings(A)
-        },
-        |s| s,
-    );
+    let dialog = ui.add_root("dialog", settings(A).modal(), |s| s);
     ui.build(dialog, 0, |children| {
         let ok = Element::button("ok").style(|s| sized(s, 100.0));
         children.add("ok", ok, |_| {});
@@ -787,14 +746,13 @@ fn each_tree_of_meaning_tells_its_targets_focus_and_the_program_follows_the_acti
     assert_eq!(ui.active_target(), B);
     assert_eq!(ui.focus(), Some(fields[1]));
     // Escape closes the layer of the key's target alone.
-    let layer = |element| Layer {
-        place: Place::Beside {
+    let layer = |element| {
+        Layer::new(Place::Beside {
             element,
             side: Side::Below,
             along: Along::Start,
-        },
-        modal: false,
-        dismiss: true,
+        })
+        .dismiss()
     };
     let on_a = ui.open_layer("on a", layer(fields[0]), |s| s);
     let on_b = ui.open_layer("on b", layer(fields[1]), |s| s);
@@ -846,10 +804,7 @@ fn red(ui: &Ui, id: ElementId) -> f32 {
 
 /// Styles `ui` with [`BUTTONS`], each target's style shown at once, without a transition.
 fn style_buttons(ui: &mut Ui) {
-    let less = Preferences {
-        reduced_motion: true,
-        ..Preferences::default()
-    };
+    let less = Preferences::default().reduced_motion(true);
     ui.set_preferences(less);
     ui.set_style(
         &[StyleSheet::from_text("buttons.style", BUTTONS)],
@@ -956,15 +911,7 @@ fn a_panel_raised_on_a_target_asks_for_its_frame() {
             origin,
             size: [100.0, 100.0],
         };
-        let layer = ui.open_layer(
-            "panel",
-            Layer {
-                place,
-                modal: false,
-                dismiss: false,
-            },
-            |s| s,
-        );
+        let layer = ui.open_layer("panel", Layer::new(place), |s| s);
         ui.build(layer, 0, |children| {
             let boxed = Element::container().style(|s| sized(s, 100.0));
             children.add("box", boxed, |_| {});
@@ -1132,11 +1079,7 @@ fn each_target_rests_and_spins_on_its_own_frames() {
 #[test]
 fn notifications_settle_in_the_active_targets_frame_with_or_without_its_roots() {
     let mut ui = ui();
-    ui.notify(Notification {
-        kind: NotificationKind::Information,
-        text: "Saved".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(NotificationKind::Information, "Saved"));
     assert_eq!(ui.next_frame_due(TargetId::MAIN), Some(ms(5_000)));
     assert_eq!(
         ui.next_frame_due(A),
@@ -1153,11 +1096,10 @@ fn a_notification_given_or_closed_asks_for_the_main_targets_frame() {
     ui.add_root("main", settings(TargetId::MAIN), |s| s);
     ui.frame(TargetId::MAIN);
     assert!(!ui.needs_frame(TargetId::MAIN), "drew everything");
-    let error = ui.notify(Notification {
-        kind: NotificationKind::Error,
-        text: "A texture is missing".to_owned(),
-        ..Notification::default()
-    });
+    let error = ui.notify(Notification::new(
+        NotificationKind::Error,
+        "A texture is missing",
+    ));
     assert_eq!(
         ui.next_frame_due(TargetId::MAIN),
         None,
@@ -1183,11 +1125,7 @@ fn a_new_notification_shows_on_the_active_target_and_one_shown_stays_on_its_own(
     let Two { mut ui, .. } = two_targets();
     frame_each(&mut ui);
     assert!(click(&mut ui, A, 50.0, 20.0));
-    let saved = Notification {
-        kind: NotificationKind::Information,
-        text: "Saved".to_owned(),
-        ..Notification::default()
-    };
+    let saved = Notification::new(NotificationKind::Information, "Saved");
     ui.notify(saved.clone());
     assert_eq!(
         ui.next_frame_due(A),
@@ -1273,11 +1211,10 @@ fn the_active_target_removed_hands_over_to_the_latest_left_with_what_waited_on_i
     assert!(click(&mut ui, B, 50.0, 20.0));
     assert!(click(&mut ui, A, 50.0, 20.0));
     assert_eq!(ui.active_target(), A);
-    ui.notify(Notification {
-        kind: NotificationKind::Error,
-        text: "A texture is missing".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(
+        NotificationKind::Error,
+        "A texture is missing",
+    ));
     let read = ui.read_clipboard();
     ui.frame(A);
     ui.remove_target(A);
@@ -1308,16 +1245,12 @@ fn what_is_told_without_a_target_waits_for_the_next_one() {
     for target in [A, B, TargetId::MAIN] {
         ui.remove_target(target);
     }
-    ui.notify(Notification {
-        kind: NotificationKind::Error,
-        text: "A texture is missing".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(
+        NotificationKind::Error,
+        "A texture is missing",
+    ));
     // One whose time runs, five seconds and more before a window opens.
-    ui.notify(Notification {
-        text: "Saved".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(NotificationKind::Information, "Saved"));
     ui.write_clipboard("a path");
     let read = ui.read_clipboard();
     ui.open_palette("Find a command");
@@ -1327,9 +1260,11 @@ fn what_is_told_without_a_target_waits_for_the_next_one() {
     }
     let next = TargetId(9);
     ui.set_target_size(next, TargetSize::new([800, 600], 1.0).expect("a size"));
-    let shown_at = |seconds: u64| FrameShown {
-        at: Instant::from_nanos(seconds * 1_000_000_000),
-        source: FrameSource::OnGrid,
+    let shown_at = |seconds: u64| {
+        FrameShown::new(
+            Instant::from_nanos(seconds * 1_000_000_000),
+            FrameSource::OnGrid,
+        )
     };
     ui.add_root("next", settings(next), |s| s);
     ui.set_frame_shown(next, shown_at(3600));
@@ -1352,11 +1287,11 @@ fn a_target_removed_never_becomes_active_again() {
     let nothing: fn(&mut Ui) = |_| {};
     let unfocus: fn(&mut Ui) = |ui| ui.set_focus(None);
     let cancel: fn(&mut Ui) = |ui| {
-        ui.act(Action {
-            element: None,
-            kind: ActionKind::Intent(Intent::Cancel),
-            origin: Origin::Agent(1),
-        });
+        ui.act(Action::new(
+            None,
+            ActionKind::Intent(Intent::Cancel),
+            Origin::Agent(1),
+        ));
     };
     for (what, meanwhile) in [
         ("nothing", nothing),
@@ -1376,11 +1311,10 @@ fn a_target_removed_never_becomes_active_again() {
         assert_eq!(ui.active_target(), next[0], "{what}");
         ui.remove_target(next[0]);
         assert_eq!(ui.active_target(), next[1], "{what}");
-        ui.notify(Notification {
-            kind: NotificationKind::Error,
-            text: "The disk is full".to_owned(),
-            ..Notification::default()
-        });
+        ui.notify(Notification::new(
+            NotificationKind::Error,
+            "The disk is full",
+        ));
         ui.write_clipboard("a path");
         let (shown, _) = ui.frame(next[1]);
         assert!(!shown.is_empty(), "{what}: the notification shows nowhere");
@@ -1396,14 +1330,11 @@ fn a_layer_over_a_root_gone_opens_on_a_target_left_until_its_next_frame() {
     let Two { mut ui, roots, .. } = two_targets();
     ui.remove_target(A);
     ui.remove_target(TargetId::MAIN);
-    let layer = Layer {
-        place: Place::At {
-            over: roots[0],
-            point: [0.0, 0.0],
-        },
-        modal: true,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::At {
+        over: roots[0],
+        point: [0.0, 0.0],
+    })
+    .modal();
     let dialog = ui.open_layer("dialog", layer, |s| s);
     assert_eq!(ui.root_settings(dialog).expect("a root").target, B);
     ui.frame(B);
@@ -1433,10 +1364,7 @@ fn less_motion_asked_during_a_transition_asks_for_its_targets_frame() {
         (red(&ui, buttons[1]) - 0.5).abs() < 1e-4,
         "half way, as drawn"
     );
-    ui.set_preferences(Preferences {
-        reduced_motion: true,
-        ..Preferences::default()
-    });
+    ui.set_preferences(Preferences::default().reduced_motion(true));
     assert_eq!(red(&ui, buttons[1]), 1.0, "ended at once");
     assert!(ui.needs_frame(B), "its end waits for `b`'s frame");
 }

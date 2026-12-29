@@ -18,8 +18,8 @@ use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
 use uwui::time::{EventTime, FrameShown, FrameSource, Instant, RootClock, RootTime};
 use uwui::tree::{
-    Along, Element, ElementId, ElementState, Layer, LayoutDirection, Notification,
-    NotificationKind, Place, RootSettings, Side, Ui,
+    Along, Element, ElementId, ElementState, Layer, Notification, NotificationKind, Place,
+    RootSettings, Side, Ui,
 };
 
 /// A button that goes from black to white over 200 ms as it is selected, and from black to white
@@ -67,12 +67,7 @@ fn interface(sheet: &str, element: Element) -> (Ui, ElementId, ElementId) {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s.direction(FlexDirection::Column));
     let mut added = None;
     ui.build(root, 0, |children| {
@@ -116,13 +111,7 @@ fn frame_at(ui: &mut Ui, at: Instant) -> DisplayList {
 }
 
 fn select(ui: &mut Ui, id: ElementId) {
-    ui.set_state(
-        id,
-        ElementState {
-            selected: true,
-            ..ElementState::default()
-        },
-    );
+    ui.set_state(id, ElementState::default().selected(true));
 }
 
 fn close(a: f32, b: f32) -> bool {
@@ -134,33 +123,15 @@ fn a_paused_roots_transition_holds_where_it_is_and_asks_for_no_frame() {
     let (mut ui, root, button) = interface(BUTTONS, button());
     let start = Instant::from_nanos(3_600_000_000_000);
     let game = |nanos| RootTime::from_nanos(nanos);
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: game(0),
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(game(0), 1.0));
     frame_at(&mut ui, start);
     select(&mut ui, button);
     assert!(close(red(&frame_at(&mut ui, start)), 0.0));
     // Half of the game's 200 ms: half the way, whatever the host's clock says.
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: game(100_000_000),
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(game(100_000_000), 1.0));
     assert!(close(red(&frame_at(&mut ui, start + ms(16))), 0.5));
     // Paused: the host's time goes on, the game's holds, and so does the transition.
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: game(100_000_000),
-            speed: 0.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(game(100_000_000), 0.0));
     let list = frame_at(&mut ui, start + ms(500));
     assert!(close(red(&list), 0.5));
     assert!(
@@ -171,13 +142,7 @@ fn a_paused_roots_transition_holds_where_it_is_and_asks_for_no_frame() {
     ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(start + ms(516)));
     assert_eq!(ui.frame(TargetId::MAIN).1.painted, 0, "nor is drawn again");
     // Resumed, it ends on the game's time.
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: game(200_000_000),
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(game(200_000_000), 1.0));
     assert!(ui.animating(TargetId::MAIN));
     assert!(close(red(&frame_at(&mut ui, start + ms(516))), 1.0));
 }
@@ -186,13 +151,7 @@ fn a_paused_roots_transition_holds_where_it_is_and_asks_for_no_frame() {
 fn a_hover_follows_the_hosts_clock_while_its_root_is_paused() {
     let (mut ui, root, _) = interface(BUTTONS, button());
     let start = Instant::from_nanos(1_000_000_000);
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::ZERO,
-            speed: 0.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::ZERO, 0.0));
     frame_at(&mut ui, start);
     ui.pointer_moved(50.0, 15.0);
     assert!(close(red(&frame_at(&mut ui, start)), 0.0));
@@ -222,13 +181,7 @@ button-selected {
 fn a_hover_that_changes_no_style_leaves_a_later_selection_on_its_roots_clock() {
     let (mut ui, root, button) = interface(SELECTED_ONLY, button());
     let start = Instant::from_nanos(1_000_000_000);
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::ZERO,
-            speed: 0.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::ZERO, 0.0));
     frame_at(&mut ui, start);
     // Hovered: its style stays the same.
     ui.pointer_moved(50.0, 15.0);
@@ -247,10 +200,7 @@ fn a_hover_that_changes_no_style_leaves_a_later_selection_on_its_roots_clock() {
 fn a_slowed_root_moves_its_transitions_by_its_own_time() {
     let (mut ui, root, button) = interface(BUTTONS, button());
     let start = Instant::from_nanos(5_000_000_000);
-    let quarter = |nanos| RootClock {
-        time: RootTime::from_nanos(nanos),
-        speed: 0.25,
-    };
+    let quarter = |nanos| RootClock::new(RootTime::from_nanos(nanos), 0.25);
     ui.set_root_clock(root, quarter(0));
     select(&mut ui, button);
     frame_at(&mut ui, start);
@@ -271,21 +221,9 @@ fn a_roots_clock_that_goes_back_keeps_how_far_its_transitions_had_gone() {
     frame_at(&mut ui, start);
     assert!(close(red(&frame_at(&mut ui, start + ms(50))), 0.25));
     // The game takes its own clock from zero, far behind the host's time.
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::ZERO,
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::ZERO, 1.0));
     assert!(close(red(&frame_at(&mut ui, start + ms(66))), 0.25));
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::from_nanos(50_000_000),
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::from_nanos(50_000_000), 1.0));
     assert!(close(red(&frame_at(&mut ui, start + ms(116))), 0.5));
 }
 
@@ -313,24 +251,12 @@ fn a_section_follows_its_roots_clock_from_its_first_frame() {
     assert!(ui.animating(TargetId::MAIN), "it starts at its first frame");
     assert!((ui.rect(section).expect("laid out").height - open).abs() < 1.0);
     // The game takes its own clock, paused: it holds at its start, open.
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::ZERO,
-            speed: 0.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::ZERO, 0.0));
     frame_at(&mut ui, start + ms(800));
     assert!((ui.rect(section).expect("laid out").height - open).abs() < 1.0);
     assert!(!ui.animating(TargetId::MAIN));
     // Halfway on the game's clock.
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::from_nanos(100_000_000),
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::from_nanos(100_000_000), 1.0));
     frame_at(&mut ui, start + ms(816));
     let half = ui.rect(section).expect("laid out").height;
     assert!((half - (open - 50.0)).abs() < 1.0, "{half} of {open}");
@@ -392,19 +318,12 @@ fn a_waiting_bar_scrolled_out_of_sight_asks_for_no_frame_until_it_comes_back() {
 #[test]
 fn a_frame_tells_its_time_and_the_interfaces_time_never_goes_back() {
     let (mut ui, _, _) = interface(BUTTONS, button());
-    let time = FrameShown {
-        at: Instant::from_nanos(7_000_000_000),
-        source: FrameSource::Started,
-    };
+    let time = FrameShown::new(Instant::from_nanos(7_000_000_000), FrameSource::Started);
     ui.set_frame_shown(TargetId::MAIN, time);
     assert_eq!(ui.frame(TargetId::MAIN).1.shown, time);
     // A notification waits from the frame's time; a frame given an earlier time moves nothing
     // back, so that it ends when it was due.
-    ui.notify(Notification {
-        kind: NotificationKind::Information,
-        text: "Saved".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(NotificationKind::Information, "Saved"));
     ui.frame(TargetId::MAIN);
     let due = Some(time.at + Duration::from_secs(5));
     assert_eq!(ui.next_frame_due(TargetId::MAIN), due);
@@ -421,13 +340,7 @@ fn a_speed_below_zero_or_not_a_number_is_refused() {
     for speed in [-1.0, f64::NAN, f64::INFINITY] {
         let refused = std::panic::catch_unwind(|| {
             let (mut ui, root, _) = interface(BUTTONS, button());
-            ui.set_root_clock(
-                root,
-                RootClock {
-                    time: RootTime::ZERO,
-                    speed,
-                },
-            );
+            ui.set_root_clock(root, RootClock::new(RootTime::ZERO, speed));
         });
         assert!(refused.is_err(), "{speed} refused");
     }
@@ -444,21 +357,12 @@ fn a_roots_first_clock_ahead_of_the_hosts_time_keeps_its_transitions_places() {
     assert!(close(red(&frame_at(&mut ui, start + ms(50))), 0.25));
     // A save's game time of three hours, far ahead of the uptime.
     let three_hours = 3 * 3600 * 1_000_000_000;
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::from_nanos(three_hours),
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::from_nanos(three_hours), 1.0));
     assert!(close(red(&frame_at(&mut ui, start + ms(66))), 0.25));
     // Then the game's time moves it on, a later time as a late frame does.
     ui.set_root_clock(
         root,
-        RootClock {
-            time: RootTime::from_nanos(three_hours + 50_000_000),
-            speed: 1.0,
-        },
+        RootClock::new(RootTime::from_nanos(three_hours + 50_000_000), 1.0),
     );
     assert!(close(red(&frame_at(&mut ui, start + ms(116))), 0.5));
 }
@@ -479,10 +383,7 @@ fn a_paused_motion_lays_out_and_draws_nothing_again() {
     });
     let start = Instant::from_nanos(1_000_000_000);
     frame_at(&mut ui, start);
-    let game = |nanos, speed| RootClock {
-        time: RootTime::from_nanos(nanos),
-        speed,
-    };
+    let game = |nanos, speed| RootClock::new(RootTime::from_nanos(nanos), speed);
     ui.set_root_clock(root, game(0, 1.0));
     ui.set_open(section, false);
     frame_at(&mut ui, start + ms(16));
@@ -502,26 +403,17 @@ fn a_paused_motion_lays_out_and_draws_nothing_again() {
 fn a_layer_follows_the_clock_of_the_root_that_it_opens_over() {
     let (mut ui, root, button) = interface(BUTTONS, button());
     let start = Instant::from_nanos(1_000_000_000);
-    ui.set_root_clock(
-        root,
-        RootClock {
-            time: RootTime::ZERO,
-            speed: 0.0,
-        },
-    );
+    ui.set_root_clock(root, RootClock::new(RootTime::ZERO, 0.0));
     frame_at(&mut ui, start);
     // A menu of the paused game's interface, beside the button.
     let layer = ui.open_layer(
         "menu",
-        Layer {
-            place: Place::Beside {
-                element: button,
-                side: Side::Below,
-                along: Along::Start,
-            },
-            modal: false,
-            dismiss: true,
-        },
+        Layer::new(Place::Beside {
+            element: button,
+            side: Side::Below,
+            along: Along::Start,
+        })
+        .dismiss(),
         |s| s.direction(FlexDirection::Column),
     );
     let mut item = None;
@@ -538,13 +430,7 @@ fn a_layer_follows_the_clock_of_the_root_that_it_opens_over() {
         "the menu's transition holds with the game"
     );
     // A clock given to the layer itself is ignored: it follows its opener.
-    ui.set_root_clock(
-        layer,
-        RootClock {
-            time: RootTime::ZERO,
-            speed: 1.0,
-        },
-    );
+    ui.set_root_clock(layer, RootClock::new(RootTime::ZERO, 1.0));
     frame_at(&mut ui, start + ms(200));
     assert!(!ui.animating(TargetId::MAIN));
 }
@@ -559,13 +445,7 @@ fn a_press_and_a_visible_focus_follow_the_hosts_clock_while_the_root_is_paused()
     for state in ["pressed", "focus"] {
         let (mut ui, root, button) = interface(PERSON, button());
         let start = Instant::from_nanos(1_000_000_000);
-        ui.set_root_clock(
-            root,
-            RootClock {
-                time: RootTime::ZERO,
-                speed: 0.0,
-            },
-        );
+        ui.set_root_clock(root, RootClock::new(RootTime::ZERO, 0.0));
         frame_at(&mut ui, start);
         let mut held = ui.state(button).expect("the button");
         if state == "pressed" {
@@ -618,11 +498,7 @@ fn an_event_earlier_than_the_interfaces_time_moves_nothing_back() {
             pointer: Pointer::MOUSE,
         },
     ));
-    ui.notify(Notification {
-        kind: NotificationKind::Information,
-        text: "Saved".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(NotificationKind::Information, "Saved"));
     ui.frame(TargetId::MAIN);
     assert_eq!(
         ui.next_frame_due(TargetId::MAIN),

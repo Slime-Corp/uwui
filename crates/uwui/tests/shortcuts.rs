@@ -13,7 +13,7 @@ use uwui::host::{Person, TargetId};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers};
 use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::text::Fonts;
-use uwui::tree::{LayoutDirection, RootSettings, Ui};
+use uwui::tree::{RootSettings, Ui};
 
 /// The actions that the tests' tables name.
 const COMMANDS: &[&str] = &[
@@ -41,13 +41,14 @@ fn declaring() -> Ui {
 /// The commands that a press of the key that types `letter`, `modifiers` held, gives.
 fn commands(ui: &mut Ui, modifiers: Modifiers, letter: &str) -> Vec<String> {
     ui.modifiers(modifiers);
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Character(letter.to_owned()),
-        text: Some(letter.to_owned()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(
+        &KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Character(letter.to_owned()),
+            ButtonState::Pressed,
+        )
+        .text(letter.to_owned()),
+    );
     ui.modifiers(Modifiers::default());
     ui.take_actions()
         .into_iter()
@@ -332,12 +333,7 @@ fn the_sheet_of_shortcuts_lists_two_chords_that_show_alike() {
         uwui::host::TargetId::MAIN,
         TargetSize::new([800, 600], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     ui.add_root("main", settings, |s| s);
     ui.open_shortcut_sheet("Shortcuts");
     ui.frame(TargetId::MAIN);

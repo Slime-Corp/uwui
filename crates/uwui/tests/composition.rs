@@ -8,15 +8,16 @@ use uwui::Rect;
 use uwui::action::ActionKind;
 use uwui::display::Primitive;
 use uwui::host::{
-    Event, Input, InputMethod, Outputs, Person, TargetId, TargetSize, TextCause, TextInput,
-    TextQuery, TextUnit,
+    Event, Input, InputMethod, Outputs, Person, TargetId, TargetSize, TextInput, TextQuery,
+    TextUnit,
 };
+use uwui::input::TextCause;
 use uwui::input::{ButtonState, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
 use uwui::shortcuts::Platform;
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::{EventTime, Instant};
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 const MAIN: TargetId = TargetId::MAIN;
 
@@ -44,12 +45,7 @@ impl Fields {
         let mut ui = Ui::new(fonts);
         ui.set_platform(Platform::Linux);
         ui.set_target_size(MAIN, TargetSize::new([400, 300], 1.0).expect("a size"));
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(MAIN);
         let root = ui.add_root("main", settings, |s| s);
         let mut made = Self {
             ui,
@@ -107,12 +103,7 @@ impl Fields {
 
     /// Whether an input method composes, as it asks.
     fn composing(&mut self) -> bool {
-        let query = TextQuery {
-            before: 100,
-            after: 100,
-            unit: TextUnit::Utf8,
-            composition: true,
-        };
+        let query = TextQuery::new(100, 100, TextUnit::Utf8).composition();
         self.ui
             .text_around(MAIN, query)
             .is_some_and(|around| around.composition.is_some())
@@ -132,13 +123,11 @@ impl Fields {
 }
 
 fn key(named: NamedKey) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(named),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(named),
+        ButtonState::Pressed,
+    )
 }
 
 #[test]
@@ -221,12 +210,7 @@ fn the_kind_of_input_is_told_as_it_starts_and_starts_anew_as_it_changes() {
     assert_eq!(kind(&mut made), Some((true, false)));
     assert_eq!(made.text(0), "ha");
     assert!(!made.composing());
-    let around = TextQuery {
-        before: 9,
-        after: 9,
-        unit: TextUnit::Utf8,
-        composition: true,
-    };
+    let around = TextQuery::new(9, 9, TextUnit::Utf8).composition();
     assert_eq!(made.ui.text_around(MAIN, around), None);
     for _ in 0..2 {
         assert_eq!(kind(&mut made), None);
@@ -239,12 +223,7 @@ fn the_kind_of_input_is_told_as_it_starts_and_starts_anew_as_it_changes() {
 
 #[test]
 fn a_password_shown_is_told_to_no_method_however_it_comes_back() {
-    let around = TextQuery {
-        before: 100,
-        after: 100,
-        unit: TextUnit::Utf8,
-        composition: true,
-    };
+    let around = TextQuery::new(100, 100, TextUnit::Utf8).composition();
     // Shown, emptied, then taken back by an undo.
     let mut made = Fields::of(&[Element::secret_field("")]);
     assert!(made.ui.ime(&Ime::Commit("hunter".to_owned())));

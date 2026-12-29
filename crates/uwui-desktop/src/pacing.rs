@@ -687,26 +687,20 @@ impl Pacing {
                 let lag = median(own.iter().copied())
                     .or_else(|| median(other.iter().copied()))
                     .unwrap_or(0);
-                FrameShown {
-                    at: grid_point_from(last, period, now + self.usual_work()) + period * lag,
-                    source: FrameSource::Predicted,
-                }
+                FrameShown::new(
+                    grid_point_from(last, period, now + self.usual_work()) + period * lag,
+                    FrameSource::Predicted,
+                )
             }
-            (None, Some(signal), Some(period)) => FrameShown {
+            (None, Some(signal), Some(period)) => FrameShown::new(
                 // Strictly after the frame's start: a frame at the signal shows a period later.
-                at: grid_point_from(signal.at, period, now + Duration::from_nanos(1)),
-                source: FrameSource::OnGrid,
-            },
-            _ => FrameShown {
-                at: now,
-                source: FrameSource::Started,
-            },
+                grid_point_from(signal.at, period, now + Duration::from_nanos(1)),
+                FrameSource::OnGrid,
+            ),
+            _ => FrameShown::new(now, FrameSource::Started),
         };
         let shown = match self.given {
-            Some((given, _)) if given.at > shown.at => FrameShown {
-                at: given.at,
-                ..shown
-            },
+            Some((given, _)) if given.at > shown.at => FrameShown::new(given.at, shown.source),
             _ => shown,
         };
         self.given = Some((shown, cadence));
@@ -843,13 +837,7 @@ mod tests {
         assert_eq!((shown, pacing.period()), (refresh(0), Some(PERIOD)));
         // The next, in step with the signal: the refresh after its work, on the grid of the first.
         let (given, shown, signal, missed) = one_frame(&mut pacing, signal, WORK, 1, compositor);
-        assert_eq!(
-            given,
-            FrameShown {
-                at: refresh(1),
-                source: FrameSource::Predicted
-            }
-        );
+        assert_eq!(given, FrameShown::new(refresh(1), FrameSource::Predicted));
         assert_eq!((shown, missed), (refresh(1), false));
         // A compositor that shows each image a refresh later than it composes it: its lag is
         // learned and the images show when predicted; no frame missed its refresh, nor does the
@@ -1517,10 +1505,7 @@ mod tests {
         // The first frame has no signal before it: its start.
         assert_eq!(
             pacing.shown(at(0)),
-            FrameShown {
-                at: at(0),
-                source: FrameSource::Started
-            }
+            FrameShown::new(at(0), FrameSource::Started)
         );
         let period = Duration::from_micros(4_167);
         let mut now = at(0);

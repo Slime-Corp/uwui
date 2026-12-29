@@ -114,7 +114,7 @@ impl Ui {
     /// Adds a root of the person's alone of `element` on `target`, modal or not, named `key` in
     /// paths, as [`Ui::add_root`] says: the host's prompt, or its mark
     /// (`uwui::agents::consent`).
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn add_person_root(
         &mut self,
         key: &str,
@@ -321,7 +321,8 @@ impl Ui {
     pub(super) fn asked_by(&self, element: &super::Element) -> Option<u64> {
         let action = || {
             let call = element.runs.as_ref()?;
-            (cfg!(feature = "agents") && !self.agents_run(call)).then(|| call.number_of_answer())
+            (cfg!(feature = "unstable-agents") && !self.agents_run(call))
+                .then(|| call.number_of_answer())
         };
         match (element.guard, action()) {
             (Some(own), Some(action)) => {
@@ -749,7 +750,7 @@ impl Ui {
     /// from an agent: what gives one takes no action until the next frame, then for half a second,
     /// so that a click meant for what stood there before gives nothing. What takes one away waits
     /// so only where that frame shows it elsewhere, or first.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn person_root_changed(&mut self, root: ElementId, takes_away: Vec<ElementId>) {
         if let Some(entry) = self.person_root_mut(root) {
             entry.from = None;

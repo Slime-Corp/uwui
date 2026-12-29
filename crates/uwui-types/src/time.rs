@@ -116,6 +116,7 @@ time_of_a_clock! {
 /// frame by `uwui::tree::Ui::set_frame_shown`. Each target, a window, has its own, which every root
 /// drawn on it reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FrameShown {
     /// When the frame shows, on the host's clock.
     pub at: Instant,
@@ -125,6 +126,11 @@ pub struct FrameShown {
 }
 
 impl FrameShown {
+    /// A frame that shows `at`, a time that comes from `source`.
+    pub const fn new(at: Instant, source: FrameSource) -> Self {
+        Self { at, source }
+    }
+
     /// A frame that shows `at`, at the time that a test or a headless run gives.
     pub const fn simulated(at: Instant) -> Self {
         Self {
@@ -168,6 +174,7 @@ pub enum FrameSource {
 /// The time at which an input event came, and where that time comes from: given with each event
 /// (`uwui::host::Event::time`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct EventTime {
     /// When the event came, on the host's clock.
     pub at: Instant,
@@ -236,6 +243,7 @@ pub enum EventSource {
 /// progress without a share. What runs while a game is paused, a pause menu or a dialog over the
 /// game, is a root of its own, added beside the game's and given no clock, on the host's.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct RootClock {
     /// The root's time that the frame shows.
     pub time: RootTime,
@@ -244,6 +252,13 @@ pub struct RootClock {
     /// whether the clock runs: a host gives a time that moves with its speed, and 0 when it holds,
     /// so that what holds asks for no frame.
     pub speed: f64,
+}
+
+impl RootClock {
+    /// A root's clock at `time`, which goes at `speed` against the host's.
+    pub const fn new(time: RootTime, speed: f64) -> Self {
+        Self { time, speed }
+    }
 }
 
 #[cfg(test)]

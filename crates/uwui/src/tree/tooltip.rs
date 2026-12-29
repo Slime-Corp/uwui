@@ -12,6 +12,37 @@ use crate::host::TargetId;
 use crate::style::FlexDirection;
 use crate::time::Instant;
 
+/// What an element's tooltip shows ([`Element::tooltip`](Element::tooltip)): a title, which may be
+/// empty, above a text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Tooltip {
+    /// Its title, empty for none: the name of what the element edits.
+    pub title: String,
+    /// Its text.
+    pub text: String,
+}
+
+impl Tooltip {
+    /// A tooltip of `title`, which may be empty, above `text`.
+    pub fn new(title: impl Into<String>, text: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            text: text.into(),
+        }
+    }
+
+    /// What screen readers read of it, as its element's description: its title, then its text,
+    /// `Roughness: how rough the surface is`.
+    pub fn description(&self) -> String {
+        if self.title.is_empty() {
+            self.text.clone()
+        } else {
+            format!("{}: {}", self.title, self.text)
+        }
+    }
+}
+
 /// How long the pointer rests on an element before its tooltip shows.
 const TOOLTIP_REST: Duration = Duration::from_millis(500);
 
@@ -139,15 +170,11 @@ impl Ui {
         else {
             return;
         };
-        let layer = Layer {
-            place: Place::Beside {
-                element: owner,
-                side: Side::Below,
-                along: Along::Center,
-            },
-            modal: false,
-            dismiss: false,
-        };
+        let layer = Layer::new(Place::Beside {
+            element: owner,
+            side: Side::Below,
+            along: Along::Center,
+        });
         let root = self.add_quiet_layer("tooltip", layer, |s| s);
         self.build(root, 0, |children| {
             let tip = Element::container()

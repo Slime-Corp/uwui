@@ -1,8 +1,8 @@
-# Errors, open enumerations, panics and crash reports
+# Errors, open types, panics and crash reports
 
-Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui-desktop/src/crash.rs`, `crates/uwui-types`
+Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui-desktop/src/crash.rs`, `crates/uwui`, `crates/uwui-types`
 
-How uwui's crates tell what went wrong, how their public enumerations stay open, and what `uwui-desktop`, the *host* that
+How uwui's crates tell what went wrong, how their public types stay open, and what `uwui-desktop`, the *host* that
 runs an application in windows of its own, does when a run fails.
 
 ## Errors, assertions and the log
@@ -12,8 +12,13 @@ runs an application in windows of its own, does when a run fails.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **Each library crate defines its own error types,** enumerations, so that a caller can match on what went wrong. A
   dependency's error type never appears in a public one: it is kept as the error's `source()`, as a
-  `Box<dyn std::error::Error + Send + Sync>`, so that the cause is still printed and the dependency can be replaced.
+  `Box<dyn std::error::Error + Send + Sync>`, so that the cause is still printed and the dependency can be replaced. A `DocumentError` has none: it says all that
+  `uwui-kdl` told.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
+- **Errors are derived with `thiserror`,** which shows in no public type. Written by hand: those of a crate that depends on nothing,
+  `uwui-kdl`, `uwui-types` and `uwui-xml`, and `DocumentErrors`, whose message walks a list.
+- **A document of a later version is told one way,** by `DocumentError::later`, whatever the document, so that a program that writes
+  its file never writes over it.
 - **`assert!` checks what is cheap enough to keep in a release build; `debug_assert!`, what lies on a hot path.**
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **uwui logs through the crate `tracing`,** by the same levels and with the same fields as
@@ -21,7 +26,7 @@ runs an application in windows of its own, does when a run fails.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md),
   [ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
 
-## Open enumerations
+## Open enumerations and structures
 
 - **Every public enumeration is `#[non_exhaustive]`,** errors included: after uwui's 1.0, a case added to a closed one would
   break every program that matches it. Each crate turns on `#![warn(clippy::exhaustive_enums)]`, which `scripts/check.sh`
@@ -33,6 +38,12 @@ runs an application in windows of its own, does when a run fails.
   read, a refusal that says so. This holds for programs, for uwui's own crates and for the engine. No compiler tells them of
   a new case: who adds one follows it through uwui's crates by hand and by their tests.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
+- **So is every public structure of the core whose fields are all public,** in `uwui` and `uwui-types`: a field added breaks no program.
+  One builds it by a constructor or by `Default`, then by methods named as the fields where it is written often, as an
+  `Element`'s, and by the fields themselves, which stay public. What uwui alone makes, a glyph, has no constructor. clippy's `exhaustive_structs` holds the
+  attribute; the review, the constructor.
+- **One whose fields cannot grow stays closed,** a rectangle or the number that names a target, with
+  `#[allow(clippy::exhaustive_structs, reason = "…")]`.
 
 ## What ends an application's run
 
@@ -78,10 +89,6 @@ runs an application in windows of its own, does when a run fails.
 
 ## Not built yet
 
-- **uwui's errors are derived with `thiserror`,** which shows in no public type; those of a crate that depends on nothing, `uwui-kdl`,
-  `uwui-types` and `uwui-xml`, are written by hand. Eleven others are too, until [1.1](../plan/1.01-types-that-grow.md).
-  ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md),
-  [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **A panic in a widget is caught by the host, never by uwui,** with uwui's first stage. The interface, a `Ui`, is then only
   dropped. uwui drops each state, each description and each signal in a catch of its own, and `Ui::close` tells how many
   panicked again. For this, a state never leaves the tree while a call runs, `unmount` included. Not contained, beside what

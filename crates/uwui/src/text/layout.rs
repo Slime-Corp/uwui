@@ -72,6 +72,7 @@ struct Cut {
 
 /// A line of a laid-out text.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TextLine {
     /// The bytes of the text shown that the line holds.
     pub text: Range<usize>,
@@ -85,6 +86,7 @@ pub struct TextLine {
 
 /// Glyphs of one face, size and direction, in the order they are drawn.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct GlyphRun {
     /// The face that draws them.
     pub font: FontId,
@@ -102,6 +104,7 @@ pub struct GlyphRun {
 
 /// A glyph placed in a laid-out text.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Glyph {
     /// The glyph's index in its face.
     pub id: u32,
@@ -114,6 +117,7 @@ pub struct Glyph {
 
 /// A glyph as it is drawn: the key of its image, and the pixel that its image is placed from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct PlacedGlyph {
     /// The key of the glyph's image, which holds the fraction of a pixel that its origin falls
     /// on ([`GlyphKey::subpixel`]).
@@ -144,6 +148,10 @@ impl GlyphRun {
 /// downstream, or to the one before it, upstream. The two differ where the text's direction
 /// changes, or at the end of a line that breaks within the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(
+    clippy::exhaustive_structs,
+    reason = "a place between two characters is an index and the side it holds to"
+)]
 pub struct TextPosition {
     /// The byte of the text before which the position is.
     pub index: usize,

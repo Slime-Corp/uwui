@@ -12,10 +12,7 @@
 //!
 //! let mut fonts = Fonts::new();
 //! let families = fonts.register(std::fs::read("tests/fonts/NotoSans.ttf")?)?;
-//! let style = TextStyle {
-//!     fonts: families,
-//!     ..TextStyle::default()
-//! };
+//! let style = TextStyle::new(families, 14.0);
 //! // A label of one line, 100 logical pixels wide, on a screen of scale 2.
 //! let label = fonts.lay_out("Every panel can be docked", &style, 2.0, TextBounds::line(100.0));
 //! assert!(label.shown().ends_with('…'));

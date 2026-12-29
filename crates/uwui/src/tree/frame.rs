@@ -25,12 +25,12 @@ use super::{Element, ElementId, Key, Kind, LayoutDirection, Role, RootSettings, 
 use crate::Rect;
 use crate::display::{ShadowPrimitive, WindowPrimitive};
 use crate::host::{
-    BAR_HEIGHT, Edge, Margins, PointKind, TargetId, TargetSize, WINDOW_BACKGROUND, WINDOW_OUTLINE,
-    WINDOW_RADIUS, WINDOW_SHADOW, WINDOW_SHADOW_BLUR, WINDOW_SHADOW_Y, WindowButton, WindowFrame,
-    WindowRequest, WindowShape,
+    BAR_HEIGHT, TargetId, TargetSize, WINDOW_BACKGROUND, WINDOW_OUTLINE, WINDOW_RADIUS,
+    WINDOW_SHADOW, WINDOW_SHADOW_BLUR, WINDOW_SHADOW_Y, WindowFrame, WindowRequest, WindowShape,
 };
 use crate::style::{Align, Dimension, FlexDirection, Justify};
 use crate::theme::TokenValues;
+use crate::window::{Edge, Margins, PointKind, WindowButton};
 
 /// A button's width and height, in logical pixels.
 const BUTTON: f32 = 28.0;

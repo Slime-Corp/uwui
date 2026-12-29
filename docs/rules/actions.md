@@ -8,8 +8,8 @@ An *action* is something that a program can do and that has a name, `file.save`.
 
 - **One declaration for each action,** in uwui's core. Menus, shortcuts, the palette of commands, notifications and agents all read it.
   Refused: a second model of commands for agents.
-- **The declaration is in every build, behind no feature.** Only answering agents is behind the feature `agents`, which each application
-  turns on or not: [who lets an agent in](agent-rights.md).
+- **The declaration is in every build, behind no feature.** Only answering agents is behind a feature, `uwui-desktop`'s `agents`, which each
+  application turns on or not: [who lets an agent in](agent-rights.md).
 - **The person's by default** (`Asks::Person`): an agent runs an action only if its declaration says `for_agents`. Refused: the contrary,
   since a payment, or the door to agents itself, would be open wherever a program forgot a word. Checked by
   `an_action_is_the_person_s_until_it_says_it_is_for_agents`.

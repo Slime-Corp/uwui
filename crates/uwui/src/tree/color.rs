@@ -179,7 +179,7 @@ impl Ui {
 
     /// Whether the picker of another well than the color well `id` is open, and kept from agents: a
     /// press of `id` by one opens nothing then.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn picker_kept(&self, id: ElementId) -> bool {
         let well = self.picker.as_ref().map(|picker| picker.well);
         let open = well
@@ -213,15 +213,12 @@ impl Ui {
             return;
         }
         let by_pointer = self.interaction.of(t).by_pointer;
-        let layer = Layer {
-            place: Place::Beside {
-                element: id,
-                side: Side::Below,
-                along: Along::Start,
-            },
-            modal: false,
-            dismiss: true,
-        };
+        let layer = Layer::new(Place::Beside {
+            element: id,
+            side: Side::Below,
+            along: Along::Start,
+        })
+        .dismiss();
         let root = self.open_owned_layer(id, "colors", layer, |s| s);
         self.picker = Some(Picker {
             well: id,

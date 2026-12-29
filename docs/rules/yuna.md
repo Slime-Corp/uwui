@@ -100,4 +100,4 @@ Nothing of the contract is written yet. What ADR-0359 says of wgpu, which uwui h
 
 - [Presses that grant something in Yuna, and what fails there](yuna-failures.md)
 - [How uwui reaches the GPU, and what a host lends it](gpu.md): the other way, uwui recording into its host's commands
-- [Errors, open enumerations, panics and crash reports](errors.md)
+- [Errors, open types, panics and crash reports](errors.md)

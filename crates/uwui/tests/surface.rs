@@ -17,7 +17,7 @@ use uwui::input::{
 use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::style::{Dimension, FlexDirection};
 use uwui::text::Fonts;
-use uwui::tree::{Element, ElementId, ItemMark, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, ItemMark, RootSettings, Ui};
 
 /// An interface of 400 by 300 logical pixels at scale 2, a column holding a field of 400 by 40,
 /// then a surface that fills the rest, with the shortcuts T and Ctrl+S: the interface, the field
@@ -33,12 +33,7 @@ fn interface() -> (Ui, ElementId, ElementId) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([800, 600], 2.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s.direction(FlexDirection::Column));
     let (mut field, mut surface) = (None, None);
     ui.build(root, 0, |children| {
@@ -67,13 +62,12 @@ fn surface_inputs(ui: &mut Ui) -> Vec<SurfaceInput> {
 
 /// A press of the key that types `text`.
 fn typed(text: &str) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Character(text.to_owned()),
-        text: Some(text.to_owned()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Character(text.to_owned()),
+        ButtonState::Pressed,
+    )
+    .text(text.to_owned())
 }
 
 #[test]
@@ -211,12 +205,7 @@ fn a_surface_lets_the_pointer_go_when_its_button_is_let_go_after_the_pointer_lef
 fn alt_pressed_while_a_surface_holds_the_pointer_opens_no_menu() {
     let (mut ui, _, _) = interface();
     // A bar of menus in a root of its own, which Alt let go alone gives the focus.
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     // Its bar below the interface's field and surface, as a root placed there.
     let root = ui.add_root("bar", settings, |s| s.padding_top(300.0));
     ui.build(root, 0, |children| {
@@ -226,13 +215,7 @@ fn alt_pressed_while_a_surface_holds_the_pointer_opens_no_menu() {
         });
     });
     ui.frame(TargetId::MAIN);
-    let alt = |state| KeyEvent {
-        physical: KeyCode::AltLeft,
-        logical: Key::Named(NamedKey::Alt),
-        text: None,
-        state,
-        repeat: false,
-    };
+    let alt = |state| KeyEvent::new(KeyCode::AltLeft, Key::Named(NamedKey::Alt), state);
     // During a gesture, Alt is the gesture's.
     ui.pointer_moved(20.0, 120.0);
     ui.pointer_button(MouseButton::Right, ButtonState::Pressed);

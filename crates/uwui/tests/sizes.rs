@@ -5,11 +5,12 @@
 use uwui::Rect;
 use uwui::action::{Action, ActionKind, Origin};
 use uwui::color::Color;
-use uwui::host::{Person, PointKind, TargetId, TargetSize};
+use uwui::host::{Person, TargetId, TargetSize};
 use uwui::input::{ButtonState, MouseButton, ScrollDelta};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::tree::{Along, Element, ElementId, Layer, Place, RootSettings, Side, Ui};
+use uwui::window::PointKind;
 
 const MAIN: TargetId = TargetId::MAIN;
 
@@ -159,11 +160,11 @@ fn a_root_over_another_takes_the_pointer_where_it_would_take_a_press_and_lets_it
     ui.pointer_button(MouseButton::Left, ButtonState::Released);
     assert_eq!(
         ui.take_actions(),
-        [Action {
-            element: Some(upper_button),
-            kind: ActionKind::Press,
-            origin: Origin::Person,
-        }]
+        [Action::new(
+            Some(upper_button),
+            ActionKind::Press,
+            Origin::Person
+        )]
     );
     // Its box that draws: the upper's.
     assert_eq!(ui.element_at(MAIN, 150.0, 20.0), Some(upper_box));
@@ -182,15 +183,11 @@ fn a_layer_moved_with_its_root_to_a_target_laid_out_at_another_scale_takes_its_s
     let other = TargetId(2);
     ui.set_target_size(other, size([800, 600], 2.0));
     ui.frame(other);
-    let layer = Layer {
-        place: Place::Beside {
-            element: panel,
-            side: Side::Below,
-            along: Along::Start,
-        },
-        modal: false,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::Beside {
+        element: panel,
+        side: Side::Below,
+        along: Along::Start,
+    });
     let menu = ui.open_layer("menu", layer, |s| s);
     let mut item = None;
     ui.build(menu, 0, |children| {
@@ -213,10 +210,7 @@ fn a_root_set_modal_after_it_was_added_changes_nothing() {
         upper,
         ..
     } = stacked();
-    let modal = RootSettings {
-        modal: true,
-        ..RootSettings::on(MAIN)
-    };
+    let modal = RootSettings::on(MAIN).modal();
     ui.set_root(upper, modal);
     ui.frame(MAIN);
     assert_eq!(ui.element_at(MAIN, 300.0, 50.0), Some(lower_box));

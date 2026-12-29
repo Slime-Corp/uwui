@@ -644,17 +644,16 @@ fn is_altgr_control(stroke: Keystroke, next: Option<Keystroke>) -> bool {
 
 /// A key's event.
 fn key_event(physical: KeyCode, logical: Key, text: Option<String>, pressed: bool) -> KeyEvent {
-    KeyEvent {
+    KeyEvent::new(
         physical,
         logical,
-        text,
-        state: if pressed {
+        if pressed {
             ButtonState::Pressed
         } else {
             ButtonState::Released
         },
-        repeat: false,
-    }
+    )
+    .text(text)
 }
 
 /// A press that waits for the character messages behind it.

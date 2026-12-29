@@ -3,7 +3,7 @@
 //! and less transparency, which the window's frame reads
 //! (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
 //!
-//! [`Ui::set_preferences`](crate::tree::Ui::set_preferences) is the host's API's door for them: a
+//! `uwui::tree::Ui::set_preferences` is the host's API's door for them: a
 //! host gives the system's through it, and a program its user's choice, which comes before the
 //! system's; the reader of the system's preferences, at uwui's first stage, combines the two
 //! (`docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md`,
@@ -12,9 +12,12 @@
 //! look's themes, which reach what code writes by the themes' names only, so that a length or a
 //! colour that code writes as a number stays the author's.
 
+use std::fmt;
+
 /// What the user chose over every look: the size of text, whether transitions end at once, and
 /// whether windows' frames are solid.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Preferences {
     /// How large each text is drawn, against the size that its style gives.
     pub text_size: TextSize,
@@ -29,6 +32,29 @@ pub struct Preferences {
     pub reduced_transparency: bool,
 }
 
+impl Preferences {
+    /// The preferences, text drawn as large as `text_size` says.
+    #[must_use]
+    pub fn text_size(mut self, text_size: TextSize) -> Self {
+        self.text_size = text_size;
+        self
+    }
+
+    /// The preferences, less motion asked or not.
+    #[must_use]
+    pub fn reduced_motion(mut self, reduced_motion: bool) -> Self {
+        self.reduced_motion = reduced_motion;
+        self
+    }
+
+    /// The preferences, less transparency asked or not.
+    #[must_use]
+    pub fn reduced_transparency(mut self, reduced_transparency: bool) -> Self {
+        self.reduced_transparency = reduced_transparency;
+        self
+    }
+}
+
 /// The size of text that the user chose, a curve from the size that a style gives a text to the
 /// size it is drawn at: larger text may grow less, as on Android 14.
 ///
@@ -38,7 +64,7 @@ pub struct Preferences {
 /// curve of the factor 1, which changes nothing.
 ///
 /// ```
-/// use uwui::preferences::TextSize;
+/// use uwui_types::preferences::TextSize;
 ///
 /// let twice = TextSize::factor(2.0).expect("2 is within 0.5 and 3");
 /// assert_eq!(twice.scale(13.0), 26.0);
@@ -62,22 +88,33 @@ pub struct TextSize {
 const RATIOS: std::ops::RangeInclusive<f32> = 0.5..=3.0;
 
 /// Why a size of text was refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TextSizeError {
     /// A curve with no stop.
-    #[error("a curve of the size of text needs one stop at least")]
     Empty,
     /// A factor, a size or the size it becomes that is not a finite number above zero.
-    #[error("a size of text is a finite number above zero")]
     NotPositive,
     /// A stop or a factor that multiplies a size by less than a half or more than three.
-    #[error("a size of text multiplies a size by 0.5 to 3")]
     OutOfRange,
     /// Stops whose sizes do not rise, or whose sizes become smaller as they rise.
-    #[error("a curve's stops rise by their sizes, and the sizes they become never fall")]
     OutOfOrder,
 }
+
+impl fmt::Display for TextSizeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty => "a curve of the size of text needs one stop at least",
+            Self::NotPositive => "a size of text is a finite number above zero",
+            Self::OutOfRange => "a size of text multiplies a size by 0.5 to 3",
+            Self::OutOfOrder => {
+                "a curve's stops rise by their sizes, and the sizes they become never fall"
+            }
+        })
+    }
+}
+
+impl std::error::Error for TextSizeError {}
 
 impl TextSize {
     /// The curve that multiplies every size by `factor`, as GNOME's setting does.

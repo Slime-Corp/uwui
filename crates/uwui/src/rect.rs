@@ -4,6 +4,10 @@
 /// parts give theirs (`docs/adr/0139-text-drawn-and-the-display-list.md`). In pixels of the screen,
 /// unless what holds it says otherwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[allow(
+    clippy::exhaustive_structs,
+    reason = "a rectangle is a corner and a size"
+)]
 pub struct Rect {
     /// Its left edge.
     pub x: f32,

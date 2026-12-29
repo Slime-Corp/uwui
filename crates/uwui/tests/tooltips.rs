@@ -13,9 +13,7 @@ use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Po
 use uwui::style::{Dimension, FlexDirection, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::{EventTime, FrameShown, Instant};
-use uwui::tree::{
-    Along, Element, ElementId, ItemMark, Layer, LayoutDirection, Place, RootSettings, Side, Ui,
-};
+use uwui::tree::{Along, Element, ElementId, ItemMark, Layer, Place, RootSettings, Side, Ui};
 
 /// Writes the tests' font, and `width` by 30 logical pixels where `width` is given.
 fn style(s: StyleBuilder, width: Option<f32>) -> StyleBuilder {
@@ -42,12 +40,7 @@ fn interface() -> (Ui, ElementId, [ElementId; 2]) {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| {
         style(s, None).direction(FlexDirection::Column)
     });
@@ -80,13 +73,11 @@ fn tooltip(ui: &Ui) -> Option<ElementId> {
 }
 
 fn key(ui: &mut Ui, named: NamedKey) -> bool {
-    let taken = ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(named),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    let taken = ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(named),
+        ButtonState::Pressed,
+    ));
     ui.frame(TargetId::MAIN);
     taken
 }
@@ -225,14 +216,11 @@ fn an_item_of_a_menu_opens_its_submenu_as_the_pointer_rests_on_it() {
     let mut at = Instant::ZERO;
     let layer = ui.open_layer(
         "layer",
-        Layer {
-            place: Place::At {
-                over: root,
-                point: [200.0, 100.0],
-            },
-            modal: false,
-            dismiss: true,
-        },
+        Layer::new(Place::At {
+            over: root,
+            point: [200.0, 100.0],
+        })
+        .dismiss(),
         |s| style(s, None),
     );
     let mut items = Vec::new();
@@ -263,15 +251,12 @@ fn an_item_of_a_menu_opens_its_submenu_as_the_pointer_rests_on_it() {
     // The program opens it; the pointer resting on the other item closes it.
     let submenu = ui.open_layer(
         "layer",
-        Layer {
-            place: Place::Beside {
-                element: items[1],
-                side: Side::End,
-                along: Along::Start,
-            },
-            modal: false,
-            dismiss: true,
-        },
+        Layer::new(Place::Beside {
+            element: items[1],
+            side: Side::End,
+            along: Along::Start,
+        })
+        .dismiss(),
         |s| style(s, None),
     );
     ui.build(submenu, 0, |children| {

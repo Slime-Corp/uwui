@@ -20,6 +20,8 @@ png.workspace = true
 rmcp.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The refusal of a tool's name taken twice.
+thiserror.workspace = true
 # rmcp's runtime: each request to a program waits on a thread of tokio's pool for blocking work,
 # and a request that waits for a change, at most a bound, on its timer.
 tokio = { workspace = true, features = ["time"] }
@@ -30,4 +32,4 @@ uwui-agent.workspace = true
 # the MCP session that the tests speak to the server through a pipe in memory, each read bounded
 # by a time.
 tokio = { workspace = true, features = ["io-util"] }
-uwui = { workspace = true, features = ["agents"] }
+uwui = { workspace = true, features = ["unstable-agents"] }

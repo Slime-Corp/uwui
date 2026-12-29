@@ -288,22 +288,15 @@ fn clicked(asked: &mut Asked) -> Vec<ElementId> {
 
 /// The Enter key, `state`, a repeat of the one held if `repeat`.
 fn enter(asked: &mut Asked, state: ButtonState, repeat: bool) {
-    asked.ui.key(&KeyEvent {
-        state,
-        repeat,
-        ..pressed(Key::Named(NamedKey::Enter))
-    });
+    let enter = Key::Named(NamedKey::Enter);
+    asked
+        .ui
+        .key(&KeyEvent::new(KeyCode::Unidentified, enter, state).repeat(repeat));
 }
 
 /// The press of the key `logical`.
 fn pressed(logical: Key) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical,
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(KeyCode::Unidentified, logical, ButtonState::Pressed)
 }
 
 /// A press begun for one answer, let go long after the bar asked for another.

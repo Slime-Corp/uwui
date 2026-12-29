@@ -71,7 +71,7 @@ use crate::win32_keys::{
     Keystroke, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN, WM_KEYUP, WM_SYSCHAR, WM_SYSDEADCHAR,
     WM_SYSKEYDOWN, WM_SYSKEYUP, keeps_the_menu_closed,
 };
-use crate::{Allows, Configured, Drawn, Input, Tiled, WindowHappened, WindowId};
+use crate::{Allows, Configured, Drawn, Input, WindowHappened, WindowId};
 
 /// How far a deadline may lie for the cover's watch to go on across a wait without a signal asked:
 /// frames drawn just in time, again after a frame without an image, or on a timer of the
@@ -757,7 +757,7 @@ impl Window {
                 fullscreen,
                 maximized: !fullscreen && self.zoomed(),
                 // Not read: the frame is Windows', which shapes a snapped window's itself.
-                tiled: Tiled::default(),
+                tiled: uwui_types::window::Tiled::default(),
                 active: self.active.get(),
                 host_bar: true,
                 allows: Allows::ALL,

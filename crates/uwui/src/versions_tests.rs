@@ -6,7 +6,7 @@
 //! reads them, migrated.
 
 use crate::DocumentErrors;
-use crate::dock::{self, ReadError, Reading};
+use crate::dock::{self, Reading};
 use crate::shortcuts::{self, Shortcuts};
 use crate::theme::{
     self, Duration, Fallback, Length, Number, StyleSheet, Theme, Token, TokenValues, Tokens,
@@ -83,7 +83,7 @@ fn refused_as_later<T>(result: Result<T, DocumentErrors>, what: &str, line: u32)
     assert_eq!(errors.errors().len(), 1, "{errors}");
     let error = &errors.errors()[0];
     assert_eq!(error.later, Some(2), "{error}");
-    assert_eq!(error.error.line, line, "{error}");
+    assert_eq!(error.line, line, "{error}");
     assert!(
         error.to_string().contains(&format!(
             "{what} is of the format's version 2, later than 1, the last that this program reads"
@@ -215,11 +215,7 @@ fn a_version_written_wrongly_or_out_of_place_is_refused_at_its_line() {
         let errors = bound(&table).expect_err(&table);
         assert_eq!(errors.errors().len(), 1, "{table}: {errors}");
         let error = &errors.errors()[0];
-        assert_eq!(
-            (error.error.line, error.later),
-            (1, None),
-            "{table}: {error}"
-        );
+        assert_eq!((error.line, error.later), (1, None), "{table}: {error}");
         assert!(error.to_string().contains(problem), "{table}: {error}");
     }
     // The rest of a document whose version is written wrongly is read as version 1, its errors
@@ -244,7 +240,7 @@ fn a_version_written_wrongly_or_out_of_place_is_refused_at_its_line() {
         let errors = read(document).expect_err(document);
         assert_eq!(errors.errors().len(), 1, "{document}: {errors}");
         let error = &errors.errors()[0];
-        assert_eq!(error.error.line, document.lines().count() as u32, "{error}");
+        assert_eq!(error.line, document.lines().count() as u32, "{error}");
         assert!(
             error
                 .to_string()
@@ -270,16 +266,11 @@ fn a_later_version_is_told_whatever_else_its_node_holds() {
         );
         refused_as_later(styled(&format!("{node}\n"), THEME_1), "the style sheet", 1);
         refused_as_later(styled("", &format!("{node}\n")), "the theme", 1);
-        assert!(
-            matches!(
-                dock::read(
-                    "layout",
-                    &format!("{node}\nTabs chosen=0 {{ panels a }}\n"),
-                    Reading::Strict
-                ),
-                Err(ReadError::Later { version: 2 })
-            ),
-            "{node}"
+        let layout = format!("{node}\nTabs chosen=0 {{ panels a }}\n");
+        refused_as_later(
+            dock::read("layout", &layout, Reading::Strict),
+            "the layout",
+            1,
         );
     }
 }
@@ -357,7 +348,7 @@ fn no_rule_of_a_style_sheet_is_named_version() {
         let errors = styled(sheet, THEME_1).expect_err(sheet);
         assert_eq!(errors.errors().len(), 1, "{sheet}: {errors}");
         let error = &errors.errors()[0];
-        assert_eq!(error.error.line, line, "{error}");
+        assert_eq!(error.line, line, "{error}");
         assert!(
             error.to_string().ends_with("; no rule is named `version`"),
             "{sheet}: {error}"

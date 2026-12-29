@@ -79,6 +79,7 @@ pub enum Along {
 
 /// A layer that the framework places ([`Ui::open_layer`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Layer {
     /// Where it stands.
     pub place: Place,
@@ -90,6 +91,31 @@ pub struct Layer {
     /// Whether it closes as the user leaves it: a press outside it and outside the element that it
     /// stands beside, or Escape while the focus is in it, on that element or nowhere.
     pub dismiss: bool,
+}
+
+impl Layer {
+    /// A layer at `place`, neither modal nor closed as the user leaves it.
+    pub fn new(place: Place) -> Self {
+        Self {
+            place,
+            modal: false,
+            dismiss: false,
+        }
+    }
+
+    /// The layer, modal: the roots below it take no input while it is open.
+    #[must_use]
+    pub fn modal(mut self) -> Self {
+        self.modal = true;
+        self
+    }
+
+    /// The layer, closed as the user leaves it (the field [`dismiss`](Self::dismiss)).
+    #[must_use]
+    pub fn dismiss(mut self) -> Self {
+        self.dismiss = true;
+        self
+    }
 }
 
 /// What the interface keeps of a layer, on its root.

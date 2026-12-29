@@ -16,7 +16,7 @@ standard libraries of the systems that the code is compiled for from Linux.
 nix develop
 ```
 
-The shell holds the pinned toolchain and the tools of the checks: `cargo-deny` (dependencies' licences and security advisories), `lychee` (links between documents), mold (links programs, set through
+The shell holds the pinned toolchain and the tools of the checks: `cargo-deny` (dependencies' licences and security advisories), `cargo-semver-checks` (what a change breaks in the programs that use the core), `lychee` (links between documents), mold (links programs, set through
 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`), lavapipe (Vulkan on the CPU), Vulkan's validation layers, AT-SPI, Yuna and sway (Wayland compositors without a screen). It puts the libraries of
 windows on the loader's path. [`flake.lock`](flake.lock) pins them all, so that everyone and CI have the same.
 
@@ -146,7 +146,7 @@ One script runs every check of Linux, and CI runs it unchanged. Its comments say
 
 | Part | What it runs |
 |---|---|
-| `lint` | what reads the code without running it: formatting; clippy for Linux, Windows, macOS and Android; rustdoc; `cargo deny`, which needs the network; who may depend on whom; the documents |
+| `lint` | what reads the code without running it: formatting; clippy for Linux, Windows, macOS and Android; rustdoc; what the core's API shows, and, as a report, what it breaks since `main`; `cargo deny`, which needs the network; who may depend on whom; the documents |
 | `headless` | the build, the tests, and the benchmarks' counters |
 | `windowed` | the example in headless Yuna compositors: at rest, its losses, an agent let in, an input method, a screen reader |
 | `web` | what uwui draws with a browser's WebGPU, in a Chromium without a screen; it enters the shell `.#web` by itself |
@@ -173,6 +173,7 @@ One script runs every check of Linux, and CI runs it unchanged. Its comments say
    exhausted.
 5. A change of the messages for agents writes their description again, `families/<family>.txt`, with the command [above](#commands). Where their test fails on what the version held, raise the family's version: the same
    command writes its new kept copy, which is never edited.
+6. A field added to `Ui` or `Node`, which every part of the interface reaches, says why it is there in [`scripts/fields.txt`](scripts/fields.txt).
 
 ## Dependencies
 

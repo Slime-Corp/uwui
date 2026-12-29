@@ -7,6 +7,7 @@ use uwui_macros::{Declare, Identifiers};
 /// How a text is drawn: its fonts, size, weight and slant, the height of its lines, how its lines
 /// align and in which direction it is written, and its language.
 #[derive(Clone, Debug, PartialEq, Declare)]
+#[non_exhaustive]
 pub struct TextStyle {
     /// The font families, by name, in order of preference: a character takes the first font
     /// that has it ([`Fonts`](super::Fonts)).
@@ -38,6 +39,52 @@ pub struct TextStyle {
     /// one width, so that numbers line up in columns and do not move as they change. A tag that a
     /// font does not have changes nothing (`docs/adr/0149-the-looks-foundations.md`).
     pub features: Vec<String>,
+}
+
+impl TextStyle {
+    /// The default style, of `size`, in the font families `fonts`, by name, in order of preference.
+    pub fn new(fonts: impl IntoIterator<Item = impl Into<String>>, size: f32) -> Self {
+        Self {
+            fonts: fonts.into_iter().map(Into::into).collect(),
+            size,
+            ..Self::default()
+        }
+    }
+
+    /// The style, of `size`.
+    #[must_use]
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// The style, of `weight`, from 100, thin, to 900, black.
+    #[must_use]
+    pub fn weight(mut self, weight: f32) -> Self {
+        self.weight = weight;
+        self
+    }
+
+    /// The style, its lines aligned by `alignment`.
+    #[must_use]
+    pub fn alignment(mut self, alignment: Alignment) -> Self {
+        self.alignment = alignment;
+        self
+    }
+
+    /// The style, of a text written in `direction`.
+    #[must_use]
+    pub fn direction(mut self, direction: Direction) -> Self {
+        self.direction = direction;
+        self
+    }
+
+    /// The style, of a text in the language `locale`, a BCP 47 tag.
+    #[must_use]
+    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+        self.locale = Some(locale.into());
+        self
+    }
 }
 
 impl Default for TextStyle {
@@ -94,6 +141,7 @@ pub enum Direction {
 /// box, is cut, and ends in an ellipsis, `…`, or in three full stops when its fonts lack the
 /// ellipsis and have the full stop. A line break that ends the text adds no line.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct TextBounds {
     /// The width in logical pixels; none for lines that break only where the text does.
     pub width: Option<f32>,
@@ -115,6 +163,14 @@ impl TextBounds {
         Self {
             width: Some(width),
             max_lines: NonZeroUsize::new(1),
+        }
+    }
+
+    /// A box `width` logical pixels wide, of `most` lines at most.
+    pub fn lines(width: f32, most: NonZeroUsize) -> Self {
+        Self {
+            width: Some(width),
+            max_lines: Some(most),
         }
     }
 }

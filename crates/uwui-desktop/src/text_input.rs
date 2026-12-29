@@ -4,10 +4,8 @@
 //! (`docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md`).
 
 use uwui::Rect;
-use uwui::host::{
-    Input, InputMethod, TargetId, TextAround, TextCause, TextInput, TextQuery, TextUnit,
-};
-use uwui::input::Ime;
+use uwui::host::{Input, InputMethod, TargetId, TextAround, TextInput, TextQuery, TextUnit};
+use uwui::input::{Ime, TextCause};
 use uwui::tree::Ui;
 use uwui_windowing::{Layer, TextEdit, TextField, TextPurpose, TextStart, WindowId};
 
@@ -101,20 +99,16 @@ fn changed(
     ui: &mut Ui,
     target: TargetId,
     method: &Method,
-) -> Option<uwui_windowing::TextCause> {
+) -> Option<TextCause> {
     if let Some(area) = method.area {
         field.area = sides(area);
     }
     if method.changed.is_some() {
         read_text(field, ui, target);
     }
-    match (method.changed, method.area) {
-        (Some(TextCause::Other), _) => Some(uwui_windowing::TextCause::Other),
-        (Some(TextCause::InputMethod), _) | (None, Some(_)) => {
-            Some(uwui_windowing::TextCause::InputMethod)
-        }
-        (None, None) => None,
-    }
+    // A box that moved alone is told as the input method's: its text is as it left it.
+    let moved = method.area.map(|_| TextCause::InputMethod);
+    method.changed.or(moved)
 }
 
 /// Reads the text around the caret of `target`'s field into `field`: none of a secret, which uwui
@@ -122,12 +116,7 @@ fn changed(
 fn read_text(field: &mut TextField, ui: &mut Ui, target: TargetId) {
     let around = ui.text_around(
         target,
-        TextQuery {
-            before: TextField::AROUND,
-            after: TextField::AROUND,
-            unit: TextUnit::Utf8,
-            composition: false,
-        },
+        TextQuery::new(TextField::AROUND, TextField::AROUND, TextUnit::Utf8),
     );
     let TextAround {
         text,
@@ -181,8 +170,7 @@ mod tests {
     use uwui::style::Dimension;
     use uwui::text::Fonts;
     use uwui::time::{EventTime, Instant};
-    use uwui::tree::{Element, LayoutDirection, RootSettings};
-    use uwui_windowing::TextCause as Cause;
+    use uwui::tree::{Element, RootSettings};
 
     use super::*;
 
@@ -201,12 +189,7 @@ mod tests {
             .expect("a font");
         let mut ui = Ui::new(fonts);
         ui.set_target_size(AT, TargetSize::new([400, 100], 1.0).expect("a size"));
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: AT,
-            person: false,
-        };
+        let settings = RootSettings::on(AT);
         let root = ui.add_root("main", settings, |style| style);
         let mut id = None;
         ui.build(root, 0, |children| {
@@ -227,7 +210,7 @@ mod tests {
     }
 
     /// Gives `edit` to `ui`, draws it, then brings `field` to what the outputs say.
-    fn edited(ui: &mut Ui, field: &mut TextField, edit: &TextEdit) -> Option<Cause> {
+    fn edited(ui: &mut Ui, field: &mut TextField, edit: &TextEdit) -> Option<TextCause> {
         let now = EventTime::received(Instant::from_nanos(0));
         events(edit, |input| {
             assert!(ui.event(Event::new(AT, now, input)).taken());
@@ -257,7 +240,10 @@ mod tests {
         // The box follows the caret within it.
         let (at, composed) = (field.area, edit.clone());
         edit.marked = Some(2..2);
-        assert_eq!(edited(&mut ui, &mut field, &edit), Some(Cause::InputMethod));
+        assert_eq!(
+            edited(&mut ui, &mut field, &edit),
+            Some(TextCause::InputMethod)
+        );
         assert!(field.area[0] > at[0]);
         assert!(edited(&mut ui, &mut field, &composed).is_some());
         assert_eq!(field.area, at);
@@ -267,7 +253,10 @@ mod tests {
         edit.delete_before = 3;
         edit.commit = "ü".to_owned();
         edit.composing = "z".to_owned();
-        assert_eq!(edited(&mut ui, &mut field, &edit), Some(Cause::InputMethod));
+        assert_eq!(
+            edited(&mut ui, &mut field, &edit),
+            Some(TextCause::InputMethod)
+        );
         assert_eq!((field.text.as_str(), field.focus), ("aü", 3));
         // An edit of nothing ends what is composed: the box comes back to the text's end.
         let composing = field.area;
@@ -275,7 +264,10 @@ mod tests {
         assert!(field.area[0] < composing[0]);
         let mut edit = TextEdit::default();
         edit.commit = "!".to_owned();
-        assert_eq!(edited(&mut ui, &mut field, &edit), Some(Cause::InputMethod));
+        assert_eq!(
+            edited(&mut ui, &mut field, &edit),
+            Some(TextCause::InputMethod)
+        );
         assert_eq!(field.text, "aü!");
     }
 
@@ -287,12 +279,15 @@ mod tests {
         assert!(ui.select_text(id, 3, 7));
         assert_eq!(
             edited(&mut ui, &mut field, &TextEdit::default()),
-            Some(Cause::Other)
+            Some(TextCause::Other)
         );
         assert_eq!((field.anchor, field.focus), (3, 7), "left by an empty edit");
         let mut edit = TextEdit::default();
         edit.delete_selection = true;
-        assert_eq!(edited(&mut ui, &mut field, &edit), Some(Cause::InputMethod));
+        assert_eq!(
+            edited(&mut ui, &mut field, &edit),
+            Some(TextCause::InputMethod)
+        );
         assert_eq!((field.text.as_str(), field.focus), ("one", 3));
     }
 

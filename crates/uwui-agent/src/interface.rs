@@ -3,7 +3,7 @@
 //! `docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`).
 //!
 //! Its messages alone live here, so that a tool speaks the family without building uwui; `uwui`
-//! answers them from its tree with its feature `agents`. Elements are named by their paths,
+//! answers them from its tree with its feature `unstable-agents`. Elements are named by their paths,
 //! `main/bar/open`, which name them from one frame to the next; targets, a program's windows, by
 //! their numbers, `TargetId::MAIN` being 0.
 

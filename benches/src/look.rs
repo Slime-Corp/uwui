@@ -110,10 +110,9 @@ pub fn tree(context: &Context) -> Result<Vec<Row>, String> {
     // The same tree's first frame at twice the look's size of text, which lays every text out at
     // it, by which the frame of a change of the size of text is bounded.
     let mut larger_first = plain()?;
-    larger_first.ui.set_preferences(Preferences {
-        text_size: TextSize::factor(LARGER_TEXT).expect("within its range"),
-        ..Preferences::default()
-    });
+    larger_first.ui.set_preferences(
+        Preferences::default().text_size(TextSize::factor(LARGER_TEXT).expect("within its range")),
+    );
     let ((_, built), first) = counted(|| larger_first.ui.frame(TargetId::MAIN));
     drop(larger_first);
     // The same tree, its labels' and buttons' own styles naming a role and a token of the tree's
@@ -176,10 +175,9 @@ pub fn tree(context: &Context) -> Result<Vec<Row>, String> {
     let mut resize = |editor: &mut Editor| {
         larger = !larger;
         let factor = if larger { LARGER_TEXT } else { 1.0 };
-        editor.ui.set_preferences(Preferences {
-            text_size: TextSize::factor(factor).expect("within its range"),
-            ..Preferences::default()
-        });
+        editor.ui.set_preferences(
+            Preferences::default().text_size(TextSize::factor(factor).expect("within its range")),
+        );
     };
     settle(&mut editor)?;
     // Counted before the series, whose length a run of `--counters` cuts.

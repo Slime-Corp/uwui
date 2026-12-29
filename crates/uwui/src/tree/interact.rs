@@ -25,6 +25,7 @@ const WHEEL_LINE: f32 = 40.0;
 
 /// A drag under way ([`Ui::dragging`], `docs/adr/0168-rearranging-the-hierarchy.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Dragging {
     /// The element dragged, which may have been built away since the drag started, as a list's row
     /// scrolled out of sight is: the program keeps what it dragged.
@@ -613,11 +614,11 @@ impl Ui {
                 }
                 let over = self.pointer_target(t, Kind::takes_pointer);
                 if over == Some(captured) {
-                    self.perform(Action {
-                        element: Some(captured),
-                        kind: ActionKind::Press,
-                        origin: self.interaction.origin,
-                    });
+                    self.perform(Action::new(
+                        Some(captured),
+                        ActionKind::Press,
+                        self.interaction.origin,
+                    ));
                 }
                 true
             }
@@ -947,11 +948,11 @@ impl Ui {
             let element = element
                 .filter(|&focus| modal || !(self.is_persons(focus) || self.is_guarded(focus)));
             match self.interaction.actions_declared.bare_call(&command) {
-                Ok(call) => self.act(Action {
+                Ok(call) => self.act(Action::new(
                     element,
-                    kind: ActionKind::Run(call),
-                    origin: self.interaction.origin,
-                }),
+                    ActionKind::Run(call),
+                    self.interaction.origin,
+                )),
                 // A table read before the program declared other actions may name one that is gone.
                 Err(refused) => tracing::warn!("a shortcut runs nothing: {refused}"),
             }
@@ -991,11 +992,11 @@ impl Ui {
             }
             Intent::Accept
                 if event.repeat && focus.is_some_and(|focus| self.ignores_repeats(focus)) => {}
-            _ => self.act(Action {
-                element: focus,
-                kind: ActionKind::Intent(intent),
-                origin: self.interaction.origin,
-            }),
+            _ => self.act(Action::new(
+                focus,
+                ActionKind::Intent(intent),
+                self.interaction.origin,
+            )),
         }
         focus.is_some() || self.interaction.of(t).focus.is_some() || modal
     }
@@ -1248,11 +1249,9 @@ impl Ui {
                              which asks the person"
                         );
                     }
-                    Some(id) if self.pressable(id) => self.perform(Action {
-                        element: focus,
-                        kind: ActionKind::Press,
-                        origin: action.origin,
-                    }),
+                    Some(id) if self.pressable(id) => {
+                        self.perform(Action::new(focus, ActionKind::Press, action.origin))
+                    }
                     _ => self.queue(focus, ActionKind::Intent(Intent::Accept)),
                 }
             }
@@ -1494,7 +1493,7 @@ impl Ui {
     }
 
     /// Why each action that the program said cannot run now cannot, by its name.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn all_unavailable(&self) -> &HashMap<String, String> {
         &self.interaction.unavailable
     }
@@ -1572,7 +1571,7 @@ impl Ui {
 
     /// Whether an element that is the person's alone ([`Element::guarded`](super::Element::guarded))
     /// runs the action `name` now: an agent that ran it by its name would go round the guard.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn guards_action(&self, name: &str) -> bool {
         self.running().any(|(id, node)| {
             let runs = node.element.runs.as_ref();

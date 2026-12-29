@@ -19,8 +19,8 @@ use uwui::action::{Action, ActionKind, Origin};
 use uwui::color::Color;
 use uwui::display::Primitive;
 use uwui::host::{
-    BAR_HEIGHT, Edge, Event, Input, Margins, Outputs, PointKind, TargetId, TargetSize, Tiled,
-    WINDOW_TOKENS, WindowButton, WindowFrame, WindowRequest,
+    BAR_HEIGHT, Event, Input, Outputs, TargetId, TargetSize, WINDOW_TOKENS, WindowFrame,
+    WindowRequest,
 };
 use uwui::input::{
     ButtonState, CursorShape, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer, PointerId,
@@ -34,6 +34,7 @@ use uwui::tree::{
     Along, Element, ElementAction, ElementId, Layer, LayoutDirection, Notification,
     NotificationKind, Place, RootSettings, Side, Ui,
 };
+use uwui::window::{Edge, Margins, PointKind, Tiled, WindowButton};
 
 const MAIN: TargetId = TargetId::MAIN;
 /// The window's size, in logical pixels, at scale 1.
@@ -370,14 +371,11 @@ fn the_frame_works_under_a_modal_root_takes_no_focus_and_is_not_the_windows_root
     assert_eq!(requests(&mut ui), [WindowRequest::Minimize]);
     assert_eq!(ui.focus(), Some(field));
     // A modal layer over the window's root: the bar still moves and closes the window.
-    let layer = Layer {
-        place: Place::At {
-            over: root,
-            point: [100.0, 100.0],
-        },
-        modal: true,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::At {
+        over: root,
+        point: [100.0, 100.0],
+    })
+    .modal();
     let _ = ui.open_layer("dialog", layer, |s| {
         s.width(Dimension::Pixels(200.0))
             .height(Dimension::Pixels(100.0))
@@ -415,11 +413,7 @@ fn the_bar_is_read_once_and_its_buttons_are_pressed_without_the_focus() {
     assert_eq!(meaning.actions, [ElementAction::Press]);
     ui.set_focus(Some(close));
     assert_eq!(ui.focus(), field);
-    let press = Action {
-        element: Some(close),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    };
+    let press = Action::new(Some(close), ActionKind::Press, Origin::Person);
     ui.act(press);
     assert_eq!(requests(&mut ui), [WindowRequest::Close]);
     assert_eq!(ui.focus(), field);
@@ -435,15 +429,11 @@ fn a_layer_over_the_bar_takes_its_points() {
     let (mut ui, _) = framed(solid("t"));
     // A layer above the field, at the content's top, lies over the bar.
     let field = ui.element_by_path("window/field").expect("the field");
-    let layer = Layer {
-        place: Place::Beside {
-            element: field,
-            side: Side::Above,
-            along: Along::Start,
-        },
-        modal: false,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::Beside {
+        element: field,
+        side: Side::Above,
+        along: Along::Start,
+    });
     let _ = ui.open_layer("menu", layer, |s| {
         s.width(Dimension::Pixels(150.0))
             .height(Dimension::Pixels(30.0))
@@ -495,10 +485,7 @@ fn labelled(direction: LayoutDirection) -> Ui {
         .expect("a font");
     let mut ui = Ui::new(fonts);
     ui.set_target_size(MAIN, TargetSize::new([800, 600], 1.0).expect("a size"));
-    let settings = RootSettings {
-        direction,
-        ..RootSettings::on(MAIN)
-    };
+    let settings = RootSettings::on(MAIN).direction(direction);
     let root = ui.add_root("window", settings, |s| s.direction(FlexDirection::Column));
     ui.build(root, 1, |children| {
         children.add("text", Element::label("Nothing takes the focus"), |_| {});
@@ -516,13 +503,8 @@ fn key(ui: &mut Ui, named: NamedKey, code: KeyCode) {
         _ => None,
     };
     for state in [ButtonState::Pressed, ButtonState::Released] {
-        let event = KeyEvent {
-            physical: code,
-            logical: Key::Named(named),
-            text: text.clone().filter(|_| state == ButtonState::Pressed),
-            state,
-            repeat: false,
-        };
+        let event = KeyEvent::new(code, Key::Named(named), state)
+            .text(text.clone().filter(|_| state == ButtonState::Pressed));
         let _ = ui.event(Event::new(MAIN, at(0), Input::Key(&event)));
     }
 }
@@ -552,15 +534,12 @@ fn the_buttons_lie_at_the_bars_start_from_right_to_left() {
 #[test]
 fn a_modal_layer_over_the_bar_takes_the_points_of_its_box() {
     let (mut ui, root) = framed(solid("t"));
-    let layer = Layer {
-        place: Place::Floating {
-            over: root,
-            origin: [100.0, 0.0],
-            size: [200.0, 100.0],
-        },
-        modal: true,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::Floating {
+        over: root,
+        origin: [100.0, 0.0],
+        size: [200.0, 100.0],
+    })
+    .modal();
     let dialog = ui.open_layer("dialog", layer, |s| {
         s.width(Dimension::Pixels(200.0))
             .height(Dimension::Pixels(100.0))
@@ -569,14 +548,11 @@ fn a_modal_layer_over_the_bar_takes_the_points_of_its_box() {
     // A floating layer lies below the bar.
     let rect = ui.rect(dialog).expect("laid out");
     assert!(rect.y >= BAR_HEIGHT, "{rect:?}");
-    let layer = Layer {
-        place: Place::At {
-            over: root,
-            point: [100.0, 0.0],
-        },
-        modal: true,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::At {
+        over: root,
+        point: [100.0, 0.0],
+    })
+    .modal();
     let _ = ui.open_layer("dialog-at", layer, |s| {
         s.width(Dimension::Pixels(200.0))
             .height(Dimension::Pixels(100.0))
@@ -598,11 +574,10 @@ fn the_notifications_lie_below_the_bar() {
     let _ = ui.add_root("window", RootSettings::on(MAIN), |s| s);
     ui.set_window_frame(MAIN, Some(solid("t")));
     for number in 0..5 {
-        ui.notify(Notification {
-            kind: NotificationKind::Information,
-            text: format!("Notification {number}"),
-            ..Notification::default()
-        });
+        ui.notify(Notification::new(
+            NotificationKind::Information,
+            format!("Notification {number}"),
+        ));
     }
     ui.frame(MAIN);
     ui.frame(MAIN);
@@ -727,10 +702,7 @@ fn the_frames_tokens_and_the_windows_states_give_its_shape() {
         assert_eq!(shape.reach, Margins::default());
     }
     ui.set_window_frame(MAIN, Some(WindowFrame::new("t")));
-    ui.set_preferences(Preferences {
-        reduced_transparency: true,
-        ..Preferences::default()
-    });
+    ui.set_preferences(Preferences::default().reduced_transparency(true));
     assert!(!ui.window_shape(MAIN).expect("a frame").translucent());
     ui.set_preferences(Preferences::default());
     assert_eq!(ui.window_shape(MAIN).expect("a frame").margins, FALLBACK);
@@ -786,24 +758,17 @@ fn the_programs_roots_layers_and_notifications_lie_within_the_window() {
         (window.x, window.y, window.width)
     );
     // A menu at the window's bottom right turns back within it; notifications there too.
-    let layer = Layer {
-        place: Place::At {
-            over: root,
-            point: [WIDTH - 30.0, HEIGHT - 30.0],
-        },
-        modal: true,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::At {
+        over: root,
+        point: [WIDTH - 30.0, HEIGHT - 30.0],
+    })
+    .modal();
     let menu = ui.open_layer("menu", layer, |s| {
         s.width(Dimension::Pixels(200.0))
             .height(Dimension::Pixels(100.0))
             .backdrop(Color::linear(0.0, 0.0, 0.0).with_alpha(0.5))
     });
-    ui.notify(Notification {
-        kind: NotificationKind::Information,
-        text: "Saved".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(NotificationKind::Information, "Saved"));
     ui.frame(MAIN);
     ui.frame(MAIN);
     let within = |rect: Rect| {
@@ -875,14 +840,11 @@ fn edges_lie_in_the_margins_and_beyond_their_reach_points_pass_through() {
         }]
     );
     // A modal root open makes every point of the window the interface's, but not the margins.
-    let layer = Layer {
-        place: Place::At {
-            over: root,
-            point: [200.0, 200.0],
-        },
-        modal: true,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::At {
+        over: root,
+        point: [200.0, 200.0],
+    })
+    .modal();
     let _ = ui.open_layer("dialog", layer, |s| {
         s.width(Dimension::Pixels(100.0))
             .height(Dimension::Pixels(50.0))
@@ -947,14 +909,11 @@ fn a_platforms_frame_keeps_no_margins_resizes_by_the_top_alone_and_asks_nothing(
     click(&mut ui, 500, MouseButton::Left, maximize);
     assert_eq!(requests(&mut ui), [WindowRequest::Maximize]);
     // A press on the caption closes a menu open elsewhere, as any press outside it does.
-    let layer = Layer {
-        place: Place::At {
-            over: root,
-            point: [100.0, 100.0],
-        },
-        modal: false,
-        dismiss: true,
-    };
+    let layer = Layer::new(Place::At {
+        over: root,
+        point: [100.0, 100.0],
+    })
+    .dismiss();
     let menu = ui.open_layer("menu", layer, |s| {
         s.width(Dimension::Pixels(150.0))
             .height(Dimension::Pixels(30.0))

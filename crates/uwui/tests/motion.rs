@@ -104,10 +104,7 @@ fn a_color_moves_over_the_time_given_and_less_motion_drops_it() {
     assert_eq!(fill(&list, 100.0), Color::linear(1.0, 1.0, 1.0));
     assert!(!stats.animating);
     // Less motion: the pointer leaves, and the button is black at once.
-    ui.set_preferences(Preferences {
-        reduced_motion: true,
-        ..Preferences::default()
-    });
+    ui.set_preferences(Preferences::default().reduced_motion(true));
     ui.pointer_moved(300.0, 200.0);
     let (list, stats) = ui.frame(TargetId::MAIN);
     assert_eq!(fill(&list, 100.0), Color::linear(0.0, 0.0, 0.0));
@@ -214,13 +211,7 @@ fn a_section_grows_and_shrinks_to_its_height_over_its_transition() {
 
 /// A press of a named key.
 fn named(key: NamedKey) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(key),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(KeyCode::Unidentified, Key::Named(key), ButtonState::Pressed)
 }
 
 #[test]

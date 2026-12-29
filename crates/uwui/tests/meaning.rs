@@ -34,10 +34,9 @@ fn give_size(ui: &mut Ui, pixels: [u32; 2]) {
 
 /// Settings of a root on the main target, modal or not.
 fn settings(modal: bool) -> RootSettings {
-    RootSettings {
-        modal,
-        ..RootSettings::on(TargetId::MAIN)
-    }
+    let mut settings = RootSettings::on(TargetId::MAIN);
+    settings.modal = modal;
+    settings
 }
 
 /// Writes `width` by `height` logical pixels, which does not shrink.
@@ -231,13 +230,7 @@ fn each_element_that_means_something_has_its_role_name_actions_and_path() {
         ]
     );
     let save = &meaning[2];
-    assert_eq!(
-        save.state,
-        ElementState {
-            disabled: true,
-            ..ElementState::default()
-        }
-    );
+    assert_eq!(save.state, ElementState::default().disabled(true));
     // Where each shows: the bar at the top; the second card of the box that scrolls, below its
     // first, cut by the box at 40 pixels; the third, below, nowhere.
     assert_eq!(meaning[1].bounds, Some(Rect::new(0.0, 0.0, 100.0, 40.0)));
@@ -416,20 +409,8 @@ fn a_tree_s_items_mean_their_levels_and_whether_they_open() {
             rows.push(children.add(row, item, |_| {}));
         }
     });
-    ui.set_state(
-        rows[0],
-        ElementState {
-            expanded: true,
-            ..ElementState::default()
-        },
-    );
-    ui.set_state(
-        rows[1],
-        ElementState {
-            selected: true,
-            ..ElementState::default()
-        },
-    );
+    ui.set_state(rows[0], ElementState::default().expanded(true));
+    ui.set_state(rows[1], ElementState::default().selected(true));
     ui.frame(TargetId::MAIN);
     let meaning = ui.meaning();
     let tree = meaning

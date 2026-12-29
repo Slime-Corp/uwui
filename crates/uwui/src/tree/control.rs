@@ -479,7 +479,7 @@ impl Ui {
     /// Chooses the segment at `place` of the control of segments `bar` as the program does: no
     /// action says so. What it shows then is the program's, whatever the user chose since the
     /// program last gave it.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn set_chosen(&mut self, bar: ElementId, place: usize) {
         let Some(Control::Choice { chosen, .. }) =
             self.node_mut(bar).and_then(|node| node.control.as_mut())

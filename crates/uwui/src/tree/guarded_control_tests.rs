@@ -112,24 +112,23 @@ impl Shown {
     }
 
     pub(super) fn key(&mut self, named: NamedKey) {
-        self.ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(named),
-            text: None,
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        self.ui.key(&KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Named(named),
+            ButtonState::Pressed,
+        ));
     }
 
     /// The key that types `letter`.
     fn letter(&mut self, letter: char) {
-        self.ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Character(letter.to_string()),
-            text: Some(letter.to_string()),
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        self.ui.key(
+            &KeyEvent::new(
+                KeyCode::Unidentified,
+                Key::Character(letter.to_string()),
+                ButtonState::Pressed,
+            )
+            .text(letter.to_string()),
+        );
     }
 
     /// What the agent is answered when it asks `action` of the element at `path`.

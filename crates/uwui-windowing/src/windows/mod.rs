@@ -112,8 +112,9 @@ use accesskit::TreeUpdate;
 use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle,
 };
-use uwui_types::input::{CursorShape, Pointer};
+use uwui_types::input::{CursorShape, Pointer, TextCause};
 use uwui_types::time::{EventTime, Instant};
+use uwui_types::window::{Edge, PointKind};
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
@@ -156,8 +157,8 @@ use crate::wake::{self, Asks};
 use crate::win32_cover as rules;
 use crate::win32_keys::{Keys, Layout, Stamp};
 use crate::{
-    Activation, ClipboardRead, Control, Drawn, Edge, Error, Happened, Input, Opening, Region,
-    TextCause, TextField, TextStart, WindowId,
+    Activation, ClipboardRead, Control, Drawn, Error, Happened, Input, Opening, TextField,
+    TextStart, WindowId,
 };
 
 /// The layer's own messages, all posted to its window of messages: another thread woke the loop
@@ -633,14 +634,10 @@ impl Run {
     }
 
     /// What the host tells of the point `at` of `window`'s bar ([`crate::Handler::point`]): the
-    /// client's while the host's own turn runs, no wait lends it, the run ended, or a panic is held.
-    fn point(&self, window: WindowId, at: [f32; 2]) -> Region {
-        if self.ended.get() {
-            return Region::Client;
-        }
-        self.lent
-            .call(|host| host.point(window, at))
-            .unwrap_or(Region::Client)
+    /// interface's while the host's own turn runs, no wait lends it, the run ended, or a panic is held.
+    fn point(&self, window: WindowId, at: [f32; 2]) -> PointKind {
+        let told = (!self.ended.get()).then(|| self.lent.call(|host| host.point(window, at)));
+        told.flatten().unwrap_or(PointKind::Interface)
     }
 
     /// Arms the deadline, none to disarm it.
@@ -1949,12 +1946,12 @@ mod tests {
             0
         }
 
-        fn point(&mut self, _: WindowId, at: [f32; 2]) -> Region {
+        fn point(&mut self, _: WindowId, at: [f32; 2]) -> PointKind {
             assert!(!self.panics, "the host's answer panics");
             if at[0] < 10.0 {
-                Region::Edge(Edge::TopLeft)
+                PointKind::Edge(Edge::TopLeft)
             } else {
-                Region::Caption
+                PointKind::Caption
             }
         }
     }
@@ -1967,20 +1964,18 @@ mod tests {
             ends: Rc::new(Cell::new(0)),
         };
         let (run, _window) = a_run();
-        // No wait lends the host: the client's.
-        assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
+        // No wait lends the host: the interface's.
+        let point = |x| run.point(WindowId::FIRST, [x, 5.0]);
+        assert_eq!(point(50.0), PointKind::Interface);
         run.lent.during(&mut host, || {
-            assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Caption);
-            assert_eq!(
-                run.point(WindowId::FIRST, [5.0, 5.0]),
-                Region::Edge(Edge::TopLeft)
-            );
+            assert_eq!(point(50.0), PointKind::Caption);
+            assert_eq!(point(5.0), PointKind::Edge(Edge::TopLeft));
             // The host's own turn runs: never asked again within it.
-            let within = run.lent.call(|_| run.point(WindowId::FIRST, [50.0, 5.0]));
-            assert_eq!(within, Some(Region::Client));
+            let within = run.lent.call(|_| point(50.0));
+            assert_eq!(within, Some(PointKind::Interface));
             // A panic held: the host is asked nothing more.
             run.hold_panic(Box::new("held"));
-            assert_eq!(run.point(WindowId::FIRST, [50.0, 5.0]), Region::Client);
+            assert_eq!(point(50.0), PointKind::Interface);
         });
     }
 
@@ -2283,8 +2278,8 @@ mod tests {
             0
         }
 
-        fn point(&mut self, _: WindowId, _: [f32; 2]) -> Region {
-            Region::Client
+        fn point(&mut self, _: WindowId, _: [f32; 2]) -> PointKind {
+            PointKind::Interface
         }
     }
 

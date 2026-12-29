@@ -19,7 +19,7 @@ use uwui::input::{
 use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 /// An interface whose fonts are the tests' Noto Sans and Noto Sans Hebrew, following Linux's ways
 /// with keys, Ctrl the modifier of shortcuts, whatever the platform the tests run on.
@@ -63,12 +63,7 @@ fn interface(element: Element) -> (Ui, ElementId, ElementId, ElementId) {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let (mut field, mut button) = (None, None);
     ui.build(root, 0, |children| {
@@ -81,24 +76,17 @@ fn interface(element: Element) -> (Ui, ElementId, ElementId, ElementId) {
 
 /// A press of a key that types `text`.
 fn typed(text: &str) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Character(text.to_owned()),
-        text: Some(text.to_owned()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Character(text.to_owned()),
+        ButtonState::Pressed,
+    )
+    .text(text.to_owned())
 }
 
 /// A press of a named key.
 fn named(key: NamedKey) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(key),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(KeyCode::Unidentified, Key::Named(key), ButtonState::Pressed)
 }
 
 /// Types `text`, a key for each character.
@@ -1288,12 +1276,7 @@ fn a_secret_field_is_read_as_its_mask_and_asked_nothing() {
     );
     assert_eq!(meaning.value, Some(mask(6)));
     assert!(ui.field_runs(field).is_none(), "no runs of its text");
-    let query = uwui::host::TextQuery {
-        before: 10,
-        after: 10,
-        unit: uwui::host::TextUnit::Utf8,
-        composition: true,
-    };
+    let query = uwui::host::TextQuery::new(10, 10, uwui::host::TextUnit::Utf8).composition();
     assert!(ui.text_around(TargetId::MAIN, query).is_none());
     assert!(
         ui.range_box(TargetId::MAIN, 0..1, uwui::host::TextUnit::Utf8)
@@ -1409,12 +1392,7 @@ fn a_secret_field_takes_a_composition_whose_cursor_falls_inside_a_character() {
     ui.set_focus(Some(field));
     assert!(ui.ime(&preedit("é", 1)));
     assert_eq!(ui.field_text(field), Some("é"));
-    let query = uwui::host::TextQuery {
-        before: 10,
-        after: 10,
-        unit: uwui::host::TextUnit::Utf8,
-        composition: true,
-    };
+    let query = uwui::host::TextQuery::new(10, 10, uwui::host::TextUnit::Utf8).composition();
     let around = ui.text_around(TargetId::MAIN, query).expect("a field");
     assert_eq!(around.focus, 0, "the caret at the start of `é`");
 }

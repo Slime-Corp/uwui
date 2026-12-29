@@ -1,15 +1,13 @@
 //! A dock's layout as a document of KDL, written and read by hand
 //! (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
 
-use std::fmt;
-
 use uwui_kdl::{Limits, Node as KdlNode, Value};
 
 use super::{Floating, Layout, Node, Share};
 use crate::document::{DocumentError, DocumentErrors, Format, Version};
 
 /// The version of the format of a layout's document that this crate writes and reads; a document
-/// of a later one is not read ([`ReadError::Later`]).
+/// of a later one is not read ([`DocumentError::later`]).
 pub const VERSION: i64 = 1;
 
 /// The format of a layout's document, as its reader names it.
@@ -33,6 +31,7 @@ pub enum Reading {
 
 /// A layout read from its document.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Read {
     /// The layout as the document writes it, not yet normalized: a [`Dock`](super::Dock)
     /// normalizes the layout it shows, and [`Layout::fit`] does.
@@ -44,59 +43,19 @@ pub struct Read {
     pub warnings: Option<DocumentErrors>,
 }
 
-/// Why a document gives no layout.
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum ReadError {
-    /// It writes a later version of the format than [`VERSION`]: it is not read, so that what a
-    /// later program wrote is neither misread nor lost.
-    Later {
-        /// The version that it writes.
-        version: i64,
-    },
-    /// It is not a layout of this version: each error found, at its line.
-    Unreadable(DocumentErrors),
-}
-
-impl fmt::Display for ReadError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Later { version } => formatter.write_str(&LAYOUT.later(*version)),
-            Self::Unreadable(errors) => errors.fmt(formatter),
-        }
-    }
-}
-
-impl std::error::Error for ReadError {}
-
 /// Why a layout cannot be written as a document.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum WriteError {
     /// Its splits lie within each other deeper than a document is read
     /// ([`Limits::DEFAULT`]), some 31 levels.
+    #[error("the layout's splits lie within each other deeper than a document is read")]
     TooDeep,
     /// A panel's key, or the default's name, starts with `$`, which names a theme's value in uwui's
     /// documents.
+    #[error("`{0}` starts with `$`, which names a theme's value: no panel nor default is named so")]
     Dollar(String),
 }
-
-impl fmt::Display for WriteError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::TooDeep => formatter.write_str(
-                "the layout's splits lie within each other deeper than a document is read",
-            ),
-            Self::Dollar(name) => write!(
-                formatter,
-                "`{name}` starts with `$`, which names a theme's value: no panel nor default is \
-                 named so"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for WriteError {}
 
 /// `layout` as a document, made from the default `default` if it names one: `version 1`, then
 /// `default "editor 1"`, then its docked panels, `Split` or `Tabs`, then each floating panel, then
@@ -231,7 +190,7 @@ fn write_pair(text: &mut String, pair: [f32; 2]) {
 /// writes it, read as `reading` says.
 ///
 /// The document starts with its version, `version 1`: a later one is not read, whatever else its
-/// node holds ([`ReadError::Later`]), and what the node of a version that it reads holds beyond its
+/// node holds ([`DocumentError::later`]), and what the node of a version that it reads holds beyond its
 /// number is unknown, as below. Then, in any order, `default`, once; the docked panels, `Split` or
 /// `Tabs`, once; `floating` for each floating panel; and `closed`, once. A split's children are
 /// nodes `children`, each with its `share` and one child, a split or a stack; a stack's `panels`
@@ -247,12 +206,11 @@ fn write_pair(text: &mut String, pair: [f32; 2]) {
 ///
 /// # Errors
 ///
-/// [`ReadError::Later`], for a later version; [`ReadError::Unreadable`], with each error found, up
-/// to [`DocumentErrors::MOST`], at its line, for a text that is not KDL or not a layout's document
-/// of this version.
-pub fn read(name: &str, text: &str, reading: Reading) -> Result<Read, ReadError> {
-    let document = uwui_kdl::read(text)
-        .map_err(|error| ReadError::Unreadable(DocumentError::unreadable(name, error).into()))?;
+/// One error, which holds the version ([`DocumentError::later`]), for a later version: what a later
+/// program wrote is neither misread nor lost. Each error found, up to [`DocumentErrors::MOST`], at
+/// its line, for a text that is not KDL or not a layout's document of this version.
+pub fn read(name: &str, text: &str, reading: Reading) -> Result<Read, DocumentErrors> {
+    let document = uwui_kdl::read(text).map_err(|error| DocumentError::unreadable(name, error))?;
     let mut reader = Reader {
         name,
         text,
@@ -263,7 +221,15 @@ pub fn read(name: &str, text: &str, reading: Reading) -> Result<Read, ReadError>
     let mut nodes = document.nodes();
     match nodes.next() {
         Some(node) if node.name().text() == "version" => match LAYOUT.version(&node) {
-            Version::Later(version) => return Err(ReadError::Later { version }),
+            Version::Later(version) => {
+                let at = node
+                    .arguments()
+                    .next()
+                    .map_or(0, |entry| entry.span().start);
+                let mut errors = DocumentErrors::new();
+                errors.push_later(name, text, at, LAYOUT, version);
+                return Err(errors);
+            }
             Version::Wrong(at) => reader.fail(at, LAYOUT.wrong()),
             Version::Known { more: Some(at) } => reader.unknown(at, LAYOUT.wrong()),
             Version::Known { more: None } => {}
@@ -317,7 +283,7 @@ pub fn read(name: &str, text: &str, reading: Reading) -> Result<Read, ReadError>
         );
     }
     let Some(root) = root.filter(|_| reader.errors.is_empty()) else {
-        return Err(ReadError::Unreadable(reader.errors));
+        return Err(reader.errors);
     };
     Ok(Read {
         layout: Layout {

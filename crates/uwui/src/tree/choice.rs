@@ -5,11 +5,55 @@
 use crate::input::{Key, KeyEvent, NamedKey};
 
 use super::control::Control;
-use super::{
-    Along, ChoiceOption, Element, ElementId, ItemMark, Kind, Layer, Place, Role, Side, Ui,
-};
+use super::{Along, Element, ElementId, ItemMark, Kind, Layer, Place, Role, Side, Tooltip, Ui};
 use crate::action::{ActionKind, FieldValue};
 use crate::style::{Dimension, FlexDirection};
+
+/// An option of a list to choose from ([`Kind::Choice`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ChoiceOption {
+    /// Its label.
+    pub label: String,
+    /// Whether it is disabled: the keys and the pointer pass over it, and neither the user nor an
+    /// agent chooses it; the program may still give it chosen, as the variant that a value holds
+    /// is chosen whether or not a new value can start in it
+    /// (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
+    pub disabled: bool,
+    /// Its tooltip in the open list, if it has one.
+    pub help: Option<Tooltip>,
+}
+
+impl From<String> for ChoiceOption {
+    fn from(label: String) -> Self {
+        Self {
+            label,
+            ..Self::default()
+        }
+    }
+}
+
+impl From<&str> for ChoiceOption {
+    fn from(label: &str) -> Self {
+        Self::from(label.to_owned())
+    }
+}
+
+impl ChoiceOption {
+    /// The option, disabled: neither the user nor an agent chooses it.
+    #[must_use]
+    pub fn disabled(mut self) -> Self {
+        self.disabled = true;
+        self
+    }
+
+    /// The option, whose tooltip in the open list is `help`.
+    #[must_use]
+    pub fn help(mut self, help: Tooltip) -> Self {
+        self.help = Some(help);
+        self
+    }
+}
 
 impl Ui {
     /// A press of the list to choose from `id`: its list opens below it, or closes unchanged when
@@ -33,11 +77,7 @@ impl Ui {
             side: Side::Below,
             along: Along::Start,
         };
-        let layer = Layer {
-            place,
-            modal: false,
-            dismiss: true,
-        };
+        let layer = Layer::new(place).dismiss();
         let root = self.open_owned_layer(id, "choices", layer, |s| s);
         let mut items = Vec::new();
         self.build(root, 0, |children| {

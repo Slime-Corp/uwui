@@ -104,16 +104,9 @@ use upkeep::{Images, Upkeep};
 pub(crate) type Handles = (RawDisplayHandle, RawWindowHandle);
 
 /// Why the device or the surface failed.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
 pub(crate) struct GpuError(String);
-
-impl std::fmt::Display for GpuError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for GpuError {}
 
 fn error(what: &str, cause: impl std::fmt::Display) -> GpuError {
     GpuError(format!("{what}: {cause}"))
@@ -706,13 +699,10 @@ mod tests {
             let [width, height] = size.map(|side| side as f32);
             let mut list = DisplayList::new();
             list.push(
-                BoxPrimitive {
-                    rect: Rect::new(left * width, 0.0, (1.0 - left) * width, height),
-                    radii: [0.0; 4],
+                BoxPrimitive::new(
+                    Rect::new(left * width, 0.0, (1.0 - left) * width, height),
                     fill,
-                    border_width: 0.0,
-                    border: fill,
-                },
+                ),
                 None,
             );
             list

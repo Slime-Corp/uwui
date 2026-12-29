@@ -94,7 +94,7 @@ pub use readers::{ReaderAsked, Reads};
 mod running;
 // The field that an input method writes in, and its edits.
 mod text;
-pub use text::{TextCause, TextEdit, TextField, TextPurpose, TextStart};
+pub use text::{TextEdit, TextField, TextPurpose, TextStart};
 mod wake;
 // Whether other windows cover a window on Windows, by their rectangles: compiled and tested on
 // every platform, used by Windows' layer alone.
@@ -147,8 +147,10 @@ use accesskit::{Affine, TreeUpdate};
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use uwui_types::input::{
     ButtonState, CursorShape, KeyEvent, Modifiers, MouseButton, NamedKey, Pointer, ScrollDelta,
+    TextCause,
 };
 use uwui_types::time::{EventTime, Instant};
+use uwui_types::window::{Edge, Margins, PointKind, Tiled};
 
 /// The text of a named key's press, the same on every platform ([`KeyEvent::text`]): Space's own,
 /// which `space` gives, as a dead key before it changes it; Enter's, Tab's, Backspace's and
@@ -294,20 +296,6 @@ impl Configured {
     }
 }
 
-/// The sides of a window that touch another window or the display's side.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
-pub struct Tiled {
-    /// The top side.
-    pub top: bool,
-    /// The bottom side.
-    pub bottom: bool,
-    /// The left side.
-    pub left: bool,
-    /// The right side.
-    pub right: bool,
-}
-
 /// What the platform does of the host's requests on a window: a platform that tells nothing does
 /// them all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -333,60 +321,6 @@ impl Allows {
     };
 }
 
-/// An edge of a window, a side or a corner, by which [`Layer::start_resize`] resizes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[allow(
-    clippy::exhaustive_enums,
-    reason = "a rectangle has four sides and four corners"
-)]
-pub enum Edge {
-    /// The top side.
-    Top,
-    /// The bottom side.
-    Bottom,
-    /// The left side.
-    Left,
-    /// The right side.
-    Right,
-    /// The top left corner.
-    TopLeft,
-    /// The top right corner.
-    TopRight,
-    /// The bottom left corner.
-    BottomLeft,
-    /// The bottom right corner.
-    BottomRight,
-}
-
-/// What a point of a window's bar that the host draws is, for the platform, which acts on its
-/// caption and edges itself where it keeps a frame of its own ([`Handler::point`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum Region {
-    /// The host's: the platform gives the pointer to the window's input.
-    Client,
-    /// The bar's caption: a drag moves the window.
-    Caption,
-    /// A button of the bar: the host's, as [`Region::Client`], which draws it and asks what it does,
-    /// but named to the platform, which shows its own help there, as Windows its Snap Layouts on
-    /// the button of maximizing.
-    Button(BarButton),
-    /// An edge, which resizes the window.
-    Edge(Edge),
-}
-
-/// A button of the bar that the host draws.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum BarButton {
-    /// Minimizes the window.
-    Minimize,
-    /// Maximizes the window, or restores it while it is maximized.
-    Maximize,
-    /// Asks the window closed.
-    Close,
-}
-
 /// How the window's images are drawn: their size in physical pixels, a frame's margins included
 /// ([`Layer::set_shape`]), and the physical pixels per logical one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -395,20 +329,6 @@ pub struct Drawn {
     pub pixels: [u32; 2],
     /// The scale, above zero.
     pub scale: f64,
-}
-
-/// The whole logical pixels on each side of a window, between its edge and its image's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[allow(clippy::exhaustive_structs, reason = "a window has four sides")]
-pub struct Margins {
-    /// Above the window.
-    pub top: u32,
-    /// Below it.
-    pub bottom: u32,
-    /// On its left.
-    pub left: u32,
-    /// On its right.
-    pub right: u32,
 }
 
 /// The shape of a window whose frame the host draws, which the layer gives the platform as it is
@@ -622,13 +542,13 @@ pub trait Handler {
     /// on Windows alone, of each point within the height of the bar that the host draws, as the
     /// pointer moves there (`WM_NCHITTEST`), from within the layer's wait, for a window told
     /// [`opened`](Self::opened) alone, never while the host's own turn runs, where the layer
-    /// answers [`Region::Client`] itself. A host that draws the bar on Windows answers it: Windows
+    /// answers [`PointKind::Interface`] itself. A host that draws the bar on Windows answers it: Windows
     /// moves the window by the caption that it tells, and by no other. The host answers from what
-    /// it last laid out, at once, changing nothing. The default: [`Region::Client`]
+    /// it last laid out, at once, changing nothing. The default: [`PointKind::Interface`]
     /// (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`).
-    fn point(&mut self, window: WindowId, at: [f32; 2]) -> Region {
+    fn point(&mut self, window: WindowId, at: [f32; 2]) -> PointKind {
         let _ = (window, at);
-        Region::Client
+        PointKind::Interface
     }
 }
 
@@ -834,7 +754,8 @@ impl Layer<'_> {
 
     /// The field that takes text in `window` changed, by `cause`: its text, its selection or its
     /// box; its purpose and its lines are those that it started with. The host tells it after the
-    /// input method's edits too, which it may have cut or refused. Told often, it reaches a Wayland
+    /// input method's edits too, which it may have cut or refused, and gives them as the cause of a
+    /// box that moved alone. Told often, it reaches a Wayland
     /// compositor once a turn, if anything differs; Windows' text services at each call, what
     /// differs alone. Nothing where no field takes text.
     pub fn update_text(&mut self, window: WindowId, field: TextField, cause: TextCause) {
@@ -894,7 +815,8 @@ impl Layer<'_> {
 }
 
 /// Why the layer stopped: the window could not open, or the platform's connection broke.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
 pub struct Error(String);
 
 impl Error {
@@ -902,14 +824,6 @@ impl Error {
         Self(format!("{what}: {cause}"))
     }
 }
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
 
 /// Opens a first window as `opening` says, [`WindowId::FIRST`], and runs the platform's loop,
 /// calling `handler` back, until a turn ends it or the platform fails; hands `handler` back with

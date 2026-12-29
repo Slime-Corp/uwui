@@ -105,12 +105,7 @@ pub fn latin_style() -> TextStyle {
 }
 
 fn style(script: &Script) -> TextStyle {
-    TextStyle {
-        fonts: script.fonts.iter().map(|&font| font.to_owned()).collect(),
-        size: SIZE,
-        locale: Some(script.locale.to_owned()),
-        ..TextStyle::default()
-    }
+    TextStyle::new(script.fonts.iter().copied(), SIZE).locale(script.locale)
 }
 
 /// The sentences of uwui's test text `name`, repeated until they hold [`PARAGRAPH`]
@@ -270,10 +265,7 @@ pub fn raster(_: &Context) -> Result<Vec<Row>, String> {
     let mut rows = Vec::new();
     for (what, script, text) in sets {
         for size in [14.0, 32.0, 64.0] {
-            let style = TextStyle {
-                size,
-                ..style(script)
-            };
+            let style = style(script).size(size);
             let layout = fonts.lay_out(text, &style, 1.0, TextBounds::default());
             let keys: Vec<GlyphKey> = layout
                 .runs()

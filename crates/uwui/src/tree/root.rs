@@ -1,0 +1,80 @@
+//! A root of the tree: the target that it draws on, and how it stands there.
+
+use crate::host::TargetId;
+
+/// The direction in which a root lays out its lines: its children's start and end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum LayoutDirection {
+    /// The start is at the left.
+    #[default]
+    LeftToRight,
+    /// The start is at the right: the layout mirrored.
+    RightToLeft,
+}
+
+/// A root of the tree: the target it draws on, a window or any image that the host draws its display
+/// list into, whose content area it fills, below the bar of the window's frame where uwui draws one
+/// ([`Ui::set_window_frame`](super::Ui::set_window_frame)), at its target's size and scale ([`Ui::set_target_size`](super::Ui::set_target_size)); how it
+/// lays out its lines; whether it is modal.
+///
+/// Roots are stacked in the order they are added, the last on top, drawn last; a root over another
+/// takes the pointer where it acts, and lets it through elsewhere, as [`Ui::element_at`](super::Ui::element_at) says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RootSettings {
+    /// The direction of its lines.
+    pub direction: LayoutDirection,
+    /// Whether it is modal, as the root is added: while it is there, the roots below it on its
+    /// target take no input, and the focus of its target stays among its elements, given back to
+    /// the element that held it when it is removed. The roots of other targets go on as before.
+    pub modal: bool,
+    /// The target that it draws on, and whose input reaches it: a window, a region of the host's
+    /// image, a texture ([`TargetId::MAIN`] for a host of one). A layer draws on the target of the
+    /// root that it opens over, whatever this says
+    /// (`docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md`).
+    pub target: TargetId,
+    /// Whether it is the person's alone, as the root is added: the host's prompt that asks the
+    /// person, or its mark of the agents attached. It stands above the program's roots, no agent
+    /// reaches it ([`Origin::Agent`](crate::action::Origin::Agent)), and its elements take no
+    /// action in the half second after its first frame or its window's focus
+    /// ([`PERSON_ROOT_DELAY`](super::PERSON_ROOT_DELAY)), but for what takes a right away from an agent, which does not wait
+    /// for the focus, and waits again where it moved. A style sheet gives its elements the fonts of
+    /// their texts, before every family registered, and nothing else: their own styles lay them out
+    /// and draw them
+    /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
+    pub person: bool,
+}
+
+impl RootSettings {
+    /// A root on `target`, laid out from left to right, not modal.
+    pub const fn on(target: TargetId) -> Self {
+        Self {
+            direction: LayoutDirection::LeftToRight,
+            modal: false,
+            target,
+            person: false,
+        }
+    }
+
+    /// The root, its lines laid out in `direction`.
+    #[must_use]
+    pub fn direction(mut self, direction: LayoutDirection) -> Self {
+        self.direction = direction;
+        self
+    }
+
+    /// The root, modal: the roots below it on its target take no input while it is there.
+    #[must_use]
+    pub fn modal(mut self) -> Self {
+        self.modal = true;
+        self
+    }
+
+    /// The root, the person's alone, which no agent reaches (the field [`person`](Self::person)).
+    #[must_use]
+    pub fn person(mut self) -> Self {
+        self.person = true;
+        self
+    }
+}

@@ -62,12 +62,7 @@ pub fn sentence(
     (name, stack, locale): (&str, [&str; 2], &str),
     scale: f32,
 ) -> TextLayout {
-    let style = TextStyle {
-        fonts: stack.iter().map(|&family| family.to_owned()).collect(),
-        size: 16.0,
-        locale: Some(locale.to_owned()),
-        ..TextStyle::default()
-    };
+    let style = TextStyle::new(stack, 16.0).locale(locale);
     let sentence = text(name).lines().next().expect("a sentence");
     fonts.lay_out(sentence, &style, scale, TextBounds::width(600.0 / scale))
 }
@@ -76,11 +71,7 @@ pub fn sentence(
 pub fn text_list(layout: &Arc<TextLayout>, origin: [f32; 2]) -> DisplayList {
     let mut list = DisplayList::new();
     list.push(
-        TextPrimitive {
-            origin,
-            layout: Arc::clone(layout),
-            color: Color::WHITE,
-        },
+        TextPrimitive::new(origin, Arc::clone(layout), Color::WHITE),
         None,
     );
     list

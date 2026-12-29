@@ -98,8 +98,9 @@ The rustdoc holds each item's contract.
 - `uwui-agent`: the core's messages, and the families of the interface and of the declared actions.
 - `rmcp`, with `tokio`, its runtime: MCP's official SDK in Rust; `serde` and `serde_json` read the
   tools' parameters and the families' answers.
+- `thiserror` derives its error.
 - `png` and `base64`: a capture returned as a PNG image, in base64 as MCP carries it.
-- For its tests: `uwui` with its feature `agents`, whose answers give the interface in memory,
+- For its tests: `uwui` with its feature `unstable-agents`, whose answers give the interface in memory,
   a program on a thread of its own that holds the waits in flight and takes their cancels through
   the core, as a program's host does.
 

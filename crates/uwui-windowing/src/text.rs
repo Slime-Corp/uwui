@@ -76,19 +76,6 @@ pub enum TextPurpose {
     Secret,
 }
 
-/// Who changed a field ([`Layer::update_text`](crate::Layer::update_text)).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[allow(
-    clippy::exhaustive_enums,
-    reason = "the input method, or anything else"
-)]
-pub enum TextCause {
-    /// The input method's own edits alone, or nothing but the box moved.
-    InputMethod,
-    /// Anything else: a key, the pointer, the program.
-    Other,
-}
-
 /// An edit of the input method's, made whole, in this order: the text around the selection
 /// deleted, and the selection where `delete_selection` says so, `write_after` written after it,
 /// `commit` written in place of the selection or of what was composed, then `composing` shown at the
