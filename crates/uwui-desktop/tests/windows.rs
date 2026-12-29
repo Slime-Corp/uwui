@@ -2551,16 +2551,24 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
     send_mouse(0, 0, MOUSEEVENTF_RIGHTUP);
     let menu = within_two_seconds(|| in_menu(window));
     let flags = thread_flags(window);
-    let mut keys = Keys::default();
-    keys.tap(SCAN_ESCAPE);
     assert!(
         menu,
         "a secondary click on the caption at {caption:?} opened no menu: the thread's flags \
          {flags:x?}, under the caption {}",
         described(window_at(caption))
     );
+    // Pressed again while the menu shows: Windows says that the thread runs a menu before the menu
+    // reads a key.
+    let mut keys = Keys::default();
+    let closed = || {
+        let open = in_menu(window);
+        if open {
+            keys.tap(SCAN_ESCAPE);
+        }
+        !open
+    };
     assert!(
-        within_two_seconds(|| !in_menu(window)),
+        within_two_seconds(closed),
         "Escape did not close the system menu"
     );
 

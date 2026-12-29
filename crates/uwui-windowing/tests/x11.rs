@@ -556,27 +556,29 @@ fn drive(from_host: Receiver<ToDriver>, ready: Sender<()>) -> Vec<(String, u32, 
     let Ok(ToDriver::Window(window)) = from_host.recv_timeout(Duration::from_secs(10)) else {
         panic!("the window's id");
     };
-    let eid = connection.generate_id().unwrap();
+    let eid = connection.generate_id().expect("the X server");
     connection
         .present_select_input(eid, window, present::EventMask::COMPLETE_NOTIFY)
-        .unwrap()
+        .expect("the X server")
         .check()
-        .unwrap();
-    let pixmap = connection.generate_id().unwrap();
+        .expect("the X server");
+    let pixmap = connection.generate_id().expect("the X server");
     connection
         .create_pixmap(depth, pixmap, root, 320, 240)
-        .unwrap()
+        .expect("the X server")
         .check()
-        .unwrap();
+        .expect("the X server");
     let mut seen = Vec::new();
     // The current refresh's count, from a NotifyMSC of the probe's own that fires at once.
     let current_msc = |serial: u32, seen: &mut Vec<(String, u32, u64)>| -> u64 {
         connection
             .present_notify_msc(window, serial, 0, 0, 0)
-            .unwrap();
-        connection.flush().unwrap();
+            .expect("the X server");
+        connection.flush().expect("the X server");
         loop {
-            if let Event::PresentCompleteNotify(notice) = connection.wait_for_event().unwrap() {
+            if let Event::PresentCompleteNotify(notice) =
+                connection.wait_for_event().expect("the X server")
+            {
                 seen.push((format!("{:?}", notice.kind), notice.serial, notice.msc));
                 if notice.kind == present::CompleteKind::NOTIFY_MSC && notice.serial == serial {
                     return notice.msc;
@@ -585,7 +587,7 @@ fn drive(from_host: Receiver<ToDriver>, ready: Sender<()>) -> Vec<(String, u32, 
         }
     };
     std::thread::sleep(Duration::from_millis(300));
-    ready.send(()).unwrap();
+    ready.send(()).expect("the test");
     let Ok(ToDriver::Asked(first)) = from_host.recv_timeout(Duration::from_secs(10)) else {
         panic!("the first image asked");
     };
@@ -610,11 +612,11 @@ fn drive(from_host: Receiver<ToDriver>, ready: Sender<()>) -> Vec<(String, u32, 
             0,
             &[],
         )
-        .unwrap();
+        .expect("the X server");
     connection
         .configure_window(window, &ConfigureWindowAux::new().width(400).height(300))
-        .unwrap();
-    connection.flush().unwrap();
+        .expect("the X server");
+    connection.flush().expect("the X server");
     let Ok(ToDriver::Asked(second)) = from_host.recv_timeout(Duration::from_secs(10)) else {
         panic!("the image asked after the resize");
     };
@@ -638,11 +640,11 @@ fn drive(from_host: Receiver<ToDriver>, ready: Sender<()>) -> Vec<(String, u32, 
             0,
             &[],
         )
-        .unwrap();
-    connection.flush().unwrap();
+        .expect("the X server");
+    connection.flush().expect("the X server");
     let deadline = Instant::now() + Duration::from_millis(1200);
     while Instant::now() < deadline {
-        match connection.poll_for_event().unwrap() {
+        match connection.poll_for_event().expect("the X server") {
             Some(Event::PresentCompleteNotify(notice)) => {
                 seen.push((format!("{:?}", notice.kind), notice.serial, notice.msc))
             }
@@ -741,14 +743,14 @@ fn managed(states: &'static [&'static [u8]]) -> Vec<Configured> {
         let atom = |name: &[u8]| {
             connection
                 .intern_atom(false, name)
-                .unwrap()
+                .expect("the X server")
                 .reply()
-                .unwrap()
+                .expect("the X server")
                 .atom
         };
         let (check, state) = (atom(b"_NET_SUPPORTING_WM_CHECK"), atom(b"_NET_WM_STATE"));
         let states: Vec<u32> = states.iter().map(|name| atom(name)).collect();
-        let own = connection.generate_id().unwrap();
+        let own = connection.generate_id().expect("the X server");
         connection
             .create_window(
                 x11rb::COPY_DEPTH_FROM_PARENT,
@@ -763,36 +765,38 @@ fn managed(states: &'static [&'static [u8]]) -> Vec<Configured> {
                 x11rb::COPY_FROM_PARENT,
                 &CreateWindowAux::new(),
             )
-            .unwrap();
+            .expect("the X server");
         for named_on in [root, own] {
             connection
                 .change_property32(PropMode::REPLACE, named_on, check, AtomEnum::WINDOW, &[own])
-                .unwrap();
+                .expect("the X server");
         }
-        connection.flush().unwrap();
+        connection.flush().expect("the X server");
         let window = window_receiver
             .recv_timeout(Duration::from_secs(10))
             .expect("the window's id");
         std::thread::sleep(Duration::from_millis(300));
         connection
             .change_property32(PropMode::REPLACE, window, state, AtomEnum::ATOM, &states)
-            .unwrap();
+            .expect("the X server");
         connection
             .configure_window(window, &ConfigureWindowAux::new().width(640).height(480))
-            .unwrap();
-        connection.flush().unwrap();
+            .expect("the X server");
+        connection.flush().expect("the X server");
         std::thread::sleep(Duration::from_millis(700));
         // The manager leaves: the next test runs without one.
-        connection.delete_property(root, check).unwrap();
-        connection.destroy_window(own).unwrap();
-        connection.flush().unwrap();
+        connection
+            .delete_property(root, check)
+            .expect("the X server");
+        connection.destroy_window(own).expect("the X server");
+        connection.flush().expect("the X server");
     });
     let (recorder, ran) = uwui_windowing::run(
         opening(false),
         Recorder::new(Duration::from_millis(1200), false, Some(window_sender)),
     );
     ran.expect("the run");
-    manager.join().unwrap();
+    manager.join().expect("the manager");
     let told = recorder.told.configured;
     eprintln!("configured, in order: {told:?}");
     told
@@ -922,9 +926,9 @@ fn free_keycodes(connection: &impl Connection) -> (Vec<u8>, u8) {
     let (first, last) = (setup.min_keycode, setup.max_keycode);
     let mapping = connection
         .get_keyboard_mapping(first, last - first + 1)
-        .unwrap()
+        .expect("the X server")
         .reply()
-        .unwrap();
+        .expect("the X server");
     let per = mapping.keysyms_per_keycode;
     let free = mapping
         .keysyms
@@ -946,9 +950,9 @@ fn map_keycode(connection: &impl Connection, keycode: u8, keysym: u32, per: u8) 
     }
     connection
         .change_keyboard_mapping(1, keycode, per, &keysyms)
-        .unwrap()
+        .expect("the X server")
         .check()
-        .unwrap();
+        .expect("the X server");
 }
 
 /// The text of each key pressed, in order, its repeats marked.
@@ -1131,9 +1135,9 @@ fn keys_typed_reach_the_window_with_the_servers_keymap_and_repeat() {
 fn cursor_image(connection: &impl Connection) -> (u16, u16, u16, u16, Vec<u32>) {
     let image = connection
         .xfixes_get_cursor_image()
-        .unwrap()
+        .expect("the X server")
         .reply()
-        .unwrap();
+        .expect("the X server");
     (
         image.width,
         image.height,
@@ -1217,13 +1221,8 @@ fn the_cursor_shows_each_shape_asked_over_the_window() {
         *image(0),
         "the arrow from the window's opening, before any shape asked"
     );
-    for index in 1..=3 {
-        assert_ne!(
-            image(index),
-            image(0),
-            "{:?} is not the arrow",
-            shown[index].0
-        );
+    for (shape, shown) in &shown[1..=3] {
+        assert_ne!(shown, image(0), "{shape:?} is not the arrow");
     }
     assert_ne!(image(1), image(2), "the I-beam is not an arrow to resize");
     assert_ne!(image(2), image(3), "the two arrows to resize differ");
@@ -1243,14 +1242,14 @@ fn set_resources(connection: &impl Connection, resources: Option<&[u8]>) {
                 AtomEnum::STRING,
                 resources,
             )
-            .unwrap()
+            .expect("the X server")
             .check()
-            .unwrap(),
+            .expect("the X server"),
         None => connection
             .delete_property(root, AtomEnum::RESOURCE_MANAGER.into())
-            .unwrap()
+            .expect("the X server")
             .check()
-            .unwrap(),
+            .expect("the X server"),
     }
 }
 
@@ -1274,9 +1273,9 @@ impl<C: Connection> ResourcesSet<C> {
                 0,
                 u32::MAX / 4,
             )
-            .unwrap()
+            .expect("the X server")
             .reply()
-            .unwrap();
+            .expect("the X server");
         let found = (found.type_ != x11rb::NONE).then_some(found.value);
         set_resources(&connection, Some(resources));
         Self { connection, found }
@@ -1316,16 +1315,16 @@ fn scale_follows_the_x_resources_dpi() {
         let focused = Instant::now();
         connection
             .warp_pointer(x11rb::NONE, window, 0, 0, 0, 0, 100, 100)
-            .unwrap()
+            .expect("the X server")
             .check()
-            .unwrap();
+            .expect("the X server");
         let root = connection.setup().roots[0].root;
         std::thread::sleep(Duration::from_millis(300));
         connection
             .warp_pointer(x11rb::NONE, root, 0, 0, 0, 0, 1000, 800)
-            .unwrap()
+            .expect("the X server")
             .check()
-            .unwrap();
+            .expect("the X server");
         focused
     });
     let (recorder, ran) = uwui_windowing::run(
@@ -2336,7 +2335,7 @@ fn keys_told_unfocused(inputs: &[Input]) -> Vec<String> {
 /// Another client's window, far from the layer's, mapped, as a menu or a dialog of another
 /// program: its id.
 fn other_window(connection: &impl Connection, root: u32) -> u32 {
-    let other = connection.generate_id().unwrap();
+    let other = connection.generate_id().expect("the X server");
     connection
         .create_window(
             x11rb::COPY_DEPTH_FROM_PARENT,
@@ -2351,10 +2350,14 @@ fn other_window(connection: &impl Connection, root: u32) -> u32 {
             0,
             &CreateWindowAux::new().override_redirect(1),
         )
-        .unwrap()
+        .expect("the X server")
         .check()
-        .unwrap();
-    connection.map_window(other).unwrap().check().unwrap();
+        .expect("the X server");
+    connection
+        .map_window(other)
+        .expect("the X server")
+        .check()
+        .expect("the X server");
     other
 }
 
@@ -2946,7 +2949,7 @@ fn focus_played(
             .recv_timeout(Duration::from_secs(10))
             .expect("the window's id");
         let make = |at: (i16, i16), size: (u16, u16), override_redirect: bool| {
-            let made = connection.generate_id().unwrap();
+            let made = connection.generate_id().expect("the X server");
             connection
                 .create_window(
                     x11rb::COPY_DEPTH_FROM_PARENT,
@@ -2961,36 +2964,44 @@ fn focus_played(
                     0,
                     &CreateWindowAux::new().override_redirect(u32::from(override_redirect)),
                 )
-                .unwrap()
+                .expect("the X server")
                 .check()
-                .unwrap();
+                .expect("the X server");
             made
         };
         let other = make((1200, 700), (100, 100), true);
-        connection.map_window(other).unwrap().check().unwrap();
+        connection
+            .map_window(other)
+            .expect("the X server")
+            .check()
+            .expect("the X server");
         if framed {
             // A frame at the screen's top left, larger than the window, which it holds 20 pixels in.
             let frame = make((0, 0), (400, 300), false);
             connection
                 .reparent_window(window, frame, 20, 20)
-                .unwrap()
+                .expect("the X server")
                 .check()
-                .unwrap();
-            connection.map_window(frame).unwrap().check().unwrap();
+                .expect("the X server");
+            connection
+                .map_window(frame)
+                .expect("the X server")
+                .check()
+                .expect("the X server");
         }
         std::thread::sleep(Duration::from_millis(300));
         connection
             .warp_pointer(x11rb::NONE, window, 0, 0, 0, 0, 160, 120)
-            .unwrap()
+            .expect("the X server")
             .check()
-            .unwrap();
+            .expect("the X server");
         std::thread::sleep(Duration::from_millis(300));
         let focus = |to: u32| {
             connection
                 .set_input_focus(InputFocus::POINTER_ROOT, to, x11rb::CURRENT_TIME)
-                .unwrap()
+                .expect("the X server")
                 .check()
-                .unwrap();
+                .expect("the X server");
             std::thread::sleep(Duration::from_millis(300));
         };
         scenario(
@@ -3007,9 +3018,9 @@ fn focus_played(
         focus(u32::from(InputFocus::POINTER_ROOT));
         connection
             .warp_pointer(x11rb::NONE, root, 0, 0, 0, 0, 1000, 800)
-            .unwrap()
+            .expect("the X server")
             .check()
-            .unwrap();
+            .expect("the X server");
     });
     let mut recorder = Recorder::new(Duration::from_secs(10), false, Some(window_sender));
     recorder.stop = Some(stop_receiver);
@@ -3477,7 +3488,7 @@ fn a_keyboard_grabbed_on_the_window_itself_by_another_client_is_told_lost() {
     );
 }
 
-/// Review r5: Shift+A, then Shift+B, typed through XTest while the window holds the focus and its
+/// Shift+A, then Shift+B, typed through XTest while the window holds the focus and its
 /// host is at rest: each change of the modifiers is told once, Shift held before each key and
 /// released after it, nothing told between.
 #[test]
@@ -3549,7 +3560,7 @@ fn keys_typed_while_focused_tell_each_modifier_change_once() {
     );
 }
 
-/// Review r5: round 4's test of another client's grab of the pointer that ends over another
+/// Another client's grab of the pointer that ends over another
 /// window, the grab taken through the core protocol's `GrabPointer`, as older toolkits' menus
 /// take it, rather than XInput2's `XIGrabDevice`.
 #[test]
@@ -3642,7 +3653,7 @@ fn a_core_pointer_grab_that_ends_over_another_window_takes_the_keys_and_their_fo
     );
 }
 
-/// Review r5: another client changes the keymap, then a click on the window and Shift pressed, all
+/// Another client changes the keymap, then a click on the window and Shift pressed, all
 /// while the host is busy in a long turn: read after it, the click came before Shift, so the
 /// modifiers told before it hold no Shift.
 #[test]
