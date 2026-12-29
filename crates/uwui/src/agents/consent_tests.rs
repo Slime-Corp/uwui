@@ -815,12 +815,19 @@ fn the_mark_follows_its_target() {
 }
 
 /// The mark's *Detach*, which acts at once where the mark stood, waits its half second again on
-/// another window: a click meant for what lay there detaches no one.
+/// another window: a click meant for what lay there detaches no one. So it does when the program moves its root.
 #[test]
 fn the_mark_waits_again_on_another_window() {
+    for by_the_program in [false, true] {
+        moved_mark_waits(by_the_program);
+    }
+}
+
+fn moved_mark_waits(by_the_program: bool) {
     let (mut ui, _) = interface();
+    // Of the same size, where the mark lies at the same place.
     let side = TargetId(2);
-    ui.set_target_size(side, TargetSize::new([400, 300], 1.0).expect("a size"));
+    ui.set_target_size(side, TargetSize::new([800, 600], 1.0).expect("a size"));
     let attached = [Attached {
         agent: agent("claude", 3),
         granted: false,
@@ -845,7 +852,12 @@ fn the_mark_waits_again_on_another_window() {
         let actions = ui.take_person_actions();
         actions.iter().any(|action| mark.answer(action).is_some())
     };
-    mark.show(&mut ui, side, &attached);
+    if by_the_program {
+        let root = ui.element_by_path("agents-mark").expect("the mark");
+        ui.set_root(root, RootSettings::on(side));
+    } else {
+        mark.show(&mut ui, side, &attached);
+    }
     let moved = PERSON_ROOT_DELAY + Duration::from_millis(100);
     assert!(!detaches(&mut ui, &mut mark, moved), "just moved");
     let waited = moved + PERSON_ROOT_DELAY;
