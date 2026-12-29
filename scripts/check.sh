@@ -203,6 +203,33 @@ if runs lint; then
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked -p uwui-render --features d3d12 --target $windows
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked -p uwui-render --features metal --target $mac
 
+    step "The core shows no type of another crate but uwui-types"
+    # rustdoc's JSON is no promise of stable Rust, which this variable has it write all the same.
+    RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui --lib -- -Zunstable-options --output-format json
+    python3 -I scripts/shown.py target/doc/uwui.json
+
+    step "What breaks the programs that use the core, since main: a report, which refuses nothing yet"
+    # Each milestone of Stage 1 breaks the core's API on purpose, until the old way closes
+    # (docs/plan/1.25-the-old-way-closes.md): from then on, a break is refused here. The features whose
+    # names begin with `unstable-` are left out.
+    since=$(git merge-base origin/main HEAD)
+    # On main itself, since the merge before.
+    [ "$since" != "$(git rev-parse HEAD)" ] || since=$(git rev-parse HEAD^1)
+    status=0
+    breaks=$(cargo semver-checks --color never --package uwui --package uwui-types \
+        --baseline-rev "$since" --release-type minor 2>&1) || status=$?
+    # The places without the paths of this machine.
+    breaks=$(sed -E "s|[^ ]*/semver-checks/[^ ]*/crates/|crates/|; s|$PWD/||" <<< "$breaks")
+    case $status in
+        0) echo "nothing that it finds" ;;
+        100) grep -E '^(--- failure|  [A-Za-z]|     Summary)' <<< "$breaks" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" ;;
+        *)
+            echo "$breaks"
+            echo "cargo semver-checks compared nothing"
+            exit 1
+            ;;
+    esac
+
     step "Dependencies (licences, advisories, sources)"
     cargo deny --locked check
 

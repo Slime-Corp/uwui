@@ -19,6 +19,15 @@ terms it is public, what its crates are called, and what waits for its *public l
   building the interface.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 
+- **The core shows no type of another crate but `uwui-types`,** or its 1.0 would tie its versions to that crate's: a `uwui-kdl` error or a
+  layout's type stays inside. What it shows of `uwui-agent` stands behind the feature `unstable-agents`, meant for hosts, whose name says
+  that no version promises it. Checked by `scripts/shown.py`.
+  ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
+- **`cargo-semver-checks` tells what a change of `uwui` or `uwui-types` breaks since `main`,** in the lint part of `scripts/check.sh`. It
+  finds some breaks, not all: reviews still look. A report until the old way closes, since each milestone before breaks the API on
+  purpose. Refused: `cargo public-api`, which needs a nightly Rust.
+  ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
+
 ## Its licence and its logo
 
 - **uwui is under MIT OR Apache-2.0,** at the user's choice, so that programs under GPL-2.0 and GPL-3.0 can use it too. The fonts and
@@ -62,10 +71,8 @@ terms it is public, what its crates are called, and what waits for its *public l
   an application. `uwui::preferences` stays [what the person chose](preferences.md), which comes before the system's.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **The 1.0 freezes `uwui` and `uwui-types`,** which reach it together; the renderer, the hosts and the components keep versions of
-  their own. The core shows no type of
-  `uwui-kdl`. What it shows of `uwui-agent` stands behind the feature `unstable-agents`, meant for hosts, and
-  leaves for a crate above the core before the 1.0. `cargo-semver-checks` finds in CI what breaks a program, not every break: reviews still
-  look. Refused: `cargo public-api`, which needs a nightly Rust.
+  their own. Before it, what `uwui` shows of `uwui-agent` leaves for a crate above the core, and `cargo-semver-checks` refuses
+  what it finds, from [the milestone that closes the old way](../plan/1.25-the-old-way-closes.md) on.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 
 ### At the public launch
