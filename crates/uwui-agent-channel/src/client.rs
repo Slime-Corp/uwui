@@ -1,7 +1,7 @@
 //! A tool's end: it starts a program with a token, connects to it, and asks.
 
 use std::collections::HashMap;
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read};
 use std::marker::PhantomData;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
@@ -729,18 +729,10 @@ pub fn launch_unless(
     let reader = thread::Builder::new()
         .name("uwui agent channel launch".to_owned())
         .spawn(move || {
-            let mut found = Some(found);
-            for line in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
-                let line = String::from_utf8_lossy(&line);
-                // Anywhere in the line: what the program wrote before it may lack its line's end.
-                // The address is the rest of the line, which may hold spaces.
-                let at = line
-                    .split_once(ANNOUNCEMENT)
-                    .and_then(|(_, rest)| rest.trim_end().parse::<Address>().ok());
-                if let (Some(at), Some(sender)) = (at, &found) {
-                    let _ = sender.send(at);
-                    found = None;
-                }
+            let mut output = BufReader::new(stdout);
+            if let Some(at) = announced(&mut output, &mut Vec::new()) {
+                let _ = found.send(at);
+                let _ = io::copy(&mut output, &mut io::sink());
             }
         });
     if let Err(error) = reader {
@@ -748,9 +740,12 @@ pub fn launch_unless(
         let _ = child.wait();
         return Err(error.into());
     }
-    let until = Instant::now() + timeout;
+    // None for a time past what the clock counts, which never comes.
+    let until = Instant::now().checked_add(timeout);
     let error = loop {
-        let left = until.saturating_duration_since(Instant::now());
+        let left = until.map_or(Duration::MAX, |until| {
+            until.saturating_duration_since(Instant::now())
+        });
         match address.recv_timeout(left.min(Duration::from_millis(50))) {
             Ok(address) => {
                 return Ok(Launched {
@@ -780,9 +775,64 @@ pub fn launch_unless(
     Err(ChannelError::NotListening(why))
 }
 
+/// The most of a line without an end that [`announced`] reads at once.
+const LINE_READ: u64 = 64 * 1024;
+/// How much of such a line it keeps before it reads on: more than an announcement takes.
+const LINE_KEPT: usize = 8 * 1024;
+
+/// Reads `output`, a program's, up to the line that says where it listens: its address, or none if
+/// the output ends without one. `line`, empty, holds what is read, never much more than
+/// [`LINE_READ`], whatever the program writes.
+fn announced(output: &mut impl BufRead, line: &mut Vec<u8>) -> Option<Address> {
+    loop {
+        let read = output.take(LINE_READ).read_until(b'\n', line).ok()?;
+        let ended = line.last() == Some(&b'\n');
+        if ended || read == 0 {
+            // Anywhere in the line: what the program wrote before it may lack its line's end. The
+            // address is the rest of the line, which may hold spaces.
+            let at = String::from_utf8_lossy(line)
+                .split_once(ANNOUNCEMENT)
+                .and_then(|(_, rest)| rest.trim_end().parse::<Address>().ok());
+            if at.is_some() || read == 0 {
+                return at;
+            }
+            line.clear();
+        } else {
+            line.drain(..line.len().saturating_sub(LINE_KEPT));
+        }
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    /// What a program writes before it says where it listens, as long as it is, takes no more
+    /// memory, and hides nothing.
+    #[test]
+    fn an_announcement_is_found_after_a_line_without_an_end() {
+        // The announcement starts before, at and after the end of a piece read at once.
+        for before in [0, LINE_READ - 9, LINE_READ, 5 * 1024 * 1024 + 3] {
+            let output = io::repeat(b'x')
+                .take(before)
+                .chain(&b"uwui-agent-channel /a place\nmore"[..]);
+            let mut line = Vec::new();
+            let at = announced(&mut BufReader::new(output), &mut line).expect("found");
+            assert_eq!(at.as_str(), "/a place");
+            assert!(line.capacity() < 256 * 1024, "{}", line.capacity());
+        }
+        let none = &b"said\n\xff nothing"[..];
+        assert!(announced(&mut BufReader::new(none), &mut Vec::new()).is_none());
+    }
+
+    /// A time to wait that the clock cannot count is no reason to panic, the program left behind.
+    #[test]
+    fn a_program_waited_for_without_end_is_stopped_once_given_up() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "echo $$; exec cat >/dev/null"]);
+        let launched = launch_unless(&mut command, Duration::MAX, || true);
+        assert!(matches!(launched, Err(ChannelError::NotListening(_))));
+    }
 
     /// A program that a tool starts listens to its tool alone: `launch` takes `UWUI_AGENTS` from
     /// its environment, whatever the tool's or the command's said. The program here announces the
