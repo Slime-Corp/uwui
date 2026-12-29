@@ -754,7 +754,8 @@ impl Layer<'_> {
 
     /// The field that takes text in `window` changed, by `cause`: its text, its selection or its
     /// box; its purpose and its lines are those that it started with. The host tells it after the
-    /// input method's edits too, which it may have cut or refused. Told often, it reaches a Wayland
+    /// input method's edits too, which it may have cut or refused, and gives them as the cause of a
+    /// box that moved alone. Told often, it reaches a Wayland
     /// compositor once a turn, if anything differs; Windows' text services at each call, what
     /// differs alone. Nothing where no field takes text.
     pub fn update_text(&mut self, window: WindowId, field: TextField, cause: TextCause) {

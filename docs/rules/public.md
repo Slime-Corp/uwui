@@ -1,6 +1,6 @@
 # uwui's repository, licence, launch and names
 
-Concerns: `crates/uwui`, `LICENSE-MIT`, `LICENSE-APACHE`, `logo`, `SECURITY.md`
+Concerns: `crates/uwui`, `crates/uwui-types`, `LICENSE-MIT`, `LICENSE-APACHE`, `logo`, `SECURITY.md`
 
 uwui is the user-interface library that the engine, its games and the owner's applications draw with. This page says on which
 terms it is public, what its crates are called, and what waits for its *public launch*, the stage that comes after its 1.0.
@@ -18,7 +18,8 @@ terms it is public, what its crates are called, and what waits for its *public l
   layout's type stays inside. What it shows of `uwui-agent` stands behind the feature `unstable-agents`, meant for hosts, whose name says
   that no version promises it. Checked by `scripts/shown.py`.
 - **`cargo-semver-checks` tells what a change of `uwui` or `uwui-types` breaks since `main`,** in the lint part of `scripts/check.sh`. It
-  finds some breaks, not all: reviews still look. A report until the old way closes, since each milestone before breaks the API on
+  finds some breaks, not all: reviews still look. It does not follow what `uwui` gives again from `uwui-types`: a module moved there is
+  told missing, and one no longer given again is not told. A report until the old way closes, since each milestone before breaks the API on
   purpose. Refused: `cargo public-api`, which needs a nightly Rust.
 
 ## Its licence and its logo

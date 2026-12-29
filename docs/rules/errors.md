@@ -1,6 +1,6 @@
 # Errors, open types, panics and crash reports
 
-Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui-desktop/src/crash.rs`, `crates/uwui-types`
+Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui-desktop/src/crash.rs`, `crates/uwui`, `crates/uwui-types`
 
 How uwui's crates tell what went wrong, how their public types stay open, and what `uwui-desktop`, the *host* that
 runs an application in windows of its own, does when a run fails.
@@ -38,8 +38,8 @@ runs an application in windows of its own, does when a run fails.
   a new case: who adds one follows it through uwui's crates by hand and by their tests.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **So is every public structure of the core whose fields are all public,** in `uwui` and `uwui-types`: a field added breaks no program.
-  One builds it by a constructor, given what it cannot do without, or by `Default`, then by methods named as the fields, as an
-  `Element`'s; the fields stay public. What uwui alone makes, a glyph, has no constructor. clippy's `exhaustive_structs` holds the
+  One builds it by a constructor, given what it cannot do without, or by `Default`, then by methods named as the fields where it is written often, as an
+  `Element`'s, and by the fields themselves, which stay public. What uwui alone makes, a glyph, has no constructor. clippy's `exhaustive_structs` holds the
   attribute; the review, the constructor.
 - **One whose fields cannot grow stays closed,** a rectangle or the number that names a target, with
   `#[allow(clippy::exhaustive_structs, reason = "…")]`.
