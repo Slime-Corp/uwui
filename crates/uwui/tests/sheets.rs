@@ -279,6 +279,11 @@ fn each_wrong_value_is_refused_at_its_line() {
             "paint border_width=-3e38",
             "a length of more than 1000000 logical pixels",
         ),
+        ("layout basis=(%)3e38", "more than 1000000 `(%)`"),
+        (
+            "layout { min_size (%)-1000001 (px)2; }",
+            "more than 1000000 `(%)`",
+        ),
         ("paint border_width=#nan", "not finite"),
         ("paint border_width=\"4\"", "a length goes here, not \"4\""),
         (
