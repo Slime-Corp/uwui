@@ -168,7 +168,7 @@ impl Window {
         &self.title
     }
 
-    /// Gives the window `title`.
+    /// Gives the window `title`, of which Wayland's desktops show the first 4000 bytes at most.
     pub fn set_title(&mut self, title: impl Into<String>) {
         let title = title.into();
         if title != self.title {
