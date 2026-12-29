@@ -1414,7 +1414,11 @@ impl Ui {
                     content.width,
                     thickness,
                 );
-                primitives.push(filled(track, control.radius, control.track));
+                let track_drawn = filled(track, control.radius, control.track);
+                // Scrolled out of sight, it moves nothing: the scroll that brings it back draws it
+                // again, as its box moves.
+                let in_sight = !node.clip.is_some_and(|clip| track_drawn.hidden_by(clip));
+                primitives.push(track_drawn);
                 // Its share from a line's start; without one, a third of the track that crosses it
                 // every second and a half of the host's clock, read at its target's frame's time,
                 // drawn again each frame while it shows, or still in its middle for less motion.
@@ -1422,7 +1426,9 @@ impl Ui {
                 // precision however long the machine has run.
                 let (from, length) = match share {
                     Some(share) => (0.0, share.clamp(0.0, 1.0)),
-                    None if self.preferences.reduced_motion || !self.shown(id) => (0.35, 0.3),
+                    None if self.preferences.reduced_motion || !in_sight || !self.shown(id) => {
+                        (0.35, 0.3)
+                    }
                     None => {
                         let at = self.frame_time(self.target_of(id).unwrap_or(TargetId::MAIN));
                         let turn = (at.as_nanos() % SPIN_PERIOD) as f32 / SPIN_PERIOD as f32;
