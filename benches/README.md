@@ -58,9 +58,12 @@ or a release build: elements, items, allocations and their bytes
   fails, and so does a ratio above its target.
 - `--write-counters` writes the counters of the benchmarks run into `counters.txt`, keeping the
   others'. A change that changes a counter on purpose writes them in the same commit, and says why.
-- The benchmarks of the tree count a frame standing still: its elements, those its walks visited
-  (`uwui::tree::FrameStats::visited`), the items of its display list, and the allocations of the
-  thread that measures and their bytes, which the program's allocator counts for each thread.
+- The benchmarks of the tree count a frame standing still: its elements, the items of its display
+  list, and the allocations of the thread that measures and their bytes, which the program's
+  allocator counts for each thread.
+- They count the elements that each walk of a frame visited (`uwui::tree::Visits`), standing still,
+  after one value changed, after a scroll and after the pointer moved: layout, places, drawing,
+  gathering and the search under the pointer.
 - Bytes follow the size of the types of uwui's dependencies too, which a feature that another crate
   of the build turns on may change: the counters are those of `cargo run -p uwui-benches`, which
   builds uwui with what it asks for alone.

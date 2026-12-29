@@ -12,6 +12,7 @@ use crate::input::{
 
 use super::field::DRAG_THRESHOLD;
 use super::meaning::Mark;
+use super::search::Searched;
 use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui};
 use crate::DocumentErrors;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
@@ -69,6 +70,8 @@ pub(super) struct Interaction {
     bindings: Vec<Binding>,
     /// The platform whose ways the keys follow.
     pub(super) platform: Platform,
+    /// What the searches of the element at a point visited.
+    pub(super) searched: Searched,
 }
 
 /// The input of a target that has none yet, which every reader of one sees.
@@ -1832,21 +1835,6 @@ impl Ui {
         None
     }
 
-    /// The deepest element below `id`, itself included, drawn at `x` and `y`.
-    pub(super) fn hit(&self, id: ElementId, x: f32, y: f32) -> Option<ElementId> {
-        let node = self.node(id)?;
-        if node.style.layout.display == Display::None {
-            return None;
-        }
-        // Children drawn later lie on top.
-        for &child in node.children.iter().rev() {
-            if let Some(hit) = self.hit(child, x, y) {
-                return Some(hit);
-            }
-        }
-        holds(node, x, y).then_some(id)
-    }
-
     /// Whether a press or the wheel where the pointer is reaches the interface, which a game then
     /// leaves: a modal root is open, or the pointer lies on what the interface draws
     /// ([`Ui::draws_at`]).
@@ -2478,11 +2466,6 @@ fn alive(slots: &[super::Slot], id: ElementId) -> bool {
     slots
         .get(id.index as usize)
         .is_some_and(|slot| slot.generation == id.generation && slot.node.is_some())
-}
-
-/// Whether `node`'s box holds `x` and `y`, in pixels of the screen, its clip holding them too.
-fn holds(node: &Node, x: f32, y: f32) -> bool {
-    inside(node.rect, x, y) && node.clip.is_none_or(|clip| inside(clip, x, y))
 }
 
 /// Whether `rect` holds `x` and `y`.

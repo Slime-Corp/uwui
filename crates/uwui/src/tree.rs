@@ -63,10 +63,12 @@ mod reads_tests;
 mod roles_tests;
 mod root;
 mod scroll_bar;
+mod search;
 mod size;
 pub(crate) use size::RootBox;
 mod state;
 mod tooltip;
+mod visits;
 
 pub use choice::ChoiceOption;
 pub use field::MASK;
@@ -85,6 +87,7 @@ pub use person::PERSON_ROOT_DELAY;
 pub use root::{LayoutDirection, RootSettings};
 pub use state::ElementState;
 pub use tooltip::Tooltip;
+pub use visits::Visits;
 
 /// An element of a [`Ui`]: the place it holds in the tree's arena, and the generation of that
 /// place, so that the id of an element removed names no other that takes its place.
@@ -1148,11 +1151,8 @@ pub struct FrameStats {
     pub painted: usize,
     /// The elements in the tree, of every target.
     pub elements: usize,
-    /// The elements that the frame's walks reached: each element of the target's roots, to find
-    /// what to draw again, and each one shown, to gather its display list, even when nothing
-    /// changed. What a frame costs grows with it; an element hidden is reached, what it holds is
-    /// not.
-    pub visited: usize,
+    /// The elements that each of the frame's walks reached.
+    pub visits: Visits,
     /// Whether, on the target, a transition goes on after this frame, the pointer rests where a
     /// tooltip will show or a submenu open, a bar of progress without a share moves, or, on
     /// [`TargetId::MAIN`], a notification waits for its time to end: a program that draws only
@@ -2105,10 +2105,9 @@ impl Ui {
                 .node(root)
                 .is_some_and(|node| node.drawn_on == t && node.changed.layout)
             {
-                layout::lay_out(self, root);
+                lists.extend(layout::lay_out(self, root, &mut stats.visits));
                 stats.layouts += 1;
                 laid_out.push(root);
-                lists.extend(self.lists(root));
             }
         }
         for list in std::mem::take(&mut self.relaid) {
@@ -2120,7 +2119,7 @@ impl Ui {
                         .root_of(list)
                         .is_some_and(|root| !laid_out.contains(&root)) =>
                 {
-                    lists.extend(layout::lay_out_list(self, list));
+                    lists.extend(layout::lay_out_list(self, list, &mut stats.visits));
                     stats.lists += 1;
                 }
                 _ => {}
@@ -2129,7 +2128,7 @@ impl Ui {
         for id in std::mem::take(&mut self.scrolled) {
             match self.target_of(id) {
                 Some(on) if on == t => {
-                    layout::place_below(self, id);
+                    layout::place_below(self, id, &mut stats.visits);
                     lists.push(id);
                 }
                 Some(_) => self.scrolled.push(id),
@@ -2137,7 +2136,7 @@ impl Ui {
             }
         }
         // A layer follows its anchor, which a layout or a scroll may have moved.
-        let followed = self.follow_anchors(t);
+        let followed = self.follow_anchors(t, &mut stats.visits);
         stats.layouts += followed.len();
         lists.extend(followed);
         if stats.layouts + stats.lists > 0 || !lists.is_empty() {
@@ -2153,12 +2152,13 @@ impl Ui {
             if self.root_target(root) == t {
                 let (painted, visited) = paint::paint(self, root);
                 stats.painted += painted;
-                stats.visited += visited;
+                stats.visits.drawing += visited;
             }
         }
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
-        stats.visited += self.gather(t, false, &mut list);
+        stats.visits.gathering = self.gather(t, false, &mut list);
+        stats.visits.pointer = self.interaction.searched.take();
         self.drew(t);
         if let_go {
             self.changed_on(t);
@@ -2760,22 +2760,6 @@ impl Ui {
         } else {
             0.0
         })
-    }
-
-    /// The lists below `id`, itself included.
-    pub(crate) fn lists(&self, id: ElementId) -> Vec<ElementId> {
-        let mut lists = Vec::new();
-        let mut stack = vec![id];
-        while let Some(at) = stack.pop() {
-            let Some(node) = self.node(at) else {
-                continue;
-            };
-            if matches!(node.element.kind, Kind::List { .. }) {
-                lists.push(at);
-            }
-            stack.extend(node.children.iter().copied());
-        }
-        lists
     }
 
     /// The rows that the list `id` shows, from its box when last laid out and its scroll.
