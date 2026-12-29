@@ -8,7 +8,7 @@ Agents write most programs on uwui. What uwui does so that they write them right
 
 It comes from the start of [Stage 1](stages.md), before Pluto is written, not at [the public launch](public.md) alone, once the API is frozen (owner).
 
-- **What compiles and stays silent is closed before the contract settles:** refused by the compiler, else told with the file, the line and the fix, and a test without a window fails on it. An agent believes what says nothing.
+- **What compiles and stays silent is closed before the contract settles:** refused by the compiler, else told with the file, the line and the fix, and a test without a window fails on it. Where nothing is said, an agent believes that all is well.
   The obvious way to silence an error is its fix.
 - **A program is tested without a window:** act by role and name, read the tree as text, assert. One command gives the errors, the tree and an image.
 - **The errors have one form,** in the tests and to agents. Tests hold the text of the likeliest ones.

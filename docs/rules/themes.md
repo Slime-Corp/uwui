@@ -71,7 +71,7 @@ All of it comes with [uwui's Stage 1](stages.md), but for the catalogue, and for
   It holds values for light, dark and high contrast; the densities apply over any look. It is built in code, or read
   from texts that the host gives, a game's or a mod's. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md),
   [ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
-- **uwui's own is sober:** light, dark and of high contrast, in three densities, compact, comfortable, and couch for a
+- **uwui's own is sober:** light, dark and of high contrast, in three densities, compact, comfortable, and, later, couch for a
   screen across the room. It is a program's start, enough for a small tool, and what CI checks contrasts, states and
   sizes of text on. It imitates no system's look; its fonts are Geist and Geist Mono, its icons Lucide's, those used
   alone embedded; it has no sounds. ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),

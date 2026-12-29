@@ -351,7 +351,8 @@ Put off by the owner on 2026-12-29, since Pluto starts without them. Each is a m
 - **Rust's code reloaded** while the program runs, by [`uwui dev`](rules/reload.md), on Windows and in the engine's host too.
 - **The kit of images**: every component in each state, density and direction, at 200 % too, compared in CI.
 - **Fuzzing guided by coverage** in CI, KDL first; one crate that writes files safely.
-- **What the desktop host lacks**: a scale for each display on X11, a second seat, the cost of many windows, the middle button's paste, a program that draws while covered.
+- **What the desktop host lacks**: a scale for each display on X11, a second seat, the cost of many windows, the middle button's paste, a program that draws while covered;
+  on Windows, the battery saver's state read, and a restart after an update.
 - **With the first program that needs them**: the density for a couch, forced colours.
 - **Before the engine's editor**: the colour picker, and the units and calculations of the field of numbers, taken out at 1.15.
 - **As Stage 2 opens**: paths, a mask and a blur timed on the high tier and on the Steam Deck, from which its budgets are set.

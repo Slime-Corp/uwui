@@ -74,7 +74,7 @@ sets a signal, and a dialog opens a frame later. Until then the rules above hold
 - **A widget says itself that a text is not committed.** One that takes characters and says nothing keeps agents out for a few seconds
   after each. Until then only fields do.
 - **By name, an agent runs nothing while the person types, unless the action's declaration says that it may** (owner), a word of its own beside
-  `for_agents`: a save says it, what archives or closes does not. The two words `in_the_window` and this one on one action are refused.
+  `for_agents`, which 1.16 names: a save says it, what archives or closes does not. An action that has this word and `in_the_window` is refused.
   Refused: every action open to agents, as today, where one could close what the person is writing; and none at all, where even a save waits.
 - **For these actions, typing ends a few seconds after the last key** (owner), five at first, to be tried: half a sentence left in a message
   would else keep agents out all night. The text not committed stays protected after it: no agent changes it nor takes its field away.

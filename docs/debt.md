@@ -2,7 +2,8 @@
 
 This file holds uwui's known debt that is still open.
 Each item says what is missing or wrong, why it stayed, and where it is followed, when it is: a milestone, a stage or a decision.
-A milestone to come, a file of its own in `plan/`, names the items that it settles by their bold titles; an item leaves this file once settled.
+A milestone to come, a file of its own in `plan/`, names the items that it settles by their bold titles; an item leaves this file once settled, but for the
+parts that it says are followed elsewhere, which stay.
 What the code does by choice, and its documentation says, is not debt.
 
 Until 2026-12-28 this file was a part of [SlimeEngine's](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/debt.md), where uwui was written: the milestones done that it names, M6d.7c or M6d.9a1, are that repository's, and an item that
