@@ -31,6 +31,7 @@ pub enum Reading {
 
 /// A layout read from its document.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Read {
     /// The layout as the document writes it, not yet normalized: a [`Dock`](super::Dock)
     /// normalizes the layout it shows, and [`Layout::fit`] does.

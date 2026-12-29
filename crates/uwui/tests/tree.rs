@@ -22,10 +22,7 @@ fn ui() -> Ui {
 
 /// A root on the main target, laid out in `direction`.
 fn root(direction: LayoutDirection) -> RootSettings {
-    RootSettings {
-        direction,
-        ..RootSettings::on(TargetId::MAIN)
-    }
+    RootSettings::on(TargetId::MAIN).direction(direction)
 }
 
 /// Gives `ui`'s main target `width` by `height` logical pixels at `scale`.
@@ -55,10 +52,7 @@ fn text_look(s: StyleBuilder) -> StyleBuilder {
 
 /// The test font, as the text of a style holds it.
 fn test_font() -> TextStyle {
-    TextStyle {
-        fonts: vec!["Noto Sans".to_owned()],
-        ..TextStyle::default()
-    }
+    TextStyle::new(vec!["Noto Sans".to_owned()], 14.0)
 }
 
 #[test]
@@ -81,10 +75,7 @@ fn a_flexbox_row_is_laid_out_and_mirrored_from_right_to_left() {
     ]) {
         let pixels = [400.0 * scale, 300.0 * scale].map(|side| side as u32);
         ui.set_target_size(target, TargetSize::new(pixels, scale).expect("a size"));
-        let settings = RootSettings {
-            target,
-            ..root(direction)
-        };
+        let settings = RootSettings::on(target).direction(direction);
         let root = ui.add_root("main", settings, style);
         let mut ids = Vec::new();
         ui.build(root, 0, |children| {
@@ -249,10 +240,7 @@ fn a_panel_built_again_keeps_its_elements_and_their_states_by_their_keys() {
         cancel = Some(children.add("cancel", button("Cancel"), |_| {}));
     });
     let (ok, cancel) = (ok.unwrap(), cancel.unwrap());
-    let hovered = ElementState {
-        hovered: true,
-        ..ElementState::default()
-    };
+    let hovered = ElementState::default().hovered(true);
     ui.set_state(cancel, hovered);
     let mut help = None;
     let mut kept = None;
@@ -362,13 +350,7 @@ fn a_frame_where_nothing_changed_lays_out_and_draws_nothing() {
     assert_eq!((stats.layouts, stats.painted), (0, 1));
     // A state: its style made again, the same without rules that select by states, so nothing
     // drawn again.
-    ui.set_state(
-        ids[2],
-        ElementState {
-            pressed: true,
-            ..ElementState::default()
-        },
-    );
+    ui.set_state(ids[2], ElementState::default().pressed(true));
     let (_, stats) = ui.frame(TargetId::MAIN);
     assert_eq!((stats.styled, stats.layouts, stats.painted), (1, 0, 0));
     // A text: laid out again, and drawn again where it moved.
@@ -502,12 +484,7 @@ fn what_a_box_that_scrolls_hides_whole_is_not_in_the_display_list() {
     let mut ui = ui();
     give_size(&mut ui, 200.0, 100.0, 1.0);
     let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
-    let cast = Shadow {
-        color: Color::BLACK,
-        offset: [0.0, 12.0],
-        blur: 0.0,
-        ..Shadow::default()
-    };
+    let cast = Shadow::new(Color::BLACK, [0.0, 12.0], 0.0);
     let mut scroll = None;
     ui.build(root, 0, |children| {
         let area =
@@ -577,12 +554,14 @@ fn the_display_list_draws_each_element_before_its_children_as_its_state_and_dire
             .radius_top_end(2.0)
             .radius_bottom_end(3.0)
             .radius_bottom_start(4.0)
-            .shadow(Some(Shadow {
-                color: Color::linear(0.0, 0.0, 0.0).with_alpha(0.5),
-                offset: [3.0, 5.0],
-                blur: 4.0,
-                spread: 1.0,
-            }))
+            .shadow(Some(
+                Shadow::new(
+                    Color::linear(0.0, 0.0, 0.0).with_alpha(0.5),
+                    [3.0, 5.0],
+                    4.0,
+                )
+                .spread(1.0),
+            ))
     };
     let sheet = StyleSheet::from_text(
         "buttons.style",
@@ -609,13 +588,7 @@ fn the_display_list_draws_each_element_before_its_children_as_its_state_and_dire
                 children.add("hidden", hidden, |_| {});
             });
         });
-        ui.set_state(
-            button.unwrap(),
-            ElementState {
-                hovered: true,
-                ..ElementState::default()
-            },
-        );
+        ui.set_state(button.unwrap(), ElementState::default().hovered(true));
         drawn.push(button.unwrap());
     }
     let (display, _) = ui.frame(TargetId::MAIN);
@@ -842,13 +815,7 @@ fn a_root_turned_to_the_other_direction_draws_every_element_again_mirrored() {
         children.add("bar", bar, |_| {});
     });
     ui.frame(TargetId::MAIN);
-    ui.set_root(
-        root,
-        RootSettings {
-            direction: LayoutDirection::RightToLeft,
-            ..settings
-        },
-    );
+    ui.set_root(root, settings.direction(LayoutDirection::RightToLeft));
     let (list, stats) = ui.frame(TargetId::MAIN);
     assert_eq!((stats.layouts, stats.painted), (1, 2));
     let Primitive::Box(bar) = &list.items()[0].primitive else {

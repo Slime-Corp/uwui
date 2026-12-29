@@ -319,16 +319,19 @@ pub struct StyleBuilder<S = Base> {
 
 /// An own style's base: what holds in every state.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Base;
 
 /// An own style's state that may lay out: focused, its focus shown, checked, expanded, selected,
 /// disabled.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct State;
 
 /// An own style's state of the pointer, hovered or pressed, which does not change the element's
 /// box (`docs/adr/0222-what-a-theme-is.md`).
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct PointerState;
 
 /// Where a [`StyleBuilder`] may set the fields that lay out: its base and the states that are not

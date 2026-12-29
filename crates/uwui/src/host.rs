@@ -64,6 +64,7 @@ use crate::window::{Edge, Margins, Tiled};
 
 /// A target of roots, named by the host: a window, a region of its image, a texture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs, reason = "a number, and nothing else")]
 pub struct TargetId(pub u32);
 
 impl TargetId {
@@ -145,6 +146,7 @@ impl TargetSize {
 /// An input event that the host gives ([`Ui::event`](crate::tree::Ui::event)): where it came, when,
 /// and what it is.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Event<'a> {
     /// The target that it came to.
     pub target: TargetId,
@@ -403,6 +405,7 @@ pub struct ReadId(pub(crate) u64);
 
 /// What the host asks of the text around the caret ([`Ui::text_around`](crate::tree::Ui::text_around)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct TextQuery {
     /// How many units before the selection, and the composition when the query counts it, at most.
     pub before: usize,
@@ -415,11 +418,32 @@ pub struct TextQuery {
     pub composition: bool,
 }
 
+impl TextQuery {
+    /// `before` units before the selection and `after` after it, at most, counted in `unit`, the
+    /// text that an input method composes left out.
+    pub fn new(before: usize, after: usize, unit: TextUnit) -> Self {
+        Self {
+            before,
+            after,
+            unit,
+            composition: false,
+        }
+    }
+
+    /// The query, the text that an input method composes counted as part of the text.
+    #[must_use]
+    pub fn composition(mut self) -> Self {
+        self.composition = true;
+        self
+    }
+}
+
 /// The text around the caret of the field that holds the focus
 /// ([`Ui::text_around`](crate::tree::Ui::text_around)): an excerpt, where it starts in the field's
 /// whole text, and the selection and the composition within the excerpt, as Wayland and Android
 /// count them; each place in the query's unit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextAround {
     /// The text before the selection, up to the count asked, never cutting a character; the
     /// selection and the composition that the query counts, whole, which the host cuts where its
@@ -440,6 +464,7 @@ pub struct TextAround {
 /// The box of the first line of a range of a field's text
 /// ([`Ui::range_box`](crate::tree::Ui::range_box)).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct RangeBox {
     /// The box, in the target's physical pixels; a caret's, one pixel wide, for an empty range.
     pub rect: Rect,

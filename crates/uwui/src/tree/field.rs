@@ -13,7 +13,7 @@ use std::sync::Arc;
 use crate::input::{CursorShape, Ime, Key, KeyEvent, NamedKey};
 use parley::{Affinity as ParleyAffinity, Cursor, Layout, Selection};
 
-use super::meaning::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
+use super::field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 use super::{ElementId, Kind, Ui};
 use crate::action::{ActionKind, FieldValue};
 use crate::host::{TargetId, TextInput, TextUnit};

@@ -233,12 +233,7 @@ fn docked_in(direction: LayoutDirection, layout: Layout) -> (Ui, Dock, ElementId
         TargetId::MAIN,
         TargetSize::new([800, 600], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN).direction(direction);
     let root = ui.add_root("main", settings, |s| s);
     let mut slot = None;
     ui.build(root, 0, |children| {
@@ -264,13 +259,11 @@ fn named(ui: &mut Ui, key: NamedKey, shift: bool) {
     let mut modifiers = uwui::input::Modifiers::default();
     modifiers.shift = shift;
     ui.modifiers(modifiers);
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(key),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(key),
+        ButtonState::Pressed,
+    ));
     ui.modifiers(uwui::input::Modifiers::default());
 }
 
@@ -356,11 +349,11 @@ fn a_dock_s_borders_and_tabs_change_its_layout() {
         .id;
     assert_eq!(dock.panel_of(console), Some("console"));
     dock.take_changed();
-    ui.act(Action {
-        element: Some(console),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    });
+    ui.act(Action::new(
+        Some(console),
+        ActionKind::Press,
+        Origin::Person,
+    ));
     frame(&mut ui, &mut dock, slot);
     assert!(dock.slot("console").is_some() && dock.slot("history").is_none());
     assert!(dock.take_changed());
@@ -451,11 +444,7 @@ fn a_splitter_follows_the_pointer_from_right_to_left_and_up_and_down() {
     );
     let mut actions: Vec<Action> = kinds
         .into_iter()
-        .map(|kind| Action {
-            element: Some(splitter),
-            kind,
-            origin: Origin::Person,
-        })
+        .map(|kind| Action::new(Some(splitter), kind, Origin::Person))
         .collect();
     dock.act(&mut actions);
     assert!(actions.is_empty(), "taken");
@@ -466,11 +455,7 @@ fn a_splitter_follows_the_pointer_from_right_to_left_and_up_and_down() {
     let (mut ui, mut dock, slot, splitter) = halves(LayoutDirection::LeftToRight, false);
     let mut actions: Vec<Action> = drag(&mut ui, splitter, [400.0, 150.0])
         .into_iter()
-        .map(|kind| Action {
-            element: Some(splitter),
-            kind,
-            origin: Origin::Person,
-        })
+        .map(|kind| Action::new(Some(splitter), kind, Origin::Person))
         .collect();
     dock.act(&mut actions);
     frame(&mut ui, &mut dock, slot);
@@ -682,22 +667,10 @@ fn a_layout_fits_the_program_s_panels() {
 fn a_layout_mends_its_floating_panels_and_its_closed_ones() {
     let mut layout = editor();
     layout.floating = vec![
-        uwui::dock::Floating {
-            panel: "map".to_owned(),
-            origin: [f32::NAN, 40.0],
-            size: [10.0, 500.0],
-        },
-        uwui::dock::Floating {
-            panel: "notes".to_owned(),
-            origin: [5.0, 5.0],
-            size: [f32::INFINITY, 300.0],
-        },
+        uwui::dock::Floating::new("map", [f32::NAN, 40.0], [10.0, 500.0]),
+        uwui::dock::Floating::new("notes", [5.0, 5.0], [f32::INFINITY, 300.0]),
         // Docked already: it stays docked.
-        uwui::dock::Floating {
-            panel: "history".to_owned(),
-            origin: [5.0, 5.0],
-            size: [200.0, 200.0],
-        },
+        uwui::dock::Floating::new("history", [5.0, 5.0], [200.0, 200.0]),
     ];
     layout.closed = vec!["notes".to_owned(), "notes".to_owned(), "nothing".to_owned()];
     layout.normalize();
@@ -1095,14 +1068,14 @@ fn a_floating_panel_opens_no_larger_than_the_window_and_an_agent_places_it() {
     assert_eq!(root.flatten().as_deref(), Some("floating history"));
     let layer = ui.element_by_path("floating history").expect("its layer");
     for size in [[0.0, 100.0], [f32::NAN, 100.0]] {
-        ui.act(Action {
-            element: Some(layer),
-            kind: ActionKind::Placed {
+        ui.act(Action::new(
+            Some(layer),
+            ActionKind::Placed {
                 origin: [20.0, 20.0],
                 size,
             },
-            origin: Origin::Agent(1),
-        });
+            Origin::Agent(1),
+        ));
     }
     frame(&mut ui, &mut dock, slot);
     assert_eq!(
@@ -1110,14 +1083,14 @@ fn a_floating_panel_opens_no_larger_than_the_window_and_an_agent_places_it() {
         [3000.0, 2000.0],
         "nothing taken"
     );
-    ui.act(Action {
-        element: Some(layer),
-        kind: ActionKind::Placed {
+    ui.act(Action::new(
+        Some(layer),
+        ActionKind::Placed {
             origin: [20.0, 30.0],
             size: [300.0, 200.0],
         },
-        origin: Origin::Agent(1),
-    });
+        Origin::Agent(1),
+    ));
     frame(&mut ui, &mut dock, slot);
     assert!(dock.take_changed());
     assert_eq!(dock.layout().floating[0].origin, [20.0, 30.0]);
@@ -1317,19 +1290,12 @@ fn a_layout_whose_splits_lie_deeper_than_a_document_is_read_is_not_written() {
             node = Node::Split {
                 side_by_side: level % 2 == 0,
                 children: vec![
-                    uwui::dock::Share { share: 0.5, node },
-                    uwui::dock::Share {
-                        share: 0.5,
-                        node: Node::tabs(&[&format!("panel {level}")]),
-                    },
+                    uwui::dock::Share::new(0.5, node),
+                    uwui::dock::Share::new(0.5, Node::tabs(&[&format!("panel {level}")])),
                 ],
             };
         }
-        Layout {
-            root: node,
-            floating: Vec::new(),
-            closed: Vec::new(),
-        }
+        unnormalized(node, Vec::new(), Vec::new())
     };
     let deepest = nested(31);
     let (_, read) = written_and_read(&deepest, None);
@@ -1436,27 +1402,34 @@ fn random_node(numbers: &mut Numbers, depth: usize) -> Node {
     Node::Split {
         side_by_side: numbers.below(2) == 0,
         children: (0..numbers.below(5))
-            .map(|_| dock::Share {
-                share: random_float(numbers),
-                node: random_node(numbers, depth - 1),
-            })
+            .map(|_| dock::Share::new(random_float(numbers), random_node(numbers, depth - 1)))
             .collect(),
     }
 }
 
 /// A random layout, as a program may hold it before it normalizes it.
 fn random_layout(numbers: &mut Numbers) -> Layout {
-    Layout {
-        root: random_node(numbers, 6),
-        floating: (0..numbers.below(4))
-            .map(|_| dock::Floating {
-                panel: random_key(numbers),
-                origin: [random_float(numbers), random_float(numbers)],
-                size: [random_float(numbers), random_float(numbers)],
-            })
-            .collect(),
-        closed: (0..numbers.below(4)).map(|_| random_key(numbers)).collect(),
-    }
+    let root = random_node(numbers, 6);
+    let floating = (0..numbers.below(4))
+        .map(|_| {
+            dock::Floating::new(
+                random_key(numbers),
+                [random_float(numbers), random_float(numbers)],
+                [random_float(numbers), random_float(numbers)],
+            )
+        })
+        .collect();
+    let closed = (0..numbers.below(4)).map(|_| random_key(numbers)).collect();
+    unnormalized(root, floating, closed)
+}
+
+/// A layout that holds what is given as it is, which [`Layout::new`] would normalize.
+fn unnormalized(root: Node, floating: Vec<dock::Floating>, closed: Vec<String>) -> Layout {
+    let mut layout = Layout::new(Node::tabs(&["any"]));
+    layout.root = root;
+    layout.floating = floating;
+    layout.closed = closed;
+    layout
 }
 
 /// Random layouts, not normalized, of hostile keys and any float, written and read back strictly

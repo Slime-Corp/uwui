@@ -1,8 +1,8 @@
-# Errors, open enumerations, panics and crash reports
+# Errors, open types, panics and crash reports
 
 Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui-desktop/src/crash.rs`, `crates/uwui-types`
 
-How uwui's crates tell what went wrong, how their public enumerations stay open, and what `uwui-desktop`, the *host* that
+How uwui's crates tell what went wrong, how their public types stay open, and what `uwui-desktop`, the *host* that
 runs an application in windows of its own, does when a run fails.
 
 ## Errors, assertions and the log
@@ -25,7 +25,7 @@ runs an application in windows of its own, does when a run fails.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md),
   [ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
 
-## Open enumerations
+## Open enumerations and structures
 
 - **Every public enumeration is `#[non_exhaustive]`,** errors included: after uwui's 1.0, a case added to a closed one would
   break every program that matches it. Each crate turns on `#![warn(clippy::exhaustive_enums)]`, which `scripts/check.sh`
@@ -37,6 +37,12 @@ runs an application in windows of its own, does when a run fails.
   read, a refusal that says so. This holds for programs, for uwui's own crates and for the engine. No compiler tells them of
   a new case: who adds one follows it through uwui's crates by hand and by their tests.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
+- **So is every public structure of the core whose fields are all public,** in `uwui` and `uwui-types`: a field added breaks no program.
+  One builds it by a constructor, given what it cannot do without, or by `Default`, then by methods named as the fields, as an
+  `Element`'s; the fields stay public. What uwui alone makes, a glyph, has no constructor. clippy's `exhaustive_structs` holds the
+  attribute; the review, the constructor.
+- **One whose fields cannot grow stays closed,** a rectangle or the number that names a target, with
+  `#[allow(clippy::exhaustive_structs, reason = "…")]`.
 
 ## What ends an application's run
 

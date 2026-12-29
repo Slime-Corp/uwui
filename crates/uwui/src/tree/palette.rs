@@ -232,11 +232,7 @@ impl Ui {
     /// root to open it over.
     fn own_layer(&mut self, t: TargetId, key: &str) -> Option<ElementId> {
         let place = self.own_place(t)?;
-        let layer = Layer {
-            place,
-            modal: false,
-            dismiss: true,
-        };
+        let layer = Layer::new(place).dismiss();
         Some(self.add_quiet_layer(key, layer, |s| s))
     }
 

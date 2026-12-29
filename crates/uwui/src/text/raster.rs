@@ -96,6 +96,7 @@ impl GlyphKey {
 /// A glyph's image: its pixels, and where they go from the glyph's origin on its baseline, the
 /// pixel that [`PlacedGlyph`](super::PlacedGlyph) gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct GlyphImage {
     /// The columns from the origin to the image's left edge, negative to its left.
     pub left: i32,
@@ -123,6 +124,7 @@ pub enum GlyphPixels {
 /// font whose bytes are damaged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the glyph's image is larger than what holds it")]
+#[non_exhaustive]
 pub struct GlyphTooLarge;
 
 /// Rasterizes glyphs into images, without hinting: their outlines filled with antialiasing, or

@@ -39,12 +39,7 @@ fn interface(direction: LayoutDirection, element: Element) -> (Ui, ElementId, El
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN).direction(direction);
     let root = ui.add_root("main", settings, |s| s);
     let mut id = None;
     ui.build(root, 0, |children| {
@@ -56,13 +51,7 @@ fn interface(direction: LayoutDirection, element: Element) -> (Ui, ElementId, El
 
 /// A press of a named key.
 fn named(key: NamedKey) -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(key),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(KeyCode::Unidentified, Key::Named(key), ButtonState::Pressed)
 }
 
 /// The values that the queued actions changed and committed, as text.
@@ -121,11 +110,11 @@ fn a_check_box_toggles_by_the_pointer_the_keys_and_an_agent() {
     ui.key(&named(NamedKey::Space));
     assert_eq!(values(&mut ui), ["changed false", "committed false"]);
     // An agent's press.
-    ui.act(Action {
-        element: Some(check),
-        kind: ActionKind::Press,
-        origin: Origin::Agent(1),
-    });
+    ui.act(Action::new(
+        Some(check),
+        ActionKind::Press,
+        Origin::Agent(1),
+    ));
     assert_eq!(values(&mut ui), ["changed true", "committed true"]);
     // A press let go away from it toggles nothing.
     ui.pointer_moved(5.0, 10.0);
@@ -346,12 +335,7 @@ fn section(open: bool) -> (Ui, ElementId, ElementId, ElementId) {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let (mut folding, mut button) = (None, None);
     ui.build(root, 0, |children| {
@@ -462,12 +446,7 @@ fn a_tab_chosen_by_the_pointer_or_the_keys_shows_its_panel() {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let bar = build_tabs(&mut ui, root, 0, 0);
     let tabs = ui.children(bar).to_vec();
@@ -499,11 +478,11 @@ fn a_tab_chosen_by_the_pointer_or_the_keys_shows_its_panel() {
     assert_eq!(shown(&ui), "Audio");
     // An agent's press chooses a tab as a person's does; a choice tells the program nothing.
     ui.take_actions();
-    ui.act(Action {
-        element: Some(tabs[1]),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    });
+    ui.act(Action::new(
+        Some(tabs[1]),
+        ActionKind::Press,
+        Origin::Person,
+    ));
     assert_eq!(ui.chosen(bar), Some(1));
     assert!(ui.take_actions().is_empty());
 }
@@ -515,12 +494,7 @@ fn a_split_shares_its_length_and_its_handle_is_dragged_and_moved_by_the_keys() {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
         children.add(
@@ -578,12 +552,7 @@ fn a_box_whose_content_does_not_fit_shows_a_scroll_bar_that_scrolls_it() {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let mut scroll = None;
     ui.build(root, 0, |children| {
@@ -694,12 +663,7 @@ fn a_third_child_of_two_panels_is_neither_drawn_nor_reached() {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
         children.add(

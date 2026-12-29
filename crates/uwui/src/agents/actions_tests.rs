@@ -439,13 +439,14 @@ fn an_action_that_a_guarded_element_runs_is_not_run_by_its_name() {
 }
 
 fn typed(ui: &mut Ui, text: &str) {
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Character(text.into()),
-        text: Some(text.into()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(
+        &KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Character(text.into()),
+            ButtonState::Pressed,
+        )
+        .text(text.to_owned()),
+    );
 }
 
 /// The person is half-way through a field: what an agent has the program open or focus takes
@@ -605,13 +606,11 @@ fn an_agent_leaves_the_palette_that_the_person_opened() {
     ui.as_origin(agent, |ui| ui.open_palette("Another"));
     ui.frame(TargetId::MAIN);
     assert_eq!(ui.focus(), Some(field), "the person's own");
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(NamedKey::Enter),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::Enter),
+        ButtonState::Pressed,
+    ));
     let ran: Vec<_> = ui
         .take_actions()
         .into_iter()

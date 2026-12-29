@@ -15,7 +15,7 @@ use uwui::shortcuts::Platform;
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::EventTime;
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 use uwui::window::PointKind;
 
 const MAIN: TargetId = TargetId::MAIN;
@@ -51,12 +51,7 @@ fn fields(texts: &[&str]) -> (Ui, Vec<ElementId>) {
         TargetId::MAIN,
         TargetSize::new([800, 600], 2.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();
     ui.build(root, 0, |children| {
@@ -86,18 +81,31 @@ fn commit(ui: &mut Ui, text: &str) -> Answer {
 
 /// Asks up to `before` and `after` units around the caret, in `unit`, the composition included.
 fn around(ui: &mut Ui, before: usize, after: usize, unit: TextUnit) -> Option<TextAround> {
-    let query = TextQuery {
-        before,
-        after,
-        unit,
-        composition: true,
-    };
+    let query = TextQuery::new(before, after, unit).composition();
     ui.text_around(MAIN, query)
+}
+
+/// The answer that gives `text`, which starts at `start` of the field's, the selection from `anchor`
+/// to `focus` and the `composition` in it.
+fn excerpt(
+    text: &str,
+    start: usize,
+    anchor: usize,
+    focus: usize,
+    composition: Option<std::ops::Range<usize>>,
+) -> TextAround {
+    let mut around = TextAround::default();
+    around.text = text.to_owned();
+    around.start = start;
+    around.anchor = anchor;
+    around.focus = focus;
+    around.composition = composition;
+    around
 }
 
 /// The box of `range` of the focused field, asked in `unit`, which must lie on one line.
 fn one_box(ui: &mut Ui, range: std::ops::Range<usize>, unit: TextUnit) -> Rect {
-    let RangeBox { rect, end } = ui
+    let RangeBox { rect, end, .. } = ui
         .range_box(MAIN, range.clone(), unit)
         .expect("a field holds the focus");
     assert_eq!(end, range.end, "{range:?} in {unit:?}: on one line");
@@ -130,13 +138,7 @@ fn an_input_method_asks_around_the_caret_right_after_its_commit_without_a_frame(
         ] {
             assert_eq!(
                 around(&mut ui, 100, 100, unit),
-                Some(TextAround {
-                    text: format!("ab{committed}"),
-                    start: 0,
-                    anchor: caret,
-                    focus: caret,
-                    composition: None,
-                }),
+                Some(excerpt(&format!("ab{committed}"), 0, caret, caret, None)),
                 "{committed} in {unit:?}"
             );
         }
@@ -188,13 +190,7 @@ fn the_selection_is_given_whole_with_its_anchor_and_its_focus() {
     assert!(ui.select_text(ids[0], 7, 4));
     assert_eq!(
         around(&mut ui, 1, 1, TextUnit::Utf8),
-        Some(TextAround {
-            text: " two ".to_owned(),
-            start: 3,
-            anchor: 4,
-            focus: 1,
-            composition: None,
-        })
+        Some(excerpt(" two ", 3, 4, 1, None))
     );
 }
 
@@ -210,30 +206,13 @@ fn an_input_method_asks_about_a_composition_in_progress_with_it_or_without_it() 
     assert_eq!(give(&mut ui, Input::InputMethod(&preedit)), Answer::Taken);
     assert_eq!(
         around(&mut ui, 100, 100, TextUnit::Utf16),
-        Some(TextAround {
-            text: "ab日本".to_owned(),
-            start: 0,
-            anchor: 3,
-            focus: 3,
-            composition: Some(2..4),
-        })
+        Some(excerpt("ab日本", 0, 3, 3, Some(2..4)))
     );
     // Without it, as Wayland asks: the text committed, the caret where the composition began.
-    let without = TextQuery {
-        before: 100,
-        after: 100,
-        unit: TextUnit::Utf8,
-        composition: false,
-    };
+    let without = TextQuery::new(100, 100, TextUnit::Utf8);
     assert_eq!(
         ui.text_around(MAIN, without),
-        Some(TextAround {
-            text: "ab".to_owned(),
-            start: 0,
-            anchor: 2,
-            focus: 2,
-            composition: None,
-        })
+        Some(excerpt("ab", 0, 2, 2, None))
     );
     let composed = one_box(&mut ui, 2..4, TextUnit::Utf16);
     assert!(
@@ -254,12 +233,7 @@ fn a_range_over_two_lines_gives_its_first_lines_box_and_where_it_ends() {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let mut area = None;
     ui.build(root, 0, |children| {
@@ -355,12 +329,7 @@ fn a_field_given_the_focus_answers_where_it_will_show_its_text_before_the_next_f
 fn questions_about_another_target_have_no_answer() {
     let (mut ui, _) = fields(&["ab"]);
     let other = TargetId(1);
-    let query = TextQuery {
-        before: 10,
-        after: 10,
-        unit: TextUnit::Utf8,
-        composition: true,
-    };
+    let query = TextQuery::new(10, 10, TextUnit::Utf8).composition();
     assert_eq!(ui.text_around(other, query), None);
     assert_eq!(ui.range_box(other, 0..1, TextUnit::Utf8), None);
     assert_eq!(ui.character_at(other, 10.0, 10.0, TextUnit::Utf8), None);
@@ -384,13 +353,7 @@ fn the_input_method_deletes_around_the_caret_in_the_unit_it_counts() {
     let (mut ui, ids) = fields(&["a😀bc"]);
     // The caret after "a😀b": two units of UTF-16 before it, the emoji's, deleted whole.
     let left = Key::Named(NamedKey::ArrowLeft);
-    let arrow = KeyEvent {
-        physical: KeyCode::ArrowLeft,
-        logical: left,
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    };
+    let arrow = KeyEvent::new(KeyCode::ArrowLeft, left, ButtonState::Pressed);
     let _ = give(&mut ui, Input::Key(&arrow));
     let delete = |before, after, unit| Input::EditAround {
         before,
@@ -485,13 +448,12 @@ fn a_deletion_around_keeps_the_selection_and_the_composition() {
     let _ = give(&mut ui, after(3, ""));
     // One edit, which an undo gives back.
     let _ = commit(&mut ui, "日");
-    let undo = KeyEvent {
-        physical: KeyCode::KeyZ,
-        logical: Key::Character("z".to_owned()),
-        text: Some("z".to_owned()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    };
+    let undo = KeyEvent::new(
+        KeyCode::KeyZ,
+        Key::Character("z".to_owned()),
+        ButtonState::Pressed,
+    )
+    .text("z".to_owned());
     let mut held = uwui::input::Modifiers::default();
     held.control = true;
     let _ = give(&mut ui, Input::Modifiers(held));
@@ -570,13 +532,11 @@ fn cost_over(text: &str) {
     });
     // An edit whose text was never laid out, then the question: each commit types a character
     // not typed before; the Backspace after it comes back to a text that the cache holds.
-    let backspace = KeyEvent {
-        physical: KeyCode::Backspace,
-        logical: Key::Named(NamedKey::Backspace),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    };
+    let backspace = KeyEvent::new(
+        KeyCode::Backspace,
+        Key::Named(NamedKey::Backspace),
+        ButtonState::Pressed,
+    );
     let mut next = 0x4E00_u32;
     time(
         "an edit to a new text, Backspace, then range_box",
@@ -705,12 +665,7 @@ fn a_point_is_the_interfaces_under_a_button_that_draws_nothing_and_anywhere_unde
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
         // A button of no label, no fill and no border: it draws nothing, yet takes a press.
@@ -723,10 +678,7 @@ fn a_point_is_the_interfaces_under_a_button_that_draws_nothing_and_anywhere_unde
     ui.frame(TargetId::MAIN);
     assert_eq!(ui.point_kind(MAIN, 50.0, 20.0), PointKind::Interface);
     assert_eq!(ui.point_kind(MAIN, 300.0, 200.0), PointKind::Through);
-    let modal = RootSettings {
-        modal: true,
-        ..settings
-    };
+    let modal = settings.modal();
     ui.add_root("dialog", modal, |s| s);
     ui.frame(TargetId::MAIN);
     assert!(

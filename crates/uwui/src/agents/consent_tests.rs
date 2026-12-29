@@ -902,13 +902,14 @@ fn a_key_held_on_the_prompt_answers_nothing() {
     let once = prompt_button(&ui, "allow-once");
     tab_to(&mut ui, once);
     let enter = |ui: &mut Ui, repeat: bool| {
-        ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(NamedKey::Enter),
-            text: None,
-            state: ButtonState::Pressed,
-            repeat,
-        });
+        ui.key(
+            &KeyEvent::new(
+                KeyCode::Unidentified,
+                Key::Named(NamedKey::Enter),
+                ButtonState::Pressed,
+            )
+            .repeat(repeat),
+        );
     };
     enter(&mut ui, true);
     assert_eq!(answers(&mut ui, &mut prompt), [], "the key still held");
@@ -1115,13 +1116,11 @@ fn a_shortcut_reaches_the_program_while_the_mark_holds_the_focus() {
         .expect("its button");
     ui.set_focus(Some(detach));
     assert_eq!(ui.focus(), Some(detach));
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(NamedKey::F5),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::F5),
+        ButtonState::Pressed,
+    ));
     let given = ui.take_actions();
     assert_eq!(given.len(), 1, "{given:?}");
     assert!(matches!(&given[0].kind, ActionKind::Run(call) if call.name() == "save"));
@@ -1810,13 +1809,11 @@ fn chosen_at(ui: &Ui, path: &str) -> usize {
 /// The person's key `named`, through the host's input.
 fn key(ui: &mut Ui, named: NamedKey) {
     for state in [ButtonState::Pressed, ButtonState::Released] {
-        let _ = ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(named),
-            text: None,
+        let _ = ui.key(&KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Named(named),
             state,
-            repeat: false,
-        });
+        ));
     }
 }
 

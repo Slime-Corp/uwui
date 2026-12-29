@@ -10,7 +10,7 @@ use uwui::host::TargetSize;
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
-use uwui::tree::{Element, ElementId, ElementState, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, ElementState, RootSettings, Ui};
 
 /// An interface of one root of 400 × 300 logical pixels, without fonts: no element here has text.
 fn ui() -> (Ui, ElementId) {
@@ -19,12 +19,7 @@ fn ui() -> (Ui, ElementId) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     (ui, root)
 }
@@ -135,10 +130,7 @@ fn rules_select_by_kind_class_key_state_and_ancestor_in_the_order_of_their_file(
     let padding = ui.style(plain).unwrap().layout.padding;
     assert_eq!((padding.start, padding.top), (4.0, 2.0));
     // A state selects the element while it is in it.
-    let pressed = ElementState {
-        pressed: true,
-        ..ElementState::default()
-    };
+    let pressed = ElementState::default().pressed(true);
     ui.set_state(plain, pressed);
     let (_, stats) = ui.frame(TargetId::MAIN);
     assert_eq!((stats.styled, stats.painted, stats.layouts), (1, 1, 0));
@@ -519,11 +511,11 @@ fn a_shadow_is_covered_by_its_box_where_its_fill_and_its_border_are_opaque() {
                     .background(fill)
                     .border_width(1.0)
                     .border_color(border)
-                    .shadow(Some(Shadow {
-                        color: Color::linear(0.0, 0.0, 0.0).with_alpha(0.5),
-                        blur: 8.0,
-                        ..Shadow::default()
-                    }))
+                    .shadow(Some(Shadow::new(
+                        Color::linear(0.0, 0.0, 0.0).with_alpha(0.5),
+                        [0.0; 2],
+                        8.0,
+                    )))
             });
             children.add("panel", panel, |_| {});
         });

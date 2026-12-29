@@ -75,10 +75,9 @@ fn give_size(ui: &mut Ui, target: TargetId, pixels: [u32; 2]) {
 
 /// Settings of a root on the main target.
 fn settings(modal: bool) -> RootSettings {
-    RootSettings {
-        modal,
-        ..RootSettings::on(TargetId::MAIN)
-    }
+    let mut settings = RootSettings::on(TargetId::MAIN);
+    settings.modal = modal;
+    settings
 }
 
 /// Writes `width` by `height` logical pixels, which does not shrink, of the tests' fonts.
@@ -328,13 +327,12 @@ fn the_changes_hold_what_changed_and_applied_give_the_whole_tree() {
     ui.set_focus(Some(field));
     ui.frame(TargetId::MAIN);
     step(&mut ui, &mut held);
-    let typed = uwui::input::KeyEvent {
-        physical: uwui::input::KeyCode::KeyA,
-        logical: uwui::input::Key::Character("a".to_owned()),
-        text: Some("a".to_owned()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    };
+    let typed = uwui::input::KeyEvent::new(
+        uwui::input::KeyCode::KeyA,
+        uwui::input::Key::Character("a".to_owned()),
+        ButtonState::Pressed,
+    )
+    .text("a".to_owned());
     assert!(ui.key(&typed));
     ui.frame(TargetId::MAIN);
     let (changed, _) = step(&mut ui, &mut held);
@@ -916,11 +914,7 @@ fn widgets_used_change_what_they_mean_and_keep_the_tree_whole() {
         if id == slider {
             assert!(ui.set_value(slider, "0.8"));
         } else {
-            ui.act(Action {
-                element: Some(id),
-                kind: ActionKind::Press,
-                origin: Origin::Person,
-            });
+            ui.act(Action::new(Some(id), ActionKind::Press, Origin::Person));
         }
         ui.frame(TargetId::MAIN);
         let (changed, _) = step(&mut ui, &mut held);
@@ -935,11 +929,7 @@ fn widgets_used_change_what_they_mean_and_keep_the_tree_whole() {
     assert_eq!(section_node.children.len(), 1);
 
     // A tab chosen runs the builder again: the tabs' states and the new panel change.
-    ui.act(Action {
-        element: Some(light),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    });
+    ui.act(Action::new(Some(light), ActionKind::Press, Origin::Person));
     build(&mut ui);
     step(&mut ui, &mut held);
     let panels: Vec<String> = held
@@ -985,10 +975,9 @@ fn follow(
 
 /// Settings of a root on `target`.
 fn on(target: TargetId, modal: bool) -> RootSettings {
-    RootSettings {
-        target,
-        ..settings(modal)
-    }
+    let mut settings = settings(modal);
+    settings.target = target;
+    settings
 }
 
 /// The target of another window.
@@ -1306,12 +1295,13 @@ fn readers_follow_random_changes(seed: u64) {
     let mut modals: [Option<ElementId>; 2] = [None, None];
     let mut moving_on = 0;
     let mut waits = Waits::default();
-    let wanted = |role, name: &str, holding: Vec<State>, lacking: Vec<State>, presence| Condition {
-        role,
-        name: name.to_owned(),
-        holding,
-        lacking,
-        presence,
+    let wanted = |role, name: &str, holding: Vec<State>, lacking: Vec<State>, presence| {
+        let mut condition = Condition::new(presence);
+        condition.role = role;
+        condition.name = name.to_owned();
+        condition.holding = holding;
+        condition.lacking = lacking;
+        condition
     };
     let mut watches = Vec::new();
     let mut met = 0;
@@ -1378,10 +1368,7 @@ fn readers_follow_random_changes(seed: u64) {
                         [next(3) as usize],
                 );
                 if let Some(save) = save {
-                    let state = uwui::tree::ElementState {
-                        disabled: next(2) == 0,
-                        ..Default::default()
-                    };
+                    let state = uwui::tree::ElementState::default().disabled(next(2) == 0);
                     ui.set_state(save, state);
                 }
             }

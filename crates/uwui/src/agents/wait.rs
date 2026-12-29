@@ -41,6 +41,7 @@ pub enum Presence {
 /// A field that read its actions, bounds or path would need the marks that the readers for waits
 /// pass over (ADR-0312).
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Condition {
     /// The role that an element has; none for any.
     pub role: Option<Role>,
@@ -53,6 +54,19 @@ pub struct Condition {
     pub lacking: Vec<State>,
     /// Whether it waits for an element that matches, or for none.
     pub presence: Presence,
+}
+
+impl Condition {
+    /// A wait for any element, or for none, by `presence`: its other fields say which.
+    pub fn new(presence: Presence) -> Self {
+        Self {
+            role: None,
+            name: String::new(),
+            holding: Vec::new(),
+            lacking: Vec::new(),
+            presence,
+        }
+    }
 }
 
 /// A wait held by a [`Waits`], which names no other wait of the same `Waits`; another `Waits`
@@ -78,6 +92,7 @@ pub enum Waited {
 
 /// A wait that a check found met, and taken out of the waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Met {
     /// The wait.
     pub wait: WaitId,
@@ -89,6 +104,7 @@ pub struct Met {
 
 /// What a check of a target's waits found, and what it cost.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct WaitCheck {
     /// The waits met, in the order that they were made.
     pub met: Vec<Met>,

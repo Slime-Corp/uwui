@@ -46,12 +46,7 @@ fn interface() -> (Ui, ElementId) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     (ui, root)
 }
@@ -76,13 +71,11 @@ fn values(ui: &mut Ui) -> Vec<String> {
 }
 
 fn key(ui: &mut Ui, named: NamedKey) {
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(named),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(named),
+        ButtonState::Pressed,
+    ));
     ui.frame(TargetId::MAIN);
 }
 
@@ -120,11 +113,7 @@ fn a_button_that_toggles_stays_pressed_and_tells_the_program() {
     ui.set_focus(Some(snap));
     key(&mut ui, NamedKey::Space);
     assert_eq!(values(&mut ui), ["changed false", "committed false"]);
-    ui.act(Action {
-        element: Some(snap),
-        kind: ActionKind::Press,
-        origin: Origin::Person,
-    });
+    ui.act(Action::new(Some(snap), ActionKind::Press, Origin::Person));
     assert_eq!(values(&mut ui), ["changed true", "committed true"]);
     // The program gives `false` again, as before: the user's state stays; `true`, then `false`,
     // replace it.
@@ -290,13 +279,14 @@ fn a_field_of_search_is_emptied_by_its_mark_once_it_holds_text() {
     assert_eq!(ui.focus(), Some(search));
     assert!(values(&mut ui).is_empty());
     for character in ["t", "o"] {
-        ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Character(character.to_owned()),
-            text: Some(character.to_owned()),
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        ui.key(
+            &KeyEvent::new(
+                KeyCode::Unidentified,
+                Key::Character(character.to_owned()),
+                ButtonState::Pressed,
+            )
+            .text(character.to_owned()),
+        );
     }
     ui.frame(TargetId::MAIN);
     values(&mut ui);
@@ -374,10 +364,7 @@ fn a_bar_without_a_share_stops_moving_once_hidden_or_given_one() {
     assert!(!stats.animating, "given a share");
     // Less motion keeps it still.
     build(&mut ui, 2, true, None);
-    ui.set_preferences(Preferences {
-        reduced_motion: true,
-        ..Preferences::default()
-    });
+    ui.set_preferences(Preferences::default().reduced_motion(true));
     ui.frame(TargetId::MAIN);
     let (_, stats) = ui.frame(TargetId::MAIN);
     assert!(!stats.animating, "less motion");
@@ -390,12 +377,8 @@ fn from_right_to_left_a_fields_prefix_and_marks_stand_at_its_right_and_left() {
         uwui::host::TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::RightToLeft,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings =
+        RootSettings::on(uwui::host::TargetId::MAIN).direction(LayoutDirection::RightToLeft);
     let root = ui.add_root("main", settings, |s| s);
     let mut ids = Vec::new();
     ui.build(root, 0, |children| {
@@ -580,12 +563,7 @@ fn a_sections_header_holds_its_box_at_its_end_whose_presses_do_not_fold_it() {
             uwui::host::TargetId::MAIN,
             TargetSize::new([400, 300], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN).direction(direction);
         let root = ui.add_root("main", settings, |s| s);
         let mut ids = (None, None);
         ui.build(root, 0, |children| {
@@ -693,12 +671,7 @@ fn a_sections_title_keeps_beside_its_mark_and_leaves_the_room_of_its_headers_box
             uwui::host::TargetId::MAIN,
             TargetSize::new([400, 300], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN).direction(direction);
         let root = ui.add_root("main", settings, |s| s);
         let build = |ui: &mut Ui, revision: u64, button: Option<f32>| {
             let mut id = None;
@@ -791,28 +764,25 @@ fn what_is_typed_in_a_field_of_lengths_reads_as_it_is_until_committed() {
     let field = id.expect("built");
     ui.set_focus(Some(field));
     // Its text selected whole, then typed over.
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(NamedKey::End),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
-    ui.key(&KeyEvent {
-        physical: KeyCode::Unidentified,
-        logical: Key::Named(NamedKey::Backspace),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    });
+    ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::End),
+        ButtonState::Pressed,
+    ));
+    ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::Backspace),
+        ButtonState::Pressed,
+    ));
     for character in "200cm".chars() {
-        ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Character(character.to_string()),
-            text: Some(character.to_string()),
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        ui.key(
+            &KeyEvent::new(
+                KeyCode::Unidentified,
+                Key::Character(character.to_string()),
+                ButtonState::Pressed,
+            )
+            .text(character.to_string()),
+        );
     }
     ui.frame(TargetId::MAIN);
     assert_eq!(

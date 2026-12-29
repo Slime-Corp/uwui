@@ -10,9 +10,7 @@ use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::style::{FlexDirection, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::{EventTime, FrameShown, Instant};
-use uwui::tree::{
-    Along, Element, ElementId, ItemMark, Layer, LayoutDirection, Place, RootSettings, Side, Ui,
-};
+use uwui::tree::{Along, Element, ElementId, ItemMark, Layer, Place, RootSettings, Side, Ui};
 
 /// Writes the tests' font, laid out as a column where `column`.
 fn style(s: StyleBuilder, column: bool) -> StyleBuilder {
@@ -43,12 +41,7 @@ impl Window {
             uwui::host::TargetId::MAIN,
             TargetSize::new([400, 300], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN);
         let root = ui.add_root("main", settings, |s| style(s, true));
         let (mut items, mut button) = (Vec::new(), None);
         ui.build(root, 0, |children| {
@@ -78,13 +71,11 @@ impl Window {
     }
 
     fn key(&mut self, named: NamedKey, state: ButtonState) -> bool {
-        let taken = self.ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(named),
-            text: None,
+        let taken = self.ui.key(&KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Named(named),
             state,
-            repeat: false,
-        });
+        ));
         self.ui.frame(TargetId::MAIN);
         taken
     }
@@ -98,15 +89,12 @@ impl Window {
     fn open_menu(&mut self, item: ElementId) -> (ElementId, Vec<ElementId>) {
         let layer = self.ui.open_layer(
             "layer",
-            Layer {
-                place: Place::Beside {
-                    element: item,
-                    side: Side::Below,
-                    along: Along::Start,
-                },
-                modal: false,
-                dismiss: true,
-            },
+            Layer::new(Place::Beside {
+                element: item,
+                side: Side::Below,
+                along: Along::Start,
+            })
+            .dismiss(),
             |s| style(s, true),
         );
         let mut entries = Vec::new();

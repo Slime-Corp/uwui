@@ -72,12 +72,7 @@ fn empty() -> (Ui, ElementId) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     (ui, root)
 }
@@ -413,12 +408,7 @@ fn a_modal_root_gives_a_whole_update_that_the_tree_takes() {
     let (mut ui, _) = interface();
     let mut readers = ScreenReaderTree::new(TargetId::MAIN);
     let mut tree = Tree::new(readers.read(&mut ui, true, false, SIZE), true);
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: true,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN).modal();
     let dialog = ui.add_root("dialog", settings, |s| s);
     ui.build(dialog, 0, |children| {
         let dialog = Element::container().role(Role::Dialog);
@@ -495,12 +485,8 @@ fn a_selection_spans_lines_and_scrolls_follow_the_direction_of_their_root() {
         uwui::host::TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::RightToLeft,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings =
+        RootSettings::on(uwui::host::TargetId::MAIN).direction(LayoutDirection::RightToLeft);
     let root = ui.add_root("main", settings, |s| s);
     let (mut area, mut scroll) = (None, None);
     ui.build(root, 0, |children| {
@@ -1101,15 +1087,14 @@ fn a_value_with_the_symbol_of_its_unit_gives_its_number() {
 #[test]
 fn notifications_are_read_as_they_come_a_warning_at_once() {
     let (mut ui, _) = empty();
-    ui.notify(uwui::tree::Notification {
-        text: "Saved".to_owned(),
-        ..Default::default()
-    });
-    ui.notify(uwui::tree::Notification {
-        kind: uwui::tree::NotificationKind::Warning,
-        text: "A texture is missing".to_owned(),
-        ..Default::default()
-    });
+    ui.notify(uwui::tree::Notification::new(
+        uwui::tree::NotificationKind::Information,
+        "Saved",
+    ));
+    ui.notify(uwui::tree::Notification::new(
+        uwui::tree::NotificationKind::Warning,
+        "A texture is missing",
+    ));
     ui.frame(uwui::host::TargetId::MAIN);
     let mut readers = ScreenReaderTree::new(TargetId::MAIN);
     let tree = Tree::new(readers.read(&mut ui, true, false, SIZE), true);
@@ -1138,11 +1123,10 @@ fn notifications_are_read_as_they_come_a_warning_at_once() {
 #[test]
 fn a_dialog_that_covers_a_notification_makes_none_of_its_buttons_live() {
     let (mut ui, _) = interface();
-    ui.notify(uwui::tree::Notification {
-        kind: uwui::tree::NotificationKind::Error,
-        text: "The disk is full".to_owned(),
-        ..Default::default()
-    });
+    ui.notify(uwui::tree::Notification::new(
+        uwui::tree::NotificationKind::Error,
+        "The disk is full",
+    ));
     ui.frame(TargetId::MAIN);
     let mut readers = ScreenReaderTree::new(TargetId::MAIN);
     let mut tree = Tree::new(readers.read(&mut ui, true, false, SIZE), true);
@@ -1164,12 +1148,7 @@ fn a_dialog_that_covers_a_notification_makes_none_of_its_buttons_live() {
             .collect()
     };
     assert_eq!(live(&tree), [(true, Live::Off)]);
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: true,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN).modal();
     ui.add_root("dialog", settings, |s| s);
     ui.frame(TargetId::MAIN);
     let update = readers.read(&mut ui, false, false, SIZE);
@@ -1243,15 +1222,10 @@ fn a_dialog_of_a_root_that_is_not_modal_is_not_told_modal_and_a_status_is_read_b
 fn a_request_on_another_tree_or_on_another_window_s_element_does_nothing() {
     let (mut ui, _) = interface();
     let other = uwui::host::TargetId(1);
-    let root = ui.add_root(
-        "other",
-        RootSettings {
-            target: other,
-            ..ui.root_settings(ui.element_by_path("main").expect("built"))
-                .expect("a root")
-        },
-        |s| s,
-    );
+    let main = ui.element_by_path("main").expect("built");
+    let mut settings = ui.root_settings(main).expect("a root");
+    settings.target = other;
+    let root = ui.add_root("other", settings, |s| s);
     ui.build(root, 1, |children| {
         let button = Element::button("Go").style(|s| s.width(Dimension::Pixels(100.0)));
         children.add("go", button, |_| {});
@@ -1332,10 +1306,7 @@ fn updates_of_random_changes_keep_accesskit_s_tree_whole() {
             1 => {
                 let dialog = ui.add_root(
                     "dialog",
-                    RootSettings {
-                        modal: true,
-                        ..ui.root_settings(root).expect("a root")
-                    },
+                    ui.root_settings(root).expect("a root").modal(),
                     |s| s,
                 );
                 ui.frame(TargetId::MAIN);

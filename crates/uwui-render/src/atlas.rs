@@ -322,7 +322,7 @@ impl<T> Atlas<T> {
                 self.remember(key, Slot::Nothing);
                 return None;
             }
-            Err(GlyphTooLarge) => {
+            Err(GlyphTooLarge { .. }) => {
                 self.remember(key, Slot::Oversized);
                 self.leave_out(key, placed);
                 return None;
@@ -614,11 +614,7 @@ mod tests {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../uwui/tests/fonts");
         let font = std::fs::read(folder.join(file)).expect("the font is there");
         fonts.register(font).expect("a font");
-        let style = TextStyle {
-            fonts: vec![family.to_owned()],
-            size,
-            ..TextStyle::default()
-        };
+        let style = TextStyle::new(vec![family.to_owned()], size);
         let layout = fonts.lay_out(text, &style, 1.0, TextBounds::default());
         let mut rasterizer = GlyphRasterizer::new();
         let keys = layout.runs().iter().flat_map(|run| run.placed());

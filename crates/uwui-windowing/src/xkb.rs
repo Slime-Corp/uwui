@@ -282,13 +282,7 @@ impl Keyboard {
     pub(crate) fn key(&mut self, code: u32, state: ButtonState, repeat: bool) -> KeyEvent {
         let physical = key_code(code);
         let Some(keymap) = &self.keymap else {
-            return KeyEvent {
-                physical,
-                logical: Key::Unidentified,
-                text: None,
-                state,
-                repeat,
-            };
+            return KeyEvent::new(physical, Key::Unidentified, state).repeat(repeat);
         };
         // SAFETY: the state is live; an unknown keycode or one of several keysyms answers
         // `NoSymbol`, zero.
@@ -326,13 +320,9 @@ impl Keyboard {
         } else {
             None
         };
-        KeyEvent {
-            physical,
-            logical,
-            text,
-            state,
-            repeat,
-        }
+        KeyEvent::new(physical, logical, state)
+            .text(text)
+            .repeat(repeat)
     }
 }
 
@@ -949,13 +939,7 @@ mod tests {
         let event = keyboard.key(KEY_A, ButtonState::Pressed, false);
         assert_eq!(
             event,
-            KeyEvent {
-                physical: KeyCode::KeyA,
-                logical: character("a"),
-                text: Some("a".to_owned()),
-                state: ButtonState::Pressed,
-                repeat: false,
-            }
+            KeyEvent::new(KeyCode::KeyA, character("a"), ButtonState::Pressed).text("a".to_owned())
         );
         let release = keyboard.key(KEY_A, ButtonState::Released, false);
         assert_eq!((release.logical, release.text), (character("a"), None));

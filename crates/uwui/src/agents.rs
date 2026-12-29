@@ -65,6 +65,7 @@ pub enum Answer {
 /// The whole pixels of a target's image that an element covers, at least one wide and high where
 /// it shows at all: what a host cuts from that image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Shown {
     /// The target, whose image is cut.
     pub target: TargetId,

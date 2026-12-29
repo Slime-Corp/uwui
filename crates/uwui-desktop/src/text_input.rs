@@ -116,12 +116,7 @@ fn changed(
 fn read_text(field: &mut TextField, ui: &mut Ui, target: TargetId) {
     let around = ui.text_around(
         target,
-        TextQuery {
-            before: TextField::AROUND,
-            after: TextField::AROUND,
-            unit: TextUnit::Utf8,
-            composition: false,
-        },
+        TextQuery::new(TextField::AROUND, TextField::AROUND, TextUnit::Utf8),
     );
     let TextAround {
         text,
@@ -175,7 +170,7 @@ mod tests {
     use uwui::style::Dimension;
     use uwui::text::Fonts;
     use uwui::time::{EventTime, Instant};
-    use uwui::tree::{Element, LayoutDirection, RootSettings};
+    use uwui::tree::{Element, RootSettings};
 
     use super::*;
 
@@ -194,12 +189,7 @@ mod tests {
             .expect("a font");
         let mut ui = Ui::new(fonts);
         ui.set_target_size(AT, TargetSize::new([400, 100], 1.0).expect("a size"));
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: AT,
-            person: false,
-        };
+        let settings = RootSettings::on(AT);
         let root = ui.add_root("main", settings, |style| style);
         let mut id = None;
         ui.build(root, 0, |children| {

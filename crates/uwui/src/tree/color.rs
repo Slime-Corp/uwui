@@ -213,15 +213,12 @@ impl Ui {
             return;
         }
         let by_pointer = self.interaction.of(t).by_pointer;
-        let layer = Layer {
-            place: Place::Beside {
-                element: id,
-                side: Side::Below,
-                along: Along::Start,
-            },
-            modal: false,
-            dismiss: true,
-        };
+        let layer = Layer::new(Place::Beside {
+            element: id,
+            side: Side::Below,
+            along: Along::Start,
+        })
+        .dismiss();
         let root = self.open_owned_layer(id, "colors", layer, |s| s);
         self.picker = Some(Picker {
             well: id,

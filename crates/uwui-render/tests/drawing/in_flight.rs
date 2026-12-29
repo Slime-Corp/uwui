@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use uwui::Rect;
 use uwui::color::Color;
-use uwui::display::{DisplayList, ImageKey, ImageKind, ImagePrimitive, TextPrimitive};
+use uwui::display::{DisplayList, ImageKey, ImagePrimitive, TextPrimitive};
 use uwui::text::{Fonts, TextLayout};
 use uwui_render::{Error, GLYPH_ATLAS_BUDGET, UiStats};
 
@@ -281,11 +281,7 @@ pub fn a_list_that_draws_nothing_leaves_its_glyphs_to_the_next(gpu: Bare, look: 
     let layout = Arc::new(sentence(&mut fonts, SCRIPTS[0], 1.0));
     let mut hidden = DisplayList::new();
     hidden.push(
-        TextPrimitive {
-            origin: [0.0, 0.0],
-            layout: Arc::clone(&layout),
-            color: Color::WHITE,
-        },
+        TextPrimitive::new([0.0, 0.0], Arc::clone(&layout), Color::WHITE),
         Some(Rect::new(0.0, 0.0, 0.0, 0.0)),
     );
     let targets = [(); 2].map(|()| gpu.target("own", WIDTH, HEIGHT, FORMAT));
@@ -323,22 +319,16 @@ impl Page {
     fn list(&self, down: f32) -> DisplayList {
         let mut list = DisplayList::new();
         list.push(
-            ImagePrimitive {
-                rect: Rect::new(500.0, down, 100.0, 40.0),
-                image: ImageKey(1),
-                part: Rect::new(0.0, 0.0, 1.0, 1.0),
-                kind: ImageKind::Color,
-                color: Color::WHITE,
-            },
+            ImagePrimitive::new(Rect::new(500.0, down, 100.0, 40.0), ImageKey(1)),
             None,
         );
         for (index, layout) in self.layouts.iter().enumerate() {
             list.push(
-                TextPrimitive {
-                    origin: [4.0 * index as f32, 30.0 * index as f32 + down],
-                    layout: Arc::clone(layout),
-                    color: Color::linear(0.9, 0.7, 0.2).with_alpha(0.8),
-                },
+                TextPrimitive::new(
+                    [4.0 * index as f32, 30.0 * index as f32 + down],
+                    Arc::clone(layout),
+                    Color::linear(0.9, 0.7, 0.2).with_alpha(0.8),
+                ),
                 None,
             );
         }

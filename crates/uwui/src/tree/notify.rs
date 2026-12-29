@@ -56,6 +56,7 @@ impl NotificationKind {
 
 /// What the program tells the user ([`Ui::notify`]).
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Notification {
     /// What it tells.
     pub kind: NotificationKind,
@@ -68,6 +69,33 @@ pub struct Notification {
     /// Its buttons, each its label and the action that a press of it runs ([`ActionKind::Run`]), the
     /// notification closing.
     pub buttons: Vec<(String, Call)>,
+}
+
+impl Notification {
+    /// A notification of `kind` that says `text`, without a bar nor a button.
+    pub fn new(kind: NotificationKind, text: impl Into<String>) -> Self {
+        Self {
+            kind,
+            text: text.into(),
+            progress: None,
+            buttons: Vec::new(),
+        }
+    }
+
+    /// The notification, a bar of progress under its text, filled to `share`, from 0 to 1, or that
+    /// moves without one.
+    #[must_use]
+    pub fn progress(mut self, share: Option<f32>) -> Self {
+        self.progress = Some(share);
+        self
+    }
+
+    /// The notification, one button more, `label`, a press of which runs `call`.
+    #[must_use]
+    pub fn button(mut self, label: impl Into<String>, call: Call) -> Self {
+        self.buttons.push((label.into(), call));
+        self
+    }
 }
 
 /// A notification that the interface shows, by the number that [`Ui::notify`] gives it.
@@ -310,14 +338,10 @@ impl Ui {
                     self.notices.stack_mut(t).changed = true;
                     return;
                 };
-                let layer = Layer {
-                    place: Place::At {
-                        over,
-                        point: [0.0; 2],
-                    },
-                    modal: false,
-                    dismiss: false,
-                };
+                let layer = Layer::new(Place::At {
+                    over,
+                    point: [0.0; 2],
+                });
                 // It takes the focus from no one.
                 let root = self.add_quiet_layer("notifications", layer, |s| s);
                 self.notices.stack_mut(t).root = Some(root);

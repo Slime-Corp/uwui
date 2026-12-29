@@ -2,6 +2,8 @@
 //! `tests/fonts`: parts of Noto fonts that hold the characters of `tests/texts`
 //! (`tests/fonts/README.md`).
 
+use std::num::NonZeroUsize;
+
 use uwui::text::{
     Affinity, Alignment, Direction, Fonts, GlyphPixels, GlyphRasterizer, GlyphTooLarge,
     Representation, SUBPIXEL_POSITIONS, TextBounds, TextCache, TextLayout, TextPosition, TextStyle,
@@ -46,11 +48,9 @@ fn fonts() -> Fonts {
 
 /// A style of the stack `families`, in `locale`.
 fn style(families: &[&str], locale: Option<&str>) -> TextStyle {
-    TextStyle {
-        fonts: families.iter().map(|&family| family.to_owned()).collect(),
-        locale: locale.map(str::to_owned),
-        ..TextStyle::default()
-    }
+    let mut style = TextStyle::new(families.iter().copied(), 14.0);
+    style.locale = locale.map(str::to_owned);
+    style
 }
 
 /// `text` laid out on lines that break only where it does, at scale 1.
@@ -307,10 +307,7 @@ fn a_text_too_long_for_its_box_ends_with_an_ellipsis() {
 
     // Several lines: the last one shown is cut.
     let paragraph = sample("english").replace('\n', " ");
-    let bounds = TextBounds {
-        width: Some(200.0),
-        max_lines: std::num::NonZeroUsize::new(3),
-    };
+    let bounds = TextBounds::lines(200.0, NonZeroUsize::new(3).expect("not 0"));
     let three = fonts.lay_out(&paragraph, &latin, 1.0, bounds);
     assert_eq!(three.lines().len(), 3);
     assert!(three.shown().ends_with('…'));
@@ -328,10 +325,7 @@ fn a_text_too_long_for_its_box_ends_with_an_ellipsis() {
         &paragraph,
         &latin,
         1.0,
-        TextBounds {
-            width: Some(2.0),
-            max_lines: std::num::NonZeroUsize::new(2),
-        },
+        TextBounds::lines(2.0, NonZeroUsize::new(2).expect("not 0")),
     );
     assert!(
         narrow.shown().ends_with('…') && narrow.lines().len() <= 2,
@@ -438,24 +432,14 @@ fn carets_and_the_cluster_under_a_point_follow_the_text_s_direction() {
 fn a_style_s_weight_alignment_and_direction_change_the_layout() {
     let mut fonts = fonts();
     let regular = line(&mut fonts, "Docked", &style(&[LATIN], None));
-    let bold = line(
-        &mut fonts,
-        "Docked",
-        &TextStyle {
-            weight: 700.0,
-            ..style(&[LATIN], None)
-        },
-    );
+    let bold = line(&mut fonts, "Docked", &style(&[LATIN], None).weight(700.0));
     // A variable font drawn bold is another face: its glyphs have other images.
     assert_ne!(regular.runs()[0].font, bold.runs()[0].font);
     assert!(bold.width() > regular.width());
 
     let end = fonts.lay_out(
         "Docked",
-        &TextStyle {
-            alignment: Alignment::End,
-            ..style(&[LATIN], None)
-        },
+        &style(&[LATIN], None).alignment(Alignment::End),
         1.0,
         TextBounds::width(300.0),
     );
@@ -467,10 +451,7 @@ fn a_style_s_weight_alignment_and_direction_change_the_layout() {
     let right_to_left = line(
         &mut fonts,
         "Docked",
-        &TextStyle {
-            direction: Direction::RightToLeft,
-            ..style(&[LATIN], None)
-        },
+        &style(&[LATIN], None).direction(Direction::RightToLeft),
     );
     assert!(right_to_left.is_right_to_left());
     assert!(!regular.is_right_to_left());
@@ -520,10 +501,7 @@ fn a_glyph_of_no_size_draws_nothing_and_one_too_large_is_refused_undrawn() {
     let mut fonts = fonts();
     let mut rasterizer = GlyphRasterizer::new();
     let mut image = |size: f32, longest: u32| {
-        let style = TextStyle {
-            size,
-            ..style(&[LATIN], None)
-        };
+        let style = style(&[LATIN], None).size(size);
         let layout = line(&mut fonts, "D", &style);
         let glyph = layout.runs().first().and_then(|run| run.placed().next());
         glyph.map(|glyph| rasterizer.rasterize(&fonts, glyph.key, longest))
@@ -536,9 +514,12 @@ fn a_glyph_of_no_size_draws_nothing_and_one_too_large_is_refused_undrawn() {
     };
     let side = drawn.width.max(drawn.height);
     assert_eq!(image(100.0, side), Some(Ok(Some(drawn))), "just within");
-    assert_eq!(image(100.0, side - 1), Some(Err(GlyphTooLarge)));
+    assert!(matches!(
+        image(100.0, side - 1),
+        Some(Err(GlyphTooLarge { .. }))
+    ));
     // Drawn, it would take hundreds of gigabytes.
-    assert_eq!(image(1e6, 1024), Some(Err(GlyphTooLarge)));
+    assert!(matches!(image(1e6, 1024), Some(Err(GlyphTooLarge { .. }))));
 }
 
 /// The bytes of the font `file`, 2000 of them changed, by the generator started from `seed`.
@@ -564,10 +545,7 @@ fn damaged(file: &str, seed: u64) -> Vec<u8> {
 fn the_glyphs_of_a_damaged_font_end() {
     let mut fonts = Fonts::new();
     let bytes = damaged("NotoSansDevanagari.ttf", 3907);
-    let style = TextStyle {
-        fonts: fonts.register(bytes).expect("taken"),
-        ..TextStyle::default()
-    };
+    let style = TextStyle::new(fonts.register(bytes).expect("taken"), 14.0);
     let layout = fonts.lay_out("क्षत्रिय", &style, 1.0, TextBounds::default());
     let mut rasterizer = GlyphRasterizer::new();
     let glyphs = layout.runs().iter().flat_map(|run| run.placed());

@@ -52,10 +52,7 @@ fn styled_ui() -> Ui {
 }
 
 fn text_size(factor: f32) -> Preferences {
-    Preferences {
-        text_size: TextSize::factor(factor).expect("within its range"),
-        ..Preferences::default()
-    }
+    Preferences::default().text_size(TextSize::factor(factor).expect("within its range"))
 }
 
 fn size_of(ui: &Ui, id: ElementId) -> f32 {
@@ -89,10 +86,7 @@ fn the_size_of_text_reaches_what_rules_and_code_size_but_not_icons() {
     );
 
     let curve = TextSize::curve(&[(13.0, 26.0), (20.0, 30.0)]).expect("a valid curve");
-    ui.set_preferences(Preferences {
-        text_size: curve,
-        ..Preferences::default()
-    });
+    ui.set_preferences(Preferences::default().text_size(curve));
     ui.frame(TargetId::MAIN);
     assert_eq!(
         sizes(&ui),

@@ -8,9 +8,7 @@ use uwui::host::{TargetId, TargetSize};
 use uwui::style::Dimension;
 use uwui::text::Fonts;
 use uwui::theme::StyleSheet;
-use uwui::tree::{
-    Element, ElementId, ElementState, Layer, LayoutDirection, Place, RootSettings, Ui,
-};
+use uwui::tree::{Element, ElementId, Layer, Place, RootSettings, Ui};
 
 /// The rules' grey, sRGB's `#808080`.
 fn grey() -> Color {
@@ -43,12 +41,7 @@ flat {
 
 /// A root on the main target, from left to right.
 fn settings() -> RootSettings {
-    RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    }
+    RootSettings::on(uwui::host::TargetId::MAIN)
 }
 
 /// An interface of one root of 400 × 300 logical pixels under [`SHEET`], holding `element`.
@@ -75,10 +68,7 @@ fn background(ui: &Ui, id: ElementId) -> Color {
 
 /// Sets whether `id` is hovered, and makes a frame.
 fn hover(ui: &mut Ui, id: ElementId, hovered: bool) {
-    let state = ElementState {
-        hovered,
-        ..ui.state(id).expect("an element")
-    };
+    let state = ui.state(id).expect("an element").hovered(hovered);
     ui.set_state(id, state);
     ui.frame(TargetId::MAIN);
 }
@@ -180,10 +170,7 @@ fn a_controls_size_set_in_a_state_lays_the_element_out_again() {
     let check = Element::check_box("Snap", false).style(|s| s.checked(|s| s.control_size(24.0)));
     let (mut ui, check) = holding(check);
     let before = ui.rect(check).expect("laid out");
-    let state = ElementState {
-        checked: true,
-        ..ui.state(check).expect("an element")
-    };
+    let state = ui.state(check).expect("an element").checked(true);
     ui.set_state(check, state);
     ui.frame(TargetId::MAIN);
     let after = ui.rect(check).expect("laid out");
@@ -226,11 +213,11 @@ fn of_two_own_states_that_hold_the_press_wins_over_the_hover() {
             .hover(|s| s.background(BLUE))
     });
     let (mut ui, button) = holding(button);
-    let state = ElementState {
-        hovered: true,
-        pressed: true,
-        ..ui.state(button).expect("an element")
-    };
+    let state = ui
+        .state(button)
+        .expect("an element")
+        .hovered(true)
+        .pressed(true);
     ui.set_state(button, state);
     ui.frame(TargetId::MAIN);
     assert_eq!(
@@ -264,15 +251,11 @@ fn a_roots_and_a_layers_own_style_keep_the_place_of_their_call() {
     );
     let root = ui.add_root("main", settings(), |s| s.background(grey()));
     let root_line = line!() - 1;
-    let layer = Layer {
-        place: Place::Floating {
-            over: root,
-            origin: [10.0, 10.0],
-            size: [100.0, 80.0],
-        },
-        modal: false,
-        dismiss: false,
-    };
+    let layer = Layer::new(Place::Floating {
+        over: root,
+        origin: [10.0, 10.0],
+        size: [100.0, 80.0],
+    });
     let layer = ui.open_layer("layer", layer, |s| s.background(BLUE));
     let layer_line = line!() - 1;
     for (id, line) in [(root, root_line), (layer, layer_line)] {

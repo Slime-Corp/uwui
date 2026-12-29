@@ -621,6 +621,9 @@ How SlimeEngine follows uwui is [ADR-0276](https://github.com/Slime-Corp/SlimeEn
 - **A case that uwui gains is told to its own crates by no compiler** ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md)).
   uwui's public enumerations are `#[non_exhaustive]`: `uwui-render`, `uwui-accesskit` and SlimeEngine match them with a behaviour for the cases they do not know, nothing drawn, a plain container read.
   A case added is followed through them by hand and by their tests; nightly's `non_exhaustive_omitted_patterns` would name the cases that a wildcard hides, and is not stable.
+- **A field added to a case of an enumeration still breaks the programs that write or read that case.**
+  The core's structures may gain fields, which clippy holds; it has no such lint for the 55 cases with named fields, 22 of them `Kind`'s, the others in `Input`, `ActionKind`, `WindowRequest` and `Place` most of all.
+  `Kind` loses its own by [1.25](plan/1.25-the-old-way-closes.md), which decides for the others that remain: `#[non_exhaustive]` on the case with a constructor, or a structure in its place.
 - **An element of a new kind can be made only inside uwui** ([ADR-0283](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0283-uwuis-widgets-and-a-programs-on-one-public-path.md)).
   `Kind` lists 29 kinds, their behaviour is private (`tree/control.rs`), and uwui's public traits are sealed.
   A surface declares its role and name, but not its actions: a screen reader or an agent cannot use what a program draws in it (`tree/meaning.rs`).

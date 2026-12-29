@@ -173,12 +173,12 @@ impl ScreenReaderTree {
         let changes = match ui {
             Some(ui) => self.changes(ui, whole)?,
             // The window alone: its top empty, given when whole.
-            None => MeaningChanges {
-                whole,
-                nodes: Vec::new(),
-                top: whole.then(Vec::new),
-                focus: None,
-            },
+            None => {
+                let mut changes = MeaningChanges::default();
+                changes.whole = whole;
+                changes.top = whole.then(Vec::new);
+                changes
+            }
         };
         Some(self.translate(changes, window_changed, window))
     }
@@ -213,11 +213,7 @@ impl ScreenReaderTree {
             ui.meaning_of(id)
                 .is_some_and(|meaning| meaning.actions.contains(&wanted))
         };
-        let press = Action {
-            element: Some(id),
-            kind: ActionKind::Press,
-            origin: Origin::Person,
-        };
+        let press = Action::new(Some(id), ActionKind::Press, Origin::Person);
         match (request.action, &request.data) {
             (AccessAction::Click, _) if takes(ui, ElementAction::Press) => ui.act(press),
             // A section opened or folded, as its press does it: one that waits for the person

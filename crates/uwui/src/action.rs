@@ -18,6 +18,7 @@ use crate::tree::ElementId;
 
 /// An action: what was done, the element it was done to, if any, and who did it.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Action {
     /// The element: the button pressed, the element that held the focus when a key was pressed;
     /// none when nothing held it.
@@ -27,6 +28,17 @@ pub struct Action {
     /// Who did it: what an action does queues the actions that follow from it with its origin, a
     /// field's commit after an agent's `Accept` an agent's.
     pub origin: Origin,
+}
+
+impl Action {
+    /// `kind`, done to `element` by `origin`.
+    pub fn new(element: Option<ElementId>, kind: ActionKind, origin: Origin) -> Self {
+        Self {
+            element,
+            kind,
+            origin,
+        }
+    }
 }
 
 /// Who did an action: the person, through the host's input or the program, or an agent.

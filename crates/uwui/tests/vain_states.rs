@@ -13,7 +13,7 @@ use uwui::color::Color;
 use uwui::host::TargetId;
 use uwui::host::TargetSize;
 use uwui::text::Fonts;
-use uwui::tree::{Element, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, RootSettings, Ui};
 
 /// A subscriber that counts the warnings given while it is the default.
 struct Warnings(AtomicUsize);
@@ -56,12 +56,7 @@ fn a_hover_written_for_a_kind_that_the_pointer_never_reaches_is_warned_of_once()
             uwui::host::TargetId::MAIN,
             TargetSize::new([400, 300], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN);
         let root = ui.add_root("main", settings, |s| s);
         ui.build(root, 0, |children| {
             // A button takes the pointer: nothing to tell.

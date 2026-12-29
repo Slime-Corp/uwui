@@ -33,7 +33,7 @@ use uwui::display::{
 };
 use uwui::host::TargetId;
 use uwui::host::TargetSize;
-use uwui::style::{Align, Dimension};
+use uwui::style::{Align, Dimension, Shadow};
 use uwui::text::{Fonts, GlyphPixels, GlyphRasterizer, TextBounds, TextLayout, TextStyle};
 use uwui::tree::{Element, LayoutDirection, RootSettings, Ui};
 use uwui_render::canvas::CanvasStats;
@@ -206,11 +206,7 @@ pub fn crowding(fonts: &mut Fonts) -> [Arc<TextLayout>; 2] {
     let text = text("english").split_whitespace();
     let sentence = text.collect::<Vec<_>>().join(" ");
     let lay_out = |fonts: &mut Fonts, size: f32| {
-        let style = TextStyle {
-            fonts: vec!["Noto Sans".to_owned()],
-            size,
-            ..TextStyle::default()
-        };
+        let style = TextStyle::new(vec!["Noto Sans".to_owned()], size);
         Arc::new(fonts.lay_out(&sentence, &style, 1.0, TextBounds::default()))
     };
     let footprint = |fonts: &Fonts, layout: &TextLayout| {
@@ -253,14 +249,7 @@ async fn past_its_budget_the_atlas_lets_go_of_the_glyphs_that_no_draw_asked_for_
 
     // A draw that asks for both draws what fits, and says what it left out.
     let mut list = text_list(&first, [0.0, 0.0]);
-    list.push(
-        TextPrimitive {
-            origin: [0.0, 0.0],
-            layout: second,
-            color: Color::WHITE,
-        },
-        None,
-    );
+    list.push(TextPrimitive::new([0.0, 0.0], second, Color::WHITE), None);
     let (_, crowded) = setup.draw(&fonts, &list).await;
     assert!(crowded.left_out_glyphs > 0);
     assert!(crowded.glyphs > 0);
@@ -278,24 +267,15 @@ async fn an_image_is_drawn_as_the_program_gives_it_and_one_it_does_not_give_is_l
     ));
     let mut list = DisplayList::new();
     list.push(
-        BoxPrimitive {
-            rect: Rect::new(0.0, 0.0, 64.0, 64.0),
-            radii: [0.0; 4],
-            fill: Color::linear(0.0, 0.0, 1.0),
-            border_width: 0.0,
-            border: Color::BLACK,
-        },
+        BoxPrimitive::new(
+            Rect::new(0.0, 0.0, 64.0, 64.0),
+            Color::linear(0.0, 0.0, 1.0),
+        ),
         Some(Rect::new(0.0, 0.0, 32.0, 64.0)),
     );
     for (key, x) in [(7, 64.0), (8, 96.0)] {
         list.push(
-            ImagePrimitive {
-                rect: Rect::new(x, 0.0, 32.0, 32.0),
-                image: ImageKey(key),
-                part: Rect::new(0.0, 0.0, 1.0, 1.0),
-                kind: ImageKind::Color,
-                color: Color::WHITE,
-            },
+            ImagePrimitive::new(Rect::new(x, 0.0, 32.0, 32.0), ImageKey(key)),
             None,
         );
     }
@@ -329,16 +309,7 @@ async fn an_atlas_whose_budget_holds_no_page_leaves_every_glyph_out() {
     let layout = Arc::new(sentence(&mut fonts, SCRIPTS[0], 1.0));
     let mut list = text_list(&layout, [0.0, 0.0]);
     let rect = Rect::new(0.0, 120.0, 40.0, 40.0);
-    list.push(
-        BoxPrimitive {
-            rect,
-            radii: [0.0; 4],
-            fill: Color::WHITE,
-            border_width: 0.0,
-            border: Color::BLACK,
-        },
-        None,
-    );
+    list.push(BoxPrimitive::new(rect, Color::WHITE), None);
     let (image, stats) = setup.draw(&fonts, &list).await;
     assert_eq!((stats.glyphs, stats.atlas_bytes), (0, 0));
     assert!(stats.left_out_glyphs > 0);
@@ -398,11 +369,7 @@ async fn a_text_cut_by_its_clip_is_drawn_inside_it_alone() {
     let layout = Arc::new(sentence(&mut fonts, SCRIPTS[0], 1.0));
     let mut list = DisplayList::new();
     list.push(
-        TextPrimitive {
-            origin: [0.0, 0.0],
-            layout: Arc::clone(&layout),
-            color: Color::WHITE,
-        },
+        TextPrimitive::new([0.0, 0.0], Arc::clone(&layout), Color::WHITE),
         Some(Rect::new(0.0, 0.0, 200.0, HEIGHT as f32)),
     );
     let (image, _) = setup.draw(&fonts, &list).await;
@@ -421,13 +388,7 @@ async fn a_text_cut_by_its_clip_is_drawn_inside_it_alone() {
 async fn what_a_clip_is_said_to_hide_draws_nothing() {
     let mut fonts = fonts();
     let mut setup = setup(uwui_render::GLYPH_ATLAS_BUDGET).await;
-    let style = |size| TextStyle {
-        fonts: ["Noto Sans", "Noto Sans Thai", "Noto Color Emoji"]
-            .map(str::to_owned)
-            .to_vec(),
-        size,
-        ..TextStyle::default()
-    };
+    let style = |size| TextStyle::new(["Noto Sans", "Noto Sans Thai", "Noto Color Emoji"], size);
     // Marks stacked far above and below their line, a letter whose tail leaves its box, an emoji.
     let stacked =
         ['\u{e48}', '\u{e38}'].map(|mark| format!("\u{e01}{}", mark.to_string().repeat(6)));
@@ -437,47 +398,25 @@ async fn what_a_clip_is_said_to_hide_draws_nothing() {
     });
     let rect = Rect::new(300.3, 70.6, 21.0, 11.5);
     let shadow = |offset, blur, spread| {
-        Primitive::from(ShadowPrimitive {
-            rect,
-            radii: [3.0; 4],
-            color: Color::WHITE,
-            offset,
-            blur,
-            spread,
-            covered: false,
-        })
+        let shadow = Shadow::new(Color::WHITE, offset, blur).spread(spread);
+        Primitive::from(ShadowPrimitive::new(rect, [3.0; 4], shadow))
     };
+    let mut bordered = BoxPrimitive::new(rect, Color::WHITE);
+    bordered.radii = [2.0; 4];
+    bordered.border_width = 1.0;
+    bordered.border = Color::WHITE;
     let mut primitives = vec![
-        Primitive::from(BoxPrimitive {
-            rect,
-            radii: [2.0; 4],
-            fill: Color::WHITE,
-            border_width: 1.0,
-            border: Color::WHITE,
-        }),
-        Primitive::Gradient(GradientPrimitive {
-            rect,
-            radii: [0.0; 4],
-            corners: [Color::WHITE; 4],
-        }),
-        Primitive::from(ImagePrimitive {
-            rect,
-            image: ImageKey(1),
-            part: Rect::new(0.0, 0.0, 1.0, 1.0),
-            kind: ImageKind::Color,
-            color: Color::WHITE,
-        }),
+        Primitive::from(bordered),
+        Primitive::Gradient(GradientPrimitive::new(rect, [Color::WHITE; 4])),
+        Primitive::from(ImagePrimitive::new(rect, ImageKey(1))),
         shadow([0.0, 0.0], 0.0, 0.0),
         shadow([4.4, 7.3], 9.0, 2.5),
         shadow([-5.0, 0.0], 13.0, -4.0),
     ];
-    primitives.extend(texts.map(|layout| {
-        Primitive::from(TextPrimitive {
-            origin: [300.4, 70.5],
-            layout,
-            color: Color::WHITE,
-        })
-    }));
+    primitives
+        .extend(texts.map(|layout| {
+            Primitive::from(TextPrimitive::new([300.4, 70.5], layout, Color::WHITE))
+        }));
     let white = view(
         &setup
             .gpu
@@ -531,31 +470,14 @@ async fn each_image_is_asked_for_once_a_draw_and_a_glyph_larger_than_a_page_is_l
     let mut list = DisplayList::new();
     for x in [0.0, 40.0, 80.0] {
         list.push(
-            ImagePrimitive {
-                rect: Rect::new(x, 0.0, 32.0, 32.0),
-                image: ImageKey(7),
-                part: Rect::new(0.0, 0.0, 1.0, 1.0),
-                kind: ImageKind::Color,
-                color: Color::WHITE,
-            },
+            ImagePrimitive::new(Rect::new(x, 0.0, 32.0, 32.0), ImageKey(7)),
             None,
         );
     }
     // A letter of 1 500 pixels, whose image no page holds.
-    let style = TextStyle {
-        fonts: vec!["Noto Sans".to_owned()],
-        size: 1500.0,
-        ..TextStyle::default()
-    };
+    let style = TextStyle::new(vec!["Noto Sans".to_owned()], 1500.0);
     let huge = Arc::new(fonts.lay_out("A", &style, 1.0, TextBounds::default()));
-    list.push(
-        TextPrimitive {
-            origin: [0.0, 0.0],
-            layout: huge,
-            color: Color::WHITE,
-        },
-        None,
-    );
+    list.push(TextPrimitive::new([0.0, 0.0], huge, Color::WHITE), None);
     let target = setup.target();
     for _ in 0..2 {
         let mut asked = 0;
@@ -578,11 +500,7 @@ async fn each_image_is_asked_for_once_a_draw_and_a_glyph_larger_than_a_page_is_l
 
 /// Emoji alone, whose glyphs all go into a page of colors.
 pub fn emoji(fonts: &mut Fonts) -> Arc<TextLayout> {
-    let style = TextStyle {
-        fonts: vec!["Noto Color Emoji".to_owned()],
-        size: 32.0,
-        ..TextStyle::default()
-    };
+    let style = TextStyle::new(vec!["Noto Color Emoji".to_owned()], 32.0);
     let text = "\u{2705}\u{1F7E2}\u{1F4BB}";
     Arc::new(fonts.lay_out(text, &style, 1.0, TextBounds::default()))
 }
@@ -618,12 +536,7 @@ async fn a_tree_of_elements_is_drawn_where_its_layout_places_it_and_mirrored_fro
             // The image's pixels, at two pixels a logical pixel.
             TargetSize::new([WIDTH, HEIGHT], 2.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN).direction(direction);
         let root = ui.add_root("main", settings, |s| {
             s.padding_start(10.0)
                 .column_gap(10.0)

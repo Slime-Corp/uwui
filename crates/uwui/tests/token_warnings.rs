@@ -14,7 +14,7 @@ use uwui::host::TargetId;
 use uwui::host::TargetSize;
 use uwui::text::Fonts;
 use uwui::theme::{Fallback, Length, Theme, Token, Tokens};
-use uwui::tree::{Element, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, RootSettings, Ui};
 
 /// A subscriber that counts the warnings given while it is the default.
 struct Warnings(AtomicUsize);
@@ -81,12 +81,7 @@ fn with_elements(ui: &mut Ui, elements: usize) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([100, 100], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     ui.build(root, 0, |children| {
         for index in 0..elements {
@@ -105,12 +100,7 @@ fn with_the_gap(ui: &mut Ui) {
         uwui::host::TargetId::MAIN,
         TargetSize::new([100, 100], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     ui.add_root("main", settings, |s| s.padding(GAP));
     ui.frame(TargetId::MAIN);
 }

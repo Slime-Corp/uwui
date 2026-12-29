@@ -21,12 +21,7 @@ fn interface(direction: LayoutDirection, top: f32) -> (Ui, ElementId, ElementId)
         uwui::host::TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN).direction(direction);
     let root = ui.add_root("main", settings, |s| {
         s.direction(FlexDirection::Column).padding_top(top)
     });
@@ -51,15 +46,7 @@ fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
 
 /// Opens a layer of `place` that closes as the user leaves it, holding a button of 80 by 120.
 fn open(ui: &mut Ui, place: Place) -> (ElementId, ElementId) {
-    let layer = ui.open_layer(
-        "layer",
-        Layer {
-            place,
-            modal: false,
-            dismiss: true,
-        },
-        |s| s,
-    );
+    let layer = ui.open_layer("layer", Layer::new(place).dismiss(), |s| s);
     let mut item = None;
     ui.build(layer, 0, |children| {
         item = Some(children.add(
@@ -82,13 +69,11 @@ fn click(ui: &mut Ui, x: f32, y: f32) {
 
 /// A press of Escape.
 fn escape() -> KeyEvent {
-    KeyEvent {
-        physical: KeyCode::Escape,
-        logical: Key::Named(NamedKey::Escape),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    KeyEvent::new(
+        KeyCode::Escape,
+        Key::Named(NamedKey::Escape),
+        ButtonState::Pressed,
+    )
 }
 
 #[test]
@@ -313,13 +298,11 @@ fn the_second_button_or_shift_f10_asks_for_a_context_menu() {
     let mut modifiers = uwui::input::Modifiers::default();
     modifiers.shift = true;
     ui.modifiers(modifiers);
-    let f10 = KeyEvent {
-        physical: KeyCode::F10,
-        logical: Key::Named(NamedKey::F10),
-        text: None,
-        state: ButtonState::Pressed,
-        repeat: false,
-    };
+    let f10 = KeyEvent::new(
+        KeyCode::F10,
+        Key::Named(NamedKey::F10),
+        ButtonState::Pressed,
+    );
     assert!(ui.key(&f10));
     let actions = ui.take_actions();
     assert_eq!(actions[0].kind, ActionKind::ContextMenu { at: [0.0, 30.0] });
@@ -357,15 +340,13 @@ fn a_modal_layer_keeps_the_input_and_the_focus_until_it_closes() {
     let (mut ui, root, button) = interface(LayoutDirection::LeftToRight, 0.0);
     let dialog = ui.open_layer(
         "layer",
-        Layer {
-            place: Place::Floating {
-                over: root,
-                origin: [150.0, 100.0],
-                size: [200.0, 120.0],
-            },
-            modal: true,
-            dismiss: true,
-        },
+        Layer::new(Place::Floating {
+            over: root,
+            origin: [150.0, 100.0],
+            size: [200.0, 120.0],
+        })
+        .modal()
+        .dismiss(),
         |s| s,
     );
     let mut ok = None;
@@ -438,23 +419,14 @@ fn a_layer_over_a_root_whose_content_lies_within_the_window_is_placed_within_the
     let (mut ui, _, _) = interface(LayoutDirection::LeftToRight, 0.0);
     // A root over the window's, its content a dialog of 200 by 100 at (100, 40), its button at its
     // bottom.
-    let dialog = ui.add_root(
-        "main",
-        RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        },
-        |s| {
-            s.direction(FlexDirection::Column).padding(Sides {
-                start: 100.0,
-                end: 0.0,
-                top: 110.0,
-                bottom: 0.0,
-            })
-        },
-    );
+    let dialog = ui.add_root("main", RootSettings::on(uwui::host::TargetId::MAIN), |s| {
+        s.direction(FlexDirection::Column).padding(Sides {
+            start: 100.0,
+            end: 0.0,
+            top: 110.0,
+            bottom: 0.0,
+        })
+    });
     let mut button = None;
     ui.build(dialog, 0, |children| {
         button = Some(children.add(

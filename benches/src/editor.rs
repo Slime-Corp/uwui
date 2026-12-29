@@ -6,7 +6,7 @@ use uwui::host::{TargetId, TargetSize};
 use uwui::style::{Dimension, Display, FlexDirection, StyleBuilder, Track};
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme, Tokens};
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 /// Writes that an element lays its children out in a column.
 pub fn column(s: StyleBuilder) -> StyleBuilder {
@@ -20,12 +20,7 @@ fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
 }
 
 /// A root on the main target, from left to right.
-pub const SCREEN: RootSettings = RootSettings {
-    direction: LayoutDirection::LeftToRight,
-    modal: false,
-    target: TargetId::MAIN,
-    person: false,
-};
+pub const SCREEN: RootSettings = RootSettings::on(TargetId::MAIN);
 
 /// Gives `ui`'s main target 1920 × 1080 pixels at scale 1, as its host would.
 pub fn give_screen(ui: &mut Ui) {

@@ -25,12 +25,7 @@ fn interface(direction: LayoutDirection) -> (Ui, ElementId) {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN).direction(direction);
     let root = ui.add_root("main", settings, |s| s);
     ui.frame(TargetId::MAIN);
     (ui, root)
@@ -41,15 +36,11 @@ fn interface(direction: LayoutDirection) -> (Ui, ElementId) {
 fn open(ui: &mut Ui, over: ElementId, origin: [f32; 2], title: &str) -> (ElementId, ElementId) {
     let layer = ui.open_layer(
         "layer",
-        Layer {
-            place: Place::Floating {
-                over,
-                origin,
-                size: [200.0, 150.0],
-            },
-            modal: false,
-            dismiss: false,
-        },
+        Layer::new(Place::Floating {
+            over,
+            origin,
+            size: [200.0, 150.0],
+        }),
         |s| s,
     );
     let mut panel = None;
@@ -101,14 +92,14 @@ fn a_panel_fills_its_layer_and_its_bar_moves_it_within_the_window() {
     // The program is told where it was let go, once.
     assert_eq!(
         ui.take_actions(),
-        [Action {
-            element: Some(layer),
-            kind: ActionKind::Placed {
+        [Action::new(
+            Some(layer),
+            ActionKind::Placed {
                 origin: [80.0, 60.0],
                 size: [200.0, 150.0]
             },
-            origin: Origin::Person,
-        }]
+            Origin::Person
+        )]
     );
     // Far past the window's corner: within it.
     drag(&mut ui, (180.0, 70.0), (900.0, 900.0));
@@ -118,14 +109,14 @@ fn a_panel_fills_its_layer_and_its_bar_moves_it_within_the_window() {
     drag(&mut ui, (300.0, 160.0), (300.0, 160.0));
     assert!(ui.take_actions().is_empty());
     // An agent places it as the pointer would.
-    ui.act(Action {
-        element: Some(layer),
-        kind: ActionKind::Placed {
+    ui.act(Action::new(
+        Some(layer),
+        ActionKind::Placed {
             origin: [10.0, 20.0],
             size: [220.0, 160.0],
         },
-        origin: Origin::Person,
-    });
+        Origin::Person,
+    ));
     ui.frame(TargetId::MAIN);
     assert_eq!(origin_and_size(&ui, layer), ([10.0, 20.0], [220.0, 160.0]));
     assert_eq!(ui.take_actions().len(), 1, "told as the pointer's");
@@ -238,15 +229,12 @@ fn a_raised_panel_keeps_the_menu_that_it_opened_above_it() {
     let button = button.expect("built");
     let menu = ui.open_layer(
         "layer",
-        Layer {
-            place: Place::Beside {
-                element: button,
-                side: uwui::tree::Side::Below,
-                along: uwui::tree::Along::Start,
-            },
-            modal: false,
-            dismiss: true,
-        },
+        Layer::new(Place::Beside {
+            element: button,
+            side: uwui::tree::Side::Below,
+            along: uwui::tree::Along::Start,
+        })
+        .dismiss(),
         |s| s,
     );
     ui.build(menu, 0, |children| {

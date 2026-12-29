@@ -59,7 +59,8 @@ assert_eq!(amber.to_srgb8(), [0xE8, 0xA3, 0x3D, 0xFF]);
 assert_eq!(Color::linear(0.5, 0.2, 0.1).with_alpha(0.8).alpha(), 0.8);
 ```
 
-The rustdoc holds the contracts; programs read the crate through `uwui`.
+The rustdoc holds the contracts; programs read the crate through `uwui`. A structure is built by its
+constructor, never field by field, so that it may gain fields (`docs/rules/errors.md`).
 
 ## Depends on
 

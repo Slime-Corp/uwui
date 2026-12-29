@@ -14,7 +14,7 @@ use uwui::host::TargetSize;
 use uwui::style::{Align, Dimension, Easing, Shadow, Style, Track};
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 /// The theme that the sheets below name: a value of each group.
 const THEME: &str = r##"
@@ -49,12 +49,7 @@ fn styled(sheet: &str) -> Result<(Ui, ElementId, ElementId), DocumentErrors> {
         uwui::host::TargetId::MAIN,
         TargetSize::new([200, 200], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: uwui::host::TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(uwui::host::TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s);
     let (mut boxed, mut second) = (None, None);
     ui.build(root, 0, |children| {
@@ -161,12 +156,7 @@ box {
     // A shadow is set whole: what it leaves out takes the default's.
     assert_eq!(
         style.paint.shadow,
-        Some(Shadow {
-            color: accent,
-            offset: [0.0, 6.0],
-            blur: 8.0,
-            spread: 0.0,
-        })
+        Some(Shadow::new(accent, [0.0, 6.0], 8.0))
     );
     assert_eq!(style.text.style.weight, 600.0);
     assert!(style.text.style.italic);

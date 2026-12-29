@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use crate::color::Color;
+use crate::style::Shadow;
 
 use crate::Rect;
 use crate::text::TextLayout;
@@ -24,16 +25,12 @@ use crate::text::TextLayout;
 /// use uwui::display::{BoxPrimitive, DisplayList};
 ///
 /// let mut list = DisplayList::new();
-/// list.push(
-///     BoxPrimitive {
-///         rect: Rect::new(8.0, 8.0, 200.0, 40.0),
-///         radii: [6.0; 4],
-///         fill: Color::linear(0.1, 0.1, 0.12),
-///         border_width: 1.0,
-///         border: Color::linear(0.3, 0.3, 0.35),
-///     },
-///     None,
+/// let mut panel = BoxPrimitive::new(
+///     Rect::new(8.0, 8.0, 200.0, 40.0),
+///     Color::linear(0.1, 0.1, 0.12),
 /// );
+/// panel.radii = [6.0; 4];
+/// list.push(panel, None);
 /// assert_eq!(list.len(), 1);
 /// ```
 #[derive(Clone, Debug, Default)]
@@ -103,6 +100,7 @@ impl DisplayList {
 /// An item of a [`DisplayList`]: what it draws, the rectangle it is cut to, its transform and its
 /// layer.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct DisplayItem {
     /// What it draws.
     pub primitive: Primitive,
@@ -254,6 +252,7 @@ pub(crate) fn snap(rect: Rect) -> Rect {
 
 /// A box: a rectangle with rounded corners, filled, and bordered inside its edges.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct BoxPrimitive {
     /// Where it lies.
     pub rect: Rect,
@@ -267,10 +266,24 @@ pub struct BoxPrimitive {
     pub border: Color,
 }
 
+impl BoxPrimitive {
+    /// `rect` filled with `fill`, without a border nor rounded corners.
+    pub fn new(rect: Rect, fill: Color) -> Self {
+        Self {
+            rect,
+            radii: [0.0; 4],
+            fill,
+            border_width: 0.0,
+            border: Color::TRANSPARENT,
+        }
+    }
+}
+
 /// A box filled with a gradient: a rectangle with rounded corners, its corners' colors mixed across
 /// it by each point's place, as the interface blends, on their sRGB encoding
 /// (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`). It has no border.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct GradientPrimitive {
     /// Where it lies.
     pub rect: Rect,
@@ -280,8 +293,20 @@ pub struct GradientPrimitive {
     pub corners: [Color; 4],
 }
 
+impl GradientPrimitive {
+    /// `rect` filled with the gradient of `corners`, its corners not rounded.
+    pub fn new(rect: Rect, corners: [Color; 4]) -> Self {
+        Self {
+            rect,
+            radii: [0.0; 4],
+            corners,
+        }
+    }
+}
+
 /// The shadow that a box casts, drawn under it: the box, moved, grown and blurred.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ShadowPrimitive {
     /// The box that casts it.
     pub rect: Rect,
@@ -301,11 +326,28 @@ pub struct ShadowPrimitive {
     pub covered: bool,
 }
 
+impl ShadowPrimitive {
+    /// The shadow of a box, `rect` with corners of `radii`: `shadow`, whose lengths are in pixels
+    /// here. It is drawn whole, under the box too.
+    pub fn new(rect: Rect, radii: [f32; 4], shadow: Shadow) -> Self {
+        Self {
+            rect,
+            radii,
+            color: shadow.color,
+            offset: shadow.offset,
+            blur: shadow.blur,
+            spread: shadow.spread,
+            covered: false,
+        }
+    }
+}
+
 /// A window that an interface draws itself, which its frame's margins surround
 /// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`):
 /// drawn first, the image cleared with its color, its shadows drawn in the margins alone, and every
 /// item of the list kept within it and its rounded corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct WindowPrimitive {
     /// The window: the image less the margins, which the canvas takes in the whole pixels that it
     /// covers whole.
@@ -322,8 +364,31 @@ pub struct WindowPrimitive {
     pub bounds: Rect,
 }
 
+impl WindowPrimitive {
+    /// A window of `background`, `rect` with corners of `radii`, in an image of `bounds`, its
+    /// `shadow` and its `outline` drawn in the margins.
+    pub fn new(
+        bounds: Rect,
+        rect: Rect,
+        radii: [f32; 4],
+        background: Color,
+        shadow: ShadowPrimitive,
+        outline: ShadowPrimitive,
+    ) -> Self {
+        Self {
+            rect,
+            radii,
+            background,
+            shadow,
+            outline,
+            bounds,
+        }
+    }
+}
+
 /// A text laid out, drawn in one color.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct TextPrimitive {
     /// Where the top left corner of its layout's box lies.
     pub origin: [f32; 2],
@@ -334,8 +399,20 @@ pub struct TextPrimitive {
     pub color: Color,
 }
 
+impl TextPrimitive {
+    /// `layout` drawn in `color`, the top left corner of its box at `origin`.
+    pub fn new(origin: [f32; 2], layout: Arc<TextLayout>, color: Color) -> Self {
+        Self {
+            origin,
+            layout,
+            color,
+        }
+    }
+}
+
 /// A part of an image drawn into a rectangle.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ImagePrimitive {
     /// Where it is drawn.
     pub rect: Rect,
@@ -349,9 +426,23 @@ pub struct ImagePrimitive {
     pub color: Color,
 }
 
+impl ImagePrimitive {
+    /// The whole of `image`, an image of colors, drawn into `rect`, opaque.
+    pub fn new(rect: Rect, image: ImageKey) -> Self {
+        Self {
+            rect,
+            image,
+            part: Rect::new(0.0, 0.0, 1.0, 1.0),
+            kind: ImageKind::Color,
+            color: Color::WHITE,
+        }
+    }
+}
+
 /// An image, as the program that builds a display list names it: the program that draws the list
 /// gives the image of each key then, a texture it holds or one that its assets hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs, reason = "a number, and nothing else")]
 pub struct ImageKey(pub u64);
 
 /// How an image's texels are drawn.

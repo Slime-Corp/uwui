@@ -699,13 +699,10 @@ mod tests {
             let [width, height] = size.map(|side| side as f32);
             let mut list = DisplayList::new();
             list.push(
-                BoxPrimitive {
-                    rect: Rect::new(left * width, 0.0, (1.0 - left) * width, height),
-                    radii: [0.0; 4],
+                BoxPrimitive::new(
+                    Rect::new(left * width, 0.0, (1.0 - left) * width, height),
                     fill,
-                    border_width: 0.0,
-                    border: fill,
-                },
+                ),
                 None,
             );
             list

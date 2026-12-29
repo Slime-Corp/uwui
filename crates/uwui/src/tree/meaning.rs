@@ -6,16 +6,11 @@
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{ElementId, ElementState, ItemMark, Key, Kind, Node, Ui};
+use super::{ElementId, ElementState, FieldText, ItemMark, Key, Kind, Node, Ui};
 use crate::Rect;
 use crate::host::TargetId;
 use crate::layout;
 use crate::style::Display;
-
-/// The most characters that a [`TextRun`] holds: screen readers count the characters where its
-/// words start in a byte, so a longer piece of one line, of one direction, is cut into several
-/// runs.
-pub const RUN_CHARACTERS: usize = 255;
 
 /// What an element is to whoever reads the interface without seeing it: an agent, or a screen
 /// reader. The roles bear the names of AccessKit's, through which screen readers read them.
@@ -205,6 +200,7 @@ impl Role {
 
 /// The bounds and the step of a slider's value.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ValueRange {
     /// Its least value.
     pub min: f64,
@@ -247,6 +243,7 @@ impl ElementAction {
 
 /// What an element means: what an agent reads of it.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Meaning {
     /// The element.
     pub id: ElementId,
@@ -306,6 +303,7 @@ pub struct Meaning {
 /// not hold is as it was; one that was in the tree and that no element's children, nor the top,
 /// names any more has left it, with what it held.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct MeaningChanges {
     /// Whether they hold the target's whole tree: every element of the target that is drawn and
     /// means something, and the top. A reader's first changes are whole, and so are those after a
@@ -325,6 +323,7 @@ pub struct MeaningChanges {
 
 /// An element that means something, as [`MeaningChanges`] gives it.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MeaningNode {
     /// The number that names it, from 1, given to no other element of the interface, nor to a run
     /// of a field's text, ever.
@@ -416,64 +415,6 @@ pub(crate) struct WaitView<'a> {
 pub(crate) fn next_identity() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
-}
-
-/// A field's text as a screen reader reads it ([`Ui::field_runs`]): by runs, each a piece of a
-/// line of one direction, which a screen reader moves through by characters, words and lines, and
-/// the selection within them.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FieldText {
-    /// The runs, in the order of the text, line by line: their texts, end to end, are what the
-    /// field holds. An empty line, the field's when its text is empty, or the last after a line
-    /// break, is one empty run.
-    pub runs: Vec<TextRun>,
-    /// Where the selection starts, the side that stays as it grows; collapsed, the caret, with
-    /// [`focus`](Self::focus) at the same place: a run's place in [`runs`](Self::runs) and a
-    /// character's place in that run, or the run's count of characters at its end. A place at the
-    /// end of a line that a line break ends lies on the line break; one where a line breaks within
-    /// the text, at the start of the next line.
-    pub anchor: (usize, usize),
-    /// Where the selection ends, the side that moves as it grows, as [`anchor`](Self::anchor).
-    pub focus: (usize, usize),
-}
-
-/// A run of a field's text: a piece of one line, of one direction, of up to [`RUN_CHARACTERS`]
-/// characters.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TextRun {
-    /// The number that names it, as [`MeaningNode::number`]: the field's runs keep theirs while its
-    /// text changes, the first run's for the first run.
-    pub number: u64,
-    /// Its text, in the order it is read; a line break, when it ends a line, at its end.
-    pub text: String,
-    /// Where its text starts in what the field holds, in bytes.
-    pub start: usize,
-    /// Whether it is written from right to left.
-    pub right_to_left: bool,
-    /// Its box, in pixels of the surface: its line's height, from the left of its first character
-    /// to the right of its last, as they lie; where the field scrolls its text, out of the field's
-    /// box too.
-    pub bounds: Rect,
-    /// Its characters, in the order they are read: the clusters that the field's selection moves
-    /// by, a letter and its marks, an emoji sequence; a cluster of more than 255 bytes, which only
-    /// marks heaped on one letter make, is cut into several, the first advancing, as screen readers
-    /// count a character's length in a byte.
-    pub characters: Vec<RunCharacter>,
-    /// The places in [`characters`](Self::characters) where its words start, as the field moves by
-    /// words: a word holds the spaces after it.
-    pub word_starts: Vec<usize>,
-}
-
-/// A character of a [`TextRun`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RunCharacter {
-    /// Its length, in bytes.
-    pub length: usize,
-    /// Where it starts, in pixels from the run's start, its left for a run written from left to
-    /// right and its right otherwise, towards its end.
-    pub position: f32,
-    /// How far it advances, in pixels.
-    pub width: f32,
 }
 
 impl Ui {

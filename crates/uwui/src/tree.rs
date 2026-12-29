@@ -38,6 +38,7 @@ mod color;
 mod control;
 pub(crate) mod expression;
 mod field;
+mod field_text;
 mod frame;
 #[cfg(all(test, feature = "unstable-agents"))]
 mod guard_tests;
@@ -60,23 +61,30 @@ mod questions;
 mod reads_tests;
 #[cfg(test)]
 mod roles_tests;
+mod root;
 mod scroll_bar;
 mod size;
 pub(crate) use size::RootBox;
+mod state;
 mod tooltip;
 
+pub use choice::ChoiceOption;
 pub use field::MASK;
+pub use field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 pub use interact::Dragging;
 use interact::Interaction;
 pub use layer::{Along, Layer, Place, Side};
 #[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
 pub use meaning::{
-    ElementAction, FieldText, MEANING_READERS, Meaning, MeaningChanges, MeaningNode, MeaningReader,
-    RUN_CHARACTERS, Role, RunCharacter, TextRun, ValueRange,
+    ElementAction, MEANING_READERS, Meaning, MeaningChanges, MeaningNode, MeaningReader, Role,
+    ValueRange,
 };
 pub use notify::{Notification, NotificationId, NotificationKind};
 pub use person::PERSON_ROOT_DELAY;
+pub use root::{LayoutDirection, RootSettings};
+pub use state::ElementState;
+pub use tooltip::Tooltip;
 
 /// An element of a [`Ui`]: the place it holds in the tree's arena, and the generation of that
 /// place, so that the id of an element removed names no other that takes its place.
@@ -502,57 +510,6 @@ pub enum ColorPart {
     Alpha,
 }
 
-/// An option of a list to choose from ([`Kind::Choice`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ChoiceOption {
-    /// Its label.
-    pub label: String,
-    /// Whether it is disabled: the keys and the pointer pass over it, and neither the user nor an
-    /// agent chooses it; the program may still give it chosen, as the variant that a value holds
-    /// is chosen whether or not a new value can start in it
-    /// (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
-    pub disabled: bool,
-    /// Its tooltip in the open list, if it has one.
-    pub help: Option<Tooltip>,
-}
-
-impl From<String> for ChoiceOption {
-    fn from(label: String) -> Self {
-        Self {
-            label,
-            ..Self::default()
-        }
-    }
-}
-
-impl From<&str> for ChoiceOption {
-    fn from(label: &str) -> Self {
-        Self::from(label.to_owned())
-    }
-}
-
-/// What an element's tooltip shows ([`Element::tooltip`](Element::tooltip)): a title, which may be
-/// empty, above a text.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Tooltip {
-    /// Its title, empty for none: the name of what the element edits.
-    pub title: String,
-    /// Its text.
-    pub text: String,
-}
-
-impl Tooltip {
-    /// What screen readers read of it, as its element's description: its title, then its text,
-    /// `Roughness: how rough the surface is`.
-    pub fn description(&self) -> String {
-        if self.title.is_empty() {
-            self.text.clone()
-        } else {
-            format!("{}: {}", self.title, self.text)
-        }
-    }
-}
-
 /// The family of units of a field of numbers ([`Kind::NumberField`]): its number is in the family's
 /// base unit, which the field shows after it, and what is typed in it may be written in any unit
 /// of the family, `10cm`, converted to the base unit.
@@ -612,42 +569,6 @@ impl Kind {
     }
 }
 
-/// The state of an element that its builder does not give: whether the pointer is over it, it is
-/// pressed, disabled or holds the focus. The interface's input sets whether it is hovered, pressed
-/// and focused, the action that it runs whether it is unavailable, and the program whether it is
-/// disabled ([`Ui::set_state`]); rules select elements by it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ElementState {
-    /// The pointer is over it.
-    pub hovered: bool,
-    /// It is pressed.
-    pub pressed: bool,
-    /// The program disabled it: it takes no input ([`ElementState::shows_disabled`]).
-    pub disabled: bool,
-    /// The action that it runs cannot run now ([`Ui::set_unavailable`]): it takes no input either.
-    /// The interface sets it.
-    pub unavailable: bool,
-    /// It holds the focus: the keys reach it first. The interface sets it ([`Ui::set_focus`]).
-    pub focused: bool,
-    /// It holds a focus that shows: one that the keyboard, an agent or the program gave, not a
-    /// press of the pointer (`docs/adr/0149-the-looks-foundations.md`). The interface sets it.
-    pub focus_visible: bool,
-    /// It is checked: a check box, as the program gave it or the user toggled it.
-    pub checked: bool,
-    /// It is open: a section, as the program gave it or the user opened it.
-    pub expanded: bool,
-    /// It is the chosen tab of its bar.
-    pub selected: bool,
-}
-
-impl ElementState {
-    /// Whether it takes no input, and shows so: the program disabled it, or the action that it runs
-    /// cannot run now.
-    pub fn shows_disabled(&self) -> bool {
-        self.disabled || self.unavailable
-    }
-}
-
 /// An element as a builder describes it: what it is, its classes and its style. The tree keeps
 /// the element it built before for the same key and kind, and redoes of it only what changed.
 ///
@@ -658,6 +579,7 @@ impl ElementState {
 /// base gives way to; the code's own states come last. A color, a list and an option are each one
 /// field, set whole; an array's elements are each one: a width set leaves the height alone.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Element {
     /// What it is.
     pub kind: Kind,
@@ -1117,10 +1039,7 @@ impl Element {
     /// container of the class `tooltip` holding a label.
     #[must_use]
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
-        self.tooltip = Some(Tooltip {
-            title: String::new(),
-            text: text.into(),
-        });
+        self.tooltip = Some(Tooltip::new("", text));
         self
     }
 
@@ -1130,10 +1049,7 @@ impl Element {
     /// the text.
     #[must_use]
     pub fn help(mut self, title: impl Into<String>, text: impl Into<String>) -> Self {
-        self.tooltip = Some(Tooltip {
-            title: title.into(),
-            text: text.into(),
-        });
+        self.tooltip = Some(Tooltip::new(title, text));
         self
     }
 
@@ -1200,61 +1116,6 @@ impl Element {
     }
 }
 
-/// The direction in which a root lays out its lines: its children's start and end.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum LayoutDirection {
-    /// The start is at the left.
-    #[default]
-    LeftToRight,
-    /// The start is at the right: the layout mirrored.
-    RightToLeft,
-}
-
-/// A root of the tree: the target it draws on, a window or any image that the host draws its display
-/// list into, whose content area it fills, below the bar of the window's frame where uwui draws one
-/// ([`Ui::set_window_frame`]), at its target's size and scale ([`Ui::set_target_size`]); how it
-/// lays out its lines; whether it is modal.
-///
-/// Roots are stacked in the order they are added, the last on top, drawn last; a root over another
-/// takes the pointer where it acts, and lets it through elsewhere, as [`Ui::element_at`] says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RootSettings {
-    /// The direction of its lines.
-    pub direction: LayoutDirection,
-    /// Whether it is modal, as the root is added: while it is there, the roots below it on its
-    /// target take no input, and the focus of its target stays among its elements, given back to
-    /// the element that held it when it is removed. The roots of other targets go on as before.
-    pub modal: bool,
-    /// The target that it draws on, and whose input reaches it: a window, a region of the host's
-    /// image, a texture ([`TargetId::MAIN`] for a host of one). A layer draws on the target of the
-    /// root that it opens over, whatever this says
-    /// (`docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md`).
-    pub target: TargetId,
-    /// Whether it is the person's alone, as the root is added: the host's prompt that asks the
-    /// person, or its mark of the agents attached. It stands above the program's roots, no agent
-    /// reaches it ([`Origin::Agent`](crate::action::Origin::Agent)), and its elements take no
-    /// action in the half second after its first frame or its window's focus
-    /// ([`PERSON_ROOT_DELAY`]), but for what takes a right away from an agent, which does not wait
-    /// for the focus, and waits again where it moved. A style sheet gives its elements the fonts of
-    /// their texts, before every family registered, and nothing else: their own styles lay them out
-    /// and draw them
-    /// (`docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md`).
-    pub person: bool,
-}
-
-impl RootSettings {
-    /// A root on `target`, laid out from left to right, not modal.
-    pub fn on(target: TargetId) -> Self {
-        Self {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target,
-            person: false,
-        }
-    }
-}
-
 /// What changed in an element since it was last laid out and drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changed {
@@ -1272,6 +1133,7 @@ pub(crate) struct Changed {
 
 /// What a frame of one target did ([`Ui::frame`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FrameStats {
     /// The builders that ran, of those that [`Ui::build`] was given, since the last frame of any
     /// target.
@@ -1401,10 +1263,7 @@ struct Slot {
 /// // The host gives its target the size of its image, 400 × 300 logical pixels at scale 2.
 /// let size = TargetSize::new([800, 600], 2.0).expect("a size above zero, a valid scale");
 /// ui.set_target_size(TargetId::MAIN, size);
-/// let settings = RootSettings {
-///     direction: LayoutDirection::RightToLeft,
-///     ..RootSettings::on(TargetId::MAIN)
-/// };
+/// let settings = RootSettings::on(TargetId::MAIN).direction(LayoutDirection::RightToLeft);
 /// let root = ui.add_root("main", settings, |s| s);
 /// let panel_box = Element::container().style(|s| {
 ///     s.width(Dimension::Pixels(100.0))

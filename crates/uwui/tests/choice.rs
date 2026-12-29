@@ -13,8 +13,7 @@ use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, MouseButton, N
 use uwui::style::{Align, Dimension, FlexDirection};
 use uwui::text::Fonts;
 use uwui::tree::{
-    ChoiceOption, Element, ElementAction, ElementId, LayoutDirection, Role, RootSettings, Tooltip,
-    Ui,
+    ChoiceOption, Element, ElementAction, ElementId, Role, RootSettings, Tooltip, Ui,
 };
 
 const OPTIONS: [&str; 3] = ["Low", "Medium", "High"];
@@ -40,12 +39,7 @@ impl Choice {
             uwui::host::TargetId::MAIN,
             TargetSize::new([400, 300], 1.0).expect("a size"),
         );
-        let settings = RootSettings {
-            direction: LayoutDirection::LeftToRight,
-            modal: false,
-            target: uwui::host::TargetId::MAIN,
-            person: false,
-        };
+        let settings = RootSettings::on(uwui::host::TargetId::MAIN);
         let root = ui.add_root("main", settings, |s| {
             s.direction(FlexDirection::Column)
                 .fonts(vec!["Noto Sans".to_owned()])
@@ -78,13 +72,11 @@ impl Choice {
     }
 
     fn key(&mut self, key: NamedKey) {
-        self.ui.key(&KeyEvent {
-            physical: KeyCode::Unidentified,
-            logical: Key::Named(key),
-            text: None,
-            state: ButtonState::Pressed,
-            repeat: false,
-        });
+        self.ui.key(&KeyEvent::new(
+            KeyCode::Unidentified,
+            Key::Named(key),
+            ButtonState::Pressed,
+        ));
         self.ui.frame(TargetId::MAIN);
     }
 
@@ -244,11 +236,11 @@ fn an_agent_chooses_by_an_options_text_or_its_place() {
     assert!(!choice.ui.set_value(choice.choice, "3"));
     assert!(choice.actions().is_empty());
     // A press opens its list, as a person's.
-    choice.ui.act(Action {
-        element: Some(choice.choice),
-        kind: ActionKind::Press,
-        origin: Origin::Agent(1),
-    });
+    choice.ui.act(Action::new(
+        Some(choice.choice),
+        ActionKind::Press,
+        Origin::Agent(1),
+    ));
     choice.ui.frame(TargetId::MAIN);
     let (_, options) = choice.list().expect("open");
     assert_eq!(choice.ui.focus(), Some(options[1]));
@@ -315,15 +307,13 @@ fn a_list_to_choose_from_in_a_modal_layer_opens_and_chooses() {
     let mut choice = Choice::new(0);
     let dialog = choice.ui.open_layer(
         "layer",
-        uwui::tree::Layer {
-            place: uwui::tree::Place::Floating {
-                over: choice.root,
-                origin: [100.0, 100.0],
-                size: [200.0, 120.0],
-            },
-            modal: true,
-            dismiss: true,
-        },
+        uwui::tree::Layer::new(uwui::tree::Place::Floating {
+            over: choice.root,
+            origin: [100.0, 100.0],
+            size: [200.0, 120.0],
+        })
+        .modal()
+        .dismiss(),
         |s| s,
     );
     let mut inner = None;
@@ -359,14 +349,9 @@ fn options_that_are_disabled_are_passed_over_and_options_show_their_help() {
     let mut choice = Choice::new(0);
     let options = [
         ChoiceOption::from("Low"),
-        ChoiceOption {
-            label: "Medium".to_owned(),
-            disabled: true,
-            help: Some(Tooltip {
-                title: "Medium".to_owned(),
-                text: "needs a second light".to_owned(),
-            }),
-        },
+        ChoiceOption::from("Medium")
+            .disabled()
+            .help(Tooltip::new("Medium", "needs a second light")),
         ChoiceOption::from("High"),
     ];
     choice.ui.build(choice.root, 99, |children| {

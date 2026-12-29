@@ -62,15 +62,18 @@ pub trait TokenKind: sealed::Sealed + Copy + fmt::Debug + Send + Sync + 'static 
 /// A length in logical pixels, an `f32`, which a theme writes as a number: a padding, a radius, a
 /// size of text, or a size, which it gives as [`Dimension::Pixels`](crate::style::Dimension).
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Length;
 
 /// A time, a [`std::time::Duration`], which a theme writes with its unit, `(ms)120` or `(s)0.12`,
 /// never negative: how long a transition takes. It never changes with the density.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Duration;
 
 /// A number that is neither a length nor a time, an `f32`: an opacity, a weight, a share.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Number;
 
 /// A color, which a theme writes as `"#rrggbb"`, a value's name or a color function.
@@ -328,6 +331,7 @@ pub(crate) use sealed::{KindId, Resolved};
 /// What an own style and a list keep of a token, any kind alike: `pub` in a module that is not, so
 /// that the sealed traits name it, and never reached from outside uwui.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Erased {
     pub(crate) name: &'static str,
     pub(crate) kind: KindId,

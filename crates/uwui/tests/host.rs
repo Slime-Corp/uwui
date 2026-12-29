@@ -13,9 +13,7 @@ use uwui::input::{ButtonState, CursorShape, MouseButton, Pointer, PointerId};
 use uwui::style::{Dimension, FlexDirection, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::time::{EventTime, FrameShown, Instant};
-use uwui::tree::{
-    Element, ElementId, LayoutDirection, Notification, NotificationKind, RootSettings, Ui,
-};
+use uwui::tree::{Element, ElementId, Notification, NotificationKind, RootSettings, Ui};
 
 /// Writes 200 by 30 logical pixels, of the tests' font.
 fn sized(s: StyleBuilder) -> StyleBuilder {
@@ -38,12 +36,7 @@ fn interface() -> (Ui, [ElementId; 5]) {
         TargetId::MAIN,
         TargetSize::new([400, 300], 1.0).expect("a size"),
     );
-    let settings = RootSettings {
-        direction: LayoutDirection::LeftToRight,
-        modal: false,
-        target: TargetId::MAIN,
-        person: false,
-    };
+    let settings = RootSettings::on(TargetId::MAIN);
     let root = ui.add_root("main", settings, |s| s.direction(FlexDirection::Column));
     let mut ids = Vec::new();
     ui.build(root, 0, |children| {
@@ -84,25 +77,25 @@ fn a_resume_reaches_the_programs_queue_alone_and_from_its_host_alone() {
     ui.resumed(eight_hours);
     assert_eq!(
         ui.take_actions(),
-        [Action {
-            element: None,
-            kind: ActionKind::Resumed {
+        [Action::new(
+            None,
+            ActionKind::Resumed {
                 suspended: eight_hours
             },
-            origin: Origin::Person,
-        }]
+            Origin::Person
+        )]
     );
     // The interface changes nothing: its focus stays, and it asks for no frame.
     assert_eq!(ui.focus(), Some(field));
     assert!(!ui.needs_frame(TargetId::MAIN));
     // An agent cannot tell one.
-    ui.act(Action {
-        element: None,
-        kind: ActionKind::Resumed {
+    ui.act(Action::new(
+        None,
+        ActionKind::Resumed {
             suspended: eight_hours,
         },
-        origin: Origin::Person,
-    });
+        Origin::Person,
+    ));
     assert_eq!(ui.take_actions(), []);
 }
 
@@ -154,11 +147,7 @@ fn an_event_for_a_target_that_no_root_draws_on_changes_nothing_but_the_time() {
     // The time moved to the events': a notification given now ends five seconds after them,
     // though the frame's time given since is earlier.
     ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(Instant::ZERO));
-    ui.notify(Notification {
-        kind: NotificationKind::Information,
-        text: "Saved".to_owned(),
-        ..Notification::default()
-    });
+    ui.notify(Notification::new(NotificationKind::Information, "Saved"));
     ui.frame(TargetId::MAIN);
     assert_eq!(
         ui.next_frame_due(TargetId::MAIN),
@@ -254,13 +243,12 @@ fn the_outputs_tell_the_input_method_on_as_each_fields_input_starts_and_its_care
 
 /// A press of the key that types `text`.
 fn typed(text: &str) -> uwui::input::KeyEvent {
-    uwui::input::KeyEvent {
-        physical: uwui::input::KeyCode::KeyW,
-        logical: uwui::input::Key::Character(text.to_owned()),
-        text: Some(text.to_owned()),
-        state: ButtonState::Pressed,
-        repeat: false,
-    }
+    uwui::input::KeyEvent::new(
+        uwui::input::KeyCode::KeyW,
+        uwui::input::Key::Character(text.to_owned()),
+        ButtonState::Pressed,
+    )
+    .text(text.to_owned())
 }
 
 /// A finger's touch at `x` and `y` and its press.

@@ -110,13 +110,7 @@ impl<A: App> Session<A> {
         ui.set_waker(waker);
         // What the application adds as it starts, a notification, waits from the host's time,
         // not from the clock's zero.
-        ui.set_frame_shown(
-            TargetId::MAIN,
-            FrameShown {
-                at: now,
-                source: FrameSource::Started,
-            },
-        );
+        ui.set_frame_shown(TargetId::MAIN, FrameShown::new(now, FrameSource::Started));
         Ok(Self {
             ui,
             windows,
@@ -665,10 +659,7 @@ mod tests {
         let (_, stats) = session.ui.frame(TargetId::MAIN);
         assert_eq!(
             stats.shown,
-            uwui::time::FrameShown {
-                at: Instant::from_nanos(7),
-                source: uwui::time::FrameSource::Started,
-            }
+            uwui::time::FrameShown::new(Instant::from_nanos(7), uwui::time::FrameSource::Started)
         );
     }
 }

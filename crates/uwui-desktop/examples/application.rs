@@ -97,7 +97,9 @@ use uwui::declaration::{Actions, Declaration};
 use uwui::host::TargetId;
 use uwui::shortcuts::Shortcuts;
 use uwui::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
-use uwui::tree::{Children, Element, ElementId, Notification, Role, RootSettings, Ui};
+use uwui::tree::{
+    Children, Element, ElementId, Notification, NotificationKind, Role, RootSettings, Ui,
+};
 use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
 
 #[path = "application/look.rs"]
@@ -381,10 +383,10 @@ impl App for Application {
                 }
                 command if command.starts_with("notify ") => {
                     println!("notifying");
-                    ui.notify(Notification {
-                        text: command["notify ".len()..].to_owned(),
-                        ..Default::default()
-                    });
+                    ui.notify(Notification::new(
+                        NotificationKind::Information,
+                        &command["notify ".len()..],
+                    ));
                 }
                 "slow" => {
                     println!("slowing");
@@ -699,10 +701,7 @@ impl Application {
         if self.dialog.is_some() {
             return;
         }
-        let settings = RootSettings {
-            modal: true,
-            ..RootSettings::on(TargetId::MAIN)
-        };
+        let settings = RootSettings::on(TargetId::MAIN).modal();
         let root = ui.add_root("dialog", settings, |s| s.direction(FlexDirection::Column));
         let mut close = None;
         ui.build(root, 0, |children| {

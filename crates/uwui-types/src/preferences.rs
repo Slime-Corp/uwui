@@ -17,6 +17,7 @@ use std::fmt;
 /// What the user chose over every look: the size of text, whether transitions end at once, and
 /// whether windows' frames are solid.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Preferences {
     /// How large each text is drawn, against the size that its style gives.
     pub text_size: TextSize,
@@ -29,6 +30,29 @@ pub struct Preferences {
     /// first stage
     /// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
     pub reduced_transparency: bool,
+}
+
+impl Preferences {
+    /// The preferences, text drawn as large as `text_size` says.
+    #[must_use]
+    pub fn text_size(mut self, text_size: TextSize) -> Self {
+        self.text_size = text_size;
+        self
+    }
+
+    /// The preferences, less motion asked or not.
+    #[must_use]
+    pub fn reduced_motion(mut self, reduced_motion: bool) -> Self {
+        self.reduced_motion = reduced_motion;
+        self
+    }
+
+    /// The preferences, less transparency asked or not.
+    #[must_use]
+    pub fn reduced_transparency(mut self, reduced_transparency: bool) -> Self {
+        self.reduced_transparency = reduced_transparency;
+        self
+    }
 }
 
 /// The size of text that the user chose, a curve from the size that a style gives a text to the

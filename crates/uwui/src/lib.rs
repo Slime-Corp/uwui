@@ -1,7 +1,7 @@
 #![doc = include_str!("../README.md")]
-// A public enumeration may gain cases without breaking a program; one closed by nature says why
-// it is not marked (ADR-0282).
-#![warn(clippy::exhaustive_enums)]
+// A public enumeration may gain cases, and a public structure fields, without breaking a program;
+// one closed by nature says why it is not marked (docs/rules/errors.md).
+#![warn(clippy::exhaustive_enums, clippy::exhaustive_structs)]
 
 pub mod action;
 #[cfg(feature = "unstable-agents")]
