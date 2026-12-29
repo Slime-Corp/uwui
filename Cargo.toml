@@ -11,7 +11,7 @@ resolver = "3"
 version = "0.6.0"
 edition = "2024"
 # Equal to the toolchain pinned in rust-toolchain.toml.
-rust-version = "1.100"
+rust-version = "1.101"
 publish = false
 
 # Third-party dependencies, one version for the whole workspace. Each one is listed with its reason
