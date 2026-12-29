@@ -355,13 +355,22 @@ fn warn(warning: &str) {
 }
 
 /// Makes `directory` and those above it that are missing, for the user alone where the system has
-/// modes: a report says what they ran, when, and where it failed.
+/// modes: a report says what they ran, when, and where it failed. One that is there already, made by
+/// a version that left it open, is closed, and what it holds with it.
 fn private_directory(directory: &Path) -> io::Result<()> {
     let mut builder = DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(directory)
+    builder.create(directory)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if std::fs::metadata(directory)?.permissions().mode() & 0o077 != 0 {
+            std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    Ok(())
 }
 
 /// The options of a file that the user alone reads, where the system has modes.
@@ -1139,6 +1148,19 @@ mod tests {
             }
         }
         assert!(names.len() >= 2, "a report and a marker: {names:?}");
+    }
+
+    /// A version before this one left it open to the other accounts.
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_left_open_is_closed_at_the_next_start() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (directory, _removed) = directory("open");
+        let open = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(&directory, open).expect("set");
+        private_directory(&directory).expect("closed");
+        let mode = std::fs::metadata(&directory).expect("it is there");
+        assert_eq!(mode.permissions().mode() & 0o777, 0o700);
     }
 
     #[test]
