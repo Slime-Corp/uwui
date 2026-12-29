@@ -16,8 +16,9 @@ engine's runs follow [their own page](https://github.com/Slime-Corp/SlimeEngine/
 - **A program at rest** draws no frame, and in 10 seconds none of its threads wakes, runs, starts or ends, those of its
   libraries, of the GPU's driver and of the system included: a dependency that polls fails CI's test. macOS itself wakes
   programs, which the test there allows for ([known debt](../debt.md)). ([ADR-0185](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0185-rest-checked-in-ci.md))
-- **On Windows, that test watches again,** three times at most, where nothing ran or started and all that ended were workers of
-  the system's thread pool, which lets idle ones go. One watch where nothing at all runs, starts or ends is still asked.
+- **On Windows, that test watches again,** three times at most, where all that happened was the system's own: idle workers of
+  its thread pool that it ended, or a mouse that did not move told again to the window, which drew nothing (owner). One watch
+  where nothing at all runs, starts or ends is still asked. Checked by `crates/uwui-desktop/tests/windows.rs`.
   ([ADR-0329](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0329-the-hosts-windows-job-made-reliable-a-pools-release-watched-again-turns-within-a-drag-yield-to-input.md))
 
 ## While frames run

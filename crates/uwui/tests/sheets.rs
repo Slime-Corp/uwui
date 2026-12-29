@@ -229,6 +229,31 @@ panel {
     assert_eq!(ui.style(second).expect("styled").paint.opacity, 0.5);
 }
 
+/// Each share is within its bound, and each box a share of the one around it: their product passes what
+/// a number holds.
+#[test]
+fn shares_of_shares_past_every_number_end_no_program() {
+    for size in [
+        "size (%)1000000 (px)20",
+        "min_size (%)1000000 (px)20",
+        "size (%)-1000000 (px)20",
+    ] {
+        let sheet = format!(
+            ".deep {{\n    layout basis=(%)1000000 shrink=0 {{\n        {size}\n    }}\n}}\n"
+        );
+        let (mut ui, mut parent, _) = styled(&sheet).expect("a sheet");
+        for _ in 0..14 {
+            let mut inner = None;
+            ui.build(parent, 0, |children| {
+                inner = Some(children.add("in", Element::container().class("deep"), |_| {}));
+                children.add("beside", Element::label("some words here"), |_| {});
+            });
+            parent = inner.expect("built");
+        }
+        ui.frame(TargetId::MAIN);
+    }
+}
+
 #[test]
 fn each_wrong_value_is_refused_at_its_line() {
     let cases: &[(&str, &str)] = &[
@@ -278,6 +303,11 @@ fn each_wrong_value_is_refused_at_its_line() {
         (
             "paint border_width=-3e38",
             "a length of more than 1000000 logical pixels",
+        ),
+        ("layout basis=(%)3e38", "more than 1000000 `(%)`"),
+        (
+            "layout { min_size (%)-1000001 (px)2; }",
+            "more than 1000000 `(%)`",
         ),
         ("paint border_width=#nan", "not finite"),
         ("paint border_width=\"4\"", "a length goes here, not \"4\""),

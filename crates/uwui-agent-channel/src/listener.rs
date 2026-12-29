@@ -316,8 +316,8 @@ impl<F: Families> Listener<F> {
     /// then, which takes the request or publishes the subscription's first value.
     ///
     /// Dropped, it removes its socket and its lock; its pipe goes with its instances. It first waits
-    /// for the answers left to be written, half a second at most, for every connection together: a
-    /// program asked to stop answers before it ends.
+    /// for the answers left to be written, until none advances for half a second, and 5 s at most
+    /// for every connection together: a program that stops keeps its work before it drops this.
     ///
     /// # Errors
     ///

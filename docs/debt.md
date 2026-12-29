@@ -58,6 +58,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   uwui's desktop host writes again what SlimeEngine's files and signals do, one copy under each licence: its crash directory finds the user's state directory, writes the tally beside and renames it, and holds its marker by a lock (`crates/uwui-desktop/src/crash.rs`), as `slime-files` does; its second termination signal follows SlimeEngine's `crates/slime-app/src/signal.rs` (`crates/uwui-windowing/src/wake.rs`).
   Its tally's write does not sync its directory, which `slime-files` does: a power cut just after may leave one run uncounted.
   Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), where one small crate writes and reads such files for the others; the engine takes it as it stands on uwui's host.
+- **Yuna tiles otherwise by default since [its pull request 64](https://github.com/Slime-Corp/Yuna/pull/64)** (revision `a21ff682`), which nothing here meets while `flake.nix` pins the revision before.
+  A window alone will fill the output less its gaps, 1888 × 1048 at 1080p, where it takes the left half. The comments of `crates/uwui-desktop/tests/rest.rs` that lay a first window in a column at the left, on `window_origin` too, become false then, and the output's middle, tried first, lies in the window.
+  Followed when the pin is raised past it: correct them, and run `scripts/check.sh windowed`.
 - **`scripts/host-cost.py` still runs in a headless sway** ([ADR-0337](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0337-yuna-in-westons-place.md)).
   It moves to Yuna at its next measure, against a new baseline: no figure compares across compositors.
   SlimeEngine's debt holds the three other measures, of its own programs, whose baselines in Yuna are not taken.
@@ -603,7 +606,15 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
 - **A damaged color bitmap of a font can ask for gigabytes.**
   An outline too large is refused before it is filled, but swash does not say a bitmap's size before it decodes it. skrifa, which swash brings already, says it: naming it as a dependency
   waits for the owner.
-- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. Followed at [1.13](plan/1.13-long-texts.md).
+- **A text of many direction marks nested in each other takes seconds to lay out.**
+  parley 0.12 looks for the end of each mark that isolates a direction through the rest of the paragraph, so that a hostile text costs the square of its length: 2.2 s and 6 s in its authors' measures, 3 to 5 ms once corrected.
+  The corrections, [1051](https://github.com/linebender/parley/pull/1051) and [1052](https://github.com/linebender/parley/pull/1052), merged on 2026-12-24, are in no release, 0.14.0 included. Not reproduced in uwui.
+  Followed at [1.13](plan/1.13-long-texts.md), with a test of such a text.
+- **On Linux, a program may wake once for nothing after an event of the accessibility bus.**
+  polling 3.12.0, which AccessKit's adapter brings through zbus and async-io, leaves the timer of a wait that an event ended early armed: the wait after it, without a limit, ends once for nothing.
+  [285](https://github.com/smol-rs/polling/pull/285) corrects it, merged on 2026-12-28 and in no release yet. The tests of rest have not met it. A measure at rest that does takes polling 3.11.0 meanwhile, and says so.
+  Followed at the next release of polling.
+- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. A text's width no longer does, since the audit of 2026-12-29. Followed at [1.13](plan/1.13-long-texts.md).
 - **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.
   To cut into its phases before it grows: what the windows told, the person's input, the agents, the step, the frames.

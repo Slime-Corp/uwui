@@ -9,9 +9,9 @@
 //! and before the application's step, so that the step reads what an agent did as it reads the
 //! person's; [`Agents::tend`] once the windows that the step opened or closed are known, before
 //! their requests are made; [`Agents::check`] after each frame of the interface;
-//! [`Agents::window_closed`] before a window's target goes; [`Agents::stop`] before the
-//! application's last call. It costs nothing while the program does not listen, and a turn wakes
-//! for it only when a connection has something for it.
+//! [`Agents::window_closed`] before a window's target goes; [`Agents::let_go`] after the
+//! application's last call, and its channel goes last. It costs nothing while the program does not
+//! listen, and a turn wakes for it only when a connection has something for it.
 
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -365,9 +365,10 @@ impl Agents {
         }
     }
 
-    /// The run ends: lets go the waits that uwui holds on `ui`, and stops listening, each request
-    /// held or to come answered that the program stopped.
-    pub(crate) fn stop(mut self, ui: &mut Ui) {
+    /// The run ends: lets go the waits that uwui holds on `ui`, each request held answered that the
+    /// program stopped. Dropped then, it answers so what is still to come, and waits for the answers
+    /// left to be read, as [`Listener`] says.
+    pub(crate) fn let_go(&mut self, ui: &mut Ui) {
         self.waits.clear(Some(ui));
         self.held.clear();
     }
@@ -833,8 +834,10 @@ mod tests {
         bench.agents.window_closed(&mut bench.ui, side);
         assert!(refused(outcome(closed)).contains("closed"));
         assert_eq!(bench.agents.held.len(), 1);
-        let Bench { agents, mut ui, .. } = bench;
-        agents.stop(&mut ui);
+        let Bench {
+            mut agents, mut ui, ..
+        } = bench;
+        agents.let_go(&mut ui);
         let fault = outcome(stopped).expect_err("the program stopped");
         assert!(fault.message.contains("stopped"), "{fault:?}");
     }

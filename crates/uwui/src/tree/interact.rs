@@ -1409,15 +1409,15 @@ impl Ui {
     }
 
     /// Whether the person is typing in the field that holds the focus of `target`: what they changed
-    /// there, or what an input method composes, is not committed yet. A field of a secret counts as
-    /// soon as it holds the focus: the keys that come next are the secret's, and an ordinary field
-    /// that took them would show it. An agent's value, committed at once, never counts. What a
-    /// program does for an agent then leaves that field as it is: the interface keeps its focus from
-    /// an agent ([`Ui::as_origin`]), and the program, what would take the field away.
+    /// there, or what an input method composes, is not committed yet. A field of a secret counts once
+    /// the person or the program gave it the focus: an ordinary field that took the next keys would
+    /// show the secret. An agent's value, committed at once, never counts, nor the focus that it gave.
+    /// What a program does for an agent then leaves that field as it is: the interface keeps its focus
+    /// from an agent ([`Ui::as_origin`]), and the program, what would take the field away.
     pub fn typing_in(&self, target: TargetId) -> bool {
-        self.focus_in(target)
-            .and_then(|focus| self.node(focus)?.field.as_ref())
-            .is_some_and(|field| field.is_half_typed())
+        let input = self.interaction.of(target);
+        let field = input.focus.and_then(|id| self.node(id)?.field.as_ref());
+        field.is_some_and(|f| f.is_half_typed() || (f.secret && !input.focus_by.is_agent()))
     }
 
     /// Takes the actions that the program declares, in place of those before: what the shortcuts,

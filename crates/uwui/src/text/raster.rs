@@ -121,16 +121,9 @@ pub enum GlyphPixels {
 
 /// A glyph whose image would be larger than its caller holds: of a text of a great size, or of a
 /// font whose bytes are damaged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the glyph's image is larger than what holds it")]
 pub struct GlyphTooLarge;
-
-impl std::fmt::Display for GlyphTooLarge {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the glyph's image is larger than what holds it")
-    }
-}
-
-impl std::error::Error for GlyphTooLarge {}
 
 /// Rasterizes glyphs into images, without hinting: their outlines filled with antialiasing, or
 /// their color bitmaps and layers. It keeps what it learns of each face from one glyph to the next.
