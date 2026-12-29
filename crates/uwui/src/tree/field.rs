@@ -442,10 +442,13 @@ pub(crate) fn is_secret(kind: &Kind) -> bool {
     matches!(kind, Kind::TextField { secret: true, .. })
 }
 
-/// The text that the program gives a field of `kind`; none for an element that is no field.
+/// The text that the program gives a field of `kind`, on one line for a field of one; none for an
+/// element that is no field.
 pub(crate) fn given(kind: &Kind) -> Option<String> {
     match kind {
-        Kind::TextField { text, .. } => Some(text.clone()),
+        Kind::TextField {
+            text, multiline, ..
+        } => Some(written(text, !multiline)),
         Kind::NumberField {
             value,
             single_precision,
@@ -596,7 +599,7 @@ impl Ui {
         let text = if multiline {
             text.to_owned()
         } else {
-            text.replace(['\r', '\n'], " ")
+            on_one_line(text)
         };
         self.replace_all(id, &text);
         self.commit(id);
@@ -620,7 +623,7 @@ impl Ui {
         {
             return false;
         }
-        self.replace_all(id, text);
+        self.replace_all(id, &written(text, self.of_one_line(id)));
         true
     }
 
@@ -752,10 +755,9 @@ impl Ui {
             return false;
         }
         let one_line = self.of_one_line(focus);
-        let taken = |text: &str| written(text, one_line);
         self.edit_by_method(focus, |field| match ime {
             Ime::Preedit { text, cursor } => {
-                let text = taken(text);
+                let text = composed(text, one_line);
                 let mut changed = false;
                 let start = match field.uncompose() {
                     Some(start) => start,
@@ -791,7 +793,7 @@ impl Ui {
                 field.pending = Some((caret, caret));
                 changed
             }
-            Ime::Commit(text) => field.insert(&taken(text), true),
+            Ime::Commit(text) => field.insert(&written(text, one_line), true),
             Ime::Enabled => false,
             // An event of input methods that `uwui-types` gained changes no field yet.
             _ => false,
@@ -1930,14 +1932,37 @@ fn text_end(selection: &Selection, layout: &Layout<()>, extend: bool) -> Selecti
     }
 }
 
-/// `text` as an input method writes it in a field: a line break in a field of one line is a space,
-/// as pasted, of as many bytes, so that a place within stays true.
+/// Whether `character` always breaks a line, as Unicode's rules of line breaking say.
+fn breaks_a_line(character: char) -> bool {
+    matches!(character, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// `text` as a field of one line holds it, whoever gives it: a space for each line break.
+pub(super) fn on_one_line(text: &str) -> String {
+    text.replace(breaks_a_line, " ")
+}
+
+/// `text` as an input method writes it in a field: [`on_one_line`] in a field of one line.
 fn written(text: &str, one_line: bool) -> String {
     if one_line {
-        text.replace(['\r', '\n'], " ")
+        on_one_line(text)
     } else {
         text.to_owned()
     }
+}
+
+/// `text` as an input method composes it in a field: [`written`], but with as many bytes, spaces for
+/// each byte of a line break, so that the method's places within it stay true.
+fn composed(text: &str, one_line: bool) -> String {
+    let mut held = String::with_capacity(text.len());
+    for character in text.chars() {
+        if one_line && breaks_a_line(character) {
+            held.extend(std::iter::repeat_n(' ', character.len_utf8()));
+        } else {
+            held.push(character);
+        }
+    }
+    held
 }
 
 /// How many bytes the characters of `characters` take, taken in their order while their units,

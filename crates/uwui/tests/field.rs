@@ -1019,6 +1019,39 @@ fn a_value_set_replaces_what_the_field_holds_as_one_edit_then_commits() {
 }
 
 #[test]
+fn a_field_of_one_line_holds_one_whatever_breaks_lines_and_whoever_writes_it() {
+    for broken in [
+        "\n", "\r", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}",
+    ] {
+        let text = format!("one{broken}two");
+        let (mut ui, _, field, _) = interface(Element::text_field(text.as_str()).style(style));
+        assert_eq!(
+            ui.field_text(field),
+            Some("one two"),
+            "the program's {text:?}"
+        );
+        assert!(ui.set_value(field, &text));
+        assert_eq!(ui.field_text(field), Some("one two"), "{text:?} set");
+        assert!(ui.restore_typed(field, &text));
+        assert_eq!(ui.field_text(field), Some("one two"), "{text:?} restored");
+        ui.set_focus(Some(field));
+        assert!(ui.restore_typed(field, ""));
+        ui.ime(&Ime::Preedit {
+            text: text.clone(),
+            cursor: Some((text.len(), text.len())),
+        });
+        // As many spaces as the break has bytes, for the method's places.
+        let spaces = " ".repeat(broken.len());
+        let composed = format!("one{spaces}two");
+        assert_eq!(ui.field_text(field), Some(composed.as_str()), "{text:?}");
+        ui.ime(&Ime::Commit(text.clone()));
+        assert_eq!(ui.field_text(field), Some("one two"), "{text:?} written");
+        let (ui, _, area, _) = interface(Element::text_area(text.as_str()).style(style));
+        assert_eq!(ui.field_text(area), Some(text.as_str()), "kept by an area");
+    }
+}
+
+#[test]
 fn a_value_set_is_refused_where_a_person_could_not_type_it() {
     let (mut ui, _, field, button) = interface(Element::number_field(1.0, 1.0).style(style));
     // A text that reads as no number, or as none finite: the field keeps its number.
