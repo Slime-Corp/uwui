@@ -39,6 +39,14 @@ runs() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 
 step() { printf '\n==> %s\n' "$*"; }
 
+# The commit that the change starts from: where it left main, and on main itself, the merge before.
+before_the_change() {
+    local since
+    since=$(git merge-base origin/main HEAD) || return
+    [ "$since" != "$(git rev-parse HEAD)" ] || since=$(git rev-parse HEAD^1)
+    echo "$since"
+}
+
 windows=x86_64-pc-windows-msvc
 mac=aarch64-apple-darwin
 web=wasm32-unknown-unknown
@@ -206,15 +214,13 @@ if runs lint; then
     step "The core shows no type of another crate but uwui-types"
     # rustdoc's JSON is no promise of stable Rust, which this variable has it write all the same.
     RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui --lib -- -Zunstable-options --output-format json
-    python3 -I scripts/shown.py target/doc/uwui.json
+    python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui.json"
 
     step "What breaks the programs that use the core, since main: a report, which refuses nothing yet"
     # Each milestone of Stage 1 breaks the core's API on purpose, until the old way closes
     # (docs/plan/1.25-the-old-way-closes.md): from then on, a break is refused here. The features whose
     # names begin with `unstable-` are left out.
-    since=$(git merge-base origin/main HEAD)
-    # On main itself, since the merge before.
-    [ "$since" != "$(git rev-parse HEAD)" ] || since=$(git rev-parse HEAD^1)
+    since=$(before_the_change)
     status=0
     breaks=$(cargo semver-checks --color never --package uwui --package uwui-types \
         --baseline-rev "$since" --release-type minor 2>&1) || status=$?
@@ -273,7 +279,8 @@ if runs lint || [ "$part" = --fast ]; then
     python3 -I scripts/lengths.py
 
     step "No new field in \`Ui\` nor \`Node\` without its reason"
-    python3 -I scripts/fields.py
+    since=$(before_the_change)
+    python3 -I scripts/fields.py "$since"
 
     step "Each crate says uwui's licences and holds their texts"
     for manifest in crates/*/Cargo.toml benches/Cargo.toml; do

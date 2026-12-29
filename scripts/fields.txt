@@ -1,6 +1,5 @@
 # The fields of `Ui` and `Node` (scripts/fields.py). A new one says its reason: `Ui.name: why it is here and nowhere else`.
-# Those of when this list came have none, and their number may only fall.
-without a reason: 72
+# Those of when this list came have none, and no other may join them.
 Ui.slots
 Ui.free
 Ui.roots

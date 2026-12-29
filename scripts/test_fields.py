@@ -14,6 +14,8 @@ pub struct Ui {
         u32,
         Vec<Made>,
     >,
+    long:
+        HashMap<ElementId, HashMap<u32, String>>,
 }
 
 impl Ui {
@@ -24,15 +26,15 @@ pub(crate) struct Node {
     pub(crate) key: Key,
 }
 """
-LISTED = "# why\nwithout a reason: 3\nUi.slots\nUi.fonts\nNode.key\nUi.type: the tests alone read it\n"
+LISTED = "# why\nUi.slots\nUi.fonts\nUi.long\nNode.key\nUi.type: the tests alone read it\n"
 
 
 class Fields(unittest.TestCase):
-    def said(self, source=SOURCE, listed=LISTED):
-        return "\n".join(fields.problems(fields.fields(source), listed))
+    def said(self, source=SOURCE, listed=LISTED, before=LISTED):
+        return "\n".join(fields.problems(fields.fields(source), listed, before))
 
     def test_the_fields_of_both_are_read_and_nothing_else(self):
-        self.assertEqual(fields.fields(SOURCE), ["Ui.slots", "Ui.fonts", "Ui.type", "Node.key"])
+        self.assertEqual(fields.fields(SOURCE), ["Ui.slots", "Ui.fonts", "Ui.type", "Ui.long", "Node.key"])
 
     def test_a_list_that_says_each_field_passes(self):
         self.assertEqual(self.said(), "")
@@ -44,18 +46,25 @@ class Fields(unittest.TestCase):
     def test_a_new_field_whose_line_gives_no_reason_is_refused(self):
         source = SOURCE.replace("    slots", "    sudden: bool,\n    slots")
         for line in ["Ui.sudden\n", "Ui.sudden:\n", "Ui.sudden:  \n"]:
-            self.assertRegex(self.said(source, LISTED + line), "4 fields .* have no reason, more than 3")
+            self.assertRegex(self.said(source, LISTED + line), "`Ui.sudden` has no reason")
         self.assertEqual(self.said(source, LISTED + "Ui.sudden: every part asks it\n"), "")
 
-    def test_a_field_gone_takes_its_line_and_the_count_falls(self):
+    def test_a_new_field_without_a_reason_does_not_take_the_place_of_an_old_one(self):
+        source, listed = SOURCE.replace(" slots:", " sudden:"), LISTED.replace("Ui.slots", "Ui.sudden")
+        self.assertRegex(self.said(source, listed), "^`Ui.sudden` has no reason")
+        self.assertEqual(self.said(source, listed, before=None), "", "the list has just come")
+
+    def test_a_reason_is_not_taken_back(self):
+        self.assertRegex(self.said(listed=LISTED.replace("Ui.type: the tests alone read it", "Ui.type")), "`Ui.type` has no reason")
+
+    def test_a_field_gone_takes_its_line(self):
         source = SOURCE.replace("    slots: Vec<Slot>,\n", "")
         self.assertRegex(self.said(source), "`Ui.slots` is no field any more")
-        self.assertRegex(self.said(source, LISTED.replace("Ui.slots\n", "")), "2 fields .* fewer than 3: lower that number")
+        self.assertEqual(self.said(source, LISTED.replace("Ui.slots\n", "")), "")
 
     def test_a_list_misread_is_refused(self):
         self.assertRegex(self.said(listed=LISTED + "Ui slots\n"), "a line that is not")
         self.assertRegex(self.said(listed=LISTED + "Ui.slots\n"), "twice")
-        self.assertRegex(self.said(listed=LISTED.replace("without a reason: 3\n", "")), "does not say how many")
 
     def test_a_structure_that_moved_is_told(self):
         with self.assertRaisesRegex(SystemExit, "`Node` and its fields are not found"):
