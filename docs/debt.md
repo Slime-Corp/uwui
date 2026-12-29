@@ -604,7 +604,8 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
   Followed at [1.26](plan/1.26-visit-what-changed.md).
 - **A damaged color bitmap of a font can ask for gigabytes.**
   An outline too large is refused before it is filled, but swash does not say a bitmap's size before it decodes it. skrifa, which swash brings already, says it: naming it as a dependency
-  waits for the owner.
+  was refused by the owner on 2026-12-29, uwui's own code to replace swash. Until then, a program that opens a font from outside the machine takes that risk.
+  Followed where uwui [draws glyphs itself](ROADMAP.md#uwuis-own-parts), between Pluto and the 1.0: a bitmap's size is read, and bounded, before it is decoded.
 - **A text of many direction marks nested in each other takes seconds to lay out.**
   parley 0.12 looks for the end of each mark that isolates a direction through the rest of the paragraph, so that a hostile text costs the square of its length: 2.2 s and 6 s in its authors' measures, 3 to 5 ms once corrected.
   The corrections, [1051](https://github.com/linebender/parley/pull/1051) and [1052](https://github.com/linebender/parley/pull/1052), merged on 2026-12-24, are in no release, 0.14.0 included. Not reproduced in uwui.
