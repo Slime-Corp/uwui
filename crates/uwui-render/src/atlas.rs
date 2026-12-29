@@ -603,13 +603,14 @@ mod tests {
         glyphs_of(fonts, "NotoSans.ttf", "Noto Sans", text, size)
     }
 
-    /// The glyphs of `text`, large, of uwui's font `file`, of the family `family`.
-    pub(super) fn glyphs(fonts: &mut Fonts, file: &str, family: &str, text: &str) -> Vec<Glyph> {
-        glyphs_of(fonts, file, family, text, 250.0)
-    }
-
-    /// The same glyphs, of `size` pixels.
-    fn glyphs_of(fonts: &mut Fonts, file: &str, family: &str, text: &str, size: f32) -> Vec<Glyph> {
+    /// The glyphs of `text`, of `size` pixels, of uwui's font `file`, of the family `family`.
+    pub(super) fn glyphs_of(
+        fonts: &mut Fonts,
+        file: &str,
+        family: &str,
+        text: &str,
+        size: f32,
+    ) -> Vec<Glyph> {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../uwui/tests/fonts");
         let font = std::fs::read(folder.join(file)).expect("the font is there");
         fonts.register(font).expect("a font");

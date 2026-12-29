@@ -153,7 +153,7 @@ mod tests {
     use uwui::text::Fonts;
 
     use super::*;
-    use crate::atlas::tests::{glyphs, letters};
+    use crate::atlas::tests::{glyphs_of, letters};
     use crate::atlas::{ATLAS_PAGE_SIZE, GlyphTexels, Placed};
 
     /// A slot of a draw, which holds nothing.
@@ -253,7 +253,13 @@ mod tests {
         let letters = letters(&mut fonts);
         // They go into a page of colors.
         let emoji = "\u{2705}\u{1F7E2}\u{1F4BB}";
-        let emoji = glyphs(&mut fonts, "NotoColorEmoji.ttf", "Noto Color Emoji", emoji);
+        let emoji = glyphs_of(
+            &mut fonts,
+            "NotoColorEmoji.ttf",
+            "Noto Color Emoji",
+            emoji,
+            250.0,
+        );
         let page = u64::from(ATLAS_PAGE_SIZE * ATLAS_PAGE_SIZE);
         let (mut reads, mut writes, mut let_go) = (0, 0, 0);
         for seed in 1..=60u64 {
