@@ -81,14 +81,15 @@ typed in one.
   on Enter alone.
   ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md))
 
+- **A secret is given to the program as a `Secret`, never as a plain text** (owner). It prints as a mask, in an action or a log too, and is
+  read by one explicit call. It comes with the field, before Pluto holds the keys of its services: another type later would change every program that
+  holds one. Until then, an action printed shows it. Refused: all of it at Stage 3; and the wiped memory and the button that shows it now, which nothing waits for.
+- **Any element may be marked sensitive** (owner): no agent reads it. An agent's capture that would hold one is refused.
+
 ### Later
 
-- **A type for secrets, `Secret`,** at a later stage of uwui, unless
-  [M6d.10b](../plan/m6d.10b.md) brings it sooner. Its copies share one text, it prints as a
-  mask, and its memory is wiped. The program is given it, never a plain text, and reads it by one explicit call. Until then a
-  secret stays in memory, and an action printed shows it.
-  ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md),
-  [ADR-0403](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0403-every-change-to-an-interface-carries-who-caused-it-what-an-agent-may-do.md))
+- **A secret's memory is wiped** after use and kept out of dumps, at [Stage 3](../ROADMAP.md#stage-3-slatty). It adds to the type `Secret`
+  and breaks no program, and it protects little: copies made before it stay.
 - **The person alone shows a secret** of that type, by a button that no agent can press. A screen reader then reads it; an
   agent does not, nor does its capture hold it. Until then, a program shows a secret by an ordinary field in its place, which
   agents and captures read.
