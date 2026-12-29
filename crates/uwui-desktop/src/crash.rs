@@ -423,7 +423,7 @@ fn make_marker(directory: &Path, now: SystemTime) -> Option<(PathBuf, File)> {
 /// where it cannot be taken.
 fn hold_tally(directory: &Path) -> Option<File> {
     let path = directory.join("hours.lock");
-    let file = OpenOptions::new()
+    let file = private_file()
         .write(true)
         .create(true)
         .truncate(false)
@@ -1141,13 +1141,13 @@ mod tests {
         let mut names = Vec::new();
         for entry in std::fs::read_dir(&directory).expect("the directory reads") {
             let entry = entry.expect("an entry");
-            // The lock of the tally is empty.
-            if entry.metadata().expect("its metadata").len() > 0 {
-                assert_eq!(mode(&entry.path()), 0o600, "{entry:?}");
-                names.push(entry.file_name());
-            }
+            assert_eq!(mode(&entry.path()), 0o600, "{entry:?}");
+            names.push(entry.file_name());
         }
-        assert!(names.len() >= 2, "a report and a marker: {names:?}");
+        assert!(
+            names.len() >= 3,
+            "a report, a marker and the lock: {names:?}"
+        );
     }
 
     /// A version before this one left it open to the other accounts.
