@@ -178,7 +178,7 @@ Zed's file, Zed itself:
 
 ### Budgets
 
-A budget missed is debt until it is met. No application runs on uwui yet; its desktop host's example is measured since SlimeEngine's M6d.7a2c, beside a window that uwui's host draws empty ([`measurements.md`](measurements.md#the-desktop-hosts-first-figures-2026-11-18)).
+A budget missed is debt until it is met. No application runs on uwui yet; its desktop host's example is measured since SlimeEngine's M6d.7a2c, beside a window that uwui's host draws empty ([`measurements.md`](measurements.md#the-desktop-host-measured-again-2026-12-29)): within each budget that it can be judged on, on 2026-12-29.
 
 | Budget | Figure | Measured by |
 |---|---|---|

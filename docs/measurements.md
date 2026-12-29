@@ -3023,3 +3023,21 @@ of this repository's. Each time is a job's, from its start to its end; none wait
 Every job is within the 20 minutes that the workflow promises; `macos` is the nearest to them.
 
 Not measured: a run whose caches are full; the weekly run.
+
+## The desktop host measured again (2026-12-29)
+
+For the audit that closed SlimeEngine's Stage 6d, at `a407421`: `scripts/host-cost.py --gpu`, 10 starts of each program, in a headless sway at 1920 × 1080 and 240 Hz, on an
+AMD Ryzen 7 7800X3D and a Radeon RX 9070 XT, Linux 7.4.0, Mesa 26.3.3 (RADV), the GPU's clock at `auto`, the machine at rest. The first figures were taken on another
+machine: the two do not compare, and this one's [calibration](PLAN.md#beside-it), N1, is still to come.
+
+| Budget | Figure | The example | Its own cost above the blank window |
+|---|---|---|---|
+| At rest | 0 frames, 0 wake-ups | 0 frames, 0 wake-ups over 10 s | none |
+| Input to present, at rest, 99th | 4.17 ms | 0.67 ms | +0.28 ms |
+| Input to present, in motion, 99th | a refresh plus the frame's work, 4.62 ms | 4.21 ms | +0.02 ms |
+| Input to shown, in motion, median / 99th | none | 3.91 / 5.14 ms | −3.04 ms at the 99th, the blank window drawing on the signal |
+| Start, warm, to its first image | 100 ms | 40.5 ms | +5.0 ms |
+| Memory, proportional / resident | 100 MB resident | 32.7 / 51.1 MB, 35.3 MB of video memory | +5.5 MB proportional |
+| Binary, stripped | 20 MB | 13.9 MB | +6.5 MB |
+
+No frame drawn just in time missed its refresh. The example is still small, not a typical application.
