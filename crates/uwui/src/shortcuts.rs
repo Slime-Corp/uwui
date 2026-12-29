@@ -457,7 +457,7 @@ impl Chord {
         let key = match (&event.logical, &self.key) {
             (Key::Character(character), ChordKey::Character(wanted)) => {
                 character.to_lowercase() == *wanted
-                    || (!character.is_ascii()
+                    || (is_of_another_script(character)
                         && position_letter(event).is_some_and(|letter| letter == *wanted))
             }
             (Key::Named(named), ChordKey::Named(wanted)) => named == wanted,
@@ -478,6 +478,21 @@ impl Chord {
 #[must_use]
 pub fn shown(chord: &str, platform: Platform) -> Option<String> {
     Chord::parse(chord).ok().map(|chord| chord.shown(platform))
+}
+
+/// Whether `character`, which a key types, is of another script than the Latin one: Greek and what
+/// Unicode places after it, but for the Latin letters, the punctuation and the symbols found there.
+/// The é or the ß of a Latin layout is a letter of its own, not its key's on a QWERTY keyboard.
+pub(crate) fn is_of_another_script(character: &str) -> bool {
+    character.chars().next().is_some_and(|c| {
+        c >= '\u{370}'
+            && !matches!(c,
+                '\u{1D00}'..='\u{1EFF}'
+                | '\u{2000}'..='\u{2BFF}'
+                | '\u{2C60}'..='\u{2C7F}'
+                | '\u{A720}'..='\u{A7FF}'
+                | '\u{FF00}'..='\u{FF5E}')
+    })
 }
 
 /// The letter of the position of `event`'s key on a QWERTY keyboard, lowercase, which a chord

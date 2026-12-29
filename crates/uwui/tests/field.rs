@@ -874,6 +874,38 @@ fn a_field_of_single_precision_shows_an_f32_shortest_and_keeps_what_was_committe
     assert_eq!(ui.field_text(field), Some("0.30000001192092896"));
 }
 
+/// The program gives back each change as its `f32`: the expression being typed stays, to its end.
+#[test]
+fn a_field_of_single_precision_keeps_what_is_being_typed() {
+    let element = |value: f32| {
+        Element::number_field(f64::from(value), 0.1)
+            .style(style)
+            .single_precision()
+    };
+    for (typing, committed) in [("1/3", "0.3333333333333333"), ("16777217+1", "16777218")] {
+        let (mut ui, root, field, _) = interface(element(0.0));
+        ui.set_focus(Some(field));
+        chord(&mut ui, control(), &typed("a"));
+        let mut revision = 0;
+        for character in typing.chars() {
+            type_text(&mut ui, &character.to_string());
+            for action in ui.take_actions() {
+                if let ActionKind::Changed(FieldValue::Number(value)) = action.kind {
+                    revision += 1;
+                    ui.build(root, revision, |children| {
+                        children.add("field", element(value as f32), |_| {});
+                        children.add("button", Element::button("").style(style), |_| {});
+                    });
+                    ui.frame(TargetId::MAIN);
+                }
+            }
+        }
+        assert_eq!(ui.field_text(field), Some(typing));
+        ui.key(&named(NamedKey::Enter));
+        assert_eq!(values(&mut ui), [format!("committed {committed}")]);
+    }
+}
+
 #[test]
 fn a_press_that_reaches_no_element_takes_the_focus_away_and_commits() {
     let (mut ui, _, field, _) = interface(Element::text_field("").style(style));

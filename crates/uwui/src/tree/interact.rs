@@ -372,13 +372,20 @@ impl Ui {
     /// lets go of what the press held, without an action.
     pub(super) fn press_given_up(&mut self, t: TargetId) {
         self.frame_press_lost(t);
+        self.let_go_of_primary(t);
+        let input = self.interaction.of_mut(t);
+        input.surface = None;
+        input.held.clear();
+    }
+
+    /// Lets go of all that the last press of the primary button held on `t`, but a surface, without
+    /// an action: its release never came.
+    fn let_go_of_primary(&mut self, t: TargetId) {
         let input = self.interaction.of_mut(t);
         input.drag = None;
         input.splitting = None;
         input.bar = None;
         input.panel = None;
-        input.surface = None;
-        input.held.clear();
         if let Some(before) = input.captured.take() {
             self.change_state(before, |state| state.pressed = false);
             self.field_press_lost(before);
@@ -419,6 +426,10 @@ impl Ui {
                     self.raise_panel(hit);
                 }
             }
+        }
+        // A press without the release of the one before lets go of what that one held.
+        if primary && state == ButtonState::Pressed {
+            self.let_go_of_primary(t);
         }
         // The window's frame takes a press on its caption or its edges, and its release.
         if self.frame_button(t, pointer, button, state) {
@@ -475,16 +486,6 @@ impl Ui {
                 true
             }
             ButtonState::Pressed => {
-                // A press without the release of the one before lets go of what that one held,
-                // and of its drag.
-                if primary {
-                    self.interaction.of_mut(t).drag = None;
-                    self.interaction.of_mut(t).splitting = None;
-                }
-                if primary && let Some(before) = self.interaction.of_mut(t).captured.take() {
-                    self.change_state(before, |state| state.pressed = false);
-                    self.field_press_lost(before);
-                }
                 let target = if primary {
                     self.pointer_target(t, Kind::takes_pointer)
                 } else {
@@ -623,6 +624,29 @@ impl Ui {
         }
     }
 
+    /// The box or the list that `delta`, a turn of the wheel, scrolls on `t`: the nearest one under
+    /// the pointer whose content passes it along the wheel's axis, whether it is at its end or not,
+    /// or the nearest of all where none has anything to scroll that way.
+    fn wheel_target(&self, t: TargetId, delta: ScrollDelta) -> Option<ElementId> {
+        let scrolls = |kind: &Kind| matches!(kind, Kind::Scroll | Kind::List { .. });
+        let nearest = self.pointer_target(t, scrolls)?;
+        let pointer = self.interaction.of(t).pointer?;
+        let turned = match delta {
+            ScrollDelta::Lines { x, y } => [x != 0.0, y != 0.0],
+            ScrollDelta::Pixels { x, y } => [x != 0.0, y != 0.0],
+            _ => return Some(nearest),
+        };
+        let mut at = Some(nearest);
+        while let Some(id) = at {
+            let most = crate::layout::scroll_most(self, id);
+            if (turned[0] && most[0] > 0.0) || (turned[1] && most[1] > 0.0) {
+                return Some(id);
+            }
+            at = self.target_from(self.node(id)?.parent, pointer, scrolls);
+        }
+        Some(nearest)
+    }
+
     /// What [`Input::Wheel`](crate::host::Input::Wheel) does; gives whether the interface took it.
     pub(super) fn wheel_input(&mut self, t: TargetId, delta: ScrollDelta) -> bool {
         self.input_hides_tooltip(t);
@@ -638,9 +662,7 @@ impl Ui {
             }
             return true;
         }
-        let Some(target) =
-            self.pointer_target(t, |kind| matches!(kind, Kind::Scroll | Kind::List { .. }))
-        else {
+        let Some(target) = self.wheel_target(t, delta) else {
             return self.holds_pointer(t);
         };
         let scale = self.scale_of(target);

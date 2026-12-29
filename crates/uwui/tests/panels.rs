@@ -132,6 +132,23 @@ fn a_panel_fills_its_layer_and_its_bar_moves_it_within_the_window() {
 }
 
 #[test]
+fn a_press_elsewhere_lets_go_of_the_panel_whose_release_was_lost() {
+    let (mut ui, root) = interface(LayoutDirection::LeftToRight);
+    let (layer, _) = open(&mut ui, root, [100.0, 100.0], "Tools");
+    ui.pointer_moved(150.0, 108.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(155.0, 110.0);
+    ui.frame(TargetId::MAIN);
+    ui.pointer_moved(5.0, 5.0);
+    ui.frame(TargetId::MAIN);
+    let left = origin_and_size(&ui, layer);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(60.0, 60.0);
+    ui.frame(TargetId::MAIN);
+    assert_eq!(origin_and_size(&ui, layer), left);
+}
+
+#[test]
 fn its_corner_sizes_it_no_smaller_than_its_least_from_either_direction() {
     let (mut ui, root) = interface(LayoutDirection::LeftToRight);
     let (layer, _) = open(&mut ui, root, [50.0, 40.0], "Color");
