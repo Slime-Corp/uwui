@@ -1055,15 +1055,25 @@ fn only_messages_of_the_mouse_are_windows_own() {
     );
 }
 
+/// The example at one moment, where a watch starts or ends.
+struct Seen {
+    threads: Threads,
+    /// Where the mouse lay, how many lines its trace held, and how many its log. Read before the
+    /// threads: what woke the example between the two is told by a line more, never missed.
+    mouse: Option<[i32; 2]>,
+    traced: usize,
+    logged: usize,
+}
+
 /// What a watch at rest found.
 enum Watched {
     /// Nothing ran.
     Still,
-    /// Nothing ran but workers of Windows' thread pool that ended: the threads left.
-    PoolReleased(Threads),
+    /// Nothing ran but workers of Windows' thread pool that ended: what is left.
+    PoolReleased(Seen),
     /// Nothing ran but the main thread, which Windows told again of a mouse that did not move, and
-    /// the program drew nothing: the threads as they are then, and what lay around.
-    MouseTold(Threads, String),
+    /// the program drew nothing: the example as it is then, and what lay around.
+    MouseTold(Seen, String),
     /// Something ran: what, and what lay around.
     Woke(String),
     /// Workers of Windows' thread pool alone ran, each briefly, and the program drew nothing: which.
@@ -1176,20 +1186,30 @@ impl Example {
             .count()
     }
 
-    /// Waits until it stays still for a second, for at most `SETTLE`: its threads as they are then.
-    fn settled(&self) -> Result<Threads, String> {
+    fn seen(&self) -> Seen {
+        Seen {
+            mouse: mouse_place(),
+            traced: self.read_trace().lines().count(),
+            logged: self.read_log().lines().count(),
+            threads: threads(self.pid()),
+        }
+    }
+
+    /// Waits until it stays still for a second, for at most `SETTLE`: the example as it is then.
+    fn settled(&self) -> Result<Seen, String> {
         let deadline = Instant::now() + SETTLE;
-        let mut before = threads(self.pid());
+        let mut before = self.seen();
         loop {
             std::thread::sleep(STILL);
-            let after = threads(self.pid());
-            if after == before {
+            let after = self.seen();
+            if after.threads == before.threads {
                 return Ok(before);
             }
             if Instant::now() >= deadline {
                 let woke: Vec<String> = after
+                    .threads
                     .iter()
-                    .filter(|(tid, cycles)| before.get(tid) != Some(cycles))
+                    .filter(|(tid, cycles)| before.threads.get(tid) != Some(cycles))
                     .map(|(tid, _)| format!("{tid} {:?}", thread_name(*tid)))
                     .collect();
                 return Err(format!(
@@ -1219,7 +1239,7 @@ impl Example {
     /// [`Self::at_rest`], or [`Self::at_rest_once_read`] where a client read the window.
     fn rests(&self, once_read: bool) -> Result<(), String> {
         let mut before = self.settled()?;
-        println!("at rest: {} threads watched", before.len());
+        println!("at rest: {} threads watched", before.threads.len());
         let mut last = String::new();
         for _ in 0..=WATCHED_AGAIN {
             (before, last) = match self.watched(&before) {
@@ -1231,8 +1251,9 @@ impl Example {
                 }
                 Watched::PoolReleased(after) => {
                     let ended: Vec<&u32> = before
+                        .threads
                         .keys()
-                        .filter(|tid| !after.contains_key(tid))
+                        .filter(|tid| !after.threads.contains_key(tid))
                         .collect();
                     let told = format!("its pool released the idle workers {ended:?}");
                     (after, told)
@@ -1251,8 +1272,9 @@ impl Example {
         ))
     }
 
-    /// Watches it for `REST` from `before`, its threads as they were: what woke, if anything did.
-    fn watched(&self, before: &Threads) -> Watched {
+    /// Watches it for `REST` from `start`, as it was then: what woke, if anything did.
+    fn watched(&self, start: &Seen) -> Watched {
+        let before = &start.threads;
         // Read before the watch, so that a thread that ends during it is named.
         let modules_before = modules(self.pid());
         let names: BTreeMap<u32, String> = before
@@ -1265,13 +1287,11 @@ impl Example {
             .filter(|&tid| pool_worker(tid))
             .collect();
         let foreground_before = foreground();
-        let mouse_before = mouse_place();
-        let traced_before = self.read_trace().lines().count();
-        let logged_before = self.read_log().lines().count();
         std::thread::sleep(REST);
-        let after = threads(self.pid());
-        let mouse_still = mouse_before.is_some() && mouse_before == mouse_place();
-        if after == *before {
+        let end = self.seen();
+        let mouse_still = start.mouse.is_some() && start.mouse == mouse_place();
+        let after = &end.threads;
+        if after == before {
             return Watched::Still;
         }
         // Only ended, each a worker of the pool, every other thread still.
@@ -1283,7 +1303,7 @@ impl Example {
                 .filter(|tid| !after.contains_key(tid))
                 .all(|tid| pool.contains(tid));
         if pool_released {
-            return Watched::PoolReleased(after);
+            return Watched::PoolReleased(end);
         }
         // The modules loaded and unloaded meanwhile, the foreground before and after: what came
         // from outside the program.
@@ -1299,7 +1319,7 @@ impl Example {
         let traced: Vec<String> = self
             .read_trace()
             .lines()
-            .skip(traced_before)
+            .skip(start.traced)
             .take(12)
             .map(|line| {
                 let field = |key: &str, end: char| {
@@ -1334,7 +1354,7 @@ impl Example {
             .collect();
         // The messages that its windows took meanwhile, by their numbers, whatever they drew.
         let log = self.read_log();
-        let logged: Vec<&str> = log.lines().skip(logged_before).collect();
+        let logged: Vec<&str> = log.lines().skip(start.logged).collect();
         let told = format!(
             "it woke in {REST:?}: {woke:?}, threads ended {gone:?}, traced meanwhile {traced:?}, \
              logged {:?}, modules loaded {loaded:?} and unloaded {unloaded:?}, the foreground \
@@ -1360,7 +1380,7 @@ impl Example {
         if pool_alone && traced.is_empty() {
             Watched::PoolRan(told)
         } else if main_alone && mouse_still && traced.is_empty() && only_the_mouse(&logged) {
-            Watched::MouseTold(after, told)
+            Watched::MouseTold(end, told)
         } else {
             Watched::Woke(told)
         }
