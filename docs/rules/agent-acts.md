@@ -50,7 +50,7 @@ for its own.
 
 - **In a window where the person is typing, an agent only scrolls.** *Typing* is a field whose text is not committed yet, or an input
   method composing there (`Ui::typing_in`), or a [secret](fields.md)'s as soon as the person or the program gave it the
-  focus, still empty: were it moved, the field beside would show the password typed next. The focus that an agent gave stays its to move.
+  focus, still empty: were it moved, the field beside would show the password typed next. An agent moves the focus that it gave.
   Any other act could replace that text, or send the next keys elsewhere. What a program opens
   for an agent takes no focus from that field either.
 - **By name, it runs only what does not work on the window** (`Declaration::in_the_window`): a save goes on, a panel moved is refused. A
