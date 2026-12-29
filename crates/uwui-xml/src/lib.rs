@@ -108,12 +108,18 @@ impl Error {
     #[must_use]
     pub fn at(text: &str, offset: usize, message: impl Into<String>) -> Self {
         let offset = text.floor_char_boundary(offset);
-        let before = &text[..offset];
-        let line_start = before.rfind('\n').map_or(0, |end| end + 1);
+        let bytes = text.as_bytes();
+        // `\r\n` ends a line once, at its `\n`.
+        let ends = (0..offset).filter(|&at| match bytes[at] {
+            b'\n' => true,
+            b'\r' => bytes.get(at + 1) != Some(&b'\n'),
+            _ => false,
+        });
+        let (lines, line_start) = ends.fold((1, 0), |(lines, _), end| (lines + 1, end + 1));
         let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
         Self {
-            line: count(before.matches('\n').count() + 1),
-            column: count(before[line_start..].chars().count() + 1),
+            line: count(lines),
+            column: count(text[line_start..offset].chars().count() + 1),
             offset,
             message: message.into(),
         }
@@ -227,8 +233,11 @@ impl<'d, 't> Element<'d, 't> {
     /// The value of its attribute of this name.
     #[must_use]
     pub fn attribute(self, name: &str) -> Option<Cow<'t, str>> {
-        self.attributes()
-            .find_map(|(its, value)| (its == name).then_some(value))
+        let text = self.document.text;
+        let mut attributes = self.parts().1.iter();
+        // The others' values are not translated: they may be long.
+        let attribute = attributes.find(|attribute| attribute.name.of(text) == name)?;
+        Some(value::of_attribute(attribute.value.of(text)))
     }
 
     /// Its attributes, each with its value, in the text's order. No two have one name.

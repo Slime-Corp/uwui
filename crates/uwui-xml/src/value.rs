@@ -9,7 +9,7 @@ use crate::chars;
 pub(crate) fn reference(text: &str) -> Result<(char, usize), &'static str> {
     // The longest that is right, `&#x10ffff;`, may have zeros ahead: they are read, however many.
     let end = text[1..]
-        .find(|character: char| !character.is_ascii_alphanumeric() && character != '#')
+        .find(|character| !chars::continues_name(character) && character != '#')
         .map(|end| end + 1)
         .filter(|end| text[*end..].starts_with(';'))
         .ok_or("a `&` that starts no reference: it is written `&amp;`")?;

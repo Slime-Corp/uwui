@@ -1,5 +1,7 @@
 //! What the reader gives of a document, what it refuses and where, and its limits.
 
+use std::time::{Duration, Instant};
+
 use uwui_xml::{Element, Error, Limits, read, read_within};
 
 /// The element and all that it holds, on one line.
@@ -38,6 +40,11 @@ fn elements_attributes_and_texts_in_their_order() {
         r#"a b="1" c="2" d="3" "xy" (e "") (f "z" (g ""))"#,
     );
     reads("<é:à.1-b/>", r#"é:à.1-b """#);
+    reads(
+        "<a><b c='1'/><b c='2'/></a>",
+        r#"a "" (b c="1" "") (b c="2" "")"#,
+    );
+    reads("<a\tb='1'\rc='2'\n/>", r#"a b="1" c="2" """#);
 }
 
 #[test]
@@ -83,7 +90,15 @@ fn what_is_not_well_formed_is_refused_where_it_is() {
     refuses("<a", 1, 2, "cut short");
     refuses("<a><b></a>", 1, 7, "`a` is closed, and `b` is open");
     refuses("</a>", 1, 1, "was not open");
+    refuses("<a/></a>", 1, 5, "was not open");
+    refuses("<a/></b>", 1, 5, "was not open");
     refuses("<a></a b='1'>", 1, 8, "closing tag");
+    refuses("<a></>", 1, 6, "without a name");
+    refuses("<?a&?><a/>", 1, 4, "instruction of a wrong form");
+    refuses("<? a?><a/>", 1, 3, "without a name");
+    refuses("<?a <b/>", 1, 5, "without its end");
+    refuses("<a/><?XmL ?>", 1, 7, "no instruction");
+    refuses("<?XML version='1.0'?><a/>", 1, 3, "`<?xml`");
     refuses("< a/>", 1, 2, "without a name");
     refuses("<1/>", 1, 2, "without a name");
     refuses("<a b/>", 1, 5, "without a value");
@@ -97,9 +112,73 @@ fn what_is_not_well_formed_is_refused_where_it_is() {
     refuses("<a><!-- ---></a>", 1, 9, "`--`");
     refuses("<a><![CDATA[</a>", 1, 13, "without its end");
     refuses("<a><!b></a>", 1, 5, "without a name");
-    refuses("<![CDATA[a]]>", 1, 2, "without a name");
-    refuses("<a>\u{1}</a>", 1, 4, "does not allow");
-    refuses("<a>\u{ffff}</a>", 1, 4, "does not allow");
+    refuses("<a/><!b>", 1, 6, "without a name");
+    refuses("<![CDATA[a]]>", 1, 1, "outside the root");
+    refuses("<a/><![CDATA[a]]>", 1, 5, "outside the root");
+}
+
+#[test]
+fn of_two_faults_the_first_is_told() {
+    refuses("<a>& ]]></a>", 1, 4, "`&`");
+    refuses("<a>]]> &</a>", 1, 4, "`]]>`");
+    refuses("<a b='< &'/>", 1, 7, "`<`");
+    refuses("<a b='& <'/>", 1, 7, "`&`");
+    refuses("<a b='1' b='2' c=3/>", 1, 10, "`b` is given twice");
+    refuses("<a b='1' b='2'", 1, 10, "`b` is given twice");
+    refuses("<a z='' z='' b='' b=''/>", 1, 9, "`z` is given twice");
+    refuses("<a b='' b='' b=''/>", 1, 9, "`b` is given twice");
+}
+
+/// As the values are read: each of `\n`, `\r\n` and `\r` ends a line.
+#[test]
+fn an_error_s_line_is_counted_by_any_end_of_line() {
+    refuses("<a>\n<1/></a>", 2, 2, "without a name");
+    refuses("<a>\r\n<1/></a>", 2, 2, "without a name");
+    refuses("<a>\r<1/></a>", 2, 2, "without a name");
+    refuses("<a>\r\r\n\n é<1/></a>", 4, 4, "without a name");
+}
+
+/// XML 1.0's productions 2, 4 and 4a, at the edges of their ranges.
+#[test]
+fn the_characters_of_names_and_texts_are_xml_s() {
+    for first in
+        "_AZazÀÖØöø\u{2ff}\u{370}\u{37d}\u{37f}\u{1fff}\u{200c}\u{2070}\u{fffd}\u{10000}\u{effff}"
+            .chars()
+    {
+        reads(&format!("<{first}/>"), &format!(r#"{first} """#));
+    }
+    for later in "-.09\u{b7}\u{300}\u{36f}\u{203f}\u{2040}".chars() {
+        reads(&format!("<a{later}/>"), &format!(r#"a{later} """#));
+        refuses(&format!("<{later}/>"), 1, 2, "without a name");
+    }
+    for never in "@[`{×÷\u{37e}\u{2000}\u{2190}\u{3000}\u{f0000}".chars() {
+        refuses(&format!("<{never}/>"), 1, 2, "without a name");
+        refuses(&format!("<a{never}/>"), 1, 3, "wrong form");
+    }
+    for refused in "\0\u{1}\u{8}\u{b}\u{c}\u{e}\u{1f}\u{fffe}\u{ffff}".chars() {
+        refuses(&format!("<a>{refused}</a>"), 1, 4, "does not allow");
+    }
+    reads(
+        "<a>\u{7f}\u{fffd}\u{10ffff}</a>",
+        "a \"\\u{7f}\u{fffd}\\u{10ffff}\"",
+    );
+}
+
+/// A hostile name does not fill the logs.
+#[test]
+fn an_error_s_message_is_short() {
+    let name = "é".repeat(1 << 16);
+    for text in [
+        format!("<{name}>"),
+        format!("</{name}>"),
+        format!("<a {name}/>"),
+        format!("<a {name}='' {name}=''/>"),
+        format!("<?xml version='{name}'?><a/>"),
+        format!("<?xml {name}='1.0'?><a/>"),
+    ] {
+        let error = read(&text).expect_err("refused");
+        assert!(error.message.len() < 300, "{} bytes", error.message.len());
+    }
 }
 
 #[test]
@@ -110,6 +189,7 @@ fn a_reference_to_nothing_is_refused() {
         "&;",
         "&amp",
         "&é;",
+        "&my-entity;",
         "&nbsp;",
         "&#;",
         "&#x;",
@@ -148,6 +228,12 @@ fn a_declaration_of_a_wrong_form_is_refused() {
             37,
         ),
         ("<?xml version='1.0'encoding='UTF-8'?><a/>", 20),
+        ("<?xml version='1.x'?><a/>", 7),
+        ("<?xml version='1.0' encoding=''?><a/>", 21),
+        ("<?xml version='1.0' encoding='8-UTF'?><a/>", 21),
+        ("<?xml version='1.0' encoding='UTF 8'?><a/>", 21),
+        ("<?xml", 1),
+        ("<?xml version='1.0'", 1),
         (" <?xml version='1.0'?><a/>", 4),
     ] {
         refuses(wrong, 1, column, "");
@@ -200,13 +286,17 @@ fn a_million_levels_take_no_stack() {
 /// Comparing each name with each other would take hours.
 #[test]
 fn an_element_of_very_many_attributes_is_read_at_once() {
+    const COUNT: usize = 100_000;
     let mut text = "<a".to_owned();
-    for number in 0..200_000 {
+    let start = Instant::now();
+    for number in 0..COUNT {
         text += &format!(" b{number}=''");
     }
     text += "/>";
     let document = read(&text).expect("read");
-    assert_eq!(document.root().attributes().count(), 200_000);
+    assert_eq!(document.root().attributes().count(), COUNT);
+    // A twentieth of a second on a debug build, and minutes if each were compared with each.
+    assert!(start.elapsed() < Duration::from_secs(10));
 }
 
 #[test]

@@ -1,5 +1,7 @@
 //! The reading itself: one pass over the text, with the elements still open in a stack.
 
+use std::borrow::Cow;
+
 use crate::{Attribute, Document, Error, Limits, Node, Span, chars, value};
 
 pub(crate) fn document<'t>(text: &'t str, limits: &Limits) -> Result<Document<'t>, Error> {
@@ -41,6 +43,25 @@ struct Wrong {
 
 type Read<T = ()> = Result<T, Wrong>;
 
+/// How an element's first tag ends.
+enum End {
+    /// `/>`: it is the element's last too.
+    Closed,
+    /// `>`.
+    Open,
+    /// The text ends first.
+    Missing,
+}
+
+/// The start of a name or a value, for an error's message: a hostile text's may be megabytes long.
+fn short(text: &str) -> Cow<'_, str> {
+    const LONGEST: usize = 64;
+    match text.char_indices().nth(LONGEST) {
+        Some((end, _)) => Cow::Owned(format!("{}…", &text[..end])),
+        None => Cow::Borrowed(text),
+    }
+}
+
 struct Reader<'t> {
     text: &'t str,
     /// The byte to read next.
@@ -49,8 +70,8 @@ struct Reader<'t> {
     document: Document<'t>,
     /// The elements that are not closed yet, in [`Document::nodes`].
     open: Vec<usize>,
-    /// The names of one element's attributes. Its memory serves for the next.
-    names: Vec<&'t str>,
+    /// The names of one element's attributes, and where each starts. Its memory serves for the next.
+    names: Vec<(&'t str, u32)>,
 }
 
 impl<'t> Reader<'t> {
@@ -106,8 +127,7 @@ impl<'t> Reader<'t> {
 
     fn read(&mut self) -> Read {
         self.passes("\u{feff}");
-        if self.rest().starts_with("<?xml")
-            && self.rest()[5..].starts_with(|next| !chars::continues_name(next))
+        if self.rest().starts_with("<?xml") && !self.rest()[5..].starts_with(chars::continues_name)
         {
             self.declaration()?;
         }
@@ -142,12 +162,13 @@ impl<'t> Reader<'t> {
         } else if self.rest().starts_with("<!DOCTYPE") {
             self.wrong("a document type, which is not read")
         } else if self.open.is_empty() {
-            if !self.passes("<") {
+            if self.rest().starts_with("<![CDATA[") || !self.passes("<") {
                 self.wrong("text outside the root element")
-            } else if self.document.nodes.is_empty() {
-                self.opening()
-            } else {
+            } else if !self.document.nodes.is_empty() && self.rest().starts_with(chars::starts_name)
+            {
                 self.wrong_at(start, "a second root element")
+            } else {
+                self.opening()
             }
         } else if self.passes("<![CDATA[") {
             let text = self.up_to("]]>", "character data")?;
@@ -161,7 +182,7 @@ impl<'t> Reader<'t> {
             };
             self.wrong_at(
                 element.offset(),
-                format!("`{}` is never closed", element.name()),
+                format!("`{}` is never closed", short(element.name())),
             )
         } else {
             self.characters()
@@ -170,6 +191,7 @@ impl<'t> Reader<'t> {
 
     /// `<?xml version="1.0" encoding="UTF-8" standalone="no"?>`, up to its name read already.
     fn declaration(&mut self) -> Read {
+        let start = self.at;
         self.at += "<?xml".len();
         let mut expected: &[&str] = &["version", "encoding", "standalone"];
         loop {
@@ -177,11 +199,15 @@ impl<'t> Reader<'t> {
             if self.passes("?>") {
                 break;
             }
+            if self.rest().is_empty() {
+                return self.wrong_at(start, "a declaration that is cut short");
+            }
             let start = self.at;
             let Attribute { name, value } = self.attribute()?;
             let (name, value) = (name.of(self.text), value.of(self.text));
             let Some(place) = expected.iter().position(|expected| *expected == name) else {
-                return self.wrong_at(start, format!("`{name}` out of place in the declaration"));
+                let message = format!("`{}` out of place in the declaration", short(name));
+                return self.wrong_at(start, message);
             };
             // The version comes first, and is needed.
             if !spaced || (expected.len() == 3 && place != 0) {
@@ -201,7 +227,8 @@ impl<'t> Reader<'t> {
                 _ => matches!(value, "yes" | "no"),
             };
             if !right {
-                return self.wrong_at(start, format!("`{value}` is no {name} of XML 1.0"));
+                let message = format!("`{}` is no {name} of XML 1.0", short(value));
+                return self.wrong_at(start, message);
             }
         }
         if expected.len() == 3 {
@@ -215,7 +242,8 @@ impl<'t> Reader<'t> {
         let start = self.at;
         let target = self.name("a processing instruction")?.of(self.text);
         if target.eq_ignore_ascii_case("xml") {
-            return self.wrong_at(start, "a declaration that is not at the text's start");
+            let message = "no instruction: a declaration is `<?xml`, at the text's very start";
+            return self.wrong_at(start, message);
         }
         if !self.rest().starts_with("?>") && !self.passes_spaces() {
             return self.wrong("a processing instruction of a wrong form");
@@ -241,7 +269,8 @@ impl<'t> Reader<'t> {
         let name = self.name("an attribute")?;
         self.passes_spaces();
         if !self.passes("=") {
-            return self.wrong(format!("`{}` without a value", name.of(self.text)));
+            let name = short(name.of(self.text));
+            return self.wrong(format!("`{name}` without a value"));
         }
         self.passes_spaces();
         let quote = if self.passes("\"") {
@@ -252,22 +281,24 @@ impl<'t> Reader<'t> {
             return self.wrong("a value without quotes");
         };
         let value = self.up_to(quote, "a value")?;
-        self.check_references(value)?;
-        if let Some(place) = value.of(self.text).find('<') {
-            let message = "`<` within a value: it is written `&lt;`";
-            return self.wrong_at(value.start as usize + place, message);
-        }
+        self.check(value, "<", "`<` within a value: it is written `&lt;`")?;
         Ok(Attribute { name, value })
     }
 
-    fn check_references(&self, span: Span) -> Read {
+    /// Checks that `span` does not hold `refused`, and that its references are right.
+    fn check(&self, span: Span, refused: &str, message: &str) -> Read {
         let text = span.of(self.text);
-        for (place, _) in text.match_indices('&') {
+        let end = text.find(refused);
+        // The first fault is told: the references after `refused` are not looked at.
+        for (place, _) in text[..end.unwrap_or(text.len())].match_indices('&') {
             if let Err(message) = value::reference(&text[place..]) {
                 return self.wrong_at(span.start as usize + place, message);
             }
         }
-        Ok(())
+        match end {
+            Some(place) => self.wrong_at(span.start as usize + place, message),
+            None => Ok(()),
+        }
     }
 
     /// An element's first tag, after its `<`.
@@ -279,26 +310,17 @@ impl<'t> Reader<'t> {
         }
         let name = self.name("an element")?;
         let first = self.document.attributes.len();
-        let closed = loop {
-            let spaced = self.passes_spaces();
-            if self.passes("/>") {
-                break true;
-            }
-            if self.passes(">") {
-                break false;
-            }
-            if self.rest().is_empty() {
-                return self.wrong_at(start, format!("`{}` is cut short", name.of(self.text)));
-            }
-            if !spaced {
-                return self.wrong("a tag of a wrong form");
-            }
-            let at = self.at;
-            let attribute = self.attribute()?;
-            self.has_room(at)?;
-            self.document.attributes.push(attribute);
-        };
+        let closed = self.attributes();
+        // A name given twice comes before what stopped the reading.
         self.check_names(first)?;
+        let closed = match closed? {
+            End::Closed => true,
+            End::Open => false,
+            End::Missing => {
+                let message = format!("`{}` is cut short", short(name.of(self.text)));
+                return self.wrong_at(start, message);
+            }
+        };
 
         let place = |count: usize| u32::try_from(count).expect("fewer than the text's bytes");
         let index = self.document.nodes.len();
@@ -314,26 +336,46 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
+    /// Reads a tag's attributes and its end.
+    fn attributes(&mut self) -> Read<End> {
+        loop {
+            let spaced = self.passes_spaces();
+            if self.passes("/>") {
+                return Ok(End::Closed);
+            }
+            if self.passes(">") {
+                return Ok(End::Open);
+            }
+            if self.rest().is_empty() {
+                return Ok(End::Missing);
+            }
+            if !spaced {
+                return self.wrong("a tag of a wrong form");
+            }
+            let at = self.at;
+            let attribute = self.attribute()?;
+            self.has_room(at)?;
+            self.document.attributes.push(attribute);
+        }
+    }
+
     /// Checks that no two attributes from `first` on have one name. They are sorted: comparing each
     /// with each would take hours for an element made for it.
     fn check_names(&mut self, first: usize) -> Read {
         let attributes = &self.document.attributes[first..];
         self.names.clear();
+        let names = attributes.iter().map(|its| its.name);
         self.names
-            .extend(attributes.iter().map(|its| its.name.of(self.text)));
+            .extend(names.map(|name| (name.of(self.text), name.start)));
         self.names.sort_unstable();
-        let Some(twice) = self.names.windows(2).find(|pair| pair[0] == pair[1]) else {
-            return Ok(());
-        };
-        let second = attributes
-            .iter()
-            .filter(|its| its.name.of(self.text) == twice[0])
-            .nth(1)
-            .expect("two have this name");
-        self.wrong_at(
-            second.name.start as usize,
-            format!("`{}` is given twice", twice[0]),
-        )
+        let pairs = self.names.windows(2).filter(|pair| pair[0].0 == pair[1].0);
+        match pairs.map(|pair| pair[1]).min_by_key(|(_, start)| *start) {
+            Some((name, start)) => {
+                let message = format!("`{}` is given twice", short(name));
+                self.wrong_at(start as usize, message)
+            }
+            None => Ok(()),
+        }
     }
 
     /// An element's last tag, after its `</`, which is at `start`.
@@ -344,7 +386,8 @@ impl<'t> Reader<'t> {
             return self.wrong("a closing tag of a wrong form");
         }
         let Some(index) = self.open.pop() else {
-            return self.wrong_at(start, format!("`{name}` is closed, and was not open"));
+            let message = format!("`{}` is closed, and was not open", short(name));
+            return self.wrong_at(start, message);
         };
         let length = self.document.nodes.len();
         if let Node::Element {
@@ -353,6 +396,7 @@ impl<'t> Reader<'t> {
         {
             let opened = opened.of(self.text);
             if opened != name {
+                let (name, opened) = (short(name), short(opened));
                 let message = format!("`{name}` is closed, and `{opened}` is open");
                 return self.wrong_at(start, message);
             }
@@ -367,10 +411,7 @@ impl<'t> Reader<'t> {
         let rest = self.rest();
         let end = start + rest.find('<').unwrap_or(rest.len());
         let span = self.span(start, end);
-        if let Some(place) = span.of(self.text).find("]]>") {
-            return self.wrong_at(start + place, "`]]>` within a text");
-        }
-        self.check_references(span)?;
+        self.check(span, "]]>", "`]]>` within a text")?;
         self.at = end;
         self.push(Node::Text(span), start)
     }
