@@ -367,7 +367,11 @@ fn private_directory(directory: &Path) -> io::Result<()> {
     {
         use std::os::unix::fs::PermissionsExt;
         if std::fs::metadata(directory)?.permissions().mode() & 0o077 != 0 {
-            std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+            // Another account's, or on a disk without modes: what a run leaves there is still its own.
+            let closed = std::fs::Permissions::from_mode(0o700);
+            if let Err(error) = std::fs::set_permissions(directory, closed) {
+                warn(&format!("{} stays open: {error}", directory.display()));
+            }
         }
     }
     Ok(())
