@@ -1,0 +1,11 @@
+[package]
+name = "uwui-xml"
+description = "uwui's reader of XML 1.0: a flat tree of elements, each placed in its text, read within limits."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
