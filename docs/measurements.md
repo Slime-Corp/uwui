@@ -423,8 +423,8 @@ before the three other state models are compared on it
 ([ADR-0202](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 Each screen's [ideal code](ideal-code/control/) runs on uwui's tree in SlimeEngine, with what the
 four models share added to it on the branch
-[`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
-thrown away once M6d.1b ends. There is no window: the bench is the host, and moves its clock a frame
+[`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/ae405063ac37d9ada11ffd37393d00cfb41aa923/benches/src/prototypes),
+deleted since, as planned once M6d.1b ended. There is no window: the bench is the host, and moves its clock a frame
 of 240 Hz at a time. These figures do not compare with those measured from outside above.
 
 - Machine: AMD Ryzen 7 5800X, 32 GB, Linux 7.3; the bench pinned to one core.
@@ -476,7 +476,8 @@ The owner, and only the owner, may run the same on the lowest machine: no agent 
 From a clone of SlimeEngine, plugged in, other programs closed:
 
 ```sh
-git switch m6d1b-bench
+git fetch origin ae405063ac37d9ada11ffd37393d00cfb41aa923
+git switch --detach ae405063ac37d9ada11ffd37393d00cfb41aa923
 nix develop -c cargo build --locked --release -p slime-benches
 nix develop -c taskset -c 1 target/release/slime-benches --prototypes > control.md
 ```
@@ -726,8 +727,8 @@ milestone M6d.1b3a from [their ideal code](ideal-code/README.md), and the contro
 beside them on the same bench
 ([ADR-0202](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0202-how-m6d1-compares-ways-of-writing-an-application.md)).
 The prototypes are on the branch
-[`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/m6d1b-bench/benches/src/prototypes),
-thrown away once M6d.1b ends. The bench measures as
+[`m6d1b-bench`](https://github.com/Slime-Corp/SlimeEngine/tree/ae405063ac37d9ada11ffd37393d00cfb41aa923/benches/src/prototypes),
+deleted since, as planned once M6d.1b ended. The bench measures as
 [the control's section](#how-the-bench-measures) says, with the additions below. From them, and
 from what Opium, Pluto and the DAW ask of uwui, the owner chose signals, with live values
 ([ADR-0205](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0205-signals-change-uwuis-interface.md)). Slatty's list, written
@@ -2745,7 +2746,7 @@ What the contract of uwui's elements costs, on the prototype of SlimeEngine's mi
 The prototype is thrown away once the contract is decided: these figures choose between designs, they
 are not those of uwui.
 
-**What was measured.** SlimeEngine's branch `e1b-prototype`, at
+**What was measured.** SlimeEngine's branch `e1b-prototype`, since deleted, at
 [`e9c3656e`](https://github.com/Slime-Corp/SlimeEngine/commit/e9c3656e), a release build. The commit
 after it closes more ways around the contract's rules: the labels, the rows and the palette were measured
 on it again, the clips and the indicator not.
@@ -2898,7 +2899,7 @@ which do not touch this frame:
 A check box and a list to choose from, each written again on the contract, the same as uwui's own to the
 pixel. 1,000 of them given again at each frame, all changed or none, at 3840 × 2160 and a scale of 2;
 medians of 400 frames of each, in turn, A and B. This part and the next are on SlimeEngine's branch
-`e1c-prototype`, at
+`e1c-prototype`, since deleted there and kept in this repository, at
 [`4b54d848`](https://github.com/Slime-Corp/SlimeEngine/commit/4b54d848):
 
 ```sh
@@ -2946,9 +2947,11 @@ second still fills a set one key at a time, and passes the budget by over twenty
 ### On the lowest machine
 
 To be run by the owner on the very modest laptop, before the prototype is thrown away; no agent measures
-there. In a clone of SlimeEngine, on the branch `e1b-prototype`, on battery for the power:
+there. In a clone of SlimeEngine, at the last commit of the branch `e1b-prototype`, since deleted, on battery for the power:
 
 ```sh
+git fetch origin 953e7c1c7f89a326c7f35490e1176d4fbdcd58e5
+git switch --detach 953e7c1c7f89a326c7f35490e1176d4fbdcd58e5
 nix develop -c cargo run --release -p slime-benches -- ui.indicator
 nix develop -c cargo run --release -p slime-benches -- ui.indicator.power
 ```
