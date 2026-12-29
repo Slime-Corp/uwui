@@ -7,6 +7,7 @@ use uwui_agent::interface;
 
 use super::*;
 use crate::families::testing::{Edit, Event, Reply, Request, Test, Time};
+use crate::last_answers::STILL;
 use crate::wire::{MAX_BYTES, MAX_LINE};
 
 type Listener = super::Listener<Test>;
@@ -1231,7 +1232,7 @@ fn a_request_and_its_cancel_wake_the_program_and_an_answer_after_a_close_is_drop
         locked(&connection.state).outbox.is_empty(),
         "nothing left to write"
     );
-    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+    assert_eq!(connection.bytes.unwritten.load(Ordering::Relaxed), 0);
 }
 
 #[test]
@@ -1597,7 +1598,7 @@ fn cancel_read_while_blocked(connection: &Connection, id: u64) {
             Instant::now() < until,
             "the cancel of {id} was not read: {} bytes unwritten, {} items to write, cancels \
              {:?}, the connection {}",
-            connection.unwritten.load(Ordering::Relaxed),
+            connection.bytes.unwritten.load(Ordering::Relaxed),
             state.outbox.len(),
             state.cancelled,
             if state.closed { "closed" } else { "open" },
@@ -2913,7 +2914,7 @@ fn a_listener_dropped_waits_for_its_last_answers_to_be_written() {
     let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
     taken(&listener).answer_with(Reply::Done, blocking());
     drop(listener);
-    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+    assert_eq!(connection.bytes.unwritten.load(Ordering::Relaxed), 0);
     let (reply, bytes) = pending.wait_for(Duration::from_secs(10)).expect("answered");
     assert_eq!(reply, Reply::Done);
     assert_eq!(bytes.len(), blocking().len());
@@ -2932,7 +2933,7 @@ fn a_listener_dropped_waits_while_a_slow_tool_reads_its_last_answer() {
         let mut read = 0;
         loop {
             // Twice the wait for a tool that reads nothing, for the whole answer.
-            std::thread::sleep(LAST_ANSWERS / 8);
+            std::thread::sleep(STILL / 8);
             let mut held = 0;
             while held < piece.len() {
                 match slow.read(&mut piece[held..]) {
@@ -2948,7 +2949,7 @@ fn a_listener_dropped_waits_while_a_slow_tool_reads_its_last_answer() {
     });
     let connection = Arc::clone(&locked(&listener.shared.connections)[0]);
     drop(listener);
-    assert_eq!(connection.unwritten.load(Ordering::Relaxed), 0);
+    assert_eq!(connection.bytes.unwritten.load(Ordering::Relaxed), 0);
     assert!(read.join().expect("read") > answer);
 }
 
@@ -2968,8 +2969,8 @@ fn a_listener_dropped_leaves_tools_that_read_nothing() {
     let before = Instant::now();
     drop(listener);
     let took = before.elapsed();
-    assert!(took >= LAST_ANSWERS, "it waited: {took:?}");
-    assert!(took < LAST_ANSWERS * 8, "one wait for them all: {took:?}");
+    assert!(took >= STILL, "it waited: {took:?}");
+    assert!(took < STILL * 8, "one wait for them all: {took:?}");
     drop(deaf);
 }
 

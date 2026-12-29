@@ -12,6 +12,7 @@ pub mod dock;
 mod document;
 pub mod host;
 mod layout;
+mod one_line;
 mod paint;
 pub mod preferences;
 mod rect;

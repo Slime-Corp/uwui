@@ -421,22 +421,12 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
     if meaning.role == Role::Button && meaning.state.selected {
         element.set_aria_current(AriaCurrent::True);
     }
-    if meaning.role == Role::RadioButton {
-        element.set_toggled(if meaning.state.selected {
-            Toggled::True
-        } else {
-            Toggled::False
-        });
-    }
-    if matches!(
-        meaning.role,
-        Role::CheckBox | Role::MenuItemCheckBox | Role::ToggleButton
-    ) {
-        element.set_toggled(if meaning.state.checked {
-            Toggled::True
-        } else {
-            Toggled::False
-        });
+    match meaning.role {
+        Role::RadioButton => element.set_toggled(Toggled::from(meaning.state.selected)),
+        Role::CheckBox | Role::MenuItemCheckBox | Role::ToggleButton => {
+            element.set_toggled(Toggled::from(meaning.state.checked));
+        }
+        _ => {}
     }
     if let Some(bounds) = meaning.bounds {
         element.set_bounds(rect(bounds));

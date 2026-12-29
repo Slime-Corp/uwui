@@ -18,6 +18,7 @@ use super::{ElementId, Kind, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
 use crate::host::{TargetId, TextCause, TextInput, TextUnit};
+use crate::one_line::{composed, on_one_line, whole_characters, written};
 use crate::shortcuts::{self, Platform};
 use crate::text::{Affinity, Alignment, TextBounds, TextLayout, TextPosition};
 
@@ -960,13 +961,7 @@ impl Ui {
         let word = platform.word_held(modifiers);
         let mac = platform == Platform::Mac;
         // The letter of a chord, as shortcuts read it.
-        let letter = match &event.logical {
-            Key::Character(character) if shortcuts::is_of_another_script(character) => {
-                shortcuts::position_letter(event).unwrap_or_default()
-            }
-            Key::Character(character) => character.to_lowercase(),
-            _ => String::new(),
-        };
+        let letter = shortcuts::letter(event);
         if primary {
             match letter.as_str() {
                 "a" => {
@@ -1930,52 +1925,4 @@ fn text_end(selection: &Selection, layout: &Layout<()>, extend: bool) -> Selecti
     } else {
         end.into()
     }
-}
-
-/// Whether `character` always breaks a line, as Unicode's rules of line breaking say.
-fn breaks_a_line(character: char) -> bool {
-    matches!(character, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
-}
-
-/// `text` as a field of one line holds it, whoever gives it: a space for each line break.
-pub(super) fn on_one_line(text: &str) -> String {
-    text.replace(breaks_a_line, " ")
-}
-
-/// `text` as an input method writes it in a field: [`on_one_line`] in a field of one line.
-fn written(text: &str, one_line: bool) -> String {
-    if one_line {
-        on_one_line(text)
-    } else {
-        text.to_owned()
-    }
-}
-
-/// `text` as an input method composes it in a field: [`written`], but with as many bytes, spaces for
-/// each byte of a line break, so that the method's places within it stay true.
-fn composed(text: &str, one_line: bool) -> String {
-    let mut held = String::with_capacity(text.len());
-    for character in text.chars() {
-        if one_line && breaks_a_line(character) {
-            held.extend(std::iter::repeat_n(' ', character.len_utf8()));
-        } else {
-            held.push(character);
-        }
-    }
-    held
-}
-
-/// How many bytes the characters of `characters` take, taken in their order while their units,
-/// counted in `unit`, stay within `count`: never half a character.
-fn whole_characters(characters: impl Iterator<Item = char>, count: usize, unit: TextUnit) -> usize {
-    let mut counted = 0;
-    let mut bytes = 0;
-    for character in characters {
-        counted += unit.of(character);
-        if counted > count {
-            break;
-        }
-        bytes += character.len_utf8();
-    }
-    bytes
 }

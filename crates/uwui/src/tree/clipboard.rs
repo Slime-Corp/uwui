@@ -282,7 +282,7 @@ impl Ui {
         if multiline {
             self.insert_pasted(id, text);
         } else {
-            self.insert_pasted(id, &super::field::on_one_line(text));
+            self.insert_pasted(id, &crate::one_line::on_one_line(text));
         }
     }
 }

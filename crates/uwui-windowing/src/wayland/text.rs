@@ -30,8 +30,8 @@ use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3, zwp_text_input_v3,
 };
 
+use super::names::without_nul;
 use super::protocol::{Told, window_of};
-use super::without_nul;
 use crate::WindowId;
 use crate::clock;
 use crate::text::{self, TextCause, TextEdit, TextField, TextPurpose, TextStart};
