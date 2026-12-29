@@ -24,7 +24,7 @@
 //! let mut rasterizer = GlyphRasterizer::new();
 //! for glyph in label.runs().iter().flat_map(|run| run.placed()) {
 //!     // The image goes at (glyph.x + image.left, glyph.y - image.top).
-//!     let _image = rasterizer.rasterize(&fonts, glyph.key);
+//!     let _image = rasterizer.rasterize(&fonts, glyph.key, 1024)?;
 //! }
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -39,7 +39,8 @@ pub use cache::{TEXT_CACHE_BUDGET, TextCache};
 pub use fonts::{FontError, FontId, Fonts};
 pub use layout::{Affinity, Glyph, GlyphRun, PlacedGlyph, TextLayout, TextLine, TextPosition};
 pub use raster::{
-    GlyphImage, GlyphKey, GlyphPixels, GlyphRasterizer, Representation, SUBPIXEL_POSITIONS,
+    GlyphImage, GlyphKey, GlyphPixels, GlyphRasterizer, GlyphTooLarge, Representation,
+    SUBPIXEL_POSITIONS,
 };
 pub(crate) use style::TextStyleDeclaration;
 pub use style::{Alignment, Direction, TextBounds, TextStyle};
