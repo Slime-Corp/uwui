@@ -1,5 +1,4 @@
-//! uwui's color (`docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md`),
-//! and OKLCH, the space in which themes compute.
+//! uwui's color, OKLCH, the space in which themes compute, and what tells what an image's numbers mean.
 //!
 //! A color's numbers have two meanings: *encoded* by sRGB's curve, as `#4C8DFF`, design tools and the
 //! web write them, or *linear*, in proportion to light. Half grey is 0.5 in one, about 0.21 in the
@@ -17,7 +16,11 @@
 //! assert_eq!(light.to_linear(), [0.5, 0.25, 0.0, 0.8]);
 //! ```
 
+mod description;
+
 use std::sync::LazyLock;
+
+pub use description::{ColorDescription, Luminances, Mastering, Primaries, Transfer};
 
 /// A color: red, green and blue of sRGB's primaries and white, and its opacity.
 ///

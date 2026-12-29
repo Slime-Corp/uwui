@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::color::Color;
+use crate::color::{Color, ColorDescription};
 use crate::style::Shadow;
 
 use crate::Rect;
@@ -428,7 +428,7 @@ impl TextPrimitive {
 }
 
 /// A part of an image drawn into a rectangle.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ImagePrimitive {
     /// Where it is drawn.
@@ -441,10 +441,12 @@ pub struct ImagePrimitive {
     pub kind: ImageKind,
     /// The color of a coverage, or, of an image of colors, its alpha alone, which fades it.
     pub color: Color,
+    /// What the numbers of an image of colors mean.
+    pub description: ColorDescription,
 }
 
 impl ImagePrimitive {
-    /// The whole of `image`, an image of colors, drawn into `rect`, opaque.
+    /// The whole of `image`, an image of sRGB's colors, drawn into `rect`, opaque.
     pub fn new(rect: Rect, image: ImageKey) -> Self {
         Self {
             rect,
@@ -452,6 +454,7 @@ impl ImagePrimitive {
             part: Rect::new(0.0, 0.0, 1.0, 1.0),
             kind: ImageKind::Color,
             color: Color::WHITE,
+            description: ColorDescription::SRGB,
         }
     }
 }

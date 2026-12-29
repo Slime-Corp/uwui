@@ -17,9 +17,11 @@
 //! or of the program's. Nothing here waits for the GPU, nor for an answer of the interface's.
 
 use std::collections::HashMap;
+use std::sync::Once;
 
 use uwui::Rect;
-use uwui::display::{DisplayList, ImageKey, ImageKind, Primitive};
+use uwui::color::{ColorDescription, Primaries, Transfer};
+use uwui::display::{DisplayList, ImageKey, ImageKind, ImagePrimitive, Primitive};
 use uwui::text::Fonts;
 
 use crate::atlas::{ATLAS_PAGE_SIZE, Atlas, Placed};
@@ -46,6 +48,9 @@ pub struct UiStats {
     pub left_out_glyphs: usize,
     /// The image items left out, whose images the program did not give.
     pub missing_images: usize,
+    /// The images of colors drawn as sRGB's though their description says otherwise
+    /// ([`ColorDescription`]): none other shows right yet; a warning says so the first time.
+    pub images_taken_for_srgb: usize,
     /// The memory that the atlas's pages take.
     pub atlas_bytes: u64,
 }
@@ -58,6 +63,42 @@ pub(crate) struct Listed<V> {
     images: Vec<Image<V>>,
     /// All but what the canvas's renderer says.
     stats: UiStats,
+}
+
+/// `image` as the canvas draws it, its image being its `id`, cut to `clip`.
+fn image_quad(image: &ImagePrimitive, id: ImageId, clip: Option<PixelRect>) -> ImageQuad {
+    ImageQuad {
+        rect: pixel_rect(image.rect),
+        image: id,
+        part: ImagePart {
+            x: image.part.x,
+            y: image.part.y,
+            width: image.part.width,
+            height: image.part.height,
+        },
+        kind: image.kind,
+        color: image.color,
+        clip,
+    }
+}
+
+/// Whether an image of this description shows right as the canvas draws it, which takes what the
+/// GPU reads of its texture for light of sRGB's primaries, 1 being SDR white: a texture of an sRGB
+/// format, or of linear numbers.
+fn shows_right(description: &ColorDescription) -> bool {
+    *description == ColorDescription::SRGB
+        || *description == ColorDescription::new(Primaries::SRGB, Transfer::Linear)
+}
+
+/// Says once for the whole program that an image of `description` does not show right.
+fn warn_of(description: &ColorDescription) {
+    static WARNED: Once = Once::new();
+    WARNED.call_once(|| {
+        tracing::warn!(
+            ?description,
+            "an image whose colors are not sRGB's is drawn as if they were: uwui shows no other yet"
+        );
+    });
 }
 
 /// An image that a canvas of a display list reads.
@@ -128,7 +169,7 @@ impl<V: Copy> Listed<V> {
         }
         let mut given = HashMap::new();
         let mut places = places.into_iter();
-        let (mut glyphs, mut missing_images) = (0, 0);
+        let (mut glyphs, mut missing_images, mut images_taken_for_srgb) = (0, 0, 0);
         let page_side = ATLAS_PAGE_SIZE as f32;
         for item in list.items() {
             let clip = item.clip.map(pixel_rect);
@@ -198,19 +239,11 @@ impl<V: Copy> Listed<V> {
                         missing_images += 1;
                         continue;
                     };
-                    canvas.draw_image(&ImageQuad {
-                        rect: pixel_rect(image.rect),
-                        image: id,
-                        part: ImagePart {
-                            x: image.part.x,
-                            y: image.part.y,
-                            width: image.part.width,
-                            height: image.part.height,
-                        },
-                        kind: image.kind,
-                        color: image.color,
-                        clip,
-                    });
+                    if image.kind == ImageKind::Color && !shows_right(&image.description) {
+                        images_taken_for_srgb += 1;
+                        warn_of(&image.description);
+                    }
+                    canvas.draw_image(&image_quad(image, id, clip));
                 }
                 // A primitive that uwui gained and that this renderer does not draw yet.
                 _ => {}
@@ -226,6 +259,7 @@ impl<V: Copy> Listed<V> {
                 rasterized: placed.rasterized,
                 left_out_glyphs: placed.left_out,
                 missing_images,
+                images_taken_for_srgb,
                 atlas_bytes: atlas.bytes(),
             },
         }

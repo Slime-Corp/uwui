@@ -1015,8 +1015,7 @@ pub(super) fn configurations(kind: KindName) -> Vec<Configuration> {
             alone(
                 ui,
                 root,
-                Element::of(Kind::Surface { image: ImageKey(9) })
-                    .style(|s| s.with_style(&sized(leaves, 60.0, 40.0))),
+                Element::surface(ImageKey(9)).style(|s| s.with_style(&sized(leaves, 60.0, 40.0))),
             )
         })],
     }

@@ -8,6 +8,7 @@
 mod declared;
 
 use uwui::action::{ActionKind, SurfaceInput};
+use uwui::color::{ColorDescription, Primaries, Transfer};
 use uwui::display::{ImageKey, Primitive};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
@@ -301,4 +302,45 @@ fn a_button_s_chord_holds_with_more_modifiers_held_and_the_most_named_wins() {
     // A button that no chord can name is refused.
     let wrong = Shortcuts::from_text("wrong", "scope viewport { WheelButton zoom; }\n");
     assert!(ui.set_shortcuts(&[wrong]).is_err());
+}
+
+/// What the program says of an image's colors reaches whoever draws it, a surface's as an image's,
+/// and a change of it alone draws the element again.
+#[test]
+fn what_an_image_s_numbers_mean_reaches_the_display_list() {
+    let film = ColorDescription::new(Primaries::BT2020, Transfer::Pq);
+    let mut ui = Ui::new(Fonts::new());
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    let mut shown = |version, described: Option<&ColorDescription>| {
+        ui.build(root, version, |children| {
+            for (key, element) in [
+                ("image", Element::image(ImageKey(1))),
+                ("surface", Element::surface(ImageKey(2))),
+            ] {
+                let element = match described {
+                    Some(description) => element.described(description.clone()),
+                    None => element,
+                };
+                let sized = element.style(|s| {
+                    s.width(Dimension::Pixels(40.0))
+                        .height(Dimension::Pixels(40.0))
+                });
+                children.add(key, sized, |_| {});
+            }
+        });
+        let (list, _) = ui.frame(TargetId::MAIN);
+        list.items()
+            .filter_map(|item| match item.primitive {
+                Primitive::Image(image) => Some(image.description.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let srgb = vec![ColorDescription::SRGB; 2];
+    assert_eq!(shown(0, None), srgb);
+    assert_eq!(shown(1, Some(&film)), vec![film.clone(); 2]);
+    assert_eq!(shown(2, None), srgb);
+    // It says nothing of an element that shows no image.
+    let label = Element::label("a").described(film);
+    assert_eq!(label.kind, Element::label("a").kind);
 }

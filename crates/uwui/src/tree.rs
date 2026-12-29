@@ -9,7 +9,7 @@ use std::panic::Location;
 use std::sync::Arc;
 use std::task::Waker;
 
-use crate::color::Color;
+use crate::color::{Color, ColorDescription};
 
 use crate::DocumentErrors;
 use crate::Rect;
@@ -47,6 +47,7 @@ mod guarded_control_tests;
 #[cfg(all(test, feature = "unstable-agents"))]
 mod guarded_layer_tests;
 mod host;
+mod image;
 mod interact;
 mod layer;
 mod meaning;
@@ -182,6 +183,8 @@ pub enum Kind {
         kind: ImageKind,
         /// The color of a coverage, or, of an image of colors, its alpha alone.
         color: Color,
+        /// What the numbers of an image of colors mean ([`Element::described`]).
+        description: ColorDescription,
     },
     /// A button: its label, in the middle of its box from top to bottom, its lines aligned as its
     /// text's style says. Rules style its states ([`ElementState`]).
@@ -497,6 +500,8 @@ pub enum Kind {
     Surface {
         /// The image that the program draws, which the program that draws the display list gives.
         image: ImageKey,
+        /// What the numbers of that image mean ([`Element::described`]).
+        description: ColorDescription,
     },
 }
 
@@ -635,23 +640,6 @@ impl Element {
     /// A text.
     pub fn label(text: impl Into<String>) -> Self {
         Self::of(Kind::Label(text.into()))
-    }
-
-    /// The whole of an image of colors, drawn as it is.
-    pub fn image(image: ImageKey) -> Self {
-        let kind = Kind::Image {
-            image,
-            part: Rect::new(0.0, 0.0, 1.0, 1.0),
-            kind: ImageKind::Color,
-            color: Color::WHITE,
-        };
-        Self::of(kind)
-    }
-
-    /// A surface that the program draws into `image` and moves through with the pointer
-    /// ([`Kind::Surface`]).
-    pub fn surface(image: ImageKey) -> Self {
-        Self::of(Kind::Surface { image })
     }
 
     /// A button with its label.

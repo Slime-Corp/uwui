@@ -125,7 +125,7 @@ compiled ("The shaders kept compiled", below).
   draws display lists with Vulkan, whose atlas takes at most `budget` bytes, `GLYPH_ATLAS_BUDGET` by
   default. `draw(&context, &fonts, &list, images, &target)` records a list and returns its
   `UiStats`: what the canvas drew, the glyphs looked up, drawn, rasterized and left out, the images
-  left out and the atlas's memory. `images` gives the `vulkan::ImageView` of each key, a raw handle
+  left out, those taken for sRGB's, and the atlas's memory. `images` gives the `vulkan::ImageView` of each key, a raw handle
   that the program holds until the frame is finished; `draw_canvas` records a canvas that a program
   fills itself, and `abandon(frame)` does as the canvas's. A host makes this one or the canvas's,
   not both.

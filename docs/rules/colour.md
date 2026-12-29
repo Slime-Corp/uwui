@@ -31,6 +31,14 @@ A colour's numbers have two meanings: *encoded* by sRGB's curve, as design tools
   `crates/uwui-render/tests/canvas/mod.rs`.
   ([ADR-0137](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0137-the-canvas.md),
   [ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md))
+- **Every image and surface has a `ColorDescription`,** sRGB's unless told otherwise: its primaries, its transfer function, its
+  luminances with the reference white, the display that the content was mastered on, on the model of Wayland's protocol. Its
+  fields are private, so that it says more later, an ICC profile among them, without breaking a program. What changes at each
+  frame (HDR10+, Dolby Vision) will stay with the [plane](outside.md) that carries it.
+  ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md),
+  [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
+- **An image that is not sRGB's is drawn as if it were, and never in silence:** `UiStats::images_taken_for_srgb` counts it, and a
+  warning says so once. It shows right with wide gamuts and HDR images, below.
 - **Transitions mix linear numbers,** unlike all else: half way from black to white shows a light grey, 188 of 255. Whether they
   mix encoded ones waits for the owner ([open decisions](../debt.md#decisions-left-open)).
   ([ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
@@ -43,11 +51,6 @@ A colour's numbers have two meanings: *encoded* by sRGB's curve, as design tools
 
 ### At uwui's Stage 1
 
-- **The types that describe colours,** for every surface, image and [plane](outside.md): the primaries, the transfer function,
-  the luminances with the reference white, the display that the content was mastered on. They can be extended, on the model of
-  Wayland's protocol. What changes at each frame (HDR10+, Dolby Vision) stays with the plane that carries it.
-  ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md),
-  [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
 - **What the colour well's fields show to an application** is decided as the colour picker comes back, [before the engine's
   editor](../ROADMAP.md#beside-pluto-what-stage-1-left).
   ([ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
