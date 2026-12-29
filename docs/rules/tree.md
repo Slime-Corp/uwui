@@ -49,6 +49,10 @@ All of it comes with uwui's Stage 1, but for what [its roadmap](../ROADMAP.md#4-
   builder given is kept as long as the child stays: changes come to it by signals, never by the values that a later builder captured.
 - **The tree writes down what each call of a [widget](widgets.md) read:** its state, its style, a signal. When that changed, the call is made again, and no other. A check, on in tests, makes every call again and compares
   the results; it does not count the calls.
+- **A frame visits what changed, and nothing else** (owner): in every walk, of layout, of places, of drawing, of what is sent to the GPU. Beside what changed, only the elements above it, and the children of a box laid out
+  again. A fade or a scroll changes one value, not all that it holds. CI counts the elements visited, the same with 124,880 elements as with 12,488; the time is measured on the modest laptop. So
+  [the canvas](canvas.md) keeps its items before Pluto begins, not after Stage 4 as first decided. Refused: to visit what shows as well, though it takes some 13 µs in a window of 249 elements; and a
+  bound of time alone, which hides on a fast machine what a slow one feels.
 
 ## See also
 
