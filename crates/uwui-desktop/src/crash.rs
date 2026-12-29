@@ -372,19 +372,40 @@ fn private_directory(directory: &Path) -> io::Result<()> {
             if let Err(error) = std::fs::set_permissions(directory, closed) {
                 warn(&format!("{} stays open: {error}", directory.display()));
             }
-            // Its files too, which the directory shields only if it could be closed; never through a
-            // link, which leads to a file that is not the directory's.
-            for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
-                if entry.file_type().is_ok_and(|kind| kind.is_file()) {
-                    let closed = std::fs::Permissions::from_mode(0o600);
-                    if let Err(error) = std::fs::set_permissions(entry.path(), closed) {
-                        warn(&format!("{} stays open: {error}", entry.path().display()));
-                    }
-                }
+            // Its files too, which the directory shields only if it could be closed.
+            match files_left_open(directory) {
+                Ok(0) => {}
+                Ok(open) => warn(&format!(
+                    "{open} files of {} stay open to other accounts",
+                    directory.display()
+                )),
+                Err(error) => warn(&format!(
+                    "the files of {} may stay open to other accounts: {error}",
+                    directory.display()
+                )),
             }
         }
     }
     Ok(())
+}
+
+/// Closes the files of `directory` to the other accounts, and counts those that cannot be; never
+/// through a link, which leads to a file that is not the directory's.
+#[cfg(unix)]
+fn files_left_open(directory: &Path) -> io::Result<usize> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut open = 0;
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            let closed = std::fs::Permissions::from_mode(0o600);
+            // One that another run removed meanwhile is not left open.
+            let left = std::fs::set_permissions(entry.path(), closed)
+                .is_err_and(|error| error.kind() != io::ErrorKind::NotFound);
+            open += usize::from(left);
+        }
+    }
+    Ok(open)
 }
 
 /// The options of a file that the user alone reads, where the system has modes.
@@ -1189,6 +1210,15 @@ mod tests {
         assert_eq!(mode(&directory), 0o700);
         assert_eq!(mode(&lock), 0o600, "its files too");
         assert_eq!(mode(&other), 0o644, "not a link's");
+    }
+
+    /// The process's own directory in `/proc`, whose modes no account changes.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_directory_that_cannot_be_closed_is_used_all_the_same() {
+        let directory = Path::new("/proc/self");
+        private_directory(directory).expect("used");
+        assert!(files_left_open(directory).expect("listed") > 0);
     }
 
     #[test]
