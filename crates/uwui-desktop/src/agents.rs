@@ -9,9 +9,9 @@
 //! and before the application's step, so that the step reads what an agent did as it reads the
 //! person's; [`Agents::tend`] once the windows that the step opened or closed are known, before
 //! their requests are made; [`Agents::check`] after each frame of the interface;
-//! [`Agents::window_closed`] before a window's target goes; [`Agents::stop`] before the
-//! application's last call. It costs nothing while the program does not listen, and a turn wakes
-//! for it only when a connection has something for it.
+//! [`Agents::window_closed`] before a window's target goes; [`Agents::let_go`] after the
+//! application's last call, and its channel goes last. It costs nothing while the program does not
+//! listen, and a turn wakes for it only when a connection has something for it.
 
 use std::ffi::OsStr;
 use std::path::PathBuf;
