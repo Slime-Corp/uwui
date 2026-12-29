@@ -73,6 +73,12 @@ sets a signal, and a dialog opens a frame later. Until then the rules above hold
   that they saw after their last key.
 - **A widget says itself that a text is not committed.** One that takes characters and says nothing keeps agents out for a few seconds
   after each. Until then only fields do.
+- **By name, an agent runs nothing while the person types, unless the action's declaration says that it may** (owner), a word of its own beside
+  `for_agents`: a save says it, what archives or closes does not. The two words `in_the_window` and this one on one action are refused.
+  Refused: every action open to agents, as today, where one could close what the person is writing; and none at all, where even a save waits.
+- **For these actions, typing ends a few seconds after the last key** (owner), five at first, to be tried: half a sentence left in a message
+  would else keep agents out all night. The text not committed stays protected after it: no agent changes it nor takes its field away.
+  The refusal says why, and an agent may wait for the end of the typing rather than ask again.
 - **An agent acts on what it read:** each answer carries a mark, which the request gives back; if the element changed since, the act is
   refused.
 - **Two holes are accepted** (owner), so that most dialogs still take the focus: a view that the person opens on an agent's older text may
