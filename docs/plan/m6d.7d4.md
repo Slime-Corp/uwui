@@ -6,7 +6,7 @@
   double click the system's.
 - **Done when.** In CI on macOS, the window is moved and closed by its bar. What was asked of uwui's desktop host as a whole still holds: its example
   rests on every compositor of the series; its input to present is within 4.17 ms in a headless compositor at 240 Hz; the check that a program on
-  uwui compiles neither the renderer, the world nor the editor, and the engine's none of uwui's hosts, fails on one made to; a program made to crash
+  uwui compiles neither the engine's renderer, its world nor its editor fails on one made to; a program made to crash
   leaves its report on the machine; CI is green, macOS included.
 - **By hand.** On a Mac with Apple's chips, once one is at hand ([ADR-0233](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md), [`debt.md`](../debt.md)):
   the bar, full screen, the green button's menu.
