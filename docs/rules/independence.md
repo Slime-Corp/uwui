@@ -35,7 +35,12 @@ A *part* is what one library does today: text's layout, the bridge to a system's
   offset with those of the crates used until then. Refused: copying them all by hand, where one wrong offset corrupts memory.
 - **Images are read in safe Rust alone,** within bounds of size, memory and time, and fuzzed: they come from the Internet.
 - **A part that others can use is a crate alone (owner):** in this repository, under MIT OR Apache-2.0, without a dependency on uwui's core. D-Bus starts from Yuna's client, under
-  GPL-3.0-or-later. The owner agreed on 2026-12-28 to publish that client under uwui's licences too; before a line is copied, its history is read file by file for other authors.
+  GPL-3.0-or-later. The owner agreed on 2026-12-28 to publish that client under uwui's licences too; before a line is copied, its history is read file by file for other authors, and its code compared
+  with the libraries of D-Bus that exist.
+- **uwui's client of D-Bus comes in Stage 1, from Yuna's (owner),** in a crate that Yuna can use too: the system's preferences need it first, then notifications, the tray, the choice of files and
+  the bridge to screen readers. zbus 6.9, without its default features, only encodes its messages, behind the crate's interface, until uwui writes that with its other parts. AccessKit keeps
+  zbus 5 until its bridge is replaced. Refused: all of zbus behind an interface, more dependencies for a work done again later, while Yuna writes its own; and the encoding written now, some
+  1,000 lines more that nothing needs yet.
 
 Refused by the owner: only text and boxes; stopping at what lays out, draws or speaks the interface, chosen first, then widened the same day; no change at all; a repository apart for the shared
 crates, one more to keep up; and each project writing its own, the same work up to three times.

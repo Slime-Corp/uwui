@@ -83,7 +83,8 @@ They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
 - **On Linux, the desktop's settings portal is read;** GNOME's own settings where the portal is older than its reduced motion
   (1.21.0). ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
 - **Still open:** whether the first frame waits for the portal, which may hold it 100 ms by not answering, against the budget of
-  the start. The crates that the reader needs, `zbus` and `windows`, are put to the owner when it is built.
+  the start. On Linux the reader speaks through [uwui's client of D-Bus](independence.md);
+  the crate `windows` is put to the owner when it is built.
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
 
 ### What each one changes
