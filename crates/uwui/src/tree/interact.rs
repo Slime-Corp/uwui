@@ -1432,10 +1432,11 @@ impl Ui {
     }
 
     /// Whether the person is typing in the field that holds the focus of `target`: what they changed
-    /// there, or what an input method composes, is not committed yet. An agent's value, committed at
-    /// once, never counts. What a program does for an agent then leaves that field as it is: the
-    /// interface keeps its focus from an agent ([`Ui::as_origin`]), and the program, what would take
-    /// the field away.
+    /// there, or what an input method composes, is not committed yet. A field of a secret counts as
+    /// soon as it holds the focus: the keys that come next are the secret's, and an ordinary field
+    /// that took them would show it. An agent's value, committed at once, never counts. What a
+    /// program does for an agent then leaves that field as it is: the interface keeps its focus from
+    /// an agent ([`Ui::as_origin`]), and the program, what would take the field away.
     pub fn typing_in(&self, target: TargetId) -> bool {
         self.focus_in(target)
             .and_then(|focus| self.node(focus)?.field.as_ref())
