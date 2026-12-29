@@ -519,6 +519,37 @@ fn an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in() {
 
 /// The palette that the person opened runs what they chose there: no agent writes in its field
 /// while they type, nor has the program put its own in its place.
+/// The person clicked a field for a secret and has typed nothing yet: an agent that moved the focus
+/// to an ordinary field would read there what they type next.
+#[test]
+fn an_agent_takes_no_focus_from_a_secret_field_still_empty() {
+    let mut ui = interface();
+    let side = ui.element_by_path("side").expect("the root");
+    ui.build(side, 1, |children| {
+        children.add("password", Element::secret_field(""), |_| {});
+        children.add("name", Element::text_field(""), |_| {});
+    });
+    ui.frame(TargetId(2));
+    let password = ui.element_by_path("side/password").expect("the field");
+    ui.set_focus(Some(password));
+    ui.take_actions();
+    let beside = ui.element_by_path("side/name");
+    ui.as_origin(Origin::Agent(AGENT), |ui| ui.set_focus(beside));
+    for (element, action) in [
+        ("side/name", AgentAction::Focus),
+        ("side/name", AgentAction::Press),
+        ("side", AgentAction::Next),
+    ] {
+        let request = Request::Act {
+            element: element.to_owned(),
+            action: action.clone(),
+        };
+        let why = refusal(super::answer(&mut ui, &request, AGENT, page(), || false));
+        assert!(why.contains("the person is typing"), "{action:?}: {why}");
+    }
+    assert_eq!(ui.focus_in(TargetId(2)), Some(password));
+}
+
 #[test]
 fn an_agent_leaves_the_palette_that_the_person_opened() {
     let mut ui = interface();
