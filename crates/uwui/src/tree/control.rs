@@ -743,7 +743,7 @@ impl Ui {
 
     /// Gives the program `share` of the two children that the splitter `id` parts, kept so that
     /// neither goes below its least length: [`ActionKind::Changed`] when it differs from the share
-    /// that the program gave, and [`ActionKind::Committed`] after it for `commit`. Gives whether
+    /// that the program gave, or comes back to it from another that this drag passed, and [`ActionKind::Committed`] after it for `commit`. Gives whether
     /// `id` is a splitter that [takes it now](Ui::may_change).
     pub(crate) fn set_splitter(&mut self, id: ElementId, share: f32, commit: bool) -> bool {
         if !self.may_change(id) {

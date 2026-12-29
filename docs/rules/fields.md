@@ -19,7 +19,8 @@ typed in one.
   ([ADR-0319](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md),
   [ADR-0402](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0402-an-element-kept-by-the-key-of-what-it-shows-a-persons-text-never-lost.md))
 - **The program's text replaces the field's only when it is new:** when it differs from the later of the text that the program
-  gave before and the one that the field last committed, and from what the field holds. So building the interface again, or
+  gave before and the one that the field last committed, and from what the field holds, as the program reads it: a field for
+  `f32` numbers keeps `1/3` typed when it is given back `0.33333334`. So building the interface again, or
   giving back each change, keeps what is typed. A program clears a field once a message is sent, or takes back a text that it
   refuses, by giving the text that it gave before. ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md))
 - **A field's undo is its own;** typing joins in one step, as the steps of one drag do. uwui keeps no other history: [undoing
