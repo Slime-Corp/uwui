@@ -2,8 +2,6 @@
 
 Concerns: `crates/uwui`, `benches`, `scripts/host-cost.py`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
-
 What an interface on uwui, and an application on it, may cost; on which machines; and what it must equal or beat. The
 figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are taken is [another page](measures.md).
 
@@ -63,7 +61,7 @@ figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are take
   each. ([ADR-0198](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0198-screens-of-reference-and-the-rivals-measured.md),
   [ADR-0203](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0203-pilots-replaced-pluto-and-a-daw.md))
 - **Each has a floor and a bar.** The *floor* is the owner's program on the framework that it has today, which its port
-  must at least equal. The *bar* is the best of [the rivals](measures.md#the-rivals), criterion by criterion: a program
+  must at least equal; Slatty is not ported, that one screen is built again. The *bar* is the best of [the rivals](measures.md#the-rivals), criterion by criterion: a program
   on uwui must beat each line. Zed is its own reference, since uwui has no code editor before its 1.0.
   ([ADR-0198](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0198-screens-of-reference-and-the-rivals-measured.md),
   [ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md))
