@@ -384,9 +384,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   It lays its text out one caret's width within its content box, so that the caret shows at either end.
   It does not scroll up and down: a text taller than its box is cut above and below.
   Escape in a field leaves the focus, which commits what the user typed rather than giving back what it held.
-  Each edit lays the field's whole text out again, at a cost that grows with its length: about 1.1 ms for 4,000 bytes on the high tier, so about a quarter of a second for each keystroke in a field of 1 MB.
+  Each edit lays the field's whole text out again, at a cost that grows with its length: about 1.1 ms for 4,000 bytes on the high tier, a third to three quarters of a second for each letter typed in an area of 1 MB, and past two seconds at 4 MB, on a loaded machine.
   A field undoes up to 100 edits, each a whole copy of its text, and forgets them when the program gives it another text.
-  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again; not measured.
+  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again. Measured at the audit of 2026-12-29: a paste of 4 MB in an area takes 1.6 s and 1.4 GB, and one of 16 MB, which the clipboard accepts, passes 3 GB at the first letter typed after it.
   Followed at [1.13](plan/1.13-long-texts.md), the layout by paragraph and a large layout outside the cache's budget, then at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
   A field of numbers has no bounds, and reads a full stop alone as its decimal mark, whatever the user's language.
   A field of numbers without a prefix is dragged only while it does not hold the focus.
@@ -572,6 +572,37 @@ names again first, since one of them may have settled it. Once answered, it goes
   `uwui-desktop`'s `rest` test finds its example in its nearest ancestor that holds one: with `build.build-dir` set outside the target directory, it finds none and fails.
   Asking cargo for the example's path, as SlimeEngine's `scripts/canvas-cost.sh` does, would settle it, once cargo inside `cargo test` is shown not to wait on the build directory's lock.
   SlimeEngine's debt holds another such reading, its editor's.
+
+## Left by the audit that closed Stage 6d
+
+Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its exact lines, then left to the milestone that writes the part again.
+
+- **The palette tells a screen reader neither the command chosen nor how many it found.**
+  The focus stays in its field, and nothing names the row chosen as the active one: Enter runs a command that was never said. Followed at [1.24](plan/1.24-palette-notices-prompt.md).
+- **In a long list, the keys reach only the rows built.**
+  Down or Tab on the last row that shows leaves the list, and Page Down and End do nothing. A reader is told neither how many rows there are nor the place of one.
+  Followed at [1.17](plan/1.17-one-list.md).
+- **What scrolls and holds nothing to focus cannot be read with the keyboard:** the end of the sheet of shortcuts, a long proposal, a console.
+  No key scrolls a box. A box that scrolls and holds nothing to focus should take the focus itself. Followed at [1.17](plan/1.17-one-list.md).
+- **F6, a program or a screen reader can give the focus to an element scrolled out of sight.**
+  Only Tab and the arrows bring it into view (`move_focus`, `crates/uwui/src/tree/interact.rs`). Followed at [1.17](plan/1.17-one-list.md).
+- **Once the element in focus goes or is disabled, Tab starts again from the window's first element.** Followed at [1.19](plan/1.19-layers.md).
+- **A notice leaves while the keyboard is on its button,** where the pointer's rest holds it. Followed at [1.24](plan/1.24-palette-notices-prompt.md).
+- **A button that opens a menu is not told as one,** nor whether the menu is open. Followed at [1.19](plan/1.19-layers.md).
+- **The colour picker's square and strips are told as sliders without a range,** which a reader's *increase* does not move. Followed at [1.21](plan/1.21-simple-controls.md).
+- **A list of a million rows loses its precision.**
+  Its scroll and its rows' places are `f32`: at a million rows and a scale of 1.5, a slow touchpad cannot leave the end; at ten million, rows overlap.
+  Followed at [1.17](plan/1.17-one-list.md): the scroll held as a row and an offset within it.
+- **A deep tree of elements ends the program.**
+  taffy lays out by recursion: on a stack of 1 MiB, Windows' own, some 200 levels pass and 300 overflow it. No depth is refused, and no error told.
+  Followed at [1.26](plan/1.26-visit-what-changed.md).
+- **A damaged color bitmap of a font can ask for gigabytes.**
+  An outline too large is refused before it is filled, but swash does not say a bitmap's size before it decodes it. skrifa, which swash brings already, says it: naming it as a dependency
+  waits for the owner.
+- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. Followed at [1.13](plan/1.13-long-texts.md).
+- **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
+- **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.
+  To cut into its phases before it grows: what the windows told, the person's input, the agents, the step, the frames.
 
 ## Left by the review of the architecture before M6d.10
 
