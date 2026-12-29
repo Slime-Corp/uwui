@@ -58,7 +58,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   uwui's desktop host writes again what SlimeEngine's files and signals do, one copy under each licence: its crash directory finds the user's state directory, writes the tally beside and renames it, and holds its marker by a lock (`crates/uwui-desktop/src/crash.rs`), as `slime-files` does; its second termination signal follows SlimeEngine's `crates/slime-app/src/signal.rs` (`crates/uwui-windowing/src/wake.rs`).
   Its tally's write does not sync its directory, which `slime-files` does: a power cut just after may leave one run uncounted.
   Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), where one small crate writes and reads such files for the others; the engine takes it as it stands on uwui's host.
-- **Yuna is about to tile otherwise by default** ([its pull request 64](https://github.com/Slime-Corp/Yuna/pull/64)), which nothing here meets while `flake.nix` pins the revision before.
+- **Yuna tiles otherwise by default since [its pull request 64](https://github.com/Slime-Corp/Yuna/pull/64)** (revision `a21ff682`), which nothing here meets while `flake.nix` pins the revision before.
   A window alone will fill the output less its gaps, 1888 × 1048 at 1080p, where it takes the left half. The comments of `crates/uwui-desktop/tests/rest.rs` that lay a first window in a column at the left, on `window_origin` too, become false then, and the output's middle, tried first, lies in the window.
   Followed when the pin is raised past it: correct them, and run `scripts/check.sh windowed`.
 - **`scripts/host-cost.py` still runs in a headless sway** ([ADR-0337](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0337-yuna-in-westons-place.md)).
