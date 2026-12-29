@@ -265,7 +265,8 @@ cargo test -p uwui-render --features webgpu \
 ```
 
 `webdriver.json`, in the crate's folder, says how the browser is started: with WebGPU, which Chromium
-leaves off on Linux, on SwiftShader whatever the machine has; with the function that collects what
+leaves off on Linux, on SwiftShader whatever the machine has, which Chromium 159 no longer gives
+unless it is allowed by name; with the function that collects what
 JavaScript no longer uses, which a test calls to see what is kept; and without its sandbox, which
 needs a right that some systems keep from a browser that they did not install, since it opens these
 tests alone.
