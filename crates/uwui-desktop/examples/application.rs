@@ -88,7 +88,6 @@
 //! release build, which the measures run, writes none of it.
 
 use std::error::Error;
-use std::fmt::{Debug, Write as _};
 use std::io::BufRead;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -103,6 +102,8 @@ use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
 
 #[path = "application/look.rs"]
 mod look;
+#[path = "application/told.rs"]
+mod told;
 
 /// The height of the list's rows, in logical pixels.
 const ROW: f32 = 28.0;
@@ -930,46 +931,11 @@ fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
         .shrink(0.0)
 }
 
-/// Writes each event of `tracing`'s, from information up, on the standard error: a line of its level,
-/// its place, then its fields. A program of one's own would take a library's, `tracing-subscriber`.
-struct Told;
-
-impl tracing::Subscriber for Told {
-    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
-        *metadata.level() <= tracing::Level::INFO
-    }
-
-    fn event(&self, event: &tracing::Event<'_>) {
-        struct Line(String);
-        impl tracing::field::Visit for Line {
-            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn Debug) {
-                // Nothing of a line in memory can fail.
-                let _ = match field.name() {
-                    "message" => write!(self.0, " {value:?}"),
-                    name => write!(self.0, " {name}={value:?}"),
-                };
-            }
-        }
-        let metadata = event.metadata();
-        let mut line = Line(format!("{} {}:", metadata.level(), metadata.target()));
-        event.record(&mut line);
-        eprintln!("{}", line.0);
-    }
-
-    // Its host opens no span.
-    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-        tracing::span::Id::from_u64(1)
-    }
-    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
-    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-    fn enter(&self, _: &tracing::span::Id) {}
-    fn exit(&self, _: &tracing::span::Id) {}
-}
-
 fn main() {
     if cfg!(debug_assertions) {
         // The first of the process: none can have been set before.
-        let _ = tracing::subscriber::set_global_default(Told);
+        let messages = std::env::var_os("APPLICATION_MESSAGES").is_some();
+        let _ = tracing::subscriber::set_global_default(told::Told { messages });
     }
     let look = look::look();
     let window = WindowSettings::new("uwui application", "dev.uwui.Application")
