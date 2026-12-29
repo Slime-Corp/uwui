@@ -173,6 +173,7 @@ One script runs every check of Linux, and CI runs it unchanged. Its comments say
    exhausted.
 5. A change of the messages for agents writes their description again, `families/<family>.txt`, with the command [above](#commands). Where their test fails on what the version held, raise the family's version: the same
    command writes its new kept copy, which is never edited.
+6. A field added to `Ui` or `Node`, which every part of the interface reaches, says why it is there in [`scripts/fields.txt`](scripts/fields.txt).
 
 ## Dependencies
 

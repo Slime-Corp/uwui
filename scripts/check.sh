@@ -245,6 +245,9 @@ if runs lint || [ "$part" = --fast ]; then
     step "No file nor function too long, but those listed, which may only shrink"
     python3 -I scripts/lengths.py
 
+    step "No new field in \`Ui\` nor \`Node\` without its reason"
+    python3 -I scripts/fields.py
+
     step "Each crate says uwui's licences and holds their texts"
     for manifest in crates/*/Cargo.toml benches/Cargo.toml; do
         grep -q '^license = "MIT OR Apache-2.0"$' "$manifest" || { echo "$manifest does not say MIT OR Apache-2.0"; exit 1; }
