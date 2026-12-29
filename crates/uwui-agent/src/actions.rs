@@ -3,7 +3,7 @@
 //! (`docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md`).
 //!
 //! Its messages alone live here, so that a tool speaks the family without building uwui; `uwui`
-//! answers them from a program's declarations with its feature `agents`.
+//! answers them from a program's declarations with its feature `unstable-agents`.
 
 use std::collections::BTreeMap;
 

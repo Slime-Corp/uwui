@@ -1494,7 +1494,7 @@ impl Ui {
     }
 
     /// Why each action that the program said cannot run now cannot, by its name.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn all_unavailable(&self) -> &HashMap<String, String> {
         &self.interaction.unavailable
     }
@@ -1572,7 +1572,7 @@ impl Ui {
 
     /// Whether an element that is the person's alone ([`Element::guarded`](super::Element::guarded))
     /// runs the action `name` now: an agent that ran it by its name would go round the guard.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn guards_action(&self, name: &str) -> bool {
         self.running().any(|(id, node)| {
             let runs = node.element.runs.as_ref();

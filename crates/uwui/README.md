@@ -364,7 +364,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   `uwui_agent::actions`: an interface's own (`agents::actions::answer`), whose run joins the program's
   queue as a person's does, or those of a program that runs without one and tells what came of each,
   from the `Offer` that it makes (`docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md`).
-- `agents`, built only with the feature `agents`, answers the interface's family of uwui's core for
+- `agents`, built only with the feature `unstable-agents`, answers the interface's family of uwui's core for
   agents, whose messages `uwui_agent::interface` holds
   (`docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`).
   It serves nothing by itself: a host gives it each request with the `Ui` that answers and the
@@ -428,7 +428,7 @@ the times, a window's frame and a person's preferences, which it gives again und
 `uwui::color` or `uwui::window`; `uwui-kdl`, the reader of its documents in KDL, its themes, style sheets,
 tables of shortcuts and docks' layouts, and the writer of their values; `uwui-macros`, the
 derives of the styles' declarations and of their readers
-(`docs/adr/0229-styles-typed-as-declarations.md`); thiserror and tracing; with the feature `agents`, `uwui-agent`, the messages of the interface's family. No other
+(`docs/adr/0229-styles-typed-as-declarations.md`); thiserror and tracing; with the feature `unstable-agents`, `uwui-agent`, the messages of the interface's family. No other
 engine crate: text is laid out and rasterized on the CPU, `uwui-render` draws the display list, a
 program reads the cooked documents, and the window's input reaches the interface through the
 program.

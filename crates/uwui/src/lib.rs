@@ -4,7 +4,7 @@
 #![warn(clippy::exhaustive_enums)]
 
 pub mod action;
-#[cfg(feature = "agents")]
+#[cfg(feature = "unstable-agents")]
 pub mod agents;
 pub mod declaration;
 pub mod display;

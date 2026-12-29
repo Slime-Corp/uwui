@@ -48,7 +48,7 @@ fn sentinel(role: Token<Color>) -> Color {
     srgb(*hex)
 }
 
-/// The names of the core's other tokens, which no kind's defaults read: with the feature `agents`,
+/// The names of the core's other tokens, which no kind's defaults read: with the feature `unstable-agents`,
 /// the colors of the prompt and the mark.
 fn others() -> Vec<&'static str> {
     let tokens = theme::core_tokens().into_iter().map(|token| token.name);

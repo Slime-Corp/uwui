@@ -14,7 +14,7 @@ another. From the bottom up:
   of uwui's uses yet and Yuna does; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a
   program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
-  shows, and draws nothing. With its feature `agents`, it answers an agent about the interface.
+  shows, and draws nothing. With its feature `unstable-agents`, it answers an agent about the interface.
 - **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the
   browser's WebGPU, each a feature.
 - **Reading and driving:** `uwui-accesskit`, the interface's meaning for screen readers; `uwui-agent-channel`, the sockets and pipes by
@@ -32,7 +32,7 @@ A part depends on those above it in that list, never on those below, and there i
 - `uwui-windowing` knows neither `uwui` nor the GPU, and `uwui-desktop` alone is built on it.
 - `uwui-desktop` speaks to a system through its layer only, but for the GPU, each graphics interface within one module of `src/gpu/`.
 - A program holds no compiler of shaders where its shaders are kept compiled, no MCP server, and nothing that serves agents unless it asks
-  for the feature `agents`.
+  for `uwui-desktop`'s feature `agents`.
 
 ## Main flows
 

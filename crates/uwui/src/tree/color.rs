@@ -179,7 +179,7 @@ impl Ui {
 
     /// Whether the picker of another well than the color well `id` is open, and kept from agents: a
     /// press of `id` by one opens nothing then.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn picker_kept(&self, id: ElementId) -> bool {
         let well = self.picker.as_ref().map(|picker| picker.well);
         let open = well

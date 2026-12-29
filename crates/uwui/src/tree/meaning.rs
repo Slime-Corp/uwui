@@ -114,7 +114,7 @@ pub enum Role {
 
 impl Role {
     /// Every role, in the order of their declaration ([`Role::name`] names each).
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) const ALL: [Self; 39] = [
         Self::GenericContainer,
         Self::Group,
@@ -403,7 +403,7 @@ pub(crate) struct Taken {
 
 /// What a wait on elements reads of one: its role, its name, its states, and whether a press opens
 /// a layer beside it ([`Meaning::popup`]).
-#[cfg(feature = "agents")]
+#[cfg(feature = "unstable-agents")]
 pub(crate) struct WaitView<'a> {
     pub(crate) role: Role,
     pub(crate) name: Cow<'a, str>,
@@ -526,7 +526,7 @@ impl Ui {
     /// What a wait on elements reads of `id`, whether drawn or not: none for an element that is
     /// gone, means nothing, or is the person's alone ([`Ui::is_persons`]). It allocates only a
     /// tab's name with its count.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn wait_view(&self, id: ElementId) -> Option<WaitView<'_>> {
         if self.is_persons(id) {
             return None;
@@ -801,7 +801,7 @@ impl Ui {
     /// A reader of `target` for waits on elements ([`Reader::for_waits`]), whose first marks are
     /// what changes after it is made: the wait that makes it has just walked the target. None past
     /// [`MEANING_READERS`] readers at once.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn add_wait_reader(&mut self, target: TargetId) -> Option<MeaningReader> {
         self.add_reader(Reader {
             target,

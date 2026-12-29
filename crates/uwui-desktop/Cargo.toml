@@ -14,7 +14,7 @@ workspace = true
 # The channel for agents: a program built with it listens for the agents that the person allows,
 # once the person turned listening on, and serves them its interface (ADR-0321, ADR-0336). Without
 # it, a program holds no channel at all.
-agents = ["dep:uwui-agent", "dep:uwui-agent-channel", "uwui/agents"]
+agents = ["dep:uwui-agent", "dep:uwui-agent-channel", "uwui/unstable-agents"]
 
 [dependencies]
 # The window's raw handles, which the platform layer gives and the window's surface is made on

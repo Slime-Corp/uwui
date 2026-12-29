@@ -32,4 +32,4 @@ uwui-agent.workspace = true
 # the MCP session that the tests speak to the server through a pipe in memory, each read bounded
 # by a time.
 tokio = { workspace = true, features = ["io-util"] }
-uwui = { workspace = true, features = ["agents"] }
+uwui = { workspace = true, features = ["unstable-agents"] }

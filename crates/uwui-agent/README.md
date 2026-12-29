@@ -124,7 +124,7 @@ Previews before applying are a program's own, in a zone of `uwui` that no agent 
   ([ADR-0314](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).
   A secret field, `PasswordInput`, gives no value, and no action sets it
   ([ADR-0319](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md)). They are plain types, so that a tool speaks the family without building
-  uwui. `uwui` answers them with its feature `agents`; a host carries them, as `slime-channel`
+  uwui. `uwui` answers them with its feature `unstable-agents`; a host carries them, as `slime-channel`
   does. The module stands apart from the core, so that it can become a crate of its own without a
   change of the wire.
 - `actions` holds those of the family of the actions that a program declares: a page of them, each with

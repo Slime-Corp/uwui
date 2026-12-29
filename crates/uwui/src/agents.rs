@@ -3,9 +3,9 @@
 //! (`docs/adr/0143-what-agents-see-of-the-interface.md`,
 //! `docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`).
 //!
-//! Compiled by the feature `agents`, it serves nothing by itself: a host carries the family's
-//! messages, `uwui_agent::interface`, and gives each request to [`answer`] with the [`Ui`] that
-//! answers it and the agent's session, whose number every action that it does carries
+//! Compiled by the feature `unstable-agents`, whose name says that no version of uwui promises this
+//! module, it serves nothing by itself: a host carries the family's messages,
+//! `uwui_agent::interface`, and gives each request to [`answer`] with the [`Ui`] that answers it and the agent's session, whose number every action that it does carries
 //! ([`Origin::Agent`]). No agent reaches a root of the person's alone
 //! ([`RootSettings::person`](crate::tree::RootSettings::person)): its elements are listed, found,
 //! waited on, captured and acted on by none, and while one is modal on a target, a prompt that asks

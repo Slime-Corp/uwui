@@ -16,7 +16,7 @@
 //! Their own styles alone lay them out and draw them: a rule of the program's gives them the fonts
 //! of their texts and nothing else, and a font that the rules forget is taken from those that the
 //! program registered. Their colors are the look's, by the tokens of this module, which the core
-//! declares with the feature `agents` ([`AGENTS_PANEL`], [`AGENTS_BORDER`], [`AGENTS_TEXT`],
+//! declares with the feature `unstable-agents` ([`AGENTS_PANEL`], [`AGENTS_BORDER`], [`AGENTS_TEXT`],
 //! [`AGENTS_MUTED`], [`AGENTS_BUTTON`], [`AGENTS_BUTTON_HOVER`], [`AGENTS_FOCUS`], [`AGENTS_ASKED`],
 //! [`AGENTS_BACKDROP`]). Themes that lack one of them, as an application's own, leave them all to
 //! their fallbacks, light text on a dark opaque panel, legible over anything
@@ -80,7 +80,7 @@ pub const AGENTS_BACKDROP: Token<Color> = Token::new(
 );
 
 /// The tokens of the prompt and the mark, which every interface declares with the feature
-/// `agents`, as it does the roles.
+/// `unstable-agents`, as it does the roles.
 pub(crate) const AGENTS_TOKENS: Tokens = Tokens::new(&[
     &AGENTS_PANEL,
     &AGENTS_BORDER,

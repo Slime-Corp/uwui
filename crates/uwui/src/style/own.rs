@@ -48,7 +48,7 @@ pub(crate) struct Own {
 
 /// A declaration of an own style, as an agent reads it ([`OwnStyle::written`]): what it sets, not
 /// to what.
-#[cfg(feature = "agents")]
+#[cfg(feature = "unstable-agents")]
 pub(crate) struct Written {
     /// The field that it sets, as a style sheet writes it: `layout.padding.top`.
     pub(crate) field: String,
@@ -134,7 +134,7 @@ impl OwnStyle {
 
     /// Each declaration that it holds, in the order written, as an agent reads it
     /// (`docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md`).
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn written(&self) -> impl Iterator<Item = Written> + '_ {
         self.declarations.iter().map(|own| Written {
             field: own.declaration.path(),

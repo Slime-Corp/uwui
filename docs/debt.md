@@ -695,7 +695,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **What agents run by name has limits** ([ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
   An action of a program's is answered `given`: whether it failed shows in the window alone. Followed when a program needs to tell uwui how an action ended.
-  A program built with uwui's feature `agents` listens when `UWUI_AGENTS=listen` is in its environment, a shipped one too: who can set it can already run what they want as the person.
+  A program built with `uwui-desktop`'s feature `agents` listens when `UWUI_AGENTS=listen` is in its environment, a shipped one too: who can set it can already run what they want as the person.
   To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
   SlimeEngine's debt holds its editor's own actions.
   Followed at [1.7](plan/1.07-who-caused-it.md).

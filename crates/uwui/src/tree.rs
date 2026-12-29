@@ -39,11 +39,11 @@ mod control;
 pub(crate) mod expression;
 mod field;
 mod frame;
-#[cfg(all(test, feature = "agents"))]
+#[cfg(all(test, feature = "unstable-agents"))]
 mod guard_tests;
-#[cfg(all(test, feature = "agents"))]
+#[cfg(all(test, feature = "unstable-agents"))]
 mod guarded_control_tests;
-#[cfg(all(test, feature = "agents"))]
+#[cfg(all(test, feature = "unstable-agents"))]
 mod guarded_layer_tests;
 mod host;
 mod interact;
@@ -69,7 +69,7 @@ pub use field::MASK;
 pub use interact::Dragging;
 use interact::Interaction;
 pub use layer::{Along, Layer, Place, Side};
-#[cfg(feature = "agents")]
+#[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
 pub use meaning::{
     ElementAction, FieldText, MEANING_READERS, Meaning, MeaningChanges, MeaningNode, MeaningReader,
@@ -93,14 +93,14 @@ impl ElementId {
     }
 
     /// Its place and its generation, as a cursor of a list writes them.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn parts(self) -> (u32, u32) {
         (self.index, self.generation)
     }
 
     /// The id of `parts` ([`ElementId::parts`]), which names an element only if its interface
     /// holds one there of that generation ([`Ui::node`]).
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn from_parts((index, generation): (u32, u32)) -> Self {
         Self { index, generation }
     }
@@ -1076,9 +1076,9 @@ impl Element {
     /// [`ActionKind::Run`](crate::action::ActionKind::Run) in place of a press. It shows disabled
     /// while the program says that the action cannot run ([`Ui::set_unavailable`]). Where the action
     /// asks the person ([`Asks::Person`](crate::declaration::Asks)), it is guarded as
-    /// [`Element::guarded`] says, in a program that serves agents (the feature `agents`): no agent
-    /// presses it nor gives it the focus, for the person's next key to press, and the person's own
-    /// press waits for its half second.
+    /// [`Element::guarded`] says, in a program that serves agents (the feature `unstable-agents`):
+    /// no agent presses it nor gives it the focus, for the person's next key to press, and the
+    /// person's own press waits for its half second.
     /// An item that opens a submenu, and any other element, is pressed as without it.
     #[must_use]
     pub fn runs(mut self, call: Call) -> Self {
@@ -2375,7 +2375,7 @@ impl Ui {
     }
 
     /// The roots, in the order that they are drawn, the last on top.
-    #[cfg(feature = "agents")]
+    #[cfg(feature = "unstable-agents")]
     pub(crate) fn roots(&self) -> &[ElementId] {
         &self.roots
     }

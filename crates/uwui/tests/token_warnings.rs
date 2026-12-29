@@ -48,7 +48,7 @@ const LOOSE: Token<Length> = Token::new("test_loose", Fallback::Value(7.0));
 const TOKENS: Tokens = Tokens::new(&[&GAP]);
 
 /// The core's seven roles given, and the colors of the prompt and the mark, which the core declares
-/// with the feature `agents`: none of the core's tokens lacking.
+/// with the feature `unstable-agents`: none of the core's tokens lacking.
 const GIVEN: &str = r##"
 color {
     canvas_text "#FFFFFF"
