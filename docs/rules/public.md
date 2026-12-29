@@ -57,6 +57,9 @@ terms it is public, what its crates are called, and what waits for its *public l
 
 - **Two modules join `uwui-types`** in uwui's first stage: `window`, whose words are written twice today, in `uwui` and `uwui-windowing`,
   and `preferences`. ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
+- **Four crates are born in Stage 1 under these names** (owner): `uwui-components`; `uwui-testing`, which tests a program without a window;
+  `uwui-dbus`, which Yuna uses too; `uwui-dev`, the tool that shows a theme's change at once. Refused: a name without `uwui` for the
+  client of D-Bus, an exception to the rule above for a crate that needs no other of uwui's. Their names are not held on crates.io yet.
 - **`uwui-system-preferences` reads the system's preferences,** from the first stage on. uwui's hosts and `slime-platform` name it, never
   an application. `uwui::preferences` stays [what the person chose](preferences.md), which comes before the system's.
   ([ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
