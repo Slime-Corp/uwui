@@ -311,6 +311,15 @@ Parts that Yuna needs too are born here, under uwui's licences. It writes two of
 descriptions of Wayland's protocols ([its plan](https://github.com/Slime-Corp/Yuna/blob/6c10a91797507f678fe80f71116b2e111b2e64aa/docs/plan/README.md)); it waits
 for [the client of D-Bus](plan/1-beside-d-bus.md).
 
+SlimeEngine takes modules from here too, each a crate without uwui's core
+([its rule](https://github.com/Slime-Corp/SlimeEngine/blob/f905c389/docs/rules/engine/independence.md#the-boundary)). The first project that needs one writes it.
+
+- Among the parts above: the log, errors, JSON, PNG and JPEG. It also asks of the log *spans*, stretches of time that a
+  profiler reads, cheap enough to stay in a shipped game; and of PNG, 16 bits a channel beside 8.
+- New here: gamepads, and the output of sound.
+- When: the log, gamepads and sound at the engine's Stage 7, most likely written by SlimeEngine; JSON before its reading of
+  glTF; images later.
+
 ### What comes first
 
 The three costliest things to change after the freeze come first: the element's contract, the boundary between

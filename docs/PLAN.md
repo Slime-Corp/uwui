@@ -10,7 +10,9 @@ Nothing. A session that takes a milestone writes it here, with its branch; one t
 ## Stage 1
 
 [Writing an application](ROADMAP.md#stage-1-writing-an-application), validated by the owner on 2026-12-29: 33 milestones, one after another since each changes the core, and 4 beside. Then
-[Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). Nothing holds back 1.1, nor what needs nothing below.
+[Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). None of it begins before
+[the audit that closes SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/plan/m6d.12.md), which examines this repository too (owner): a fault is cheaper to mend before the
+core moves. After it, 1.1 may start, and beside it what needs nothing below.
 
 - *Foundations.* [1.1](plan/1.01-types-that-grow.md) the core's public types may grow; [1.2](plan/1.02-display-list-opaque.md) the display list closed, and every walk counted; [1.3](plan/1.03-tests-without-a-window.md) a program tested without a window; [1.4](plan/1.04-bench-of-agents.md) the bench of agents.
 - *State.* [1.5](plan/1.05-signals.md) signals; [1.6](plan/1.06-tasks-channels-live-values.md) tasks, timers, channels, live values; [1.7](plan/1.07-who-caused-it.md) who caused it.
