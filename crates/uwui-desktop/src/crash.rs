@@ -399,9 +399,11 @@ fn files_left_open(directory: &Path) -> io::Result<usize> {
         let entry = entry?;
         if entry.file_type()?.is_file() {
             let closed = std::fs::Permissions::from_mode(0o600);
-            // One that another run removed meanwhile is not left open.
-            let left = std::fs::set_permissions(entry.path(), closed)
-                .is_err_and(|error| error.kind() != io::ErrorKind::NotFound);
+            // One closed already, or that another run removed meanwhile, is not left open.
+            let left = std::fs::set_permissions(entry.path(), closed).is_err()
+                && entry
+                    .metadata()
+                    .is_ok_and(|file| file.permissions().mode() & 0o077 != 0);
             open += usize::from(left);
         }
     }
