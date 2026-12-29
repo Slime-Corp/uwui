@@ -5,7 +5,9 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 
 ## In progress
 
-Nothing. A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
+- [1.1](plan/1.01-types-that-grow.md), the core's public types may grow: branch `1.1-types-that-grow`, since 2026-12-29.
+
+A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
 ## Stage 1
 
