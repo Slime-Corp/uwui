@@ -1,7 +1,7 @@
 //! The program's end: it listens, checks each connection, and hands the requests to its host.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread;
@@ -48,10 +48,15 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// How long a listener dropped waits for its own pipe to take the connection that ends its thread
 /// of accepts, while every instance is taken.
 const WAKE_TIMEOUT: Duration = Duration::from_secs(1);
-/// How long a listener dropped waits, for every connection together, for the answers left to be
-/// written: far more than a tool that reads needs on a loaded machine, and little for a person who
-/// closes a program whose tool reads no more.
+/// How long a listener dropped waits, for every connection together, while no byte of the answers
+/// left is written: little for a person who closes a program whose tool reads no more.
 const LAST_ANSWERS: Duration = Duration::from_millis(500);
+/// How long it waits at most while bytes are written still: a tool on a loaded machine reads a
+/// capture slowly.
+const LAST_ANSWERS_AT_MOST: Duration = Duration::from_secs(5);
+/// The most bytes that a writer gives the system at once, so that a listener dropped sees an answer
+/// advance.
+const PIECE: usize = 256 * 1024;
 /// What a request that reaches no program is answered.
 const STOPPED: &str = "the program has stopped";
 
@@ -159,6 +164,8 @@ struct Connection<F: Families> {
     changed: Condvar,
     /// The bytes unwritten on this connection.
     unwritten: AtomicU64,
+    /// The bytes that its writer gave the system since it began.
+    written: AtomicU64,
     /// How large an answer's line, and the bytes after it, its tool reads, as its hello said.
     reads: Limits,
     /// Its agent, as it names itself and as the system names its process's executable.
@@ -1086,8 +1093,8 @@ impl<F: Families> Drop for Listener<F> {
     /// Answers every request that the program did not take that it has stopped, and every one that
     /// comes on a connection welcomed; ends the thread that accepts the connections, through a
     /// connection of its own, then removes the socket's name. Waits for the answers left to be
-    /// written, half a second at most: the program may end as this returns, and its writers with
-    /// it.
+    /// written, until none advances for half a second, and 5 s at most: the program may end as this
+    /// returns, and its writers with it.
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.closing.store(true, Ordering::Relaxed);
@@ -1110,11 +1117,24 @@ impl<F: Families> Drop for Listener<F> {
                 );
             }
         }
-        let until = Instant::now() + LAST_ANSWERS;
+        let end = Instant::now() + LAST_ANSWERS_AT_MOST;
+        let mut still = Instant::now() + LAST_ANSWERS;
+        let written = || -> u64 {
+            let each = connections.iter();
+            each.map(|connection| connection.written.load(Ordering::Relaxed))
+                .sum()
+        };
+        let mut seen = written();
         for connection in &connections {
             let mut state = locked(&connection.state);
             while !state.closed && connection.unwritten.load(Ordering::Relaxed) > 0 {
-                let left = until.saturating_duration_since(Instant::now());
+                let now = Instant::now();
+                let written = written();
+                if written != seen {
+                    seen = written;
+                    still = now + LAST_ANSWERS;
+                }
+                let left = still.min(end).saturating_duration_since(now);
                 if left.is_zero() {
                     break;
                 }
@@ -1391,6 +1411,7 @@ fn serve<F: Families>(stream: Stream, waits: Counted, program: &str, shared: &Ar
         state: Mutex::new(State::default()),
         changed: Condvar::new(),
         unwritten: AtomicU64::new(0),
+        written: AtomicU64::new(0),
         reads: judged.reads,
         agent,
         holder: judged.holder,
@@ -1791,7 +1812,11 @@ enum Next<F: Families> {
 /// takes its answer, and starts or ends a subscription as it takes its answer, so that its first
 /// value follows the answer and nothing follows its end's
 /// (`docs/adr/0254-events-declared-in-the-welcome-replaced-in-the-carrier-published-at-the-frames-end.md`).
-fn write_answers<F: Families>(mut stream: Stream, connection: &Connection<F>, shared: &Shared<F>) {
+fn write_answers<F: Families>(stream: Stream, connection: &Connection<F>, shared: &Shared<F>) {
+    let mut stream = Advancing {
+        stream,
+        written: &connection.written,
+    };
     // Whether the events that wait go before the outbox's next item: once after each item, so
     // that an event waits behind one message at most, and an event that changes as often as it is
     // written holds up no answer.
@@ -1854,7 +1879,7 @@ fn write_answers<F: Families>(mut stream: Stream, connection: &Connection<F>, sh
                     drop(state);
                     // The reason or the refusal was the last line: the reader, which may wait on
                     // the connection for a tool that waits too, ends with it.
-                    stream.shutdown();
+                    stream.stream.shutdown();
                     return;
                 }
                 state = waited(&connection.changed, state);
@@ -1880,9 +1905,28 @@ fn write_answers<F: Families>(mut stream: Stream, connection: &Connection<F>, sh
         }
         if written.is_err() {
             // The reader, blocked on the connection, ends with it.
-            stream.shutdown();
+            stream.stream.shutdown();
             return;
         }
+    }
+}
+
+/// A connection's stream that counts what is written, piece by piece: a write that the system holds
+/// up until the tool read it all would tell nothing meanwhile.
+struct Advancing<'a> {
+    stream: Stream,
+    written: &'a AtomicU64,
+}
+
+impl Write for Advancing<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let count = self.stream.write(&bytes[..bytes.len().min(PIECE)])?;
+        self.written.fetch_add(count as u64, Ordering::Relaxed);
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
     }
 }
 
@@ -1904,7 +1948,7 @@ fn due_events<F: Families>(state: &mut State<F>) -> Vec<(String, Arc<Value>)> {
 /// Writes `outgoing`, an item of the connection's outbox, taken from it: a line, an answer and the
 /// bytes that follow it, or the answer to a subscription or its end.
 fn write_item<F: Families>(
-    stream: &mut Stream,
+    stream: &mut impl Write,
     connection: &Connection<F>,
     outgoing: Outgoing<F>,
 ) -> io::Result<()> {
@@ -1948,7 +1992,7 @@ fn write_item<F: Families>(
 /// Writes `events`, each as the core's event of its name, but one larger than the tool reads,
 /// which is dropped, and logged.
 fn write_events<F: Families>(
-    stream: &mut Stream,
+    stream: &mut impl Write,
     connection: &Connection<F>,
     events: Vec<(String, Arc<Value>)>,
 ) -> io::Result<()> {
