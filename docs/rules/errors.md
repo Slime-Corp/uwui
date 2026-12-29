@@ -73,7 +73,7 @@ runs an application in windows of its own, does when a run fails.
   ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
 - **The hours of use are never overstated.** A run that was killed counts no time, its length unknown, and markers are
   counted before they are removed. What a later version wrote, a marker or the count, is left as it is, and so is a count
-  that does not read: nothing is counted then.
+  that does not read: nothing is counted then, and a crash found is told all the same, once.
   ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
 
 ## Not built yet
