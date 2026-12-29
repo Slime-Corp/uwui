@@ -925,7 +925,7 @@ impl Ui {
     }
 
     /// A key reached the field `id`, which holds the focus: gives whether the field took it. It
-    /// takes what it types and edits with, a dead key and a key that the engine does not name,
+    /// takes what it types and edits with, a dead key and a key that uwui does not name,
     /// which type through an input method, and leaves Tab, Escape, the keys that it has no use
     /// for and, in a field of one line, the up and down arrows, but ⌘ and them on macOS, which go
     /// to the text's ends, to the focus and the shortcuts.
@@ -1068,7 +1068,7 @@ impl Ui {
             return true;
         }
         // The keys that type through an input method without text of their own: a dead key, which
-        // the key after it combines with, and one that the engine does not name, with which an
+        // the key after it combines with, and one that uwui does not name, with which an
         // input method begins to compose on Windows, before it says so.
         matches!(event.logical, Key::Dead(_) | Key::Unidentified)
     }

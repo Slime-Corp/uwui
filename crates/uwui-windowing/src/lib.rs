@@ -487,7 +487,7 @@ pub struct Happened {
     /// Ctrl+Break; the first alone, a second that insists ending the process
     /// ([`EXIT_TERMINATED`]); on macOS, the application's Quit too, its menu bar's or the Dock's, each time that it is
     /// asked. Closing the console is not asked reliably: Windows ends the process as
-    /// soon as the handler returns, without a clean end (`crates/slime-app/src/signal.rs`, ADR-0012).
+    /// soon as the handler returns, without a clean end.
     pub terminated: bool,
     /// Another thread woke the loop through [`Layer::waker`].
     pub woken: bool,
