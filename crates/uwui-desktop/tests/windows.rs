@@ -1372,6 +1372,19 @@ impl Example {
         (status.code(), rest)
     }
 
+    /// Waits until its window was given `message`, for at most 10 s: whether it was.
+    fn took(&self, message: u32) -> bool {
+        let told = format!("a window's message {message} ");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !self.read_log().contains(&told) {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        true
+    }
+
     /// Waits until it draws no frame for a second, for at most 10 s: whether it did.
     fn stopped_drawing(&self) -> bool {
         self.stopped_drawing_of(None)
@@ -3688,6 +3701,11 @@ fn a_hidden_window_holds_its_frames_and_draws_again_once_shown() {
 
     // Its session locked, then unlocked.
     example.post(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK as usize, 0);
+    // A machine that stalls for a second would pass for a window that stopped.
+    assert!(
+        example.took(WM_WTSSESSION_CHANGE),
+        "the window was not told of its session's lock"
+    );
     assert!(
         example.stopped_drawing(),
         "the window kept drawing while its session was locked"
