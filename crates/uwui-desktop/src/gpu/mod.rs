@@ -104,16 +104,9 @@ use upkeep::{Images, Upkeep};
 pub(crate) type Handles = (RawDisplayHandle, RawWindowHandle);
 
 /// Why the device or the surface failed.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
 pub(crate) struct GpuError(String);
-
-impl std::fmt::Display for GpuError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for GpuError {}
 
 fn error(what: &str, cause: impl std::fmt::Display) -> GpuError {
     GpuError(format!("{what}: {cause}"))

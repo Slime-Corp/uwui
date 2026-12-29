@@ -14,6 +14,10 @@ runs an application in windows of its own, does when a run fails.
   dependency's error type never appears in a public one: it is kept as the error's `source()`, as a
   `Box<dyn std::error::Error + Send + Sync>`, so that the cause is still printed and the dependency can be replaced.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
+- **Errors are derived with `thiserror`,** which shows in no public type. Written by hand: those of a crate that depends on nothing,
+  `uwui-kdl`, `uwui-types` and `uwui-xml`, and `DocumentErrors`, whose message walks a list.
+- **A document of a later version is told one way,** by `DocumentError::later`, whatever the document, so that a program that writes
+  its file never writes over it.
 - **`assert!` checks what is cheap enough to keep in a release build; `debug_assert!`, what lies on a hot path.**
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **uwui logs through the crate `tracing`,** by the same levels and with the same fields as
@@ -78,10 +82,6 @@ runs an application in windows of its own, does when a run fails.
 
 ## Not built yet
 
-- **uwui's errors are derived with `thiserror`,** which shows in no public type; those of a crate that depends on nothing, `uwui-kdl`,
-  `uwui-types` and `uwui-xml`, are written by hand. Eleven others are too, until [1.1](../plan/1.01-types-that-grow.md).
-  ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md),
-  [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
 - **A panic in a widget is caught by the host, never by uwui,** with uwui's first stage. The interface, a `Ui`, is then only
   dropped. uwui drops each state, each description and each signal in a catch of its own, and `Ui::close` tells how many
   panicked again. For this, a state never leaves the tree while a call runs, `unmount` included. Not contained, beside what

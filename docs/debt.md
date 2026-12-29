@@ -324,13 +324,6 @@ names again first, since one of them may have settled it. Once answered, it goes
   ADR-0245 takes the difference there on the wall time of a loop that the GPU bounds; SlimeEngine's benchmarks `render.canvas` and `ui.draw.menu`, which judge it, give what the interface adds only from timestamps, and on OpenGL ES nothing but its passes' count.
   Their frames with and without the interface alternate in blocks of three, the times of a block's second frame kept, rather than frame by frame as ADR-0245 writes: a frame's times come back at the next frame, so that a block reports a frame of its own kind.
   Followed at the web's trial, which measures on devices without timestamps ([`stage-6d.md`](https://github.com/Slime-Corp/SlimeEngine/blob/21a3c678541b01d74cd614354d939970b984b0a2/docs/stage-6d.md#stage-6d--uwui-leaves-the-engine)).
-- **uwui writes eleven of its errors by hand** ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md)), where `uwui-render` and uwui's others derive them with `thiserror`.
-  Five are in `uwui`: `DocumentError` and `DocumentErrors` in `document.rs`, `ReadError` and `WriteError` in `dock/document.rs`, and `TokenError` in `theme/token.rs`.
-  Four could be derived; `DocumentErrors` could not, its message walking a list.
-  A document of a later version is told two ways: a dock's layout by `ReadError::Later`, a theme, a style sheet or a table of shortcuts by `DocumentError::later`, a field of a struct not `#[non_exhaustive]` ([ADR-0286](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0286-every-document-of-uwui-versioned-as-dock-layouts-are.md)).
-  uwui's desktop host and its platform layer write theirs by hand too: `HostError`, `GpuError` and `StartError` in `uwui-desktop`, `Error` and `KeyboardError` in `uwui-windowing`; and `uwui-mcp` writes `Taken`.
-  `uwui-kdl` writes its own by hand on purpose: it depends on nothing ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
-  [The rule](rules/errors.md) is set; followed at [1.1](plan/1.01-types-that-grow.md).
 - **The interface's images are textures that the program gives** for the keys of its display list ([ADR-0139](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0139-text-drawn-and-the-display-list.md)).
   SlimeEngine's cooked images, which its asset cache holds, come with their first user, [M6c.7](https://github.com/Slime-Corp/SlimeEngine/blob/75ac7667f1082859fe998850ee66ac4ac7f4e71a/docs/plan/m6c.7.md)'s asset browser.
   A draw that asks for more glyphs than the atlas's budget holds leaves some out; a glyph larger than a page is never drawn.

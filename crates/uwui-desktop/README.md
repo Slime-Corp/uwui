@@ -412,7 +412,7 @@ Linux, `ash`, Vulkan's functions, whose library it opens as it runs; on Windows,
 12's interfaces and DXGI's; on macOS, `objc2`'s bindings to Metal, to the layer that holds a window's
 images, and to AppKit's view, asked for that layer; `raw-window-handle`, the window's pointers from which
 its surface is made;
-`tracing`; with the feature
+`thiserror`; `tracing`; with the feature
 `agents`, `uwui-agent`, the messages of uwui's core for agents, and `uwui-agent-channel`, which carries
 them; for its tests, on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,

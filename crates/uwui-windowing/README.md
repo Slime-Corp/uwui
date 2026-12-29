@@ -356,7 +356,7 @@ The test `x11_clipboard`, run the same way on such a server, plays the other pro
 ## Depends on
 
 `uwui-types`, the input's vocabulary and the times; `raw-window-handle`, the window's
-pointers given to the host; `ctrlc`, the termination signals; `tracing`. On Linux,
+pointers given to the host; `ctrlc`, the termination signals; `thiserror`; `tracing`. On Linux,
 `wayland-client` on libwayland's display, loaded at run time, `wayland-protocols`' xdg-shell,
 xdg-decoration, the cursor's shapes, the fractional scale, the viewporter and activation;
 `xkbcommon-dl`, libxkbcommon and libxkbcommon-x11 loaded at run time; `x11rb` on libxcb loaded

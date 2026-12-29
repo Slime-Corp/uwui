@@ -30,7 +30,6 @@
 )]
 
 use std::ffi::{CString, c_char, c_void};
-use std::fmt;
 use std::marker::PhantomData;
 use std::ptr::NonNull;
 
@@ -46,16 +45,9 @@ use xkbcommon_dl::{
 };
 
 /// What libxkbcommon refused.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
 pub(crate) struct KeyboardError(&'static str);
-
-impl fmt::Display for KeyboardError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
-impl std::error::Error for KeyboardError {}
 
 /// The keyboard's keymap, its state and its compose tables.
 pub(crate) struct Keyboard {

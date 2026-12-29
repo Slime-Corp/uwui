@@ -14,7 +14,7 @@
 mod damage;
 
 use uwui::action::{Action, ActionKind, Origin};
-use uwui::dock::{self, Dock, Edge, LEAST, Layout, Node, Read, ReadError, Reading, Target};
+use uwui::dock::{self, Dock, Edge, LEAST, Layout, Node, Read, Reading, Target};
 use uwui::host::TargetSize;
 use uwui::host::{Person, TargetId};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
@@ -1128,12 +1128,7 @@ fn a_floating_panel_opens_no_larger_than_the_window_and_an_agent_places_it() {
 fn error_lines(text: &str, reading: Reading) -> Vec<u32> {
     match dock::read("test.layout.kdl", text, reading) {
         Ok(_) => Vec::new(),
-        Err(ReadError::Unreadable(errors)) => errors
-            .errors()
-            .iter()
-            .map(|error| error.error.line)
-            .collect(),
-        Err(error) => panic!("{text}\n{error}"),
+        Err(errors) => errors.errors().iter().map(|error| error.line).collect(),
     }
 }
 
@@ -1144,10 +1139,16 @@ const STACK: &str = "Tabs chosen=0 { panels viewport }";
 fn a_layout_of_a_later_version_is_not_read() {
     // What follows its version is not read, whatever it is.
     let later = "version 2\nfuture { of the format }\n";
-    assert!(matches!(
-        dock::read("later.layout.kdl", later, Reading::Strict),
-        Err(ReadError::Later { version: 2 })
-    ));
+    let refused = dock::read("later.layout.kdl", later, Reading::Strict).expect_err("a later one");
+    let [error] = refused.errors() else {
+        panic!("one error is told: {refused}");
+    };
+    assert_eq!(error.later, Some(2));
+    assert_eq!(
+        error.to_string(),
+        "later.layout.kdl: line 1, column 9: the layout is of the format's version 2, later than \
+         1, the last that this program reads"
+    );
     let text = format!("version 1\n{STACK}\n");
     assert!(dock::read("now.layout.kdl", &text, Reading::Strict).is_ok());
 }
@@ -1170,7 +1171,7 @@ fn what_a_layout_does_not_know_is_left_out_leniently_and_refused_strictly() {
     let lines: Vec<u32> = warnings
         .errors()
         .iter()
-        .map(|warning| warning.error.line)
+        .map(|warning| warning.line)
         .collect();
     assert_eq!(lines, [2, 3, 4, 4, 5, 6, 8, 8, 9], "{warnings}");
     let known = "version 1\n\

@@ -57,7 +57,8 @@ impl<S> fmt::Debug for Family<S> {
 }
 
 /// A tool's name that two owners give, which an agent could reach only one of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the tool `{tool}` of the family `{second}` takes a name that {first} took")]
 pub struct Taken {
     /// The tool's name.
     pub tool: String,
@@ -66,18 +67,6 @@ pub struct Taken {
     /// The family that gave it again.
     pub second: &'static str,
 }
-
-impl fmt::Display for Taken {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "the tool `{}` of the family `{}` takes a name that {} took",
-            self.tool, self.second, self.first
-        )
-    }
-}
-
-impl std::error::Error for Taken {}
 
 /// Every tool of a server, its own and its families', each name given once, and the server's
 /// instructions that tell an agent of them: its own paragraph first, then each family's, in the

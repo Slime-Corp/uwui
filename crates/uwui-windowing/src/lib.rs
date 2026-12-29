@@ -894,7 +894,8 @@ impl Layer<'_> {
 }
 
 /// Why the layer stopped: the window could not open, or the platform's connection broke.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
 pub struct Error(String);
 
 impl Error {
@@ -902,14 +903,6 @@ impl Error {
         Self(format!("{what}: {cause}"))
     }
 }
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
 
 /// Opens a first window as `opening` says, [`WindowId::FIRST`], and runs the platform's loop,
 /// calling `handler` back, until a turn ends it or the platform fails; hands `handler` back with

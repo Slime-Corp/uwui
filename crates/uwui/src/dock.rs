@@ -20,7 +20,7 @@ mod document;
 #[cfg(test)]
 mod verdicts_tests;
 
-pub use document::{Read, ReadError, Reading, VERSION, WriteError, read, write};
+pub use document::{Read, Reading, VERSION, WriteError, read, write};
 
 /// The least length of a child of a split along it, in logical pixels, which a border dragged
 /// keeps; and the least width and height of a floating panel that a layout read gives.
