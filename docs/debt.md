@@ -321,8 +321,9 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **uwui's desktop host woke once on Windows while it should rest** (`the_application_draws_again_after_its_device_and_its_surface_are_lost`, `crates/uwui-desktop/tests/windows.rs`).
   On GitHub's machine, on 2026-12-28, the main thread ran for 2.6 million cycles, about a millisecond, in the 10 s watched after the start, and drew nothing; the five other runs read, the same code among them, rested.
   It came back the same day, in the third run of this repository's CI, after `the_application_draws_while_the_person_resizes_its_window_down_to_its_smallest`: 2.2 million cycles of the main thread, nothing drawn.
-  Once more on 2026-12-29, after the same test, 2.2 million cycles; the job run again passed.
-  Not explained: the trace names no input nor frame. The test now tells the messages that the windows took meanwhile, by their numbers: the next failure says which.
+  Twice more on 2026-12-29. The test now tells the messages that the windows took meanwhile, and they name the cause: `WM_NCHITTEST`, `WM_SETCURSOR` and `WM_MOUSEMOVE`, twice in the 10 s, for a mouse that nobody moved.
+  Windows makes them itself, as when windows elsewhere come or go; the program can neither refuse them nor sleep through them, and it draws nothing for them.
+  The test still fails on them. To do, a decision of the owner's: to watch again there, a few times at most, as where the system's pool lets its idle threads go ([when the host draws](rules/frames.md#at-rest)).
 - **No blank window is free of uwui** since `uwui-blank-winit` left with wgpu ([ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md)).
   uwui's lead is judged on what each program costs above a window that only clears and presents ([ADR-0213](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0213-uwuis-reach-its-lead-its-themes-and-agents.md)); `uwui-desktop`'s example `blank` holds uwui's device and renderer, whose cost would not count.
   To write, by the system's own calls, before uwui's programs are next measured beside their rivals.
