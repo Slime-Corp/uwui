@@ -51,6 +51,7 @@ import argparse
 import glob
 import importlib.util
 import json
+import math
 import os
 import shutil
 import signal
@@ -109,8 +110,10 @@ def script(name):
     return module
 
 
-# The nearest rank's percentile of sorted values, the engine's measures' own.
-percentile = script("frame-pacing.py").percentile
+def percentile(values, share):
+    """The value of sorted `values` at or below which `share` of them lie, by the nearest rank: the
+    largest of fewer than 100 values for the 99th percentile."""
+    return values[max(0, math.ceil(share * len(values)) - 1)]
 
 
 def arguments():
