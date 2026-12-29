@@ -1912,6 +1912,7 @@ mod tests {
     fn the_application_stops_before_the_agents_channel_goes() {
         struct Told(Rc<RefCell<Vec<&'static str>>>, std::sync::Weak<Woken>);
         struct Woken;
+        #[expect(clippy::manual_noop_waker, reason = "its count tells whether it is held")]
         impl std::task::Wake for Woken {
             fn wake(self: std::sync::Arc<Self>) {}
         }
