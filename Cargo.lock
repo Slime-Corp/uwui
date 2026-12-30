@@ -2367,6 +2367,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwui-x11"
+version = "0.6.0"
+
+[[package]]
+name = "uwui-x11-generator"
+version = "0.6.0"
+dependencies = [
+ "uwui-xml",
+]
+
+[[package]]
 name = "uwui-xml"
 version = "0.6.0"
 

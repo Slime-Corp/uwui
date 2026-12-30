@@ -1,6 +1,6 @@
 # What uwui writes itself, and what proves it
 
-Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`, `crates/uwui-xml`, `crates/uwui-dbus`
+Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`, `crates/uwui-xml`, `crates/uwui-dbus`, `crates/uwui-x11`, `references/x11`
 
 Which parts of an interface uwui writes, which it takes from others for good, and what a part of its own must prove before it takes a library's place. The owner's choice of 2026-12-28:
 independence, with the highest bar. The order and the sizes are in [the roadmap](../ROADMAP.md#uwuis-own-parts). SlimeEngine and Yuna may take these rules up; each decides for itself.
@@ -10,6 +10,7 @@ A *part* is what one library does today: text's layout, the bridge to a system's
 - **A library stays until uwui's part has proved itself, whatever the date.** Nothing below forbids a library in use today, nor its new versions. A new one that does what uwui is to write is
   put to the owner as any dependency is, and stays behind an interface of uwui's. Pluto is not delayed for a replacement (owner).
 - **One reader of XML, `uwui-xml`, for all that uwui and Yuna read in it (owner).** It knows no format. Refused: one that also knows Wayland's protocols, no use for X11, Vulkan or SVG.
+- **A generator writes X11's messages from xcb-proto's descriptions,** kept in the repository, never as a crate is built.
 - **One client of D-Bus, `uwui-dbus`, from Yuna's, for both (owner).** The system's preferences need it first, then notifications, the tray, the choice of files and the bridge to screen
   readers. zbus 6, without its default features, only encodes its messages, behind the crate's interface, until uwui writes that with its other parts; AccessKit keeps zbus 5 until its bridge
   is replaced. Refused: all of zbus behind an interface, more dependencies for a work done again later; and the encoding written now, some 1,000 lines more that nothing needs yet.

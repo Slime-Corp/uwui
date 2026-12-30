@@ -1,7 +1,7 @@
 # uwui's crates, and its benchmarks. Which crate may depend on which: docs/ARCHITECTURE.md.
 [workspace]
 members = ["benches", "crates/*"]
-# The "Hello, World!" programs of other frameworks, each a package or a workspace of its own.
+# The "Hello, World!" programs of other frameworks and the judges of tests, each a package or a workspace of its own.
 exclude = ["references"]
 resolver = "3"
 
@@ -156,6 +156,7 @@ uwui-macros = { path = "crates/uwui-macros" }
 uwui-render = { path = "crates/uwui-render" }
 uwui-types = { path = "crates/uwui-types" }
 uwui-windowing = { path = "crates/uwui-windowing" }
+uwui-xml = { path = "crates/uwui-xml" }
 
 # Debug builds keep the tables that give a backtrace's frames their function, file and line, not the
 # rest of their debug information, which only a debugger reads.

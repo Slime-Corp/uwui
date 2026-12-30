@@ -1,4 +1,5 @@
 /target/
 /fuzz/target/
 /fuzz/artifacts/
+/references/x11/target/
 __pycache__/

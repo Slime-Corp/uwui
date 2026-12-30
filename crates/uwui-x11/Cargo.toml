@@ -1,0 +1,11 @@
+[package]
+name = "uwui-x11"
+description = "X11's messages, a client's side, read and written within limits, without input or output of its own."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
