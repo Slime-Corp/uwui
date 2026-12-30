@@ -2,8 +2,8 @@
 
 uwui's client of [D-Bus](https://dbus.freedesktop.org/doc/dbus-specification.html), by which a program of a
 Linux desktop speaks to the others and to the system: the person's preferences, notifications, screen readers,
-the power. uwui's hosts and Yuna, the owner's compositor, are to use it; nothing does yet. On other systems than
-Linux, the crate is empty.
+the power. `uwui-system-preferences` reads the desktop's settings through it; Yuna, the owner's compositor, is to use it
+too. On other systems than Linux, the crate is empty.
 
 It began as Yuna's client, written by the same author, who gives it here under uwui's licences too
 ([why it is a crate alone](../../docs/rules/independence.md)).

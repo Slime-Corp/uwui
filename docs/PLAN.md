@@ -7,7 +7,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 
 - [1.4](plan/1.04-bench-of-agents.md), the bench of agents: branch `1.4-bench-of-agents`, since 2026-12-30.
 - [X11's wire](plan/1-beside-x11-wire.md), beside: branch `beside-x11-wire`, since 2026-12-30; its first step, the messages, is done, the connection is next.
-- [The system's preferences read](plan/1-beside-system-preferences.md), beside: branch `1-beside-system-preferences`, since 2026-12-30; how they are read on Windows waits for the owner.
+- [The system's preferences read](plan/1-beside-system-preferences.md), beside: branch `1-beside-system-preferences`, since 2026-12-30; Linux is done; how they are read on Windows waits for the owner.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 

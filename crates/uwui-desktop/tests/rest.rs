@@ -2151,7 +2151,9 @@ fn the_desktops_preferences_reach_the_window_and_the_next_start() {
     );
     let last = "light, more contrast, text at 125 %, less motion, transparency unsaid";
     says(&mut example, last);
-    if host_bar(&example.read_log()) > 0.0 {
+    // On X11, the window manager draws the bar.
+    let bar = example.display == Display::Wayland && host_bar(&example.read_log()) > 0.0;
+    if bar {
         let place = |example: &mut Example, button: &str| {
             example.asked(&format!("where window-frame/bar/{button}"))
         };
@@ -2163,7 +2165,6 @@ fn the_desktops_preferences_reach_the_window_and_the_next_start() {
             "{close} {maximize}"
         );
         assert_eq!(place(&mut example, "minimize"), "nowhere");
-        println!("preferences: the bar's buttons placed by the desktop");
     }
     example.end_on_sigterm();
 
@@ -2172,7 +2173,12 @@ fn the_desktops_preferences_reach_the_window_and_the_next_start() {
     let mut example = start();
     assert_eq!(example.asked("preferences"), last);
     example.end_on_sigterm();
-    println!("preferences: followed");
+    let buttons = if bar {
+        ", the bar's buttons placed"
+    } else {
+        ""
+    };
+    println!("preferences: followed{buttons}");
 }
 
 #[test]
