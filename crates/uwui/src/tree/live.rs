@@ -14,7 +14,7 @@ use crate::action::{Action, ActionKind};
 use crate::document::Fault;
 use crate::host::TargetId;
 use crate::problem::{Cause, Problem, Silent};
-use crate::signals::graph::{At, Depth, Graph, Id, ReadOnce, Reader, Work};
+use crate::signals::graph::{At, Graph, Id, Rank, ReadOnce, Reader, Work};
 
 /// How many times over the actions that handlers do themselves are given to handlers, before a program
 /// that would never end is told.
@@ -159,8 +159,6 @@ pub(crate) struct Held {
     live: Option<Live>,
     /// What its builder made at its last run, where [`Ui::build`] or [`Ui::view`] ran it.
     run: Option<Id>,
-    /// What ran around that run: an effect may have asked for it.
-    depth: Depth,
     /// Whether that builder runs once ([`Ui::view`]).
     once: bool,
     /// What lasts as long as the element: what [`Children::once`] and its handlers made.
@@ -303,43 +301,58 @@ impl Ui {
     ) {
         assert!(self.node(parent).is_some(), "a parent in this interface");
         self.end_builder(parent);
-        let depth = self.lives.graph.depth().max(self.depth_around(parent));
-        if once || depth > Depth::default() {
-            let held = self.hold(parent);
-            (held.once, held.depth) = (once, depth);
-        }
-        self.built += 1;
+        let graph = Rc::clone(&self.lives.graph);
+        // An effect or a handler may call for it, which goes apart from what gives the element.
+        let (giver, caller) = (self.giver(parent), graph.around());
         let mut run = None;
+        if once || giver != Id::NONE || caller != Id::NONE {
+            let caller = if caller == giver { Id::NONE } else { caller };
+            run = Some(graph.scope([giver, caller]));
+            let held = self.hold(parent);
+            (held.once, held.run) = (once, run);
+        }
+        // Held before the call, which may itself give the element another view.
+        let held = run.is_some();
+        self.built += 1;
         // One that runs again as its revision moves may move it by the very signals that it reads.
         let reader = if once { Reader::Once } else { Reader::None };
-        let graph = Rc::clone(&self.lives.graph);
-        graph.within_scope(&mut run, reader, depth, || {
+        graph.within_scope(&mut run, reader, Id::NONE, || {
             let mut children = Children::new(self, parent, parent);
             build(&mut children);
             children.finish();
         });
-        if run.is_some() {
+        if !held && run.is_some() {
             self.hold(parent).run = run;
         }
         self.node_mut(parent).expect("built above").rebuild = false;
         self.asked.retain(|&asked| asked != parent);
     }
 
-    /// What runs around the children of `id`, whoever gives them: those of the live builders
-    /// that `id` goes with, and of the effects that asked for a view around it.
-    fn depth_around(&self, id: ElementId) -> Depth {
-        let mut around = Some(id);
-        while let Some(id) = around {
-            match self.held(id) {
-                Some(Held {
-                    live: Some(live), ..
-                }) => return self.lives.graph.depth_in(live.observer).unwrap_or_default(),
-                Some(held) if held.depth > Depth::default() => return held.depth,
-                _ => {}
+    /// What gives the element `id`: a live builder, or the scope of a view; `Id::NONE` for one that
+    /// nothing may run again, or that is gone.
+    fn giver(&self, id: ElementId) -> Id {
+        let mut element = self.node(id).and_then(|node| node.owner);
+        while let Some(id) = element {
+            if let Some(held) = self.held(id) {
+                let live = held.live.as_ref().map(|live| live.observer);
+                if let Some(giver) = live.or(held.run) {
+                    return giver;
+                }
             }
-            around = self.node(id).and_then(|node| node.owner);
+            element = self.node(id).and_then(|node| node.owner);
         }
-        Depth::default()
+        Id::NONE
+    }
+
+    /// What `id`, kept, holds beside its values lies from now on within what gives it again, which runs
+    /// now.
+    pub(super) fn given_again(&self, id: ElementId) {
+        if let Some(held) = self.held(id) {
+            let live = held.live.as_ref().map(|live| live.observer);
+            for each in [live, held.run, held.scope].into_iter().flatten() {
+                self.lives.graph.given_again(each);
+            }
+        }
     }
 
     /// Whether the builder of `id` runs once.
@@ -395,7 +408,7 @@ impl Ui {
             .into_iter()
             .map(|follow| {
                 let before = watched.next().map(|(observer, _)| observer);
-                let observer = graph.observer(before, graph.depth(), follow.made);
+                let observer = graph.observer(before, Rank::Value, follow.made);
                 graph.observe(observer, || follow.give(element));
                 (observer, follow)
             })
@@ -542,8 +555,7 @@ impl Ui {
             return;
         }
         let graph = Rc::clone(&self.lives.graph);
-        // After the closures of the element's own values: how many rows a list has, for one.
-        let observer = graph.observer(None, graph.depth().in_element(), made);
+        let observer = graph.observer(None, Rank::Builder, made);
         graph.set_work(observer, Work::Element(id));
         self.end_builder(id);
         self.hold(id).live = Some(Live { observer, builder });
@@ -587,7 +599,7 @@ impl Ui {
         let Some(held) = self.held_mut(id) else {
             return;
         };
-        (held.once, held.depth) = (false, Depth::default());
+        held.once = false;
         if let Some(run) = held.run.take() {
             self.lives.graph.leave(run);
         }
@@ -643,10 +655,10 @@ impl Ui {
         let mut scope = self.held(id).and_then(|held| held.scope);
         if scope.is_none() && self.node(id).is_some() {
             // Held before the call, which may itself have the element keep something.
-            scope = Some(graph.scope(graph.depth().max(self.depth_around(id))));
+            scope = Some(graph.scope([self.giver(id), Id::NONE]));
             self.hold(id).scope = scope;
         }
-        let given = graph.within_scope(&mut scope, reader, graph.depth(), || run(self));
+        let given = graph.within_scope(&mut scope, reader, graph.around(), || run(self));
         // The call may have had the element go, whose scope went then: what it made since goes too.
         if let (None, Some(scope)) = (self.node(id), scope) {
             graph.leave(scope);

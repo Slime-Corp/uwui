@@ -28,9 +28,9 @@ mod within;
 pub(crate) use nodes::Id;
 use nodes::{Kind, Link, Memo, Node, Observer, Scope, Slot, State, dirty, node, node_mut};
 use queue::Queue;
+pub(crate) use queue::Rank;
 pub(crate) use thread::current;
 use thread::{numbered, register, unregister};
-pub(crate) use within::Depth;
 use within::{Made, Within};
 
 /// A place in a program's code.
@@ -105,10 +105,6 @@ impl Drop for Running<'_> {
         }
     }
 }
-
-/// Whether an observer is an effect, how many effects run around it, then how many others do: what is
-/// lower runs first, so that an effect finds the elements built.
-type Rank = (bool, u16, u16);
 
 /// The graph of one interface.
 pub(crate) struct Graph {
@@ -200,7 +196,10 @@ impl Graph {
         };
         let scope = Node {
             made: Location::caller(),
-            kind: Kind::Scope(Box::default()),
+            kind: Kind::Scope(Box::new(Scope {
+                owned: Vec::new(),
+                around: [Id::NONE; 2],
+            })),
         };
         let graph = Rc::new(Self {
             number,
@@ -213,7 +212,7 @@ impl Graph {
             within: Cell::new(Within {
                 scope: root,
                 reader: Reader::None,
-                depth: Depth::default(),
+                around: Id::NONE,
             }),
             queue: RefCell::default(),
             settling: Cell::new(0),
@@ -230,36 +229,38 @@ impl Graph {
     // What runs within it.
 
     /// Runs `run`, what it makes the scope's `scope`, which is made then if there was none; what it
-    /// reads, read by `reader`. A scope made now is at `depth`.
+    /// reads, read by `reader`. What it makes lies within the scope, or, where there was none, within
+    /// `around`.
     pub(crate) fn within_scope<R>(
         self: &Rc<Self>,
         scope: &mut Option<Id>,
         reader: Reader,
-        depth: Depth,
+        around: Id,
         run: impl FnOnce() -> R,
     ) -> R {
-        let before = scope.and_then(|scope| Some((scope, self.depth_in(scope)?)));
-        let (before, depth) = before.unwrap_or((Id::UNMADE, depth));
+        let before = scope.filter(|&scope| self.is_there(scope));
+        let around = before.unwrap_or(around);
+        let before = before.unwrap_or(Id::NONE);
         let mut entered = self.enter(Within {
             scope: before,
             reader,
-            depth,
+            around,
         });
-        if before == Id::UNMADE {
+        if before == Id::NONE {
             // Until the call returns: it may panic.
             entered.made = Made::NoOne;
         }
         let given = run();
         entered.made = Made::Caller;
         let made = self.within.get().scope;
-        *scope = (made != Id::UNMADE).then_some(made);
+        *scope = (made != Id::NONE).then_some(made);
         drop(entered);
         given
     }
 
     /// Runs `run` in the scope that lasts as long as the interface, reading as asked once.
     pub(crate) fn within_root<R>(self: &Rc<Self>, run: impl FnOnce() -> R) -> R {
-        self.within_scope(&mut Some(self.root), Reader::None, Depth::default(), run)
+        self.within_scope(&mut Some(self.root), Reader::None, Id::NONE, run)
     }
 
     /// Runs `read`, which nothing follows; what it makes belongs to what runs now.
@@ -272,42 +273,45 @@ impl Graph {
         read()
     }
 
-    /// A scope that nothing holds yet, at `depth`.
-    pub(crate) fn scope(&self, depth: Depth) -> Id {
+    /// A scope that nothing holds yet, which lies within `around`: what gives the element that will hold it,
+    /// and what calls for the view that it is made for.
+    pub(crate) fn scope(&self, around: [Id; 2]) -> Id {
         self.insert(Node {
             made: Location::caller(),
             kind: Kind::Scope(Box::new(Scope {
                 owned: Vec::new(),
-                depth,
+                around,
             })),
         })
     }
 
-    /// What runs around what runs now.
-    pub(crate) fn depth(&self) -> Depth {
-        self.within.get().depth
+    /// What is made now lies directly within this observer or this scope; `Id::NONE` for nothing.
+    pub(crate) fn around(&self) -> Id {
+        self.within.get().around
     }
 
-    /// How many observers run around what `scope` holds; none once it is gone.
-    pub(crate) fn depth_in(&self, scope: Id) -> Option<Depth> {
-        match &node(&self.slots.borrow(), scope)?.kind {
-            Kind::Scope(scope) => Some(scope.depth),
-            Kind::Observer(observer) => Some(observer.inside(scope)),
-            _ => Some(self.within.get().depth),
+    /// The element that holds `id`, an observer or a scope, is given again, by what runs now: `id` lies
+    /// within it from now on.
+    pub(crate) fn given_again(&self, id: Id) {
+        let around = self.around();
+        match node_mut(&mut self.slots.borrow_mut(), id).map(|node| &mut node.kind) {
+            Some(Kind::Observer(observer)) => observer.around = around,
+            Some(Kind::Scope(scope)) => scope.around[0] = around,
+            _ => {}
         }
     }
 
     /// Runs `run`, what `observer` runs again: it follows what it reads now, and no more what it read
     /// before; what its last run made goes.
     pub(crate) fn observe<R>(self: &Rc<Self>, observer: Id, run: impl FnOnce() -> R) -> R {
-        let (owned, depth) = {
+        let owned = {
             let mut slots = self.slots.borrow_mut();
             let node = node_mut(&mut slots, observer).expect("an observer that is there");
             let Kind::Observer(held) = &mut node.kind else {
                 unreachable!("an observer")
             };
             held.state = State::Clean;
-            (std::mem::take(&mut held.owned), held.inside(observer))
+            std::mem::take(&mut held.owned)
         };
         self.leave_all(owned);
         self.unfollow(observer);
@@ -315,7 +319,7 @@ impl Graph {
         let _entered = self.enter(Within {
             scope: observer,
             reader: Reader::Node(observer),
-            depth,
+            around: observer,
         });
         run()
     }
@@ -347,8 +351,8 @@ impl Graph {
     fn owner(&self) -> Id {
         let mut within = self.within.get();
         if !self.is_there(within.scope) {
-            let stray = within.scope != Id::UNMADE;
-            within.scope = self.scope(within.depth);
+            let stray = within.scope != Id::NONE;
+            within.scope = self.scope([within.around, Id::NONE]);
             self.within.set(within);
             if stray {
                 self.strays.borrow_mut().push(within.scope);
@@ -407,26 +411,27 @@ impl Graph {
         self.handle(self.own(Node { made, kind }), made)
     }
 
-    /// An observer made at `made` that nothing owns, one of an element's, at `depth`: the element
-    /// [leaves](Self::leave) it. It is `before`, one of the element's that watches nothing of it any more,
-    /// where there is one. It waits for its first [`observe`](Self::observe).
-    pub(crate) fn observer(&self, before: Option<Id>, depth: Depth, made: At) -> Id {
+    /// An observer made at `made` that nothing owns, one of an element's that what runs now gives: the
+    /// element [leaves](Self::leave) it. It is `before`, one of the element's that watches nothing of it any
+    /// more, where there is one. It waits for its first [`observe`](Self::observe).
+    pub(crate) fn observer(&self, before: Option<Id>, rank: Rank, made: At) -> Id {
         if let Some(before) = before
             && let Some(node) = node_mut(&mut self.slots.borrow_mut(), before)
             && let Kind::Observer(observer) = &mut node.kind
         {
             node.made = made;
-            observer.depth = depth;
+            observer.around = self.around();
             return before;
         }
-        self.insert(self.new_observer(None, depth, made))
+        self.insert(self.new_observer(None, rank, made))
     }
 
-    fn new_observer(&self, work: Option<Work>, depth: Depth, made: At) -> Node {
+    fn new_observer(&self, work: Option<Work>, rank: Rank, made: At) -> Node {
         let kind = Kind::Observer(Box::new(Observer {
             work,
             state: State::Clean,
-            depth,
+            rank,
+            around: self.around(),
             sources: Vec::new(),
             owned: Vec::new(),
             runs: 0,
@@ -450,7 +455,7 @@ impl Graph {
         if self.tries() {
             return;
         }
-        let observer = self.new_observer(Some(Work::Effect(run)), self.depth(), made);
+        let observer = self.new_observer(Some(Work::Effect(run)), Rank::Effect, made);
         self.mark(self.own(observer));
     }
 
@@ -621,7 +626,7 @@ impl Graph {
                 }
                 Some(Kind::Observer(observer)) => {
                     if observer.state == State::Clean {
-                        woken.push((observer.rank(), reader));
+                        woken.push((observer.rank, reader));
                     }
                     observer.state = observer.state.max(state);
                 }
@@ -648,7 +653,7 @@ impl Graph {
             if waited {
                 return;
             }
-            held.rank()
+            held.rank
         };
         self.queue.borrow_mut().push(rank, observer);
     }
@@ -681,20 +686,20 @@ impl Graph {
             return;
         }
         self.unfollow(id);
-        let (owned, depth) = {
+        let owned = {
             let mut slots = self.slots.borrow_mut();
             let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
             };
             (memo.running, memo.state) = (true, State::Clean);
-            (std::mem::take(&mut memo.owned), self.within.get().depth)
+            std::mem::take(&mut memo.owned)
         };
         self.leave_all(owned);
         self.runs.set(self.runs.get() + 1);
         let entered = self.enter(Within {
             scope: id,
             reader: Reader::Node(id),
-            depth,
+            around: self.around(),
         });
         let running = Running { graph: self, id };
         let changed = work();
@@ -786,7 +791,7 @@ impl Graph {
     /// If the observer ran [`MOST_RUNS`] times since the settling started.
     pub(crate) fn next(self: &Rc<Self>) -> Option<(Id, Work)> {
         loop {
-            let observer = self.queue.borrow_mut().pop(&self.slots.borrow())?;
+            let observer = self.next_turn()?;
             if !self.must_run(observer) {
                 continue;
             }
@@ -914,7 +919,7 @@ impl Graph {
             before,
         };
         let mut scope = None;
-        let given = self.within_scope(&mut scope, Reader::None, self.depth(), run);
+        let given = self.within_scope(&mut scope, Reader::None, self.around(), run);
         drop(replaying);
         if let Some(scope) = scope {
             self.leave(scope);

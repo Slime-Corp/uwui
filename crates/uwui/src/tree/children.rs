@@ -167,6 +167,7 @@ impl<'a> Children<'a> {
         let watched = self.ui.watch(kept, &mut element);
         let id = match kept {
             Some(id) => {
+                self.ui.given_again(id);
                 self.ui.describe(id, element);
                 id
             }

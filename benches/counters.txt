@@ -16,12 +16,12 @@ ui.signals	allocations of the frame that closes the screen	140
 ui.signals	allocations of the frame that opens it given values that nothing follows	12310
 ui.signals	allocations of the frame that opens the screen	13310
 ui.signals	builders run by the frame after one label changed	0
-ui.signals	bytes allocated by the frame after one label changed	79437
-ui.signals	bytes allocated by the frame that opens it given values that nothing follows	815712
-ui.signals	bytes allocated by the frame that opens the screen	893032
+ui.signals	bytes allocated by the frame after one label changed	79421
+ui.signals	bytes allocated by the frame that opens it given values that nothing follows	815696
+ui.signals	bytes allocated by the frame that opens the screen	892056
 ui.signals	bytes held by a memo that reads one signal	372
 ui.signals	bytes held by a signal of 8 bytes	136
-ui.signals	bytes held by an effect that reads one signal	368
+ui.signals	bytes held by an effect that reads one signal	355
 ui.signals	bytes still held once the screen opened and closed	0
 ui.signals	closures run by the frame after one label changed	1
 ui.signals	elements drawn by the frame after one label changed	1

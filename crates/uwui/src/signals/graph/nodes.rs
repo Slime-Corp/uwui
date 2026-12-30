@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use super::{At, Depth, Rank, Value, Work};
+use super::{At, Rank, Value, Work};
 
 /// A node of a graph: its place, and the generation of that place, so that the id of a node gone names
 /// no other.
@@ -13,8 +13,9 @@ pub(crate) struct Id {
 }
 
 impl Id {
-    /// The scope of a call that made nothing yet: the first thing made there makes it.
-    pub(super) const UNMADE: Self = Self {
+    /// No node: nothing around, or the scope of a call that made nothing yet, which the first thing made
+    /// there makes.
+    pub(crate) const NONE: Self = Self {
         index: u32::MAX,
         generation: u32::MAX,
     };
@@ -59,11 +60,11 @@ pub(super) enum Kind {
     Scope(Box<Scope>),
 }
 
-#[derive(Default)]
 pub(super) struct Scope {
     pub(super) owned: Vec<Id>,
-    /// What runs around it.
-    pub(super) depth: Depth,
+    /// What it lies within, `Id::NONE` for nothing: what gives the element that holds it, then what
+    /// called for the view that made it, where that is another.
+    pub(super) around: [Id; 2],
 }
 
 pub(super) struct Memo {
@@ -80,32 +81,14 @@ pub(super) struct Memo {
 pub(super) struct Observer {
     pub(super) work: Option<Work>,
     pub(super) state: State,
-    /// What runs around it.
-    pub(super) depth: Depth,
+    pub(super) rank: Rank,
+    /// The observer or the scope that it lies directly within, `Id::NONE` for nothing.
+    pub(super) around: Id,
     pub(super) sources: Vec<Link>,
     pub(super) owned: Vec<Id>,
     /// How many times it ran in the settling `settling`.
     pub(super) runs: u32,
     pub(super) settling: u32,
-}
-
-impl Observer {
-    fn is_effect(&self) -> bool {
-        matches!(self.work, Some(Work::Effect(_)))
-    }
-
-    pub(super) fn rank(&self) -> Rank {
-        (self.is_effect(), self.depth.effects, self.depth.others)
-    }
-
-    /// The depth of what it, `id`, makes.
-    pub(super) fn inside(&self, id: Id) -> Depth {
-        if self.is_effect() {
-            self.depth.in_effect(id)
-        } else {
-            self.depth.in_element()
-        }
-    }
 }
 
 pub(super) struct Slot {

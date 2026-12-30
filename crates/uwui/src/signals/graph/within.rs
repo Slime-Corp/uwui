@@ -10,47 +10,8 @@ use super::{Graph, Id, Reader};
 pub(super) struct Within {
     pub(super) scope: Id,
     pub(super) reader: Reader,
-    pub(super) depth: Depth,
-}
-
-/// What runs around something, which runs after all of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Depth {
-    /// How many effects.
-    pub(super) effects: u16,
-    /// How many other observers, within the innermost effect.
-    pub(super) others: u16,
-    /// The innermost of these effects, which may have gone since; `Id::UNMADE` where there is none.
-    pub(super) effect: Id,
-}
-
-impl Default for Depth {
-    fn default() -> Self {
-        Self {
-            effects: 0,
-            others: 0,
-            effect: Id::UNMADE,
-        }
-    }
-}
-
-impl Depth {
-    /// Within `effect`, of this depth.
-    pub(super) fn in_effect(self, effect: Id) -> Self {
-        Self {
-            effects: self.effects.saturating_add(1),
-            others: 0,
-            effect,
-        }
-    }
-
-    /// Within what an element runs, of this depth.
-    pub(crate) fn in_element(self) -> Self {
-        Self {
-            others: self.others.saturating_add(1),
-            ..self
-        }
-    }
+    /// What it lies directly within, an observer or a scope; `Id::NONE` for nothing.
+    pub(super) around: Id,
 }
 
 /// Puts back, as it goes, what ran before a call: by a panic too.
@@ -76,7 +37,7 @@ impl Drop for Entered {
         let scope = self.graph.within.replace(self.before).scope;
         match self.made {
             Made::Caller => {}
-            Made::NoOne if scope == Id::UNMADE => {}
+            Made::NoOne if scope == Id::NONE => {}
             Made::NoOne => self.graph.strays.borrow_mut().push(scope),
             Made::Outer => self.graph.within.set(Within {
                 scope,

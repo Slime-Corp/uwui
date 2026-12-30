@@ -30,7 +30,7 @@ fn what_runs_again_and_again_takes_no_more_room() {
     let at = Location::caller();
     let graph = Graph::new();
     let turn = graph.within_root(|| graph.signal(value(0), at));
-    let builder = graph.observer(None, Depth::default(), at);
+    let builder = graph.observer(None, Rank::Value, at);
     let mut seen = Vec::new();
     for _ in 0..50 {
         graph.observe(builder, || {
@@ -65,7 +65,7 @@ fn a_link_taken_from_the_middle_leaves_the_others_right() {
     let at = Location::caller();
     let graph = Graph::new();
     let sources = [0; 3].map(|held| graph.within_root(|| graph.signal(value(held), at)));
-    let readers = [(); 4].map(|()| graph.observer(None, Depth::default(), at));
+    let readers = [(); 4].map(|()| graph.observer(None, Rank::Value, at));
     for reader in readers {
         graph.observe(reader, || sources.map(|source| read(&graph, source)));
         // Read twice in a row, a source is followed once.
@@ -102,7 +102,7 @@ fn the_source_of_an_entry_goes_with_its_last_reader() {
     let entry = Cell::new(None);
     graph.within_root(|| graph.followed_entry(&entry, at, at));
     assert_eq!(entry.get(), None, "nothing follows it");
-    let reader = graph.observer(None, Depth::default(), at);
+    let reader = graph.observer(None, Rank::Value, at);
     graph.observe(reader, || graph.followed_entry(&entry, at, at));
     let made = entry.get().expect("made");
     assert!(graph.is_there(made));
@@ -117,10 +117,10 @@ fn what_stays_and_read_what_went_runs_again() {
     let at = Location::caller();
     let graph = Graph::new();
     let mut scope = None;
-    let gone = graph.within_scope(&mut scope, Reader::None, Depth::default(), || {
+    let gone = graph.within_scope(&mut scope, Reader::None, Id::NONE, || {
         graph.signal(value(0), at)
     });
-    let reader = graph.observer(None, Depth::default(), at);
+    let reader = graph.observer(None, Rank::Value, at);
     graph.observe(reader, || read(&graph, gone));
     graph.leave(scope.expect("made"));
     assert!(graph.is_there(gone.id), "until all is still");
@@ -134,9 +134,31 @@ fn an_entry_that_only_a_builder_that_runs_once_read_takes_no_room() {
     let at = Location::caller();
     let graph = Graph::new();
     let entry = Cell::new(None);
-    graph.within_scope(&mut None, Reader::Once, Depth::default(), || {
+    graph.within_scope(&mut None, Reader::Once, Id::NONE, || {
         graph.followed_entry(&entry, at, at);
     });
     assert_eq!((entry.get(), places(&graph).0), (None, 1));
     assert_eq!(graph.take_read_once().len(), 1, "it is told");
+}
+
+#[test]
+fn observers_that_lie_within_each_other_s_views_still_run() {
+    let graph = Graph::new();
+    let at = Location::caller();
+    let observers = [(); 2].map(|()| graph.observer(None, Rank::Effect, at));
+    let [one, other] = observers;
+    for (each, viewer) in [(one, other), (other, one)] {
+        let view = graph.scope([Id::NONE, viewer]);
+        graph.within_scope(&mut Some(view), Reader::None, Id::NONE, || {
+            graph.given_again(each);
+        });
+        graph.set_work(each, Work::Effect(Rc::new(|_| {})));
+        graph.mark(each);
+    }
+    let mut ran = Vec::new();
+    while let Some((observer, _)) = graph.next() {
+        graph.observe(observer, || ran.push(observer));
+    }
+    assert_eq!(ran, observers);
+    assert!(!graph.waits());
 }
