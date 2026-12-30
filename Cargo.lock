@@ -50,7 +50,7 @@ dependencies = [
  "futures-lite",
  "futures-util",
  "serde",
- "zbus",
+ "zbus 5.19.2",
 ]
 
 [[package]]
@@ -250,7 +250,7 @@ dependencies = [
  "enumflags2",
  "serde",
  "static_assertions",
- "zbus",
+ "zbus 5.19.2",
  "zbus-lockstep",
  "zbus-lockstep-macros",
  "zbus_names",
@@ -265,7 +265,7 @@ checksum = "2230e48787ed3eb4088996eab66a32ca20c0b67bbd4fd6cdfe79f04f1f04c9fc"
 dependencies = [
  "atspi-common",
  "serde",
- "zbus",
+ "zbus 5.19.2",
 ]
 
 [[package]]
@@ -2251,6 +2251,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwui-dbus"
+version = "0.6.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "thiserror",
+ "tracing",
+ "zbus 6.10.0",
+]
+
+[[package]]
 name = "uwui-desktop"
 version = "0.6.0"
 dependencies = [
@@ -2831,9 +2842,23 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winnow",
- "zbus_macros",
+ "zbus_macros 5.19.2",
  "zbus_names",
  "zvariant",
+]
+
+[[package]]
+name = "zbus"
+version = "6.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "864b30029321e952c93213b115aa6d5f66380f0ae60d2b754acabcf5917cec74"
+dependencies = [
+ "endi",
+ "serde",
+ "winnow",
+ "zbus_macros 6.10.0",
+ "zbus_utils",
+ "zcheapstr",
 ]
 
 [[package]]
@@ -2876,6 +2901,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "zbus_macros"
+version = "6.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f55c0c0c70a7ac72d0d9ce68feec806e52223157877989ec2ad2367500962b99"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "zbus_utils",
+]
+
+[[package]]
 name = "zbus_names"
 version = "4.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2884,6 +2921,19 @@ dependencies = [
  "serde",
  "winnow",
  "zvariant",
+]
+
+[[package]]
+name = "zbus_utils"
+version = "6.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7e8e49bed430910cae6500b5908ba2ed2cecdcf7a1a545a28cf0b7b31bc7434"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "serde",
+ "syn 3.0.10",
+ "winnow",
 ]
 
 [[package]]

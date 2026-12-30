@@ -366,6 +366,14 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "uwui-agent-channel depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|desktop|macros|mcp|render|types|windowing)' \
         -p uwui-agent-channel -e normal --all-features
+    # Yuna is to use the client of D-Bus without uwui.
+    refuse "uwui-dbus depends on the crates of uwui's above" \
+        'uwui|uwui-(accesskit|agent|agent-channel|desktop|kdl|macros|mcp|render|types|windowing|xml)' \
+        -p uwui-dbus "${whole[@]}"
+    if git grep -n -E '\b(zbus|serde)::' -- crates/uwui-dbus/src ':!crates/uwui-dbus/src/wire.rs'; then
+        echo "the lines above of uwui-dbus name what encodes its messages: only wire.rs may"
+        exit 1
+    fi
     # The desktop host's platform layer knows neither the interface nor the GPU, and the host alone is
     # built on it.
     refuse "uwui-windowing depends on uwui's interface or the GPU above: only the host above it may" \

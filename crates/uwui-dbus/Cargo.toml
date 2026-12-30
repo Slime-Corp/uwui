@@ -1,0 +1,27 @@
+[package]
+name = "uwui-dbus"
+description = "uwui's client of D-Bus: a connection that never waits, its messages, and the file descriptors that come with them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# On Linux alone, as the crate's code: elsewhere it is empty.
+[target.'cfg(target_os = "linux")'.dependencies]
+# The socket: its connection, its reads with the descriptors that come, its writes; and the user whose
+# identity the bus checks.
+rustix = { workspace = true, features = ["net", "process"] }
+# What zbus's encoding is called through: `src/wire.rs` alone names either.
+serde.workspace = true
+thiserror.workspace = true
+# The messages dropped, and why.
+tracing.workspace = true
+zbus.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The tests wait for the bus's socket.
+rustix = { workspace = true, features = ["event"] }

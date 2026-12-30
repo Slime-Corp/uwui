@@ -155,6 +155,18 @@
           SLIME_COMPOSITORS = "1";
         });
 
+        # What scripts/fuzz.sh runs the fuzz targets in (fuzz/): the nightly toolchain that the
+        # sanitizers need, and `cargo fuzz`. The nightly is pinned by its date, raised with
+        # rust-overlay, and used for nothing else.
+        fuzz = pkgs.mkShell {
+          packages = [
+            pkgs.rust-bin.nightly."2026-12-28".minimal
+            pkgs.cargo-fuzz
+          ];
+          # Tells scripts/fuzz.sh that it runs in this shell.
+          UWUI_FUZZ = "1";
+        };
+
         # The default shell and the browser in which uwui-render's tests of WebGPU run, kept apart so
         # that the default shell does not grow: `nix develop .#web`, which `scripts/check.sh web`
         # enters by itself.
