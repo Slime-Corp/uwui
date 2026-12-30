@@ -21,8 +21,8 @@ What uwui's client of D-Bus may hold, take and show. Why it is a crate alone, an
 - **The signature follows from the types.** Nobody writes one by hand, so that a structure is never sent for two arguments, which GTK tells apart. `Type` is closed: a type of a program
   is sent as a tuple.
 - **Who sent a message is what the bus writes in it.** The serial of a reply does not prove who answers: with the policy that dbus installs for the session, any program may send one
-  unasked through `dbus-daemon`, which a test does; `dbus-broker` drops it. A program that must be sure compares the sender with the unique name of who holds the name that it called,
-  which it asks the bus. A comparison with the well-known name itself would refuse every good reply.
+  unasked through `dbus-daemon`, which a test does; `dbus-broker` drops it. A program that must be sure asks the bus who holds the name that it calls, believes that from the bus
+  alone, and takes a reply from that holder, or an error from the bus itself, which answers for who is gone. A comparison with the well-known name would refuse every good reply.
 - **No test touches the person's buses:** each starts a `dbus-daemon` of its own, in a folder of its own, under the policy that dbus installs: a stricter one hid that replies
   can be forged.
 - **What a fuzzer finds joins `fuzz/seeds`,** which `cargo test` runs, with the fix. `fuzz` is a project apart, on a nightly compiler, so that nothing of it enters uwui.

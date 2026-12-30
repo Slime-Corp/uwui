@@ -268,8 +268,10 @@ pub struct Message {
     /// Who sent it: the unique name of its connection, `:1.42`, which the bus writes itself in each message, a signal
     /// included, over whatever its sender wrote; [`BUS_NAME`](crate::BUS_NAME) in the bus's own.
     ///
-    /// It is never the well-known name that a program called, `org.freedesktop.login1`: the bus says who holds one, by
-    /// `GetNameOwner`, then `NameOwnerChanged`. A program that must be sure of who answers compares the two.
+    /// It is never the well-known name that a program called, `org.freedesktop.login1`. A program that must be sure of who
+    /// answers asks the bus who holds that name, by `GetNameOwner`, then `NameOwnerChanged`, and believes these from
+    /// [`BUS_NAME`](crate::BUS_NAME) alone. It then takes a reply from that holder, or an error from the bus, which
+    /// answers itself when the call cannot be served.
     pub sender: Option<String>,
     body: Body,
     /// The length of the message, when its body was let go because it was too long.
