@@ -6,6 +6,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 ## In progress
 
 - [1.2](plan/1.02-display-list-opaque.md), the display list closed, and every walk counted: branch `1.2-display-list-closed`, since 2026-12-29.
+- Beside it, [uwui's own interface over screen readers](plan/1-beside-screen-readers.md): branch `1-beside-screen-readers`, since 2026-12-30.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
