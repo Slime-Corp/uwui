@@ -33,6 +33,8 @@ pub(super) struct Portal {
     who: u32,
     /// The call for every setting that is not answered yet.
     asked: Option<Asked>,
+    /// Whether the settings are whole: a change told before the first answer says nothing of the others.
+    answered: bool,
     settings: Settings,
 }
 
@@ -66,6 +68,7 @@ impl Portal {
             holder: None,
             who,
             asked: Some(ask_all(bus)?),
+            answered: false,
             settings: Settings::default(),
         })
     }
@@ -166,7 +169,7 @@ impl Portal {
             asked.changed.insert(setting);
         }
         self.settings.set(setting, value);
-        true
+        self.answered
     }
 
     /// The answer of the portal, or of the bus in its place, to the call for every setting.
@@ -177,6 +180,7 @@ impl Portal {
             if !from_bus || answer.error_name.as_deref() == Some(NO_SUCH_SERVICE) {
                 tracing::debug!(%error, "the desktop has no settings' portal");
                 self.settings = Settings::default();
+                self.answered = true;
                 return true;
             }
             tracing::warn!(%error, "the settings' portal does not answer: the last values known stay");
@@ -200,6 +204,7 @@ impl Portal {
                 None => self.settings.forget(setting),
             }
         }
+        self.answered = true;
         true
     }
 }
@@ -220,7 +225,9 @@ fn ask_all(bus: &mut Connection) -> Result<Asked, ConnectionError> {
     let mut namespaces: Vec<&str> = Setting::ALL.iter().map(|each| each.names().0).collect();
     namespaces.dedup();
     let body = Body::new((namespaces,))?;
-    let serial = bus.send(&Message::method_call(PORTAL, PATH, INTERFACE, "ReadAll", body))?;
+    let serial = bus.send(&Message::method_call(
+        PORTAL, PATH, INTERFACE, "ReadAll", body,
+    ))?;
     Ok(Asked {
         serial,
         changed: HashSet::new(),

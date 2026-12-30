@@ -21,5 +21,5 @@ uwui-types.workspace = true
 uwui-dbus.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-# The tests wait for the bus's sockets.
-rustix = { workspace = true, features = ["event"] }
+# The tests wait for the bus's sockets, and fill the queue of one.
+rustix = { workspace = true, features = ["event", "net"] }

@@ -119,7 +119,9 @@ fn connect(address: Address, tried: u32) -> State {
             tried: tried + 1,
         },
         Err(ConnectionError::Busy) => {
-            tracing::warn!("the session's bus stays too busy: the system's preferences are not read");
+            tracing::warn!(
+                "the session's bus stays too busy: the system's preferences are not read"
+            );
             State::Over
         }
         Err(error) => {

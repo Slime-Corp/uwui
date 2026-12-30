@@ -163,7 +163,6 @@ fn placement((start, end): (Vec<String>, Vec<String>)) -> WindowButtons {
 
 /// GNOME's layout, `appmenu:minimize,maximize,close`; without a colon, all stand at the start.
 fn button_layout(layout: &str) -> WindowButtons {
-    kept::buttons(layout).unwrap_or_else(|| {
-        WindowButtons::new(layout.split(',').filter_map(kept::button), [])
-    })
+    kept::buttons(layout)
+        .unwrap_or_else(|| WindowButtons::new(layout.split(',').filter_map(kept::button), []))
 }
