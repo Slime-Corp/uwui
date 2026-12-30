@@ -1558,6 +1558,11 @@ fn what_an_effect_views_runs_after_it_and_so_does_a_slot_viewed_there_later() {
             let there = entry.with(Option::is_some);
             ui.view(slot, |children| {
                 if there {
+                    let shown = move || entry.get().expect("an entry").to_string();
+                    children.add("shown", Element::label(shown), |_| {});
+                    children.live("live", Element::container(), move |_| {
+                        entry.get().expect("an entry");
+                    });
                     children.add_slot("inner", Element::container());
                     effect(expects);
                 }
@@ -1760,4 +1765,61 @@ fn a_later_builder_is_told_by_the_child_that_differs_whatever_the_order_of_the_c
     let told = app.problems();
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("`b`"), "{told:?}");
+}
+
+#[test]
+fn what_a_handler_makes_once_its_element_went_goes_too() {
+    let mut app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(0));
+    let runs = Runs::default();
+    let ran = runs.clone();
+    let root = app.root;
+    app.ui.view(root, |children| {
+        let state = Signal::new(0);
+        let next = Element::button("Next").on_press(move |ui| {
+            ui.view(root, |children| {
+                children.add("page", Element::label("2"), |_| {});
+            });
+            let ran = ran.clone();
+            effect(move |_| {
+                count.get();
+                state.get();
+                ran.ran();
+            });
+        });
+        children.add("next", next, |_| {});
+    });
+    app.frame();
+    app.press("next");
+    app.frame();
+    runs.take();
+    count.set(1);
+    app.frame();
+    assert_eq!(runs.take(), 0);
+}
+
+#[test]
+fn an_action_whose_handler_went_before_its_turn_keeps_its_place_for_the_program() {
+    let mut app = App::empty();
+    let root = app.root;
+    let plain = |children: &mut Children<'_>| {
+        for name in ["a", "b", "c", "d"] {
+            children.add(name, Element::button(name), |_| {});
+        }
+    };
+    app.ui.view(root, |children| {
+        let a = Element::button("a").on_press(move |ui| ui.view(root, plain));
+        children.add("a", a, |_| {});
+        children.add("b", Element::button("b").on_press(|_| {}), |_| {});
+        children.add("c", Element::button("c"), |_| {});
+        children.add("d", Element::button("d").on_press(|_| {}), |_| {});
+    });
+    app.frame();
+    let ids = ["b", "c", "d"].map(|name| Some(app.id(name)));
+    for name in ["a", "b", "c", "d"] {
+        app.press(name);
+    }
+    let actions = app.ui.take_actions();
+    let elements: Vec<_> = actions.iter().map(|action| action.element).collect();
+    assert_eq!(elements, ids);
 }

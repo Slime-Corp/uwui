@@ -14,7 +14,7 @@ use crate::action::{Action, ActionKind};
 use crate::document::Fault;
 use crate::host::TargetId;
 use crate::problem::{Cause, Problem, Silent};
-use crate::signals::graph::{At, Graph, Id, ReadOnce, Reader, Work};
+use crate::signals::graph::{At, Depth, Graph, Id, ReadOnce, Reader, Work};
 
 /// How many times over the actions that handlers do themselves are given to handlers, before a program
 /// that would never end is told.
@@ -159,8 +159,8 @@ pub(crate) struct Held {
     live: Option<Live>,
     /// What its builder made at its last run, where [`Ui::build`] or [`Ui::view`] ran it.
     run: Option<Id>,
-    /// How many observers ran around that run: an effect may have asked for it.
-    depth: u32,
+    /// What ran around that run: an effect may have asked for it.
+    depth: Depth,
     /// Whether that builder runs once ([`Ui::view`]).
     once: bool,
     /// What lasts as long as the element: what [`Children::once`] and its handlers made.
@@ -265,7 +265,7 @@ impl Ui {
     /// # Panics
     ///
     /// Where what runs again changes, each time, what it reads itself; where a handler does, each time, an
-    /// action that it takes itself.
+    /// action that it takes itself, 100 times in a row, or handlers answer 100,000 actions of handlers.
     pub fn settle(&mut self) {
         let graph = Rc::clone(&self.lives.graph);
         if graph.runs_now() {
@@ -304,7 +304,7 @@ impl Ui {
         assert!(self.node(parent).is_some(), "a parent in this interface");
         self.end_builder(parent);
         let depth = self.lives.graph.depth().max(self.depth_around(parent));
-        if once || depth > 0 {
+        if once || depth > Depth::default() {
             let held = self.hold(parent);
             (held.once, held.depth) = (once, depth);
         }
@@ -325,21 +325,21 @@ impl Ui {
         self.asked.retain(|&asked| asked != parent);
     }
 
-    /// How many observers run around the children of `id`, whoever gives them: those of the live builders
+    /// What runs around the children of `id`, whoever gives them: those of the live builders
     /// that `id` goes with, and of the effects that asked for a view around it.
-    fn depth_around(&self, id: ElementId) -> u32 {
+    fn depth_around(&self, id: ElementId) -> Depth {
         let mut around = Some(id);
         while let Some(id) = around {
             match self.held(id) {
                 Some(Held {
                     live: Some(live), ..
-                }) => return self.lives.graph.depth_in(live.observer).unwrap_or(0),
-                Some(held) if held.depth > 0 => return held.depth,
+                }) => return self.lives.graph.depth_in(live.observer).unwrap_or_default(),
+                Some(held) if held.depth > Depth::default() => return held.depth,
                 _ => {}
             }
             around = self.node(id).and_then(|node| node.owner);
         }
-        0
+        Depth::default()
     }
 
     /// Whether the builder of `id` runs once.
@@ -543,7 +543,7 @@ impl Ui {
         }
         let graph = Rc::clone(&self.lives.graph);
         // After the closures of the element's own values: how many rows a list has, for one.
-        let observer = graph.observer(None, graph.depth() + 1, made);
+        let observer = graph.observer(None, graph.depth().in_element(), made);
         graph.set_work(observer, Work::Element(id));
         self.end_builder(id);
         self.hold(id).live = Some(Live { observer, builder });
@@ -587,7 +587,7 @@ impl Ui {
         let Some(held) = self.held_mut(id) else {
             return;
         };
-        (held.once, held.depth) = (false, 0);
+        (held.once, held.depth) = (false, Depth::default());
         if let Some(run) = held.run.take() {
             self.lives.graph.leave(run);
         }
@@ -646,9 +646,9 @@ impl Ui {
             scope = Some(graph.scope(graph.depth().max(self.depth_around(id))));
             self.hold(id).scope = scope;
         }
-        let held = scope.is_some();
         let given = graph.within_scope(&mut scope, reader, graph.depth(), || run(self));
-        if let (false, Some(scope)) = (held, scope) {
+        // The call may have had the element go, whose scope went then: what it made since goes too.
+        if let (None, Some(scope)) = (self.node(id), scope) {
             graph.leave(scope);
         }
         given
@@ -721,11 +721,17 @@ impl Ui {
         let (mut round, mut answers) = (0, 0);
         while self.awaits_handler() {
             let actions = std::mem::take(&mut self.interaction.actions);
-            let (handled, others): (Vec<_>, _) = actions
-                .into_iter()
-                .partition(|action| self.is_handled(action));
-            self.interaction.actions = others;
-            for action in handled {
+            // Each with how many of the program's own came before it.
+            let mut handled = Vec::new();
+            for action in actions {
+                if self.is_handled(&action) {
+                    handled.push((self.interaction.actions.len(), action));
+                } else {
+                    self.interaction.actions.push(action);
+                }
+            }
+            let mut given_back = 0;
+            for (before, action) in handled {
                 if let ActionKind::Run(call) = &action.kind
                     && !self.may_run(call, action.origin)
                 {
@@ -735,7 +741,9 @@ impl Ui {
                 let handlers: Vec<Handler> = self.handlers_of(&action).cloned().collect();
                 let Some(id) = action.element.filter(|_| !handlers.is_empty()) else {
                     // A handler before it had the element described again, without this one.
-                    self.interaction.actions.push(action);
+                    let waiting = &mut self.interaction.actions;
+                    waiting.insert((before + given_back).min(waiting.len()), action);
+                    given_back += 1;
                     continue;
                 };
                 // The person, or one handler, may do any number of actions at once.
@@ -747,7 +755,8 @@ impl Ui {
                         .collect();
                     panic!(
                         "a handler given at {} takes an action that it does itself, or that another handler \
-                         does, without an end\n  fix: have the element follow a signal, a field \
+                         does, {MOST_ROUNDS} times in a row or {MOST_ANSWERS} times in all: it goes on \
+                         without an end\n  fix: have the element follow a signal, a field \
                          `Element::text_field(move || name.get())`, and write that signal in the handler by \
                          `update`",
                         made.join(" or ")

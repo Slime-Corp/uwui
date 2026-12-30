@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use super::{At, Rank, Value, Work};
+use super::{At, Depth, Rank, Value, Work};
 
 /// A node of a graph: its place, and the generation of that place, so that the id of a node gone names
 /// no other.
@@ -58,8 +58,8 @@ pub(super) enum Kind {
     /// What a call made, to go together.
     Scope {
         owned: Vec<Id>,
-        /// How many observers run around it.
-        depth: u32,
+        /// What runs around it.
+        depth: Depth,
     },
 }
 
@@ -77,8 +77,8 @@ pub(super) struct Memo {
 pub(super) struct Observer {
     pub(super) work: Option<Work>,
     pub(super) state: State,
-    /// How many observers run around it.
-    pub(super) depth: u32,
+    /// What runs around it.
+    pub(super) depth: Depth,
     pub(super) sources: Vec<Link>,
     pub(super) owned: Vec<Id>,
     /// How many times it ran in the settling `settling`.
@@ -87,8 +87,21 @@ pub(super) struct Observer {
 }
 
 impl Observer {
+    fn is_effect(&self) -> bool {
+        matches!(self.work, Some(Work::Effect(_)))
+    }
+
     pub(super) fn rank(&self) -> Rank {
-        (matches!(self.work, Some(Work::Effect(_))), self.depth)
+        (self.depth.effects, self.is_effect(), self.depth.others)
+    }
+
+    /// The depth of what it makes.
+    pub(super) fn inside(&self) -> Depth {
+        if self.is_effect() {
+            self.depth.in_effect()
+        } else {
+            self.depth.in_element()
+        }
     }
 }
 

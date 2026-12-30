@@ -10,7 +10,35 @@ use super::{Graph, Id, Reader};
 pub(super) struct Within {
     pub(super) scope: Id,
     pub(super) reader: Reader,
-    pub(super) depth: u32,
+    pub(super) depth: Depth,
+}
+
+/// What runs around something: it runs after all of it. One that an effect made is deeper than anything
+/// that this effect did not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Depth {
+    /// How many effects.
+    pub(super) effects: u16,
+    /// How many other observers, within the innermost effect.
+    pub(super) others: u16,
+}
+
+impl Depth {
+    /// Within an effect of this depth.
+    pub(super) fn in_effect(self) -> Self {
+        Self {
+            effects: self.effects.saturating_add(1),
+            others: 0,
+        }
+    }
+
+    /// Within what an element runs, of this depth.
+    pub(crate) fn in_element(self) -> Self {
+        Self {
+            others: self.others.saturating_add(1),
+            ..self
+        }
+    }
 }
 
 /// Puts back, as it goes, what ran before a call: by a panic too.
