@@ -15,6 +15,7 @@ another. From the bottom up:
   program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
   shows, and draws nothing. With its feature `unstable-agents`, it answers an agent about the interface.
+- **Testing:** `uwui-testing`, which drives a program without a window, as a person would, and reads it. A host opens its programs for it.
 - **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the
   browser's WebGPU, each a feature.
 - **Reading and driving:** `uwui-accesskit`, the interface's meaning for screen readers; `uwui-agent-channel`, the sockets and pipes by
@@ -45,6 +46,8 @@ A part depends on those above it in that list, never on those below, and there i
   it, its own style written in code, its states.
 - **A screen reader.** After a frame, `uwui-accesskit` gives the system what changed of the interface's meaning; what a reader asks comes
   back as an input would.
+- **A test without a window.** `uwui_desktop::testing::open` starts the application on a platform that is simulated: the same session, the same
+  order of calls, a clock that the test moves. `uwui-testing` gives it a person's input; a picture is drawn into an image, only when asked.
 - **An agent.** A tool attaches through `uwui-agent-channel`, the person lets it in, and its requests are answered between frames, within a
   share of each. What it does to the interface follows [rules of its own](rules/agent-acts.md).
 

@@ -350,6 +350,8 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "a crate but uwui-desktop depends on uwui-windowing, which is public nowhere, or on the host" \
         'uwui-windowing|uwui-desktop' \
         --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}"
+    refuse "uwui-testing reaches the GPU by the crates above: its host gives it the pictures" \
+        'uwui-render|naga|ash|windows|objc2-metal' -p uwui-testing "${whole[@]}"
     # The host speaks no platform itself: its layer does. It calls the GPU's interfaces alone, each
     # within one module of its own: Vulkan by `ash`, Direct3D 12 by `windows`, whose features say which
     # interfaces it names, the GPU's and the events that a wait for it sleeps on, and Metal by Apple's
@@ -392,6 +394,11 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "an application on uwui holds the crates of an MCP server above" 'uwui-mcp|rmcp' \
         -p uwui-desktop -e normal --all-features
     grep -q '^rmcp ' <<< "$(tree -p uwui-mcp -e normal)" || { echo "uwui-mcp holds no rmcp: the check above would pass on any"; exit 1; }
+    # The driver of tests is for the tests: the same tree with the feature `testing` holds it.
+    refuse "an application on uwui without the feature \`testing\` holds the crates above" 'uwui-testing' \
+        -p uwui-desktop -e normal --features agents
+    grep -q '^uwui-testing ' <<< "$(tree -p uwui-desktop -e normal --features testing)" ||
+        { echo "uwui-desktop with \`testing\` holds no driver of tests: the check above would pass on any"; exit 1; }
     # An application that did not ask for agents holds nothing of theirs. The same tree with the
     # feature `agents` holds it, or the check would pass on any.
     refuse "an application on uwui without the feature \`agents\` holds the crates above" \

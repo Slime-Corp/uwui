@@ -17,12 +17,14 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGE = "docs/platforms.md"
 WORDS = {"Available", "Experimental", "Planned", "Not checked", "—"}
 DESKTOP, LAYER = "crates/uwui-desktop/tests", "crates/uwui-windowing/tests"
+# Its tests open no window: they run on every platform.
+WINDOWLESS = f"{DESKTOP}/application.rs"
 # Each column, the names that "The tests" gives it, and the files whose tests run there.
 COLUMNS = {
-    "Linux, Wayland": (("Linux", "Wayland"), [f"{DESKTOP}/rest.rs"]),
-    "Linux, X11": (("Linux", "X11"), [f"{DESKTOP}/rest.rs", f"{LAYER}/x11.rs", f"{LAYER}/x11_clipboard.rs"]),
-    "Windows": (("Windows",), [f"{DESKTOP}/windows.rs", f"{DESKTOP}/windows/screen_readers.rs", f"{LAYER}/tsf.rs"]),
-    "macOS": (("macOS",), [f"{DESKTOP}/macos.rs"]),
+    "Linux, Wayland": (("Linux", "Wayland"), [f"{DESKTOP}/rest.rs", WINDOWLESS]),
+    "Linux, X11": (("Linux", "X11"), [f"{DESKTOP}/rest.rs", WINDOWLESS, f"{LAYER}/x11.rs", f"{LAYER}/x11_clipboard.rs"]),
+    "Windows": (("Windows",), [f"{DESKTOP}/windows.rs", WINDOWLESS, f"{DESKTOP}/windows/screen_readers.rs", f"{LAYER}/tsf.rs"]),
+    "macOS": (("macOS",), [f"{DESKTOP}/macos.rs", WINDOWLESS]),
 }
 CELL = re.compile(r"^(.+?)(?: \((\d+)\))?$")
 
