@@ -203,6 +203,8 @@ jobs:
           [ "$(grep -c 'test result: ok. 1 passed' "$RUNNER_TEMP/times.out")" = 2 ]
         env:
           TIMES: the_images_times_are_told_where_dxgi_gives_them
+          # Its animations, off on a server, turned on for the session.
+          UWUI_TEST_SETS_PREFERENCES: "1"
           UWUI_TEST_EXPECTS_SHOWN: "1"
       # An image test that fails writes the image it rendered in target/tmp (CARGO_TARGET_TMPDIR).
       # Only these jobs can show what WARP drew, and the runner is discarded with that image. The test

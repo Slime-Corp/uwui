@@ -36,7 +36,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | Text copied and pasted | Available | Available | Available | Planned |
 | Input methods, for Chinese, Japanese or Korean | Available (6) | — (7) | Available | Planned |
 | Screen readers | Available (8) | Available (8) | Available (8) | Planned |
-| The system's preferences: light or dark, contrast, less motion | Available (9) | Available (9) | Planned | Planned |
+| The system's preferences: light or dark, contrast, less motion | Available (9) | Available (9) | Available (9) | Planned |
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
 | A report left by a crash | Available | Not checked | Available | Experimental (10) |
@@ -54,14 +54,13 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
    ([ADR-0380](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
 8. A test reads the window and acts in it as a screen reader does, through the system's own service: AT-SPI
    on Linux, UI Automation on Windows. No test runs Orca, Narrator or another screen reader itself.
-9. Read from the desktop's settings portal; the tests answer in its place, and no desktop's own portal was tried. The
-   size of text comes from GNOME alone, less transparency from none. The interface follows the size of text, less motion and
+9. On Linux, read from the desktop's settings portal; the tests answer in its place, and no desktop's own portal was tried. The
+   size of text comes from GNOME alone, less transparency from none. Windows says them all. The interface follows the size of text, less motion and
    less transparency; light or dark and contrast reach the program, which chooses its look by them.
 10. A test checks how the program ends after a panic, not the report that it leaves.
 
 ## What is planned
 
-- **The system's preferences on Windows**: [in Stage 1](rules/preferences.md#not-built-yet).
 - **Gestures**: [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **The rest of macOS**, its screen readers among it, and **drawing without Vulkan or Direct3D 12**, on the
   processor by uwui's own means: [after the 1.0](ROADMAP.md#after-the-10).
@@ -119,6 +118,7 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
   - Windows: `a_screen_reader_reads_the_application_and_acts_in_it`
 - **The system's preferences: light or dark, contrast, less motion**
   - Linux: `the_desktops_preferences_reach_the_window_and_the_next_start`
+  - Windows: `the_persons_settings_reach_the_window_as_they_change`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
   - macOS: `it_draws_again_after_its_device_and_its_surface_are_lost`

@@ -37,8 +37,9 @@ pub struct SystemPreferences {
 /// Reads what the system says of a person's preferences, then each change.
 ///
 /// It never waits. It starts on the last values known, those that the run before kept in a file, and gives the system's own
-/// once they come. Nothing runs while nothing changes: its owner's loop is turned by the socket that [`Reader::watched`]
-/// gives, and once by the time that [`Reader::due`] gives, while a bus is too busy to answer.
+/// once they come. Nothing runs while nothing changes: its owner's loop is turned by the socket that `Reader::watched` gives, on
+/// Linux, or by the waker that `Reader::set_waker` takes, on Windows; and by the time that [`Reader::due`] gives, while a bus
+/// is too busy to answer.
 #[derive(Debug)]
 pub struct Reader {
     known: SystemPreferences,
@@ -68,8 +69,8 @@ impl Reader {
         &self.known
     }
 
-    /// Reads what came since the last call: whether what is known changed. Its owner calls it as the socket is ready, and as
-    /// the time due comes; at another time, it finds nothing.
+    /// Reads what came since the last call: whether what is known changed. Its owner calls it as the socket is ready or the
+    /// waker woke it, and as the time due comes; at another time, it finds nothing.
     pub fn read(&mut self) -> bool {
         let Some(said) = self.platform.read() else {
             return false;

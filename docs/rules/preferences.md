@@ -16,21 +16,21 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 
 ## The system's preferences
 
-- **One crate reads them, `uwui-system-preferences`,** with a part for each system. uwui's hosts and SlimeEngine's platform layer call it; an
-  application never names it.
+- **One crate reads them, `uwui-system-preferences`,** with a part for each system. uwui's hosts and SlimeEngine's platform layer call it; an application never does.
 - **The first frame waits for none of them.** A desktop may hold an answer back 100 ms, all the budget of the start. It is drawn in the last values known,
-  which the host keeps for each application in a file of its own, and changes if the answer differs. Without a bus,
+  which the host keeps in a file for each application, and changes if the answer differs. Without a bus,
   a portal or settings in it, they are forgotten; a bus too busy or a portal that fails to answer leaves them.
-- **Nothing runs while nothing changes.** The system tells each change; the host's loop is woken by it, without a thread on Linux. A bus too busy
-  to connect is tried again a few times, then left alone.
+- **Nothing runs while nothing changes.** The system tells each change, which wakes the host's loop: by a socket on Linux, on a thread of its
+  own on Windows, where another loads the settings, then ends. A busy bus is tried again a few times, then left alone.
 - **On Linux, the desktop's settings portal is read,** through [uwui's client of D-Bus](dbus.md). Its namespace that all desktops share comes first; GNOME's own
   settings, through the same portal, stand in for what an older one lacks. Less motion holds where any of its three settings asks for it: GNOME keeps an older
   switch, which turns animations off, beside the newer one.
 - **Only GNOME's factor gives the size of text on Linux, and no desktop gives less transparency:** both are left unsaid elsewhere, never guessed from a font
   nor a theme.
+- **On Windows, `UISettings` and `AccessibilitySettings` are read,** by the crate `windows` (owner). Refused: the registry's keys, undocumented.
 - **Any program of the session may write to this one,** so the bus alone is believed about who holds the portal's name, and that holder alone about the
-  settings. What does not read is as not said. A portal that comes back is asked again: an update of the desktop may have changed what it says.
-- **Tests never touch the person's session:** they start a bus and a portal of their own.
+  settings. What does not read is as not said. A portal that comes back is asked again: an update may have changed what it says.
+- **Tests never touch the person's session:** a bus and a portal of their own, or CI's own machine.
 
 ## The size of text
 
@@ -65,7 +65,6 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 
 They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
 
-- **Windows' preferences are read by the same crate.** By which calls is put to the owner: until then, nothing is said there.
 - **Light or dark, more contrast:** the interface chooses the look's set of values itself, once the look is [a value](themes.md). Without a preference of
   light or dark, it takes the one that the look's author chose. The system's accent is not followed.
 - **Forced colours,** Windows' contrast themes and the web's `forced-colors`, come [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left), and join `Preferences`

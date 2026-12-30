@@ -123,6 +123,8 @@ impl<A: App> Session<A> {
 
     /// Starts the application: its first call, the interface in the person's `preferences` as they are known.
     pub(crate) fn start(&mut self, preferences: &mut Followed) -> Result<(), StartError> {
+        #[cfg(windows)]
+        preferences.set_waker(self.ui.waker().clone());
         preferences.read();
         preferences.tell(&mut self.ui, &mut self.windows);
         let started = self

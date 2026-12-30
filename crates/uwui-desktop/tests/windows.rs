@@ -228,10 +228,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CURSORINFO, EnumWindows, GWL_STYLE, GetClientRect, GetCursorInfo, GetForegroundWindow,
     GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
     IDC_ARROW, IDC_IBEAM, IsWindowVisible, LoadCursorW, PT_TOUCH, PostMessageW, SM_CXSCREEN,
-    SM_CYSCREEN, SPI_GETDRAGFULLWINDOWS, SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE,
-    SWP_NOZORDER, SetForegroundWindow, SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE,
-    TOUCH_MASK_CONTACTAREA, TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WM_MOUSEMOVE,
-    WM_SETCURSOR, WS_CAPTION, WS_POPUP,
+    SM_CYSCREEN, SPI_GETCLIENTAREAANIMATION, SPI_GETDRAGFULLWINDOWS, SPI_SETCLIENTAREAANIMATION,
+    SPI_SETDRAGFULLWINDOWS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
+    SetWindowPos, SystemParametersInfoW, TOUCH_FLAG_NONE, TOUCH_MASK_CONTACTAREA,
+    TOUCH_MASK_ORIENTATION, TOUCH_MASK_PRESSURE, WM_CLOSE, WM_MOUSEMOVE, WM_SETCURSOR, WS_CAPTION,
+    WS_POPUP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetMessageW, HWND_TOPMOST,
@@ -1101,6 +1102,7 @@ impl Example {
     /// Starts the example `name` with `arguments`, in a process group of its own, which Ctrl+Break
     /// reaches alone, its state and trace named after `run`.
     fn spawn(name: &str, run: &str, arguments: &[&str]) -> Self {
+        show_animations();
         // The test's own process counts in physical pixels, as the example's window does, so that
         // a display scaled above 100 % moves no point.
         // SAFETY: a constant context that Windows defines; a second call is refused, harmlessly.
@@ -3315,6 +3317,30 @@ fn drag_full_windows() -> bool {
         return set != 0;
     }
     false
+}
+
+/// Has Windows show its animations, which the example follows and most tests watch: a server has them off. As
+/// [`drag_full_windows`], for the session, unsaved, where a test may, `UWUI_TEST_SETS_PREFERENCES=1`.
+fn show_animations() {
+    let mut on: BOOL = 0;
+    // SAFETY: a read of the setting into a live `BOOL`.
+    unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0);
+    }
+    if on != 0 {
+        return;
+    }
+    if std::env::var_os("UWUI_TEST_SETS_PREFERENCES").is_none_or(|value| value != "1") {
+        println!(
+            "animations: off, a test that watches a motion fails; UWUI_TEST_SETS_PREFERENCES is not set"
+        );
+        return;
+    }
+    let on = std::ptr::without_provenance_mut(1);
+    // SAFETY: the setting, given as the pointer's own number, for the session alone: no profile is written.
+    let set = unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, on, 0) };
+    assert_ne!(set, 0, "the animations are not turned on");
+    println!("animations: off, turned on for the session");
 }
 
 /// Waits until `done` holds, for at most 2 s: whether it did.

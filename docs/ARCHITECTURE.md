@@ -48,7 +48,7 @@ A part depends on those above it in that list, never on those below, and there i
   becomes an *action*, which the program reads from a queue at its next turn, and which changes its state.
 - **A style.** Style sheets and themes are read from KDL, checked, then resolved for each element: its kind's defaults, the rules that name
   it, its own style written in code, its states.
-- **A preference of the system's.** The settings portal's signal wakes the host's loop, which watches its socket; the host completes what the
+- **A preference of the system's.** The settings portal's signal wakes the host's loop, which watches its socket, or Windows' own word, on a thread of Windows'; the host completes what the
   person chose in the application with it, and gives both to the interface before the program's step.
 - **A screen reader.** After a frame, `uwui-accesskit` gives the system what changed of the interface's meaning; what a reader asks comes
   back as an input would.

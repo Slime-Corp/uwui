@@ -148,8 +148,7 @@ fn the_persons_settings_reach_the_window_as_they_change() {
     assert!(known, "Windows does not say all: {first:?}");
     println!("preferences: {first}");
     assert!(
-        first.starts_with("light, normal contrast, text at 100 %")
-            && first.ends_with("full transparency"),
+        first == "light, normal contrast, text at 100 %, full motion, full transparency",
         "{first:?}"
     );
 
@@ -178,13 +177,7 @@ fn the_persons_settings_reach_the_window_as_they_change() {
         "easeofaccess-visualeffects",
         "SystemSettings_Accessibility_IsAnimationsEnabled_ToggleSwitch",
     );
-    // Windows Server begins without them.
-    let (now, then) = if first.contains("less motion") {
-        ("less motion", "full motion")
-    } else {
-        ("full motion", "less motion")
-    };
-    for said in [then, now] {
+    for said in ["less motion", "full motion"] {
         follows(&mut example, said, || {
             animations.toggle().expect("the switch turns");
         });
