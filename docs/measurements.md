@@ -3110,3 +3110,17 @@ written for each run at the median, $0.43 in all.
   changed, with the same verdicts, but 12 of several files, of which one alone was kept; those had passed.
 - **What it does not say.** The three runs of a task tell large differences alone, and Claude Code's and Codex's are fewer. The times were taken while the three benches shared the machine. Codex asked for a host besides its model's service, `ab.chatgpt.com`,
   in each of its runs, and was refused it: whether it does otherwise with it is not known.
+
+## Signals (2026-12-30)
+
+The benchmark [`ui.signals`](../benches/README.md), in release on an AMD Ryzen 7 7800X3D, Linux 7.4.0, other sessions building meanwhile: the counts are exact, the times those of a busy machine. The counts are kept in
+[`benches/counters.txt`](../benches/counters.txt), checked by CI.
+
+| What | Figure |
+|---|---|
+| Held by a signal of 8 bytes / by a memo / by an effect, these two reading one signal | 136 / 372 / 355 bytes |
+| A frame after one label changed, of a screen of 162 elements | 1 closure run, no builder, 1 element drawn; 34 µs at the median of 15, 160 allocations |
+| The frame that opens that screen | 1.37 ms at the median of 15, 13,310 allocations; 12,310 given values that nothing follows |
+| Still held once the screen opened and closed | 0 bytes |
+
+A closure or a handler costs 6 allocations as its element is made, 8 % of those of the screen.

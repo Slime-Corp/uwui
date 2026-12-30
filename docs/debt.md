@@ -379,6 +379,12 @@ names again first, since one of them may have settled it. Once answered, it goes
   A press of a row reads Ctrl and Shift as the frame finds them held (`Ui::held_modifiers`), not as the press found them.
   A drag shows where it drops, not what it carries, and does not scroll the list as it nears its edges; the wheel does meanwhile.
   Found on SlimeEngine's hierarchy, whose debt holds the rest.
+- **What signals do not reach yet** ([`state.md`](rules/state.md)).
+  An element's own style takes no closure for one of its values: a class that a closure turns on does it, by the look. A choice's options and an element's shortcuts take none either: a child made again gives them.
+  An element is disabled by an effect that calls `Ui::set_state`.
+  The entries of a `SignalList` that went are read as entries that are not there: that the list itself went is not told.
+  A program asks its windows of its host in its step: a handler that wants one closed leaves it in a signal that the step reads, as the example `application` does.
+  Opening a screen of 40 rows takes 13,310 allocations, 83 for each element, 6 for each closure or handler: most are the own styles' and the texts', whatever gives the values ([`benches/counters.txt`](../benches/counters.txt)).
 - **Text edited** ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md)).
   A double or triple click selects no word or line, and the caret does not blink.
   A field of one line leaves the up and down arrows to the focus, and shows no bar of its own as its text scrolls.
@@ -388,7 +394,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   Each edit lays the field's whole text out again, at a cost that grows with its length: about 1.1 ms for 4,000 bytes on the high tier, a third to three quarters of a second for each letter typed in an area of 1 MB, and past two seconds at 4 MB, on a loaded machine.
   A field undoes up to 100 edits, each a whole copy of its text, and forgets them when the program gives it another text.
   A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again. Measured at the audit of 2026-12-29: a paste of 4 MB in an area takes 1.6 s and 1.4 GB, and one of 16 MB, which the clipboard accepts, passes 3 GB at the first letter typed after it.
-  A field that the program builds empty, as it did before the person typed, keeps what they typed, and nothing says so: the program empties it by `Ui::set_value`. The task `tag_field` of [the bench of agents](../benches/agents/README.md) holds it, and one run of DeepSeek's 60 fell into it.
+  A field that the program builds empty, as it did before the person typed, keeps what they typed, and nothing says so: the program empties it by `Ui::set_value`, or, where a closure gives the field its text, by the signal's `update`, which tells even an equal value. The task `tag_field` of [the bench of agents](../benches/agents/README.md) holds it, and one run of DeepSeek's 60 fell into it.
   Followed at [1.13](plan/1.13-long-texts.md), the layout by paragraph and a large layout outside the cache's budget, then at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
   A field of numbers has no bounds, and reads a full stop alone as its decimal mark, whatever the user's language.
   A field of numbers without a prefix is dragged only while it does not hold the focus.

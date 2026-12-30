@@ -6,7 +6,7 @@ How an application's state changes its interface. The code is `uwui::signals`.
 
 ## What they do
 
-- **State changes the interface through signals** (`uwui::signals`). A *signal* is a value that knows what reads it. A program's view, `Ui::view`, runs once. A closure given where a value would be, a text, a class, a number,
+- **State changes the interface through signals.** A *signal* is a value that knows what reads it. A program's view, `Ui::view`, runs once. A closure given where a value would be, a text, a class, a number,
   changes that part of its element alone when a signal that it read changes. Where the elements themselves depend on a signal, the program adds [a child made again](tree.md), `Children::live`. Checked by
   `one_label_changed_draws_one_element_and_the_view_runs_once`.
 - **Each runs once for all that changed,** what is around before what is inside, so that nothing runs for a part about to go; effects come last, once the elements are there. It runs before the next frame, `Ui::settle`, and asks for one only
