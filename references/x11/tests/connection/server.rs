@@ -80,9 +80,12 @@ impl Server {
         }
     }
 
+    fn path(&self) -> PathBuf {
+        PathBuf::from(format!("/tmp/.X11-unix/X{}", self.display))
+    }
+
     fn stream(&self) -> UnixStream {
-        let path = PathBuf::from(format!("/tmp/.X11-unix/X{}", self.display));
-        let stream = UnixStream::connect(path).expect("the server listens");
+        let stream = UnixStream::connect(self.path()).expect("the server listens");
         stream.set_read_timeout(Some(PATIENCE)).unwrap();
         stream.set_write_timeout(Some(PATIENCE)).unwrap();
         stream
@@ -126,6 +129,8 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        // Killed, it leaves its socket, whose number is its own while it lives.
+        let _ = std::fs::remove_file(self.path());
         let _ = self.process.kill();
         let _ = self.process.wait();
     }

@@ -186,6 +186,8 @@ if runs lint; then
     step "The judge of X11's messages, a workspace of its own"
     cargo fmt --manifest-path references/x11/Cargo.toml --check
     lint --manifest-path references/x11/Cargo.toml --all-targets
+    # Marked `test = false` too: it needs a server.
+    lint --manifest-path references/x11/Cargo.toml --test connection
 
     step "Clippy for Windows (compiles the Windows code paths without a Windows machine)"
     lint --workspace --all-targets --target $windows
