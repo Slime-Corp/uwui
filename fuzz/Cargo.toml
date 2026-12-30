@@ -1,0 +1,38 @@
+# uwui's fuzz targets: hostile input made by a fuzzer that coverage guides, on a nightly toolchain, by
+# hand:
+#
+#   nix develop .#fuzz -c scripts/fuzz.sh
+#
+# A project of its own, outside uwui's workspace, with its own Cargo.lock: what libFuzzer brings never
+# enters uwui nor its dependencies.
+[package]
+name = "uwui-fuzz"
+description = "uwui's fuzz targets"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+# LLVM's libFuzzer, which `cargo fuzz` drives. It brings `arbitrary` and `jobserver`.
+libfuzzer-sys = "0.4.13"
+uwui-dbus = { path = "../crates/uwui-dbus" }
+
+[workspace]
+
+[[bin]]
+name = "dbus_message"
+path = "targets/dbus_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dbus_stream"
+path = "targets/dbus_stream.rs"
+test = false
+doc = false
+bench = false
