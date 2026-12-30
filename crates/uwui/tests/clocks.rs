@@ -88,14 +88,14 @@ fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
         .fonts(vec!["Noto Sans".to_owned()])
 }
 
-/// The red of the first box 100 pixels wide: the button's fill, 0 at black and 1 at white.
+/// The encoded red of the first box 100 pixels wide: the button's fill, 0 at black and 1 at white.
 fn red(list: &DisplayList) -> f32 {
     list.items()
         .find_map(|item| match item.primitive {
             Primitive::Box(primitive) if primitive.rect.width == 100.0 => Some(primitive.fill),
             _ => None,
         })
-        .map(|fill: Color| fill.to_linear()[0])
+        .map(|fill: Color| fill.to_srgb()[0])
         .expect("the button")
 }
 
