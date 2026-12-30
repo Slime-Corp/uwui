@@ -246,22 +246,26 @@ impl<A: App> Session<A> {
             self.tell_after_the_step(preferences);
             serve(&mut self.ui, target);
             self.ui.remove_target(target);
+            // What a field there still held reaches its handler now: no step may come after.
+            self.ui.settle();
             closed.push(target);
         }
     }
 
-    /// Ends the run: the application's last call.
+    /// Ends the run: the application's last call, once the handlers took what came since its last step.
     pub(crate) fn stop(&mut self) {
+        self.ui.settle();
         self.app.stop(&mut self.ui);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use uwui::action::{Action, ActionKind, Origin};
     use uwui::preferences::{ColorScheme, Preferences};
     use uwui::text::Fonts;
     use uwui::theme::StyleSheet;
-    use uwui::tree::RootSettings;
+    use uwui::tree::{Element, RootSettings};
 
     use super::*;
     use crate::app::WindowSettings;
@@ -523,6 +527,41 @@ mod tests {
                 "stop"
             ]
         );
+    }
+
+    #[test]
+    fn a_handler_takes_what_came_before_its_window_closed_and_before_the_run_ends() {
+        let mut app = Told {
+            opens_second: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        let pressed = std::rc::Rc::new(std::cell::Cell::new(0));
+        let main = session
+            .ui
+            .add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+        let roots = [session.app.second_root.expect("opened"), main];
+        for root in roots {
+            let pressed = std::rc::Rc::clone(&pressed);
+            session.ui.view(root, move |children| {
+                let button = Element::button("Save").on_press(move |_| {
+                    pressed.set(pressed.get() + 1);
+                });
+                children.add("save", button, |_| {});
+            });
+        }
+        let press = |ui: &mut Ui, root| {
+            let button = ui.children(root)[0];
+            ui.act(Action::new(Some(button), ActionKind::Press, Origin::Person));
+        };
+        press(&mut session.ui, roots[0]);
+        session.close_requested(Asked::Window(TargetId(1)));
+        session.close_windows(&mut Followed::default(), |_, _| {});
+        assert_eq!(pressed.get(), 1);
+        press(&mut session.ui, main);
+        session.close_requested(Asked::Application);
+        session.stop();
+        assert_eq!(pressed.get(), 2);
     }
 
     /// Where the platform leads back to a program without a window, one that stays open is told

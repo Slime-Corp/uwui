@@ -12,16 +12,19 @@ How an application's state changes its interface. The code is `uwui::signals`.
 - **Each runs once for all that changed,** what is around before what is inside, so that nothing runs for a part about to go; effects come last, once the elements are there. It runs before the next frame, `Ui::settle`, and asks for one only
   where what it gives is another value. `set` tells nothing for an equal value; `update` always tells.
 - **Each signal, memo, effect and closure belongs to a *scope*,** what made it: the view, a child made again, an element. `Children::once` makes one time what lasts as long as its element, `Ui::in_scope` what lasts as long as the interface. Nothing is
-  to be cleaned by hand. A scope that goes stops its closures at once; its values can still be read by the handlers of what went with it, until all is still.
+  to be cleaned by hand. A scope that goes stops its closures at once; its values can still be read by the handlers of what went with it, until all is still. What a handler makes lasts as long as its element:
+  an effect made at each press piles up.
 - **An *effect* is a closure that runs again as its signals change,** for what is outside the elements. What it made goes when it runs again. A *memo* is a value worked out when it is asked for; an equal one stops the change there.
-- **A handler takes an element's actions,** `Element::on_press`, `Element::on_action`, in place of the program's queue, which keeps the others. It reads the values of the moment and follows none. It acts as who did the action, the person or an
-  agent, since a program would forget to say so. A field that goes still gives its handler what was typed.
+- **A handler takes an element's actions,** `Element::on_press`, `Element::on_action`, in place of the program's queue, which keeps the others; each that takes one runs. It reads the values of the moment and follows none. It acts as who did the action, the person or an
+  agent, since a program would forget to say so. A field that goes still gives its handler what was typed, its window closed or the run ending too. A handler that does, without an end, an action that it takes itself panics, with its line
+  and its fix: it writes the signal that the element follows.
 - **The tree holds the graph of its signals.** Another interface's signal read by a closure panics: each would wait for the other's frames.
-- **A signal whose scope is gone:** `get` panics, and names where the signal was made and where it was read. `try_get` gives none. A late write is dropped, with a message.
+- **A signal whose scope is gone:** `get` panics, and names where the signal was made and where it was read. `try_get` gives none. A late write is dropped, with a message. Its going is a change for what stays and read it, which runs again: a stale value would
+  hide the fault.
 - **A list is fed by its changes,** `SignalList`: an entry added, moved, taken out or changed costs that entry and a part of the order, not the list. What reads one entry follows it alone.
-- **What compiles and would stay silent is a [`Problem`](errors.md),** with its line and its fix: a signal read by a builder that does not run again; a signal that went, read by what stays; a later builder of a live child that would build
-  something else than the first, which stays; a press awaited from what gives none; the rows of a list, or the tab chosen, asked by a view. The third is found in a debug build alone, which runs each later builder once more beside what is there: its writes to signals and
-  its effects do nothing then. A value that it captured for a handler alone is not seen. Refused: to tell of a closure that follows no signal, since a component is often given a constant.
+- **What compiles and would stay silent is a [`Problem`](errors.md),** with its line and its fix: a signal read by a view, which does not run again; a later builder of a live child that would build
+  something else than the first, which stays; a press awaited from what gives none; the rows of a list, or the tab chosen, asked by a view. The second is found in a debug build alone, which runs each later builder once more beside what is there, then the first where they differ: their writes to signals and
+  their effects do nothing then. A value that it captured for a handler alone is not seen. Refused: to tell of a closure that follows no signal, since a component is often given a constant.
 - **uwui builds its own signals,** one of [the parts that it writes](independence.md).
 
 ## Not built yet

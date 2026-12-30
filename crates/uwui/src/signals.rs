@@ -31,7 +31,8 @@
 //! - **A closure follows the signals that it read the last time that it ran,** by [`Signal::get`] or
 //!   [`Signal::with`]. It runs again before the next frame, once however many of them changed, and not
 //!   at all where each was given the value that it held. [`Signal::get_untracked`] reads a value as it is
-//!   now, and follows nothing.
+//!   now, and follows nothing; so does all that is read within [`untracked`]. A signal that goes is a
+//!   change too, for what stays and read it: it runs again, and [`Signal::try_get`] gives none there.
 //! - **A handler,** what [`Element::on_press`] and [`Element::on_action`] take, runs as the person or an
 //!   agent acts. It reads the values of the moment, and writes them.
 //! - **A [`Memo`]** is a value worked out from signals, kept until one of them changes. An [`effect`] is a
@@ -341,7 +342,8 @@ fn borrowed_mut<'a>(
 
 impl<T: PartialEq + 'static> Memo<T> {
     /// A value that `work` works out from the signals that it reads, first when something asks for it. It
-    /// goes with what makes it.
+    /// goes with what makes it. Reading it panics where `work` reads the memo itself, or writes a signal
+    /// that it reads.
     ///
     /// # Panics
     ///
@@ -369,10 +371,26 @@ impl<T: PartialEq + 'static> Memo<T> {
     }
 }
 
+/// Runs `read`, what it reads read as it is now, which nothing follows: for a [`SignalList`], or a function
+/// that reads signals of its own. One value alone has [`Signal::get_untracked`].
+///
+/// ```
+/// # use uwui::signals::{SignalList, untracked};
+/// # fn first(songs: SignalList<u64, String>) -> Option<String> {
+/// untracked(|| songs.get(&songs.key_at(0)?))
+/// # }
+/// ```
+pub fn untracked<R>(read: impl FnOnce() -> R) -> R {
+    match graph::current() {
+        Some(graph) => graph.untracked(read),
+        None => read(),
+    }
+}
+
 /// Runs `run` once what makes it is built, then again each time that a signal which it read changes,
 /// before the next frame: for what is outside the elements, a file to write, a window to name, the focus.
 /// The signals, the memos and the effects that it made go when it runs again, and it goes with what makes
-/// it. A value worked out from others is a [`Memo`], never a signal that an effect writes.
+/// it: made in a handler, it lasts as long as the handler's element. A value worked out from others is a [`Memo`], never a signal that an effect writes.
 ///
 /// # Panics
 ///

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use uwui::action::{Action, ActionKind, FieldValue, Origin};
 use uwui::host::{Event, Input, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key as Pressed, KeyCode, KeyEvent};
-use uwui::signals::{Memo, Signal, SignalList, effect};
+use uwui::signals::{Memo, Signal, SignalList, effect, untracked};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::theme::StyleSheet;
@@ -908,5 +908,425 @@ fn a_builder_tried_makes_nothing_and_runs_no_effect() {
     turn.set(1);
     app.frame();
     assert_eq!((effects.take(), app.ui.len()), (1, elements));
+    assert_eq!(app.problems(), [""; 0]);
+}
+
+// What the order of what runs, and what goes, promise.
+
+fn list_style(s: StyleBuilder) -> StyleBuilder {
+    s.width(Dimension::Pixels(200.0))
+        .height(Dimension::Pixels(100.0))
+}
+
+#[test]
+fn a_view_given_to_a_slot_is_not_run_for_a_part_about_to_go() {
+    let mut app = App::empty();
+    let entry = app.ui.in_scope(|| Signal::new(Some(1)));
+    let slot = Rc::new(Cell::new(None));
+    let gives = Rc::clone(&slot);
+    app.ui.view(app.root, |children| {
+        children.live("a", Element::container(), move |children| {
+            let gives = Rc::clone(&gives);
+            children.live("b", Element::container(), move |children| {
+                if entry.with(Option::is_some) {
+                    gives.set(Some(children.add_slot("slot", Element::container())));
+                }
+            });
+        });
+    });
+    app.ui.view(slot.get().expect("a slot"), |children| {
+        let text = move || entry.get().expect("an entry").to_string();
+        children.add("entry", Element::label(text), |_| {});
+    });
+    app.frame();
+    entry.set(None);
+    app.frame();
+}
+
+#[test]
+fn a_list_that_scrolled_is_not_run_for_a_part_about_to_go() {
+    let mut app = App::empty();
+    let open = app.ui.in_scope(|| Signal::new(Some(1000_usize)));
+    app.ui.view(app.root, |children| {
+        children.live("page", Element::container(), move |children| {
+            if open.with(Option::is_some) {
+                children.live(
+                    "list",
+                    Element::list(1000, 20.0).style(list_style),
+                    move |children| {
+                        let _ = open.get().expect("a document open");
+                        for row in children.rows() {
+                            children.add(row, Element::label(row.to_string()), |_| {});
+                        }
+                    },
+                );
+            }
+        });
+    });
+    app.frame();
+    app.frame();
+    let list = app.id("page/list");
+    app.ui.scroll_to(list, [0.0, 400.0]);
+    open.set(None);
+    app.frame();
+}
+
+#[test]
+fn a_later_builder_that_reads_another_moment_captured_nothing() {
+    let mut app = App::empty();
+    let (turn, draft) = app.ui.in_scope(|| (Signal::new(0), Signal::new("a")));
+    app.ui.view(app.root, |children| {
+        children.live("outer", Element::container(), move |children| {
+            turn.get();
+            children.live("inner", Element::container(), move |children| {
+                children.add("field", Element::text_field(draft.get_untracked()), |_| {});
+            });
+        });
+    });
+    app.frame();
+    draft.set("b");
+    app.frame();
+    assert_eq!(app.problems(), [""; 0]);
+    turn.set(1);
+    app.frame();
+    assert_eq!(app.problems(), [""; 0]);
+}
+
+#[test]
+fn a_later_builder_of_a_list_made_shorter_captured_nothing() {
+    let mut app = App::empty();
+    let names = app.ui.in_scope(|| Signal::new(vec!["a", "b", "c", "d"]));
+    app.ui.view(app.root, |children| {
+        children.live("outer", Element::container(), move |children| {
+            let count = names.with(Vec::len);
+            let list = Element::list(count, 20.0).style(list_style);
+            children.live("list", list, move |children| {
+                for row in children.rows() {
+                    let name = move || names.with(|names| names.get(row).copied()).unwrap_or("");
+                    children.add(row, Element::label(name), |_| {});
+                }
+            });
+        });
+    });
+    app.frame();
+    app.frame();
+    names.update(|names| names.truncate(2));
+    app.frame();
+    app.frame();
+    assert_eq!(app.ui.children(app.id("outer/list")).len(), 2);
+    assert_eq!(app.problems(), [""; 0]);
+}
+
+#[test]
+fn a_memo_that_panicked_is_worked_out_the_next_time() {
+    let app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(0));
+    let memo = app.ui.in_scope(|| {
+        Memo::new(move || {
+            assert!(count.get() != 0, "meant");
+            count.get()
+        })
+    });
+    assert_eq!(
+        panics(|| {
+            memo.get();
+        }),
+        "meant"
+    );
+    count.set(3);
+    assert_eq!(memo.get(), 3);
+}
+
+#[test]
+fn a_builder_tried_that_panics_leaves_the_interface_whole() {
+    let mut app = App::empty();
+    let turn = app.ui.in_scope(|| Signal::new(0));
+    app.ui.view(app.root, |children| {
+        children.live("outer", Element::container(), move |children| {
+            let given = turn.get();
+            children.live("inner", Element::container(), move |children| {
+                assert!(given != 1, "meant");
+                children.add("x", Element::label("x"), |_| {});
+            });
+        });
+    });
+    app.frame();
+    turn.set(1);
+    if cfg!(debug_assertions) {
+        assert_eq!(panics(|| app.ui.settle()), "meant");
+    }
+    app.ui.view(app.root, |children| {
+        children.add("after", Element::label("after"), |_| {});
+    });
+    app.frame();
+    assert_eq!(app.text("after"), "after");
+}
+
+#[test]
+fn a_view_s_effects_go_as_a_builder_takes_its_place() {
+    let mut app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(0));
+    let runs = Runs::default();
+    app.ui.build(app.root, 0, |children| {
+        children.add_slot("part", Element::container());
+    });
+    let ran = runs.clone();
+    let part = app.id("part");
+    app.ui.view(part, |_| {
+        effect(move |_| {
+            count.get();
+            ran.ran();
+        });
+    });
+    app.frame();
+    app.ui.build(app.root, 1, |children| {
+        children.add("part", Element::container(), |_| {});
+    });
+    app.frame();
+    runs.take();
+    count.set(1);
+    app.frame();
+    assert_eq!(runs.take(), 0);
+}
+
+#[test]
+fn a_build_whose_revision_a_signal_moves_is_told_nothing() {
+    let mut app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(0_u64));
+    for n in 0..3 {
+        count.set(n);
+        app.ui.build(app.root, count.get(), |children| {
+            children.add("n", Element::label(count.get().to_string()), |_| {});
+        });
+        app.frame();
+        assert_eq!(app.text("n"), n.to_string());
+    }
+    assert_eq!(app.problems(), [""; 0]);
+}
+
+#[test]
+fn what_an_effect_makes_once_its_element_went_goes_too() {
+    let mut app = App::empty();
+    let (count, root) = (app.ui.in_scope(|| Signal::new(0)), app.root);
+    let runs = Runs::default();
+    let ran = runs.clone();
+    app.ui.view(root, |children| {
+        children.live("part", Element::container(), move |_| {
+            let ran = ran.clone();
+            effect(move |ui| {
+                let part = ui.element_by_path("main/part").expect("there");
+                ui.remove(part);
+                let ran = ran.clone();
+                effect(move |_| {
+                    count.get();
+                    ran.ran();
+                });
+            });
+        });
+    });
+    app.frame();
+    runs.take();
+    count.set(1);
+    app.frame();
+    assert_eq!(runs.take(), 0);
+}
+
+#[test]
+fn a_live_list_runs_once_for_one_entry_less_whatever_else_reads_how_many_there_are() {
+    let mut app = App::empty();
+    let songs = app
+        .ui
+        .in_scope(|| SignalList::new((0..3).map(|song| (song, song.to_string()))));
+    let runs = Runs::default();
+    let ran = runs.clone();
+    app.ui.view(app.root, |children| {
+        let count = Element::label(move || songs.len().to_string());
+        children.add("count", count, |_| {});
+        let list = Element::list(move || songs.len(), 20.0).style(list_style);
+        children.live("list", list, move |children| {
+            ran.ran();
+            for row in children.rows() {
+                let song = songs.key_at(row).expect("an entry for each row");
+                children.add(row, Element::label(song.to_string()), |_| {});
+            }
+        });
+    });
+    app.frame();
+    app.frame();
+    for left in [2, 1, 0] {
+        runs.take();
+        songs.remove(&left);
+        app.frame();
+        assert_eq!(runs.take(), 1);
+        assert_eq!(app.ui.children(app.id("list")).len(), left as usize);
+    }
+}
+
+#[test]
+fn what_reads_by_try_get_gives_another_value_once_the_signal_went() {
+    let mut app = App::empty();
+    let (shown, chosen) = app
+        .ui
+        .in_scope(|| (Signal::new(true), Signal::new(None::<Signal<&'static str>>)));
+    let twice = app
+        .ui
+        .in_scope(|| Memo::new(move || chosen.get().map(|name| name.get().len())));
+    app.ui.view(app.root, |children| {
+        children.live("row", Element::container(), move |children| {
+            if shown.get() {
+                chosen.set(Some(Signal::new("Ann")));
+            }
+            children.add("in", Element::container(), |_| {});
+        });
+        let said = move || {
+            chosen
+                .get()
+                .and_then(|name| name.try_get())
+                .unwrap_or("none")
+        };
+        children.add("said", Element::label(said), |_| {});
+    });
+    app.frame();
+    assert_eq!((app.text("said"), twice.get()), ("Ann", Some(3)));
+    shown.set(false);
+    app.frame();
+    // The memo, which reads by `get`, is asked for nothing meanwhile.
+    assert_eq!(app.text("said"), "none");
+    chosen.set(None);
+    assert_eq!(twice.get(), None);
+    assert_eq!(app.problems(), [""; 0]);
+}
+
+#[test]
+fn a_closure_that_stays_and_reads_what_went_panics_with_both_places() {
+    let mut app = App::empty();
+    app.ui.view(app.root, |children| {
+        let mut count = None;
+        children.add("part", Element::container(), |children| {
+            count = Some(children.once("count", || Signal::new(1)));
+        });
+        let count = count.expect("made");
+        children.add(
+            "shown",
+            Element::label(move || count.get().to_string()),
+            |_| {},
+        );
+    });
+    app.frame();
+    let part = app.id("part");
+    app.ui.remove(part);
+    let told = panics(|| {
+        app.frame();
+    });
+    assert!(
+        told.contains("once what made it is gone\n  fix: "),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_memo_that_writes_what_it_reads_is_told() {
+    let app = App::empty();
+    let told = app.ui.in_scope(|| {
+        let (count, worked) = (Signal::new(1), Signal::new(0));
+        let double = Memo::new(move || {
+            worked.set(worked.get() + 1);
+            count.get() * 2
+        });
+        panics(|| {
+            double.get();
+        })
+    });
+    assert!(
+        told.contains("writes a signal that it reads\n  fix: "),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_handler_that_does_what_it_takes_without_an_end_is_told() {
+    let mut app = App::empty();
+    app.ui.view(app.root, |children| {
+        let field = Element::text_field("")
+            .style(small)
+            .on_action(move |ui, action| {
+                if let ActionKind::Committed(FieldValue::Text(text)) = &action.kind {
+                    ui.set_value(action.element.expect("the field"), text.trim());
+                }
+            });
+        children.add("field", field, |_| {});
+    });
+    app.frame();
+    let field = app.id("field");
+    app.ui.set_focus(Some(field));
+    app.typed(" words ");
+    app.ui.set_focus(None);
+    let told = panics(|| {
+        app.frame();
+    });
+    assert!(told.contains("without an end\n  fix: "), "{told}");
+}
+
+#[test]
+fn a_handler_takes_all_that_came_at_once_and_corrects_a_field_by_its_signal() {
+    let mut app = App::empty();
+    let runs = Runs::default();
+    let ran = runs.clone();
+    app.ui.view(app.root, |children| {
+        let name = Signal::new(String::new());
+        let field = Element::text_field(move || name.get())
+            .style(small)
+            .on_action(move |_, action| {
+                ran.ran();
+                if let ActionKind::Committed(FieldValue::Text(text)) = &action.kind {
+                    name.update(|name| *name = text.trim().to_owned());
+                }
+            });
+        children.add("field", field, |_| {});
+    });
+    app.frame();
+    let field = app.id("field");
+    app.ui.set_focus(Some(field));
+    app.typed(&format!(" {} ", "w".repeat(300)));
+    app.ui.set_focus(None);
+    app.frame();
+    assert!(runs.take() > 300);
+    assert_eq!(app.ui.field_text(field), Some("w".repeat(300).as_str()));
+}
+
+#[test]
+fn each_handler_that_takes_a_press_runs() {
+    let mut app = App::empty();
+    let order = Rc::new(RefCell::new(Vec::new()));
+    let ran = [(); 3].map(|()| Rc::clone(&order));
+    app.ui.view(app.root, |children| {
+        let [first, second, third] = ran;
+        let button = Element::button("Add")
+            .on_press(move |_| first.borrow_mut().push("first"))
+            .on_action(move |_, _| second.borrow_mut().push("second"))
+            .on_press(move |_| third.borrow_mut().push("third"));
+        children.add("add", button, |_| {});
+    });
+    app.frame();
+    app.press("add");
+    app.frame();
+    assert_eq!(*order.borrow(), ["first", "second", "third"]);
+    assert!(app.ui.take_actions().is_empty());
+}
+
+#[test]
+fn what_is_read_untracked_is_followed_by_nothing() {
+    let mut app = App::empty();
+    let songs = app.ui.in_scope(|| SignalList::new([(1, "a")]));
+    app.ui.view(app.root, |children| {
+        let first = untracked(|| songs.get(&1));
+        children.add("first", Element::label(first.unwrap_or("none")), |_| {});
+        let all = move || untracked(|| songs.len()).to_string();
+        children.add("all", Element::label(all), |_| {});
+    });
+    app.frame();
+    songs.clear();
+    assert!(!app.ui.needs_frame(MAIN));
+    assert_eq!((app.text("first"), app.text("all")), ("a", "1"));
     assert_eq!(app.problems(), [""; 0]);
 }

@@ -61,7 +61,7 @@ impl<'a> Children<'a> {
     ) -> ElementId {
         let id = self.place(key.into(), element);
         if !self.tries() {
-            self.ui.end_live(id);
+            self.ui.end_builder(id);
         }
         let mut grandchildren = Children::new(self.ui, id, self.owner);
         children(&mut grandchildren);
@@ -151,7 +151,7 @@ impl<'a> Children<'a> {
 
     /// Whether the builder is tried beside what another built, and changes nothing.
     fn tries(&self) -> bool {
-        self.ui.lives.trial.is_some()
+        self.ui.lives.graph.tries()
     }
 
     /// Puts the child `element` under `key` among the children given.
@@ -181,24 +181,19 @@ impl<'a> Children<'a> {
     /// that one, or the id of none.
     fn compare(&mut self, key: &Key, element: Element) -> ElementId {
         let id = self.before.remove(key).unwrap_or(ElementId::NOWHERE);
+        let element = element.settled();
         let there = self.ui.node(id).map(|node| &node.element);
-        if there.is_none_or(|there| !describes(&element.settled(), there)) {
-            self.differs(key);
-        }
-        self.given.push(id);
-        id
-    }
-
-    /// Notes that the builder tried gives the child `key` otherwise than it is.
-    fn differs(&mut self, key: &Key) {
+        let as_there = there.is_some_and(|there| describes(&element, there));
+        // The path from the builder's own element.
         let mut path = self.ui.path(self.parent).unwrap_or_default();
-        // From the builder's own element down.
         let from = self.ui.path(self.owner).map_or(0, |path| path.len());
         let path = path.drain(from.min(path.len())..).chain([key.clone()]);
         let path: Vec<String> = path.map(|key| key.to_string()).collect();
-        if let Some(trial) = &mut self.ui.lives.trial {
-            trial.differs.get_or_insert(path.join("/"));
-        }
+        let trial = &mut self.ui.lives.trial;
+        trial.as_there &= as_there;
+        trial.given.push((path.join("/"), Some(element)));
+        self.given.push(id);
+        id
     }
 
     /// The child of `key` and of the kind of `kind` given before; one of another kind under the key is
@@ -256,22 +251,12 @@ impl<'a> Children<'a> {
 
     /// Puts the children given in place, removes those not given, and marks the parent laid out
     /// again if they changed.
-    pub(super) fn finish(mut self) {
+    pub(super) fn finish(self) {
         if self.tries() {
-            let there = self.ui.children(self.parent);
-            if there != self.given {
-                // One left out, or moved.
-                let other = there
-                    .iter()
-                    .zip(&self.given)
-                    .find(|(one, other)| one != other);
-                let id = other
-                    .map(|(one, _)| *one)
-                    .or(there.get(self.given.len()).copied());
-                if let Some(node) = id.and_then(|id| self.ui.node(id)) {
-                    self.differs(&node.key.clone());
-                }
-            }
+            let as_there = self.ui.children(self.parent) == self.given;
+            let trial = &mut self.ui.lives.trial;
+            trial.as_there &= as_there;
+            trial.given.push((String::new(), None));
             return;
         }
         let Self {

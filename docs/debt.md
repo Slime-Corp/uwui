@@ -382,9 +382,9 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **What signals do not reach yet** ([`state.md`](rules/state.md)).
   An element's own style takes no closure for one of its values: a class that a closure turns on does it, by the look. A choice's options and an element's shortcuts take none either: a child made again gives them.
   An element is disabled by an effect that calls `Ui::set_state`.
-  The entries of a `SignalList` that went are read as entries that are not there: that the list itself went is not told.
+  The entries of a `SignalList` that went run nothing again, unlike a signal that went: what stays and read one alone keeps its last value.
   A program asks its windows of its host in its step: a handler that wants one closed leaves it in a signal that the step reads, as the example `application` does.
-  Opening a screen of 40 rows takes 13,310 allocations, 83 for each element, 6 for each closure or handler: most are the own styles' and the texts', whatever gives the values ([`benches/counters.txt`](../benches/counters.txt)).
+  Opening a screen of 40 rows takes 13,310 allocations, 82 for each element, 6 for each closure or handler: most are the own styles' and the texts', whatever gives the values ([`benches/counters.txt`](../benches/counters.txt)).
 - **Text edited** ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md)).
   A double or triple click selects no word or line, and the caret does not blink.
   A field of one line leaves the up and down arrows to the focus, and shows no bar of its own as its text scrolls.

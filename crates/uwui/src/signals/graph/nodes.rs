@@ -147,6 +147,11 @@ impl Node {
     }
 }
 
+/// The readers of a source that changed, to be marked.
+pub(super) fn dirty(readers: &[Link]) -> Vec<(Id, State)> {
+    readers.iter().map(|link| (link.id, State::Dirty)).collect()
+}
+
 pub(super) fn node(slots: &[Slot], id: Id) -> Option<&Node> {
     let slot = slots.get(id.index as usize)?;
     (slot.generation == id.generation)

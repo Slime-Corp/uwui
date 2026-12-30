@@ -117,8 +117,6 @@ pub(crate) enum Cause {
 pub(crate) enum Silent {
     /// A signal read by a builder that does not run again.
     ReadOnce,
-    /// A signal that went, read by what stays.
-    Gone,
     /// A later builder of a live child that captured another value than the first.
     Later,
     /// A press awaited from what gives none.

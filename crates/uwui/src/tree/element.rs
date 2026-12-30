@@ -48,8 +48,8 @@ pub struct Element {
     /// Its level in a tree, from 1 for the tree's top items, which screen readers read
     /// (`docs/adr/0167-the-hierarchy.md`); `None` for an element that has none.
     pub level: Option<usize>,
-    /// Whether it opens and closes, open or not as its state says ([`ElementState::expanded`]), as
-    /// an item of a tree that holds others: screen readers say so of it.
+    /// Whether it opens and closes, open or not as its state says
+    /// ([`ElementState::expanded`](super::ElementState::expanded)), as an item of a tree that holds others: screen readers say so of it.
     pub expandable: bool,
     /// Whether the pointer drags it once pressed and moved a few pixels, rather than press it
     /// (`docs/adr/0168-rearranging-the-hierarchy.md`).
@@ -435,7 +435,8 @@ impl Element {
     /// The element, a button or an item of a menu, whose press, by the person or by an agent, runs `run`
     /// in place of being given to the program ([`Ui::take_actions`]). What it reads of a
     /// [signal](crate::signals) is its value of the moment. It acts on the interface as who pressed does
-    /// ([`Ui::as_origin`]).
+    /// ([`Ui::as_origin`]). Given twice, both run, in their order. What `run` makes, a signal, an effect,
+    /// lasts as long as the element: made at each press, they pile up.
     ///
     /// ```
     /// # use uwui::signals::Signal;
@@ -455,10 +456,13 @@ impl Element {
     }
 
     /// The element, whose actions run `run` in place of being given to the program
-    /// ([`Ui::take_actions`]): what a field's text became, a box checked, a menu asked for. Those that
-    /// [`Element::on_press`] takes aside, where it was given first. What it reads of a
-    /// [signal](crate::signals) is its value of the moment. It acts on the interface as who did the action
-    /// does ([`Ui::as_origin`]).
+    /// ([`Ui::take_actions`]): what a field's text became, a box checked, a menu asked for. Where
+    /// [`Element::on_press`] is given too, a press runs both. What it reads of a
+    /// [signal](crate::signals) is its value of the moment. It acts on the interface as who did the action does ([`Ui::as_origin`]).
+    ///
+    /// To correct what a field holds, write the signal that its text follows, by
+    /// [`Signal::update`](crate::signals::Signal::update): [`Ui::set_value`] commits, which runs `run`
+    /// again. What `run` makes, a signal, an effect, lasts as long as the element.
     ///
     /// ```
     /// # use uwui::action::{ActionKind, FieldValue};
@@ -473,8 +477,12 @@ impl Element {
     /// # }
     /// ```
     #[must_use]
+    #[track_caller]
     pub fn on_action(mut self, run: impl Fn(&mut Ui, &Action) + 'static) -> Self {
-        self.handle(Handler::Action(Rc::new(run)));
+        self.handle(Handler::Action {
+            run: Rc::new(run),
+            made: Location::caller(),
+        });
         self
     }
 
@@ -515,9 +523,9 @@ impl Element {
     /// holds, nor moves the focus into it, though it reads them as any element. It holds the layers
     /// that stand beside or over it, or over what it holds, too: the list of a choice, the picker of
     /// a color well, the menu of a button; no agent acts in one whose opener is gone either, which the
-    /// next frame closes. The person's presses there act only once half a second
-    /// passed ([`PERSON_ROOT_DELAY`]) since it first showed, moved, asked for another answer, since
-    /// its window took the focus, since what covered it was pressed, moved or went, or since a layer
+    /// next frame closes. The person's presses there act only once half a second passed
+    /// ([`PERSON_ROOT_DELAY`](super::PERSON_ROOT_DELAY)) since it first showed, moved, asked for another
+    /// answer, since its window took the focus, since what covered it was pressed, moved or went, or since a layer
     /// of its window, a tooltip aside, was dismissed or gave the focus back, so that a click or a key
     /// meant for something else answers nothing: nor does a press begun before then, however late it
     /// is let go, nor a key held, nor what a press dragged. A submenu that closes keeps the menus that
@@ -537,8 +545,8 @@ impl Element {
     /// element holds moves inside it. One guarded element may hold another, which then counts its own
     /// half second alone.
     ///
-    /// Unlike a root of the person's ([`RootSettings::person`]), it stands among the program's
-    /// elements, below its dialogs and its menus, and its actions are the program's
+    /// Unlike a root of the person's ([`RootSettings::person`](super::RootSettings::person)), it stands
+    /// among the program's elements, below its dialogs and its menus, and its actions are the program's
     /// ([`Ui::take_actions`])
     /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
     #[must_use]
@@ -571,8 +579,8 @@ impl Element {
     }
 
     /// The element, which opens and closes, open or not as its state says
-    /// ([`ElementState::expanded`]), as an item of a tree that holds others: screen readers say
-    /// so of it (`docs/adr/0167-the-hierarchy.md`).
+    /// ([`ElementState::expanded`](super::ElementState::expanded)), as an item of a tree that
+    /// holds others: screen readers say so of it (`docs/adr/0167-the-hierarchy.md`).
     #[must_use]
     pub fn expandable(mut self) -> Self {
         self.expandable = true;

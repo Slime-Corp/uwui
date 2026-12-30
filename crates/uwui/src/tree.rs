@@ -1129,7 +1129,7 @@ impl Ui {
 
     /// Builds the children of `parent` with `build`, unless they were built for `revision`
     /// already, and no list among them shows rows that it did not build: what the builder reads,
-    /// the world's tick or a counter of the program's, moves the revision. The children that it
+    /// a counter of the program's or a [signal](crate::signals), moves the revision. The children that it
     /// adds are matched by their keys with those it added before: one of the same key and kind is
     /// kept, with its state, and gets the new description, laid out or drawn again only where it
     /// changed; the others are made, and those it no longer adds are removed.

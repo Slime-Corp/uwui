@@ -15,7 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::panic::Location;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::tree::{ElementId, Ui};
@@ -23,9 +23,12 @@ use crate::tree::{ElementId, Ui};
 mod nodes;
 #[cfg(test)]
 mod tests;
+mod thread;
 
 pub(crate) use nodes::Id;
-use nodes::{Kind, Link, Memo, Node, Observer, Slot, State, node, node_mut};
+use nodes::{Kind, Link, Memo, Node, Observer, Slot, State, dirty, node, node_mut};
+pub(crate) use thread::current;
+use thread::{numbered, register, replace_current, unregister};
 
 /// A place in a program's code.
 pub(crate) type At = &'static Location<'static>;
@@ -65,23 +68,13 @@ pub(crate) enum Reader {
     Once,
 }
 
-/// What a program did that neither the compiler nor a call refused, found in its graph.
+/// A signal read by a builder that runs once.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Trap {
-    /// A signal, made at `made`, read at `at` by a builder that runs once.
-    ReadOnce {
-        /// Where the signal was made.
-        made: At,
-        /// Where it was read.
-        at: At,
-    },
-    /// What stays, made at `reader`, read a signal, made at `made`, that went.
-    Gone {
-        /// Where what reads it was made.
-        reader: At,
-        /// Where the signal was made.
-        made: At,
-    },
+pub(crate) struct ReadOnce {
+    /// Where the signal was made.
+    pub(crate) made: At,
+    /// Where it was read.
+    pub(crate) at: At,
 }
 
 /// The signals that a builder made at its last run, taken in their order by a later builder tried
@@ -100,6 +93,21 @@ struct Replaying<'a> {
 impl Drop for Replaying<'_> {
     fn drop(&mut self) {
         self.graph.replay.replace(self.before.take());
+    }
+}
+
+/// A memo that is worked out: a panic leaves it to be worked out when it is next asked for.
+struct Running<'a> {
+    graph: &'a Graph,
+    id: Id,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        let mut slots = self.graph.slots.borrow_mut();
+        if let Some(Kind::Memo(memo)) = node_mut(&mut slots, self.id).map(|node| &mut node.kind) {
+            (memo.running, memo.state) = (false, State::Dirty);
+        }
     }
 }
 
@@ -124,61 +132,12 @@ pub(crate) struct Graph {
     settling: Cell<u64>,
     /// What went and may still be read, by a handler of what went with it, until all is still.
     left: RefCell<Vec<Id>>,
-    traps: RefCell<Vec<Trap>>,
+    /// The scopes of what was made by what had gone as it still ran: they go once all is still.
+    strays: RefCell<Vec<Id>>,
+    read_once: RefCell<Vec<ReadOnce>>,
     replay: RefCell<Option<Replay>>,
     /// How many times an observer ran, or a memo was worked out, since last asked.
     runs: Cell<usize>,
-}
-
-thread_local! {
-    /// The graphs of this thread's interfaces.
-    static GRAPHS: RefCell<Vec<(u32, Weak<Graph>)>> = const { RefCell::new(Vec::new()) };
-    /// The graph of the interface that calls the program now.
-    static CURRENT: RefCell<Option<Rc<Graph>>> = const { RefCell::new(None) };
-}
-
-// A function reloaded in development would read an empty copy of its own of a thread's local that it
-// reached itself (docs/rules/reload.md): the four below, neither generic nor inlined, are alone to.
-
-/// The graph numbered `number`, while its interface lives on this thread.
-#[inline(never)]
-fn numbered(number: u32) -> Option<Rc<Graph>> {
-    GRAPHS
-        .try_with(|graphs| {
-            let graphs = graphs.borrow();
-            let (_, graph) = graphs.iter().find(|(each, _)| *each == number)?;
-            graph.upgrade()
-        })
-        .ok()
-        .flatten()
-}
-
-#[inline(never)]
-fn register(number: u32, graph: Weak<Graph>) {
-    GRAPHS.with(|graphs| graphs.borrow_mut().push((number, graph)));
-}
-
-#[inline(never)]
-fn unregister(number: u32) {
-    let _ = GRAPHS.try_with(|graphs| graphs.borrow_mut().retain(|(each, _)| *each != number));
-}
-
-/// Puts `graph` in place of the one that calls the program now, which it gives.
-#[inline(never)]
-fn replace_current(graph: Option<Rc<Graph>>) -> Option<Rc<Graph>> {
-    CURRENT
-        .try_with(|current| std::mem::replace(&mut *current.borrow_mut(), graph))
-        .ok()
-        .flatten()
-}
-
-/// The graph of the interface that calls the program now.
-#[inline(never)]
-pub(crate) fn current() -> Option<Rc<Graph>> {
-    CURRENT
-        .try_with(|current| current.borrow().clone())
-        .ok()
-        .flatten()
 }
 
 /// Puts back, as it goes, what ran before a call: by a panic too.
@@ -284,7 +243,8 @@ impl Graph {
             marked: Cell::new(0),
             settling: Cell::new(0),
             left: RefCell::default(),
-            traps: RefCell::default(),
+            read_once: RefCell::default(),
+            strays: RefCell::default(),
             replay: RefCell::default(),
             runs: Cell::new(0),
         });
@@ -304,15 +264,16 @@ impl Graph {
     }
 
     /// Runs `run`, what it makes the scope's `scope`, which is made then if there was none; what it
-    /// reads, read by `reader`.
+    /// reads, read by `reader`. A scope made now has `depth` observers around it.
     pub(crate) fn within_scope<R>(
         self: &Rc<Self>,
         scope: &mut Option<Id>,
         reader: Reader,
+        depth: u32,
         run: impl FnOnce() -> R,
     ) -> R {
         let before = scope.and_then(|scope| Some((scope, self.depth_in(scope)?)));
-        let (before, depth) = before.unwrap_or((Id::UNMADE, self.within.get().depth));
+        let (before, depth) = before.unwrap_or((Id::UNMADE, depth));
         let entered = self.enter(Within {
             scope: before,
             reader,
@@ -327,11 +288,34 @@ impl Graph {
 
     /// Runs `run` in the scope that lasts as long as the interface, reading as asked once.
     pub(crate) fn within_root<R>(self: &Rc<Self>, run: impl FnOnce() -> R) -> R {
-        self.within_scope(&mut Some(self.root), Reader::None, run)
+        self.within_scope(&mut Some(self.root), Reader::None, 0, run)
+    }
+
+    /// Runs `read`, which nothing follows; what it makes belongs to what runs now.
+    pub(crate) fn untracked<R>(self: &Rc<Self>, read: impl FnOnce() -> R) -> R {
+        let within = self.within.get();
+        let entered = self.enter(Within {
+            reader: Reader::None,
+            ..within
+        });
+        let given = read();
+        // The scope that a first signal made there made is that of what runs now.
+        let made = self.within.get().scope;
+        drop(entered);
+        self.within.set(Within {
+            scope: made,
+            ..within
+        });
+        given
+    }
+
+    /// How many observers run around what runs now.
+    pub(crate) fn depth(&self) -> u32 {
+        self.within.get().depth
     }
 
     /// How many observers run around what `scope` holds; none once it is gone.
-    fn depth_in(&self, scope: Id) -> Option<u32> {
+    pub(crate) fn depth_in(&self, scope: Id) -> Option<u32> {
         match &node(&self.slots.borrow(), scope)?.kind {
             Kind::Scope { depth, .. } => Some(*depth),
             Kind::Observer(observer) => Some(observer.depth + 1),
@@ -384,11 +368,12 @@ impl Graph {
         }
     }
 
-    /// The scope that what is made now belongs to, made if nothing was made there yet; the interface's
-    /// where what runs outlived its own.
+    /// The scope that what is made now belongs to, made if nothing was made there yet; one that goes once
+    /// all is still, where what runs outlived its own.
     fn owner(&self) -> Id {
         let mut within = self.within.get();
-        if within.scope == Id::UNMADE {
+        if !self.is_there(within.scope) {
+            let stray = within.scope != Id::UNMADE;
             within.scope = self.insert(Node {
                 made: Location::caller(),
                 kind: Kind::Scope {
@@ -397,12 +382,11 @@ impl Graph {
                 },
             });
             self.within.set(within);
+            if stray {
+                self.strays.borrow_mut().push(within.scope);
+            }
         }
-        if self.is_there(within.scope) {
-            within.scope
-        } else {
-            self.root
-        }
+        within.scope
     }
 
     /// Adds `node` to what runs now.
@@ -455,27 +439,26 @@ impl Graph {
         self.handle(self.own(Node { made, kind }), made)
     }
 
-    /// An observer made at `made` that nothing owns, one of an element's: the element
-    /// [leaves](Self::leave) it. It is `before`, one of the element's that watches nothing of it any
-    /// more, where there is one. It waits for its first [`observe`](Self::observe).
-    pub(crate) fn observer(&self, before: Option<Id>, made: At) -> Id {
-        let within = self.within.get().depth;
+    /// An observer made at `made` that nothing owns, one of an element's, with `depth` observers around
+    /// it: the element [leaves](Self::leave) it. It is `before`, one of the element's that watches nothing
+    /// of it any more, where there is one. It waits for its first [`observe`](Self::observe).
+    pub(crate) fn observer(&self, before: Option<Id>, depth: u32, made: At) -> Id {
         if let Some(before) = before
             && let Some(node) = node_mut(&mut self.slots.borrow_mut(), before)
             && let Kind::Observer(observer) = &mut node.kind
         {
             node.made = made;
-            observer.depth = within;
+            observer.depth = depth;
             return before;
         }
-        self.insert(self.new_observer(None, made))
+        self.insert(self.new_observer(None, depth, made))
     }
 
-    fn new_observer(&self, work: Option<Work>, made: At) -> Node {
+    fn new_observer(&self, work: Option<Work>, depth: u32, made: At) -> Node {
         let kind = Kind::Observer(Box::new(Observer {
             work,
             state: State::Clean,
-            depth: self.within.get().depth,
+            depth,
             sources: Vec::new(),
             owned: Vec::new(),
             runs: 0,
@@ -499,17 +482,16 @@ impl Graph {
         if self.tries() {
             return;
         }
-        let observer = self.new_observer(Some(Work::Effect(run)), made);
+        let observer = self.new_observer(Some(Work::Effect(run)), self.depth(), made);
         self.mark(self.own(observer));
     }
 
     /// The source of one entry of a list of signals made at `made`, `source`, was read at `at`: what runs
     /// now follows it. It is made for its first reader, and goes with its last.
     pub(crate) fn followed_entry(self: &Rc<Self>, source: &Cell<Option<Id>>, made: At, at: At) {
-        let reads = current().is_some_and(|running| running.within.get().reader != Reader::None);
-        if !reads {
+        let Some(reader) = self.reader(made, at) else {
             return;
-        }
+        };
         let id = source
             .get()
             .filter(|&id| self.is_there(id))
@@ -520,7 +502,7 @@ impl Graph {
                 self.insert(Node { made, kind })
             });
         source.set(Some(id));
-        self.followed(id, made, at);
+        self.follow(reader, id);
     }
 
     // What is read.
@@ -544,12 +526,22 @@ impl Graph {
     ///
     /// If what runs now is another interface's.
     pub(crate) fn followed(self: &Rc<Self>, id: Id, made: At, at: At) {
-        let Some(running) = current() else {
-            return;
-        };
+        if let Some(reader) = self.reader(made, at) {
+            self.follow(reader, id);
+        }
+    }
+
+    /// What follows the source made at `made` that is read now, at `at`; none where nothing does, which is
+    /// written down for a builder that runs once.
+    ///
+    /// # Panics
+    ///
+    /// If what runs now is another interface's.
+    fn reader(self: &Rc<Self>, made: At, at: At) -> Option<Id> {
+        let running = current()?;
         let reader = running.within.get().reader;
         if reader == Reader::None {
-            return;
+            return None;
         }
         assert!(
             Rc::ptr_eq(&running, self),
@@ -557,9 +549,12 @@ impl Graph {
              signals of its own, and write both where the program changes the value"
         );
         match reader {
-            Reader::Node(reader) => self.follow(reader, id),
-            Reader::Once => self.traps.borrow_mut().push(Trap::ReadOnce { made, at }),
-            Reader::None => {}
+            Reader::Node(reader) => Some(reader),
+            Reader::Once => {
+                self.read_once.borrow_mut().push(ReadOnce { made, at });
+                None
+            }
+            Reader::None => None,
         }
     }
 
@@ -634,40 +629,35 @@ impl Graph {
 
     /// The source `id` changed: what read it is marked.
     pub(crate) fn changed(&self, id: Id) {
-        let mut marks = vec![(id, State::Dirty)];
+        let marks = match node(&self.slots.borrow(), id).and_then(Node::readers) {
+            Some(readers) => dirty(readers),
+            None => return,
+        };
+        self.mark_all(marks);
+    }
+
+    /// Marks each reader of `marks`, then what reads the memos among them, which may change.
+    fn mark_all(&self, mut marks: Vec<(Id, State)>) {
         let mut woken = Vec::new();
         let mut slots = self.slots.borrow_mut();
-        while let Some((source, state)) = marks.pop() {
-            let at = marks.len();
-            let Some(readers) = node(&slots, source).and_then(Node::readers) else {
-                continue;
-            };
-            marks.extend(readers.iter().map(|link| (link.id, state)));
-            // Each reader marked, then left among the marks where its own readers are to be told.
-            let mut next = at;
-            while next < marks.len() {
-                let (reader, state) = marks[next];
-                let tells = match node_mut(&mut slots, reader).map(|node| &mut node.kind) {
-                    Some(Kind::Memo(memo)) => {
-                        let clean = memo.state == State::Clean;
-                        memo.state = memo.state.max(state);
-                        clean
+        let mut next = 0;
+        while let Some(&(reader, state)) = marks.get(next) {
+            next += 1;
+            match node_mut(&mut slots, reader).map(|node| &mut node.kind) {
+                Some(Kind::Memo(memo)) => {
+                    // Marked already, it told its own readers.
+                    if memo.state == State::Clean {
+                        marks.extend(memo.readers.iter().map(|link| (link.id, State::Check)));
                     }
-                    Some(Kind::Observer(observer)) => {
-                        if observer.state == State::Clean {
-                            woken.push((observer.rank(), reader));
-                        }
-                        observer.state = observer.state.max(state);
-                        false
-                    }
-                    _ => false,
-                };
-                if tells {
-                    marks[next].1 = State::Check;
-                    next += 1;
-                } else {
-                    marks.swap_remove(next);
+                    memo.state = memo.state.max(state);
                 }
+                Some(Kind::Observer(observer)) => {
+                    if observer.state == State::Clean {
+                        woken.push((observer.rank(), reader));
+                    }
+                    observer.state = observer.state.max(state);
+                }
+                _ => {}
             }
         }
         drop(slots);
@@ -705,7 +695,7 @@ impl Graph {
     ///
     /// # Panics
     ///
-    /// If the memo reads itself.
+    /// If the memo reads itself, or writes what it reads.
     fn refresh(self: &Rc<Self>, id: Id) {
         let work = {
             let mut slots = self.slots.borrow_mut();
@@ -734,7 +724,6 @@ impl Graph {
             let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
             };
-            // Marked again by what it writes itself, it is worked out again when next asked for.
             (memo.running, memo.state) = (true, State::Clean);
             (std::mem::take(&mut memo.owned), self.within.get().depth)
         };
@@ -745,13 +734,23 @@ impl Graph {
             reader: Reader::Node(id),
             depth,
         });
+        let running = Running { graph: self, id };
         let changed = work();
         drop(entered);
         let mut slots = self.slots.borrow_mut();
         let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
             return;
         };
+        if memo.state != State::Clean {
+            drop(slots);
+            panic!(
+                "the memo made at {} writes a signal that it reads\n  fix: give the value alone, and write \
+                 the signal in an `effect` or a handler",
+                self.made(id)
+            );
+        }
         memo.running = false;
+        std::mem::forget(running);
         if !changed {
             return;
         }
@@ -901,11 +900,12 @@ impl Graph {
         }
     }
 
-    /// Drops what [left](Self::leave). What stays and read it is told of.
+    /// Drops what [left](Self::leave): what stays and read it is marked, as for a change.
     pub(crate) fn clear_left(&self) {
+        self.leave_all(self.strays.take());
         let mut widowed = Vec::new();
         loop {
-            let left = std::mem::take(&mut *self.left.borrow_mut());
+            let left = self.left.take();
             if left.is_empty() {
                 break;
             }
@@ -914,24 +914,23 @@ impl Graph {
                 let Some(node) = self.empty(&mut self.slots.borrow_mut(), id) else {
                     continue;
                 };
-                let readers = node.readers().into_iter().flatten();
-                widowed.extend(readers.map(|link| (link.id, node.made)));
+                widowed.extend(
+                    node.readers()
+                        .map(|readers| dirty(readers))
+                        .into_iter()
+                        .flatten(),
+                );
                 if let Kind::Memo(memo) = &node.kind {
                     self.leave_all(memo.owned.clone());
                 }
             }
         }
-        let slots = self.slots.borrow();
-        for (reader, made) in widowed {
-            if let Some(reader) = node(&slots, reader) {
-                let reader = reader.made;
-                self.traps.borrow_mut().push(Trap::Gone { reader, made });
-            }
-        }
+        self.mark_all(widowed);
     }
 
-    pub(crate) fn take_traps(&self) -> Vec<Trap> {
-        std::mem::take(&mut *self.traps.borrow_mut())
+    /// The reads by builders that run once, since last asked.
+    pub(crate) fn take_read_once(&self) -> Vec<ReadOnce> {
+        self.read_once.take()
     }
 
     fn made(&self, id: Id) -> At {
@@ -953,7 +952,7 @@ impl Graph {
             before,
         };
         let mut scope = None;
-        let given = self.within_scope(&mut scope, Reader::None, run);
+        let given = self.within_scope(&mut scope, Reader::None, self.depth(), run);
         drop(replaying);
         if let Some(scope) = scope {
             self.leave(scope);

@@ -473,7 +473,8 @@ fn a_signal_read_where_nothing_runs_again_s() {
     let text = format!(
         "the signal made at {made} is read by a builder that does not run again as it changes\n  \
          fix: give a closure where the value goes, `move || signal.get()`; add children that depend on \
-         it by `Children::live`; or read it by `get_untracked`, for its value as it is now"
+         it by `Children::live`; or read it within `signals::untracked`, for its value as it is \
+         now"
     );
     assert_eq!(told, [(line, text)]);
 }
@@ -500,33 +501,6 @@ fn a_value_that_a_later_builder_captured_s() {
                 key";
     let expected = [(line, text.to_owned())];
     assert_eq!(told, &expected[..usize::from(cfg!(debug_assertions))]);
-}
-
-#[test]
-fn a_signal_gone_that_what_stays_read_s() {
-    let (mut line, mut made) = (0, String::new());
-    let told = of_a_view(|children| {
-        let mut gone = None;
-        children.live("part", Element::container(), |_| {});
-        children.add("other", Element::container(), |children| {
-            gone = Some(children.once("count", || Signal::new(0)));
-        });
-        let gone = gone.expect("made");
-        made = format!("{gone:?}").replace("Signal made at ", "");
-        line = line!() + 1;
-        let label = Element::label(move || gone.try_get().map_or("gone", |_| "there"));
-        children.add("label", label, |_| {});
-        uwui::signals::effect(|ui| {
-            let other = ui.element_by_path("main/other").expect("there");
-            ui.remove(other);
-        });
-    });
-    let text = format!(
-        "what is given here stays, and read the signal made at {made}, which went with what made it\n  \
-         fix: make the signal where it lasts as long: outside the builder that runs again, or by \
-         `Children::once`"
-    );
-    assert_eq!(told, [(line, text)]);
 }
 
 #[test]
