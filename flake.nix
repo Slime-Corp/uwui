@@ -72,6 +72,9 @@
             # The compositor without a screen in which scripts/check.sh runs the windowed checks, on a
             # seat that takes virtual input; one of the series (scripts/compositors.sh).
             yuna.packages.${system}.yuna
+            # The X11 server that the tests of references/x11 start in it, to hold uwui-x11's connection
+            # beside x11rb's.
+            pkgs.xwayland
             # The service of screen readers on Linux, AT-SPI, on a session bus of D-Bus of its own,
             # and a client of it in Python, through which scripts/check.sh reads and uses the
             # `application` example as a screen reader does.

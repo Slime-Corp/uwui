@@ -11,7 +11,7 @@ use std::fmt;
 use crate::protocol::bigreq::EnableReply;
 
 pub use reader::{Read, Reader};
-pub use writer::{Question, Request, Write, write_request};
+pub use writer::{Order, Question, Request, Write, write_request};
 pub(crate) use writer::{fit, pad, whole};
 
 /// A message that does not hold what it says: cut short, or of a length that cannot be.
@@ -33,7 +33,8 @@ pub enum Unwritable {
     /// The value of this name does not fit the message: a number too large, a list too long, or a list that is
     /// not as long as the message's other values say.
     Unfit(&'static str),
-    /// The request is longer than the server takes.
+    /// The request is longer than the server takes, or than its connection
+    /// [may hold](crate::connection::Limits::unsent).
     TooLong,
     /// The server does not have the extension of this name.
     NoExtension(&'static str),
@@ -43,7 +44,9 @@ impl fmt::Display for Unwritable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unfit(name) => write!(formatter, "`{name}` does not fit its message"),
-            Self::TooLong => formatter.write_str("the request is longer than the server takes"),
+            Self::TooLong => formatter.write_str(
+                "the request is longer than the server takes, or than may wait to be sent",
+            ),
             Self::NoExtension(name) => write!(formatter, "the server has no extension {name}"),
         }
     }
@@ -140,6 +143,12 @@ impl Server {
     /// their own.
     pub fn take_longer_requests(&mut self, answer: &EnableReply) {
         self.longest_request = answer.maximum_request_length;
+    }
+
+    /// The longest request that the server takes, in bytes.
+    #[must_use]
+    pub fn longest_request(&self) -> usize {
+        usize::try_from(u64::from(self.longest_request) * 4).unwrap_or(usize::MAX)
     }
 
     /// The number that `code`, an event's, has among those of `extension`.

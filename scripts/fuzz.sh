@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs every fuzz target of fuzz/, each for as many seconds as asked, 60 by default:
+# Runs the fuzz targets of fuzz/, or those named, each for as many seconds as asked, 60 by default:
 #
-#   nix develop .#fuzz -c scripts/fuzz.sh [seconds]
+#   nix develop .#fuzz -c scripts/fuzz.sh [seconds [target...]]
 #
 # A target starts from its seeds (fuzz/seeds/) and keeps what it finds of new under fuzz/target/, so
 # that a second run goes on from the first. One that crashes stops the script: libFuzzer names the
@@ -14,7 +14,8 @@ cd "$(dirname "$0")/.."
 seconds="${1:-60}"
 
 # On a line of its own: a failure inside the loop's words would pass for no target.
-targets="$(cargo fuzz list)"
+targets="${*:2}"
+: "${targets:=$(cargo fuzz list)}"
 : "${targets:?fuzz/ has no target}"
 for target in $targets; do
     printf '\n==> %s, %s s\n' "$target" "$seconds"

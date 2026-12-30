@@ -64,8 +64,9 @@ UWUI_DESCRIBE=write cargo test -p uwui-agent --lib described                   #
 UWUI_KDL_SEED=<seed> cargo test -p uwui-kdl --test hostile                     # replay the random inputs that failed the reader of KDL, from the seed it printed
 UWUI_XML_SEED=<seed> cargo test -p uwui-xml --test hostile                     # replay the random inputs that failed the reader of XML, from the seed it printed
 UWUI_DBUS_SEED=<seed> cargo test -p uwui-dbus random_messages                  # replay the random messages that failed the client of D-Bus, from the seed it printed
-nix develop .#fuzz -c scripts/fuzz.sh [<seconds>]         # the fuzz targets (fuzz/), each for a minute by default: before a change of what reads D-Bus
+nix develop .#fuzz -c scripts/fuzz.sh [<seconds> [<target>...]]   # the fuzz targets (fuzz/), each for a minute by default: before a change of what reads D-Bus or X11
 UWUI_X11_SEED=<seed> cargo test -p uwui-x11 --test hostile                     # the same for X11's messages
+cargo test -p uwui-x11 --test connection                                        # X11's connection beside a server that lies
 cargo run -p uwui-x11-generator                                                # write X11's messages again, in the Nix shell (crates/uwui-x11-generator/README.md)
 cargo test --manifest-path references/x11/Cargo.toml                           # judge them beside x11rb's (references/x11/README.md)
 scripts/subset-fonts.sh <noto> <noto-cjk> <noto-emoji>    # make the fonts of the tests again (crates/uwui/tests/fonts/README.md)
@@ -156,7 +157,7 @@ One script runs every check of Linux, and CI runs it unchanged. Its comments say
 |---|---|
 | `lint` | what reads the code without running it: formatting; clippy for Linux, Windows, macOS and Android; rustdoc; what the core's API shows, and, as a report, what it breaks since `main`; `cargo deny`, which needs the network; who may depend on whom; the documents |
 | `headless` | the build, the tests, and the benchmarks' counters |
-| `windowed` | the example in headless Yuna compositors: at rest, its losses, an agent let in, an input method, a screen reader |
+| `windowed` | the example in headless Yuna compositors: at rest, its losses, an agent let in, an input method, a screen reader; and X11's connection beside x11rb's |
 | `web` | what uwui draws with a browser's WebGPU, in a Chromium without a screen; it enters the shell `.#web` by itself |
 | `docs` | the documents alone, which `lint` checks too: the links, the form of the pages of rules, the tests that [`docs/platforms.md`](docs/platforms.md) names, the scripts |
 

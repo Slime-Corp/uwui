@@ -45,6 +45,7 @@ impl wire::Request for QueryVersion {
 }
 
 impl wire::Question for QueryVersion {
+    type Lasting = QueryVersion;
     type Reply<'b> = QueryVersionReply;
 }
 /// The answer to a [`QueryVersion`].
@@ -84,6 +85,7 @@ impl wire::Request for SelectSelectionInput {
         Ok(())
     }
 }
+impl wire::Order for SelectSelectionInput {}
 
 /// The meanings of a number, `SelectionEvent`. Another number may come.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -150,3 +152,4 @@ impl wire::Request for SetClientDisconnectMode {
         Ok(())
     }
 }
+impl wire::Order for SetClientDisconnectMode {}
