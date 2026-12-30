@@ -29,4 +29,9 @@ cargo test --manifest-path references/x11/Cargo.toml --test connection   # in a 
 - Where the two differ on purpose: uwui-x11 asks for the extensions and their versions as it opens, x11rb when the program does; and a
   `KeymapNotify` that a client made up makes x11rb lose its place among the answers, so uwui-x11 alone is given it.
 
+## What a message costs
+
+`examples/cost.rs` gives both libraries the same bytes, from a server that it plays in memory, and `scripts/x11-cost.sh` counts the
+instructions, the memory and the time of a message. The [figures](../../docs/measurements.md#a-message-of-x11s-beside-x11rbs-2026-12-30).
+
 x11rb stays at the version that Yuna runs.
