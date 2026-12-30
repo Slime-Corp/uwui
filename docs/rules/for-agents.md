@@ -1,6 +1,6 @@
 # uwui made for the agents that write with it
 
-Concerns: `crates/uwui`, `crates/uwui-testing`, `docs/ideal-code`
+Concerns: `crates/uwui`, `crates/uwui-testing`, `benches/agents`, `scripts/agent-bench.py`, `docs/ideal-code`
 
 Agents write most programs on uwui. What uwui does so that they write them right, and how that is known.
 
@@ -10,6 +10,10 @@ Agents write most programs on uwui. What uwui does so that they write them right
 - **One command, `cargo test`, gives the errors, the tree and an image:** a test that fails tells the interface as text and where each window's picture is; `UWUI_TEST_REPORT=1` has those that pass tell them.
   Checked by `a_failure_gives_the_error_the_tree_and_a_picture`.
 - **The errors have one form, with their fix,** in the tests, in the log and to agents, who ask for them with `interface/problems`: [errors](errors.md). The obvious way to silence an error is its fix.
+- **[A bench of 20 tasks](../../benches/agents/README.md) judges all this,** by hidden tests that use the program as a person does, each tried first on the mistakes that it is there to see: a change that agents misread is seen before
+  programs are written on it. It shows large differences alone: three runs of a task are few. The bench against the rivals stays at the launch. `scripts/agent-bench.py check` holds the tests; a milestone that breaks them mends them.
+- **The bench is run whole on Claude Code, Codex and a cheaper model once,** as Stage 1 starts. After that DeepSeek alone runs it, without asking: 5 tasks after 1.10, 1.18 and 1.25, the 20 at 1.32, three runs each. Claude Code and Codex
+  run again only where it shows a clear fall, and with the owner's go: they spend the owner's subscriptions, which a run every few milestones would empty (owner). What is given up: a change that hinders one of those two alone is not seen.
 
 ## Not built yet
 
@@ -18,9 +22,7 @@ It comes from the start of [Stage 1](stages.md), before Pluto is written, not at
 - **What compiles and stays silent is closed before the contract settles:** refused by the compiler, else a `Problem`, with the file, the line and the fix, on which a test without a window fails. Where nothing is said, an agent believes that all is well.
   Five are closed; those that the contract itself opens are closed with it.
 - **A short reference ships with the crate, for its exact version:** an index, examples that compile, and a page of traps for who comes from React, Flutter or Dioxus.
-- **A bench of 20 tasks judges it:** Claude Code, Codex and a cheaper model, three runs each, by hidden tests tried on wrong answers. It is run as Stage 1 starts, then after a large change of the API or of the reference. It shows large
-  differences alone. The bench against the rivals stays at the launch.
-- **Refused:** all this without the bench, a guess left unchecked; a language or a markup of its own for agents; a whole manual given at once; and a skill as the only carrier, which agents often do not open.
+- **Refused:** the reference without the bench, a guess left unchecked; a language or a markup of its own for agents; a whole manual given at once; and a skill as the only carrier, which agents often do not open.
 
 ## See also
 
