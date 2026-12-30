@@ -2146,7 +2146,7 @@ impl Ui {
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
         stats.visits.gathering = self.gather(t, false, &mut list);
-        stats.visits.pointer = self.interaction.searched.take();
+        self.interaction.searched.take(&mut stats.visits);
         self.drew(t);
         if let_go {
             self.changed_on(t);

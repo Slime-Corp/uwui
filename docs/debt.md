@@ -269,6 +269,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   An image's edges are neither rounded nor smoothed between two pixels.
   An image of colors darkens where an opaque texel meets a transparent one of another color, its texels filtered before they are multiplied by their alpha.
   A shadow is an approximation, a few hundredths of its alpha from the box blurred exactly.
+  An image's number that is none, or infinite, is kept out by `min` and `max`, whose result Vulkan and Metal do not promise there: right on lavapipe, on CI's Macs and in the browser, not tried on a phone's GPU, and to be tried when Android comes.
   A canvas draws at most as many items as its store holds, a storage buffer, and never more than `MAX_CANVAS_ITEMS`; those past them are left out, with a warning.
   The interface's budget is checked on the RX 6900 XT alone, through ADR-0114's ratios.
   Writing a canvas's items into its buffer costs the CPU in proportion to their number, item by item ([`measurements.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md), M6b.3a): 100,000 items made in 3.1 ms and written in 2.9 ms, one written alone in 1.2 µs ([M6d.4a](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d4a-the-canvass-prototype)); followed at [1.29](plan/1.29-canvas-keeps-its-items.md), where the canvas keeps its items across frames and writes what changed ([ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
@@ -361,6 +362,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   SlimeEngine's holds it there too. It goes once a release of `blocking` ends its idle threads again.
 - **The interface's tree** ([ADR-0140](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0140-the-tree-of-elements.md)).
   A frame walks every element of its roots, to find what to draw again and to gather the display list, even when nothing changed.
+  A modal root open in which nothing can take the focus is searched for it at each frame, which `Visits::focus` counts.
   A list shows the rows of a new range one frame late, when it first shows or when it scrolls after its builder ran.
   A text in a root laid out from right to left keeps its own direction: a Latin paragraph starts at its box's left.
   No element is placed out of its parent's flow but in a layer of its own ([ADR-0150](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0150-layers.md)).

@@ -70,7 +70,7 @@ pub(super) struct Interaction {
     bindings: Vec<Binding>,
     /// The platform whose ways the keys follow.
     pub(super) platform: Platform,
-    /// What the searches of the element at a point visited.
+    /// What the searches of an element visited.
     pub(super) searched: Searched,
 }
 
@@ -2117,25 +2117,6 @@ impl Ui {
                         | Kind::ColorWell { .. }
                 )
             })
-    }
-
-    /// The elements below `root` that can hold the focus, in the order of the tree.
-    pub(super) fn focusables(&self, root: ElementId) -> Vec<ElementId> {
-        let mut found = Vec::new();
-        let mut stack = vec![root];
-        while let Some(id) = stack.pop() {
-            let Some(node) = self.node(id) else {
-                continue;
-            };
-            if node.style.layout.display == Display::None {
-                continue;
-            }
-            if node.element.kind.takes_pointer() && !node.state.shows_disabled() {
-                found.push(id);
-            }
-            stack.extend(node.children.iter().rev().copied());
-        }
-        found
     }
 
     /// The candidate nearest to `from` on screen in the direction of `intent`: of those whose

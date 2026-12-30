@@ -84,7 +84,7 @@ fn still_counters(frame: impl FnOnce() -> (DisplayList, FrameStats)) -> Vec<Row>
 }
 
 /// The counters of the elements that each walk of `frame`, whose figures are `stats`, visited.
-fn visits(frame: &str, stats: FrameStats) -> [Row; 5] {
+fn visits(frame: &str, stats: FrameStats) -> [Row; 6] {
     let visits = stats.visits;
     [
         ("layout", visits.layout),
@@ -92,6 +92,7 @@ fn visits(frame: &str, stats: FrameStats) -> [Row; 5] {
         ("drawing", visits.drawing),
         ("gathering", visits.gathering),
         ("the search under the pointer", visits.pointer),
+        ("the search of what takes the focus", visits.focus),
     ]
     .map(|(walk, visited)| Row::count(format!("elements visited by {walk}, {frame}"), visited))
 }

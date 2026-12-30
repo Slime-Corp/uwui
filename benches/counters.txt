@@ -28,6 +28,9 @@ ui.tree.editor	elements visited by layout, a frame standing still	0
 ui.tree.editor	elements visited by places, a frame after one value of the inspector changed	12487
 ui.tree.editor	elements visited by places, a frame after the pointer moved	0
 ui.tree.editor	elements visited by places, a frame standing still	0
+ui.tree.editor	elements visited by the search of what takes the focus, a frame after one value of the inspector changed	0
+ui.tree.editor	elements visited by the search of what takes the focus, a frame after the pointer moved	0
+ui.tree.editor	elements visited by the search of what takes the focus, a frame standing still	0
 ui.tree.editor	elements visited by the search under the pointer, a frame after one value of the inspector changed	0
 ui.tree.editor	elements visited by the search under the pointer, a frame after the pointer moved	15910
 ui.tree.editor	elements visited by the search under the pointer, a frame standing still	0
@@ -44,6 +47,8 @@ ui.tree.list.100k	elements visited by layout, a frame scrolled by 7 pixels	557
 ui.tree.list.100k	elements visited by layout, a frame standing still	0
 ui.tree.list.100k	elements visited by places, a frame scrolled by 7 pixels	332
 ui.tree.list.100k	elements visited by places, a frame standing still	0
+ui.tree.list.100k	elements visited by the search of what takes the focus, a frame scrolled by 7 pixels	0
+ui.tree.list.100k	elements visited by the search of what takes the focus, a frame standing still	0
 ui.tree.list.100k	elements visited by the search under the pointer, a frame scrolled by 7 pixels	0
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110

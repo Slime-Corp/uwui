@@ -1,20 +1,25 @@
-//! The search of the element at a point, and how many elements it visits.
+//! The searches of the element at a point and of those that can hold the focus, and how many elements
+//! they visit.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::interact::inside;
-use super::{ElementId, Node, Ui};
+use super::{ElementId, Node, Ui, Visits};
 use crate::style::Display;
 
-/// How many elements the searches of a point visited since it was last asked. A search only reads
-/// the interface, which several threads may do at once: hence the atomic.
+/// How many elements the searches visited since it was last asked. A search only reads the
+/// interface, which several threads may do at once: hence the atomics.
 #[derive(Debug, Default)]
-pub(super) struct Searched(AtomicUsize);
+pub(super) struct Searched {
+    point: AtomicUsize,
+    focus: AtomicUsize,
+}
 
 impl Searched {
-    /// The elements visited since the last call.
-    pub(super) fn take(&mut self) -> usize {
-        std::mem::take(self.0.get_mut())
+    /// Tells `visits` the elements visited since the last call.
+    pub(super) fn take(&mut self, visits: &mut Visits) {
+        visits.pointer = std::mem::take(self.point.get_mut());
+        visits.focus = std::mem::take(self.focus.get_mut());
     }
 }
 
@@ -25,7 +30,7 @@ impl Ui {
         let hit = self.deepest(id, [x, y], &mut visited);
         self.interaction
             .searched
-            .0
+            .point
             .fetch_add(visited, Ordering::Relaxed);
         hit
     }
@@ -44,6 +49,31 @@ impl Ui {
             }
         }
         holds(node, at).then_some(id)
+    }
+
+    /// The elements below `root` that can hold the focus, in the order of the tree.
+    pub(super) fn focusables(&self, root: ElementId) -> Vec<ElementId> {
+        let mut found = Vec::new();
+        let mut stack = vec![root];
+        let mut visited = 0;
+        while let Some(id) = stack.pop() {
+            visited += 1;
+            let Some(node) = self.node(id) else {
+                continue;
+            };
+            if node.style.layout.display == Display::None {
+                continue;
+            }
+            if node.element.kind.takes_pointer() && !node.state.shows_disabled() {
+                found.push(id);
+            }
+            stack.extend(node.children.iter().rev().copied());
+        }
+        self.interaction
+            .searched
+            .focus
+            .fetch_add(visited, Ordering::Relaxed);
+        found
     }
 }
 

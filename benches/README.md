@@ -63,7 +63,7 @@ or a release build: elements, items, allocations and their bytes
   allocator counts for each thread.
 - They count the elements that each walk of a frame visited (`uwui::tree::Visits`), standing still,
   after one value changed, after a scroll and after the pointer moved: layout, places, drawing,
-  gathering and the search under the pointer.
+  gathering, the search under the pointer and the one of what takes the focus.
 - Bytes follow the size of the types of uwui's dependencies too, which a feature that another crate
   of the build turns on may change: the counters are those of `cargo run -p uwui-benches`, which
   builds uwui with what it asks for alone.

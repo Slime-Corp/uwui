@@ -6,9 +6,9 @@
 /// that a question climbs.
 ///
 /// It leaves out what an event starts and no frame repeats, as the marks put on a tree whose scale
-/// changes and the search of what takes the focus in a layer that opens; the marks put for the
-/// readers of what the interface means, below an element that moved; and a prompt of the person's
-/// own ([`Ui::person_frame`](super::Ui::person_frame)), of a few elements.
+/// changes; the marks put for the readers of what the interface means, below an element that moved;
+/// and a prompt of the person's own ([`Ui::person_frame`](super::Ui::person_frame)), of a few
+/// elements.
 ///
 /// [`FrameStats::visits`]: super::FrameStats::visits
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,4 +28,7 @@ pub struct Visits {
     /// By the searches of the element at a point, the pointer's most often, since the last frame of
     /// any target, whichever target the point was on.
     pub pointer: usize,
+    /// By the searches of what can hold the focus, since the last frame of any target: as the person
+    /// moves it by the keyboard, and at each frame while a modal root open holds nothing that has it.
+    pub focus: usize,
 }
