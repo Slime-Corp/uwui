@@ -49,6 +49,10 @@ class Shown(unittest.TestCase):
     def test_another_crates_given_again_is_found(self):
         self.assertEqual(shown.foreign(rustdoc({"use": {"source": "uwui_kdl::Error", "name": "Error", "id": 3}}), CORE), [("a.rs:0", "uwui_kdl::Error")])
 
+    def test_a_crate_given_whole_is_found(self):
+        self.assertEqual(shown.foreign(rustdoc({"extern_crate": {"name": "uwui_kdl", "rename": None}}), CORE), [("a.rs:0", "uwui_kdl")])
+        self.assertEqual(shown.foreign(rustdoc({"extern_crate": {"name": "uwui_types", "rename": None}}), CORE), [])
+
     def test_what_the_compiler_implements_is_not_read(self):
         blanket = {"impl": {"is_synthetic": False, "blanket_impl": {"generic": "T"}, "trait": {"path": "Read", "id": 3}}}
         ours = {"impl": {"is_synthetic": False, "blanket_impl": None, "trait": {"path": "Read", "id": 3}}}

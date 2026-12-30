@@ -217,9 +217,13 @@ if runs lint; then
     python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui.json" uwui_types
 
     step "The bridge to screen readers shows no type of AccessKit's"
-    RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui-accesskit --lib -- -Zunstable-options --output-format json
-    # Its types from the core that it shows are written where they are defined, `uwui-types`' among them.
-    python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui_accesskit.json" uwui uwui_types
+    # On Linux and Windows, whose adapters differ. The core's types that it shows are written where they
+    # are defined, `uwui-types`' among them.
+    for target in x86_64-unknown-linux-gnu $windows; do
+        RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui-accesskit --lib --target "$target" -- \
+            -Zunstable-options --output-format json
+        python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/$target/doc/uwui_accesskit.json" uwui uwui_types
+    done
 
     step "What breaks the programs that use the core, since main: a report, which refuses nothing yet"
     # Each milestone of Stage 1 breaks the core's API on purpose, until the old way closes

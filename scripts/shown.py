@@ -41,10 +41,14 @@ def foreign(shown, allowed):
     for item in shown["index"].values():
         if item["crate_id"] != 0 or not written(item):
             continue
+        place = item["span"] and f"{item['span']['filename']}:{item['span']['begin'][0]}"
+        # `pub extern crate`, which names a crate without a number: it gives all that the crate shows.
+        given = item["inner"].get("extern_crate")
+        if given and given["name"] not in allowed:
+            found.add((place or item["name"] or "an item", given["name"]))
         for number in named(item["inner"]):
             path = shown["paths"].get(str(number))
             if path and path["crate_id"] != 0 and crates[path["crate_id"]] not in allowed:
-                place = item["span"] and f"{item['span']['filename']}:{item['span']['begin'][0]}"
                 found.add((place or item["name"] or "an item", "::".join(path["path"])))
     return sorted(found)
 
