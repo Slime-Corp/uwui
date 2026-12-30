@@ -170,7 +170,8 @@ impl Connection {
     ///
     /// # Errors
     ///
-    /// Where the request was not made.
+    /// Where the request was not made. In a row of them, those before it were: a caller that needs all or none looks first at
+    /// how much [`to_send`](Self::to_send) holds.
     pub fn send<O: Order>(&mut self, order: &O) -> Result<RequestNumber, Unsent> {
         self.keep_numbers_plain()?;
         self.write(order)
@@ -274,7 +275,8 @@ impl Connection {
 
     /// Takes bytes that came from the stream, all of them, cut anywhere.
     ///
-    /// Those that come once the connection is broken are dropped.
+    /// Reading the stream only once [`next_message`](Self::next_message) gives none leaves room for any packet. Those that
+    /// come once the connection is broken are dropped.
     ///
     /// # Errors
     ///
@@ -295,6 +297,9 @@ impl Connection {
     }
 
     /// The next message among the bytes that came. None: the rest of it did not come yet.
+    ///
+    /// A caller that stops before none is left comes back by itself: the stream does not wake it for bytes that it gave
+    /// already.
     ///
     /// # Errors
     ///
@@ -399,7 +404,11 @@ impl Connection {
         self.versions[extension.place]
     }
 
-    /// The longest request, in bytes, that both the server and [`Limits::unsent`] take.
+    /// The longest request, in bytes, that both the server and [`Limits::unsent`] take, its header included: 24 bytes
+    /// for a [`ChangeProperty`](crate::protocol::xproto::ChangeProperty), 28 past 262,140.
+    ///
+    /// The most, not a good size: one request as long as [`Limits::unsent`] leaves no room for any other. What sends
+    /// much data in pieces takes smaller ones.
     #[must_use]
     pub fn longest_request(&self) -> usize {
         self.server.longest_request().min(self.limits.unsent)

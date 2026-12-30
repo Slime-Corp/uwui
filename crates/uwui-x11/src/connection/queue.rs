@@ -27,18 +27,17 @@ impl Queue {
         write: impl FnOnce(&mut Vec<u8>) -> Result<(), E>,
     ) -> Result<(), NotAdded<E>> {
         let before = self.bytes.len();
-        write(&mut self.bytes).map_err(NotAdded::Failed)?;
+        let written = write(&mut self.bytes);
         let added = self.bytes.len() - before;
-        if self.held().len() <= most {
-            return Ok(());
-        }
+        let why = match written {
+            Err(why) => NotAdded::Failed(why),
+            Ok(()) if self.held().len() <= most => return Ok(()),
+            Ok(()) if added > most => NotAdded::TooLong,
+            Ok(()) => NotAdded::Full,
+        };
         self.bytes.truncate(before);
         self.bytes.shrink_to(KEPT);
-        Err(if added > most {
-            NotAdded::TooLong
-        } else {
-            NotAdded::Full
-        })
+        Err(why)
     }
 
     /// The first `count` bytes go, or all of them where there are fewer.
@@ -112,6 +111,25 @@ mod tests {
         };
         assert_eq!(write(11), (Err(NotAdded::TooLong), 6));
         assert_eq!(write(5), (Err(NotAdded::Full), 6));
+        assert_eq!(write(3), (Err(NotAdded::Failed(())), 6));
         assert_eq!(write(4), (Ok(()), 10));
+    }
+
+    #[test]
+    fn what_was_not_added_takes_no_memory() {
+        for (most, is_failed) in [(10, false), (usize::MAX, true)] {
+            let mut queue = Queue::default();
+            let added = queue.write(most, |to| {
+                to.resize(KEPT * 20, 0);
+                if is_failed {
+                    to.clear();
+                    Err(())
+                } else {
+                    Ok(())
+                }
+            });
+            assert!(added.is_err());
+            assert!(queue.bytes.capacity() <= KEPT);
+        }
     }
 }

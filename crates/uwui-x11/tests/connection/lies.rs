@@ -189,6 +189,31 @@ fn a_made_up_keymap_notify_changes_no_number() {
     assert_eq!(end(&mut connection), Ok(1));
 }
 
+/// A client may send any event through the server, which writes the number alone: none breaks the connection.
+#[test]
+fn no_event_that_a_client_makes_up_breaks_the_connection() {
+    with_source(|from| {
+        let (mut connection, server) = open();
+        for code in 2..=127_u8 {
+            for made_up in [0, 0x80] {
+                for _ in 0..50 {
+                    let mut packet = from.bytes(32).to_vec();
+                    packet[0] = code | made_up;
+                    if code != 11 {
+                        put(&mut packet, 2, &(server.number as u16).to_ne_bytes());
+                    }
+                    // Servers take none of the longer form from a client.
+                    if code == 35 {
+                        put(&mut packet, 4, &[0; 4]);
+                    }
+                    connection.receive(&packet).unwrap();
+                    assert_eq!(end(&mut connection), Ok(1), "{packet:?}");
+                }
+            }
+        }
+    });
+}
+
 /// Whatever comes, each call returns, and what a connection was told is read or refused.
 #[test]
 fn random_bytes_end_in_an_error_or_wait_for_more() {
