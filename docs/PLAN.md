@@ -68,6 +68,5 @@ Each in a session of its own.
 
 ## Waiting for the owner
 
-- The budget of [compiling](ROADMAP.md#2-quality-bar) from nothing in debug, 60 s proposed, once the machine is left at rest for five minutes: `scripts/uwui-program.sh`.
 - [L](#beside-it), and a yes to the mock-up, M; the trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
 - The [decisions left open](debt.md#decisions-left-open), each put when a milestone needs it.
