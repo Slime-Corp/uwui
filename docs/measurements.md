@@ -3104,7 +3104,7 @@ The five tasks that DeepSeek does again after 1.10, 1.18 and 1.25, `contacts`, `
 written for each run at the median, $0.43 in all.
 
 - **The two runs that failed.** `tag_field`: the field emptied by its build alone kept the comma typed, a trap that [the debt](debt.md) holds. `confirm_delete`: a dialog named `Photo.png?` where the brief says `Delete Photo.png?`.
-- **What the agents met most,** by sort: a text that the test looks for and that nothing shows, 22 runs; a name that uwui does not have, or not there (E0599 and E0432), 14, among them `uwui_testing`, which the project does not name, in 3,
+- **What the agents met most,** rows of the report that tell one thing put together: a text that the test looks for and that nothing shows, 22 runs; a name that uwui does not have, or not there (E0599 and E0432), 14, among them `uwui_testing`, which the project does not name, in 3,
   and `Dimension::Percent`; an element that `find` does not find, 8; mismatched types, 6; a text still there that should have gone, 5.
 - **A hidden test was wrong,** and is mended at `21d17efc49`: it failed a right `undo` of Claude Code's, whose button is greyed by its action. That run counts here as passed, judged again. So were the other programs of the nine tasks whose tests
   changed, with the same verdicts, but 12 of several files, of which one alone was kept; those had passed.
