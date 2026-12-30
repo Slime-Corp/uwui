@@ -416,6 +416,74 @@ async fn a_target_of_floats_holds_colors_beyond_sdr_and_one_of_8_bits_the_neares
     }
 }
 
+async fn a_number_without_end_shows_as_the_brightest_and_spoils_nothing_laid_over_it() {
+    let mut setup = setup().await;
+    let gpu = setup.gpu.clone();
+    // Infinite red and green, a blue that is no number, opaque; then the same of no alpha; then
+    // red, of an alpha of 2.
+    let texels = [
+        [0x00, 0x7c, 0x00, 0x7c, 0x00, 0x7e, 0x00, 0x3c],
+        [0x00, 0x7c, 0x00, 0x7c, 0x00, 0x7e, 0x00, 0x00],
+        [0x00, 0x3c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40],
+    ];
+    let [opaque, clear, twice] =
+        texels.map(|texel| view(&gpu.texture("endless", 1, 1, TextureFormat::Rgba16Float, &texel)));
+    let images = [&opaque, &clear, &twice];
+    let mut canvas = Canvas::new();
+    for (index, x) in [(0, 0.0), (1, 16.0)] {
+        canvas.draw_image(&ImageQuad {
+            rect: PixelRect::new(x, 0.0, 16.0, 64.0),
+            image: ImageId(index),
+            part: ImagePart::WHOLE,
+            kind: ImageKind::Color,
+            color: Color::WHITE,
+            clip: None,
+        });
+    }
+    // Red of an alpha of 2, over white, is red.
+    canvas.draw_box(&CanvasBox {
+        fill: Color::WHITE,
+        ..shape(PixelRect::new(48.0, 0.0, 16.0, 64.0))
+    });
+    canvas.draw_image(&ImageQuad {
+        rect: PixelRect::new(48.0, 0.0, 16.0, 64.0),
+        image: ImageId(2),
+        part: ImagePart::WHOLE,
+        kind: ImageKind::Color,
+        color: Color::WHITE,
+        clip: None,
+    });
+    // An alpha that is no number lays nothing.
+    canvas.draw_box(&CanvasBox {
+        fill: RED.with_alpha(f32::NAN),
+        ..shape(PixelRect::new(32.0, 0.0, 16.0, 64.0))
+    });
+    // Over the lower half, opaque.
+    canvas.draw_box(&CanvasBox {
+        fill: BLUE,
+        ..shape(PixelRect::new(0.0, 32.0, 64.0, 32.0))
+    });
+    let floats = setup.draw(&canvas, &images).await;
+    let [r, g, b, _] = pixel(&floats, (8, 16));
+    assert!(r > 60_000.0 && g > 60_000.0, "{r} {g}");
+    assert!([r, g, b].iter().all(|each| each.is_finite()), "{r} {g} {b}");
+    assert_eq!(pixel(&floats, (24, 16))[..3], [0.0; 3]);
+    assert_eq!(pixel(&floats, (40, 16))[..3], [0.0; 3]);
+    assert_eq!(pixel(&floats, (56, 16)), [1.0, 0.0, 0.0, 1.0]);
+    for x in [8, 24, 40, 56] {
+        assert_eq!(pixel(&floats, (x, 48))[..3], held(BLUE)[..3], "{x}");
+    }
+    let mut renderer = gpu
+        .renderer(TextureFormat::Rgba8Unorm)
+        .expect("the renderer is created");
+    let target = gpu.target("bounded", SIZE, SIZE, TextureFormat::Rgba8Unorm);
+    gpu.record(|context| renderer.draw(context, &canvas, &images, &target))
+        .expect("drawn");
+    let image = answer!(gpu.read_bytes(&target));
+    let at = ((16 * SIZE + 8) * 4) as usize;
+    assert_eq!(image.pixels[at..at + 2], [255, 255]);
+}
+
 async fn into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_shape() {
     let mut setup = setup().await;
     let gpu = setup.gpu.clone();
@@ -1197,6 +1265,7 @@ tests! {
     a_shadow_is_its_box_blurred_by_a_gaussian_within_a_few_hundredths,
     colors_mix_as_srgb_values_whatever_the_target_holds,
     a_target_of_floats_holds_colors_beyond_sdr_and_one_of_8_bits_the_nearest,
+    a_number_without_end_shows_as_the_brightest_and_spoils_nothing_laid_over_it,
     into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_shape,
     a_clip_between_two_pixels_covers_them_in_part_and_an_empty_one_leaves_its_item_out,
     an_image_cut_by_its_clip_keeps_its_place,

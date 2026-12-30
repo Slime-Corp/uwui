@@ -302,30 +302,30 @@ fragment fs_mainOutput fs_main(
         case 2u: {
             metal::float4 texel = image.sample(image_sampler, in.uv, metal::level(0.0));
             metal::float4 _e236 = field(index_2, COLOR, store, _buffer_sizes);
-            color = _e236 * texel.x;
+            color = _e236 * metal::max(metal::min(texel.x, 1.0), 0.0);
             break;
         }
         default: {
             metal::float4 texel_1 = image.sample(image_sampler, in.uv, metal::level(0.0));
-            rgb = texel_1.xyz;
-            float _e248 = frame.bounded;
-            if (_e248 > 0.0) {
-                metal::float3 _e251 = rgb;
-                metal::float3 _e257 = linear_to_srgb(metal::clamp(_e251, metal::float3(0.0), metal::float3(1.0)));
-                rgb = _e257;
-            } else {
-                metal::float3 _e258 = rgb;
-                metal::float3 _e259 = linear_to_srgb(_e258);
-                metal::float3 _e262 = rgb;
-                rgb = metal::select(_e259, metal::float3(1.0), _e262 == metal::float3(1.0));
+            float _e250 = frame.bounded;
+            bool bounded = _e250 > 0.0;
+            float least = bounded ? 0.0 : -300000000000.0;
+            float most = bounded ? 1.0 : 300000000000.0;
+            metal::float3 linear_1 = metal::max(metal::min(texel_1.xyz, metal::float3(most)), metal::float3(least));
+            metal::float3 _e264 = linear_to_srgb(linear_1);
+            rgb = _e264;
+            if (!(bounded)) {
+                metal::float3 _e267 = rgb;
+                rgb = metal::select(_e267, metal::float3(1.0), linear_1 == metal::float3(1.0));
             }
-            metal::float3 _e267 = rgb;
-            metal::float4 _e273 = field(index_2, COLOR, store, _buffer_sizes);
-            color = metal::float4(_e267 * texel_1.w, texel_1.w) * _e273.w;
+            float alpha = metal::max(metal::min(texel_1.w, 1.0), 0.0);
+            metal::float3 _e279 = rgb;
+            metal::float4 _e283 = field(index_2, COLOR, store, _buffer_sizes);
+            color = metal::float4(_e279 * alpha, alpha) * _e283.w;
             break;
         }
     }
-    metal::float4 _e276 = color;
-    float _e277 = clipped;
-    return fs_mainOutput { _e276 * _e277 };
+    metal::float4 _e286 = color;
+    float _e287 = clipped;
+    return fs_mainOutput { _e286 * _e287 };
 }

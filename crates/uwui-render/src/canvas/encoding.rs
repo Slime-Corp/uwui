@@ -2,14 +2,16 @@
 
 use uwui::color::Color;
 
-/// `color`'s linear numbers, its alpha kept from 0 to 1.
+/// `color`'s linear numbers, its alpha kept from 0 to 1; 0 where it is no number.
 pub(super) fn straight(color: Color) -> [f32; 4] {
     let [r, g, b, alpha] = color.to_linear();
+    let alpha = if alpha.is_nan() { 0.0 } else { alpha };
     [r, g, b, alpha.clamp(0.0, 1.0)]
 }
 
-/// The largest finite number of a target of floats, of 16 bits each.
-const MOST_IN_FLOATS: f32 = 65_504.0;
+/// The brightest linear number that a target of floats of 16 bits is given: encoded, about 63 900,
+/// within the 65 504 that such a float holds. `canvas.wgsl` holds images to the same.
+const MOST_IN_FLOATS: f32 = 3.0e11;
 
 /// `color`, straight and linear, as the shader lays it over the target: encoded as sRGB, then
 /// multiplied by its alpha. That is the one way that the canvas mixes colors, as design tools and
@@ -62,7 +64,11 @@ mod tests {
         assert!(red == 0.0 && (green - 1.0).abs() < 1e-6 && blue == 0.0);
         let [red, green, blue, _] = encoded(beyond, false);
         assert!(red < -0.999 && green > 1.8 && blue == 0.0);
-        let [endless, ..] = encoded([f32::INFINITY, 0.0, 0.0, 1.0], false);
-        assert!(endless.is_finite() && endless > 100.0, "{endless}");
+        let [endless, bright, ..] = encoded([f32::INFINITY, 1e6, 0.0, 1.0], false);
+        assert!(endless > 60_000.0 && endless < 65_504.0, "{endless}");
+        assert_eq!(bright, Color::linear(1e6, 0.0, 0.0).to_srgb()[0]);
+        for (given, held) in [(f32::NAN, 0.0), (-1.0, 0.0), (2.0, 1.0)] {
+            assert_eq!(straight(Color::WHITE.with_alpha(given))[3], held);
+        }
     }
 }

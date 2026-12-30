@@ -290,30 +290,30 @@ float4 fs_main(FragmentInput_fs_main fragmentinput_fs_main) : SV_Target0
         case 2u: {
             float4 texel = image.SampleLevel(image_sampler, in_.uv, 0.0);
             const float4 _e236 = field(index_4, COLOR);
-            color = (_e236 * texel.x);
+            color = (_e236 * max(min(texel.x, 1.0), 0.0));
             break;
         }
         default: {
             float4 texel_1 = image.SampleLevel(image_sampler, in_.uv, 0.0);
-            rgb = texel_1.xyz;
-            float _e248 = frame.bounded;
-            if ((_e248 > 0.0)) {
-                float3 _e251 = rgb;
-                const float3 _e257 = linear_to_srgb(clamp(_e251, (0.0).xxx, (1.0).xxx));
-                rgb = _e257;
-            } else {
-                float3 _e258 = rgb;
-                const float3 _e259 = linear_to_srgb(_e258);
-                float3 _e262 = rgb;
-                rgb = ((_e262 == (1.0).xxx) ? (1.0).xxx : _e259);
+            float _e250 = frame.bounded;
+            bool bounded = (_e250 > 0.0);
+            float least = (bounded ? 0.0 : -300000000000.0);
+            float most = (bounded ? 1.0 : 300000000000.0);
+            float3 linear_1 = max(min(texel_1.xyz, (most).xxx), (least).xxx);
+            const float3 _e264 = linear_to_srgb(linear_1);
+            rgb = _e264;
+            if (!(bounded)) {
+                float3 _e267 = rgb;
+                rgb = ((linear_1 == (1.0).xxx) ? (1.0).xxx : _e267);
             }
-            float3 _e267 = rgb;
-            const float4 _e273 = field(index_4, COLOR);
-            color = (float4((_e267 * texel_1.w), texel_1.w) * _e273.w);
+            float alpha = max(min(texel_1.w, 1.0), 0.0);
+            float3 _e279 = rgb;
+            const float4 _e283 = field(index_4, COLOR);
+            color = (float4((_e279 * alpha), alpha) * _e283.w);
             break;
         }
     }
-    float4 _e276 = color;
-    float _e277 = clipped;
-    return (_e276 * _e277);
+    float4 _e286 = color;
+    float _e287 = clipped;
+    return (_e286 * _e287);
 }

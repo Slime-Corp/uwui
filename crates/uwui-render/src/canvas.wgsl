@@ -241,18 +241,24 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         case COVERAGE: {
             // Level 0, the image's own pixels, as an interface draws them.
             let texel = textureSampleLevel(image, image_sampler, in.uv, 0.0);
-            color = field(index, COLOR) * texel.r;
+            color = field(index, COLOR) * max(min(texel.r, 1.0), 0.0);
         }
         default: {
             let texel = textureSampleLevel(image, image_sampler, in.uv, 0.0);
-            var rgb = texel.rgb;
-            if frame.bounded > 0.0 {
-                rgb = linear_to_srgb(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
-            } else {
+            // Kept to what the target holds: numbers from 0 to 1, or what floats of 16 bits hold
+            // once encoded, as `encoding.rs` says. An infinite texel is no number once filtered:
+            // `min` first shows it as the brightest.
+            let bounded = frame.bounded > 0.0;
+            let least = select(-3.0e11, 0.0, bounded);
+            let most = select(3.0e11, 1.0, bounded);
+            let linear = max(min(texel.rgb, vec3<f32>(most)), vec3<f32>(least));
+            var rgb = linear_to_srgb(linear);
+            if !bounded {
                 // SDR white is 1 to the bit there, as `canvas.rs` encodes it.
-                rgb = select(linear_to_srgb(rgb), vec3<f32>(1.0), rgb == vec3<f32>(1.0));
+                rgb = select(rgb, vec3<f32>(1.0), linear == vec3<f32>(1.0));
             }
-            color = vec4<f32>(rgb * texel.a, texel.a) * field(index, COLOR).a;
+            let alpha = max(min(texel.a, 1.0), 0.0);
+            color = vec4<f32>(rgb * alpha, alpha) * field(index, COLOR).a;
         }
     }
     return color * clipped;
