@@ -161,6 +161,10 @@ pub(crate) trait Turn {
         )
     )]
     fn point(&mut self, window: WindowId, at: [f32; 2]) -> PointKind;
+
+    /// [`Handler::watched`].
+    #[cfg(target_os = "linux")]
+    fn watched(&self) -> Option<crate::Watched<'_>>;
 }
 
 /// A handler, and the windows that it was told opened and not yet closing.
@@ -212,6 +216,11 @@ impl<H: Handler> Turn for Host<H> {
         } else {
             PointKind::Interface
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn watched(&self) -> Option<crate::Watched<'_>> {
+        self.handler.watched()
     }
 }
 

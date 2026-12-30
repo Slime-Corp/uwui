@@ -435,7 +435,14 @@ pub struct Happened {
     /// the keys. Told on Windows alone, where a field that takes text has a turn for each key; for a
     /// twentieth of a second at most, after which an image is due.
     pub more: bool,
+    /// The socket that the host watches is ready ([`Handler::watched`]).
+    #[cfg(target_os = "linux")]
+    pub watched: bool,
 }
+
+/// A socket that the host has the layer watch: for reading always, for writing too where it says so.
+#[cfg(target_os = "linux")]
+pub type Watched<'a> = (std::os::fd::BorrowedFd<'a>, bool);
 
 /// A read of the clipboard that the host asked ([`Layer::read_clipboard`]), which its answer
 /// names ([`Happened::clipboard`]).
@@ -465,6 +472,20 @@ pub struct WindowHappened {
     /// Whether screen readers asked something of the window, which the host takes from its bridge
     /// ([`Opening::readers`]). Each ask wakes the loop. Never on macOS yet.
     pub readers_asked: bool,
+}
+
+#[cfg(target_os = "linux")]
+impl WindowHappened {
+    /// Whether anything came.
+    fn is_any(&self) -> bool {
+        self.configured.is_some()
+            || self.drawn.is_some()
+            || self.close_asked
+            || self.signal.is_some()
+            || !self.presentations.is_empty()
+            || self.exposed
+            || self.readers_asked
+    }
 }
 
 /// What the layer does after a turn.
@@ -551,6 +572,14 @@ pub trait Handler {
     fn point(&mut self, window: WindowId, at: [f32; 2]) -> PointKind {
         let _ = (window, at);
         PointKind::Interface
+    }
+
+    /// The socket that the layer watches beside the platform's own while it waits, asked before
+    /// each wait: once it is ready, the loop turns ([`Happened::watched`]), and the host reads it
+    /// then, or the next wait ends at once. The default: none.
+    #[cfg(target_os = "linux")]
+    fn watched(&self) -> Option<Watched<'_>> {
+        None
     }
 }
 
