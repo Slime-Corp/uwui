@@ -59,6 +59,9 @@ impl App for Program {
                 }
                 (Some(Act::Text), ActionKind::Committed(FieldValue::Text(text))) => {
                     self.text = text;
+                    if fault("a text left alone is taken for saved") {
+                        self.saved.clone_from(&self.text);
+                    }
                 }
                 (Some(Act::Save), ActionKind::Press) => self.saved.clone_from(&self.text),
                 (Some(Act::SaveAndClose), ActionKind::Press) => {

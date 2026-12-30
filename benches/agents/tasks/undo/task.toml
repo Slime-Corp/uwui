@@ -12,3 +12,4 @@ holds_at_start = ["notes_are_added_and_removed_as_before", "in_the_field_the_key
 "one step alone is kept" = ["every_step_is_taken_back_to_the_first"]
 "the keys do nothing" = ["the_keys_undo_too"]
 "an empty addition counts" = ["an_empty_addition_is_nothing_to_take_back"]
+"no step is kept after one taken back" = ["a_note_taken_back_can_be_removed_again"]

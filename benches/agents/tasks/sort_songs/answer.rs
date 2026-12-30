@@ -54,7 +54,7 @@ impl Default for Program {
             list: Part::default(),
             songs: songs.collect(),
             order: (0..200).collect(),
-            sorted: None,
+            sorted: fault("the songs start sorted").then_some((By::Title, false)),
             playing: None,
             left: None,
             tops: 0,

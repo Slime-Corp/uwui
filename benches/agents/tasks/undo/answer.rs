@@ -26,6 +26,8 @@ pub struct Program {
     before: Vec<Vec<(u64, String)>>,
     next: u64,
     typed: String,
+    /// Whether a step was taken back.
+    undone: bool,
 }
 
 impl Default for Program {
@@ -37,6 +39,7 @@ impl Default for Program {
             before: Vec::new(),
             next: texts.len() as u64,
             typed: String::new(),
+            undone: false,
         }
     }
 }
@@ -92,6 +95,9 @@ impl App for Program {
 impl Program {
     /// Keeps the notes, before a step changes them.
     fn keep(&mut self) {
+        if self.undone && fault("no step is kept after one taken back") {
+            return;
+        }
         if fault("one step alone is kept") {
             self.before.clear();
         }
@@ -106,6 +112,7 @@ impl Program {
             before.sort_by_key(|note| !self.notes.contains(note));
         }
         self.notes = before;
+        self.undone = true;
     }
 
     fn build(&mut self, ui: &mut Ui) {

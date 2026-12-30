@@ -62,7 +62,11 @@ def accept(listener, serve):
 
 
 class Relay:
-    """Lets a sandbox reach the hosts `allowed`, port 443, and no other, by HTTP's `CONNECT`."""
+    """Lets a sandbox reach the hosts `allowed`, port 443, and no other, by HTTP's `CONNECT`.
+
+    It reads the name there, not in what follows, which is encrypted: a site served from the same address as an
+    allowed one could be reached by a program that lies.
+    """
 
     def __init__(self, path, allowed):
         self.allowed = allowed

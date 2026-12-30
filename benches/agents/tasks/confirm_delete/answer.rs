@@ -51,7 +51,13 @@ impl App for Program {
                 .as_ref()
                 .and_then(|(_, part)| part.act(action.element));
             match (self.part.act(action.element).or(answer), action.kind) {
-                (Some(Act::Ask(file)), ActionKind::Press) => self.ask(ui, file),
+                (Some(Act::Ask(file)), ActionKind::Press) => {
+                    if fault("the file goes as it is asked about") {
+                        self.files.retain(|each| *each != file);
+                        self.part.changed();
+                    }
+                    self.ask(ui, file);
+                }
                 (Some(Act::Cancel), ActionKind::Press) => self.close(ui),
                 (_, ActionKind::Intent(Intent::Cancel)) if !fault("Escape does nothing") => {
                     self.close(ui);

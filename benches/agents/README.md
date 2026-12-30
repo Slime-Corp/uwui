@@ -30,11 +30,11 @@ Each is a directory of [`tasks`](tasks):
 - `hidden.rs`: the tests, which find an element by its role and its name and use it as a person does. They name no function of
   uwui but those of a program's tests, so that a change of its API does not change them;
 - `answer.rs`: a program that passes them, and that makes, asked by its name, each mistake that the tests are there to see;
-- `task.toml`: the tests that each mistake fails, and those that hold on what the agent starts from.
+- `task.toml`: the tests that each mistake fails, those that hold on what the agent starts from, and those of the first screen.
 
 `check` runs the tests on the answer, on each of its mistakes and on the start. It refuses a mistake that no test sees,
-and a hidden test that nothing fails, which would judge nothing. A screen and a widget start from an empty window, where any
-test fails: each of theirs is failed by a mistake too, but those of what shows at first, which `task.toml` names.
+and a hidden test that nothing fails, which would judge nothing. That it fails where what is asked is not there yet proves
+nothing either, since any test does: each is failed by a mistake, but those of what shows at first, which `task.toml` names.
 
 The tests see what a person reads and does through roles, names and texts: not how it looks, nor a drag.
 
@@ -43,8 +43,9 @@ The tests see what a person reads and does through roles, names and texts: not h
 An agent works in a sandbox ([`scripts/agent_sandbox.py`](../../scripts/agent_sandbox.py)): its project, uwui's source as its
 crates ship it, the development shell's tools and the crates that the project builds from. It sees neither the hidden
 tests, nor this repository, nor the machine's files. It reaches its model's service and no other host, but the one that
-OpenCode reads the list of models from as it starts. Its own tools for the web, and those of the person's account, are turned
-off. The report of the runs names the hosts that were asked for besides. It has 30 minutes and 12 GB of memory.
+OpenCode reads the list of models from as it starts. Its own tools for the web, those of the person's account, and the one that
+starts other agents, whose tokens would not all be told, are turned off. The report of the runs names the hosts that were asked
+for besides. It has 30 minutes and 12 GB of memory.
 
 It signs in as the person who starts the bench, by a copy of what the agent's own program keeps, less what
 renews it. The copy lies in memory for the time of the run, where the agent can read it, as it can on any machine.
@@ -54,8 +55,9 @@ sandbox without a network. A run succeeds where all of them pass. Its figures sa
 took, and the traps that it met: what the compiler and uwui's own errors told it. The transcripts stay with the figures, in
 `<directory>`, out of the repository.
 
-A run cut at 30 minutes counts as it stands, and is told apart. One whose model's service refused it, or fell silent for its last
-ten minutes, counts for nothing and stops the bench: the same command, given again, goes on.
+A run cut at 30 minutes counts as it stands, and is told apart. One whose model's service refused it, no longer
+answered at the end, or fell silent for the last ten minutes, counts for nothing and stops the bench: the same command, given
+again, goes on, as long as no commit changed uwui or the bench meanwhile.
 
 ## When it runs
 

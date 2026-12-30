@@ -42,8 +42,9 @@ def verdicts(output):
 
 
 # The agents. Each has `hosts`, those of each `provider` of a model; `home(directory, model)`, which writes there
-# what it signs in with; `command(...)`; `spent(events)`, what its transcript says that the run took; and
-# `printed(event)`, what the commands that an event tells of printed.
+# what it signs in with; `command(...)`; `spent(events)`, what its transcript says that the run took;
+# `printed(event)`, what the commands that an event tells of printed; and `cut_off(event)`, whether it tells of a
+# service that does not answer. None may start other agents, whose tokens OpenCode does not tell.
 #
 # A run signs in as the person who starts it, by a copy of what the agent's own program keeps, in a directory in
 # memory, deleted after. The copy is without what renews it: a run that renewed it would sign the person out.
@@ -91,7 +92,7 @@ class Claude:
     def command(program, model, effort, prompt):
         options = ["--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"]
         options += ["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
-        options += ["--disallowedTools", "WebSearch,WebFetch", "--model", model]
+        options += ["--disallowedTools", "WebSearch,WebFetch,Agent", "--model", model]
         return [program, "-p", *options, *(["--effort", effort] if effort else [])], prompt
 
     @staticmethod
@@ -113,6 +114,10 @@ class Claude:
         if event.get("type") == "user":
             content = event["message"]["content"]
             yield from (each.get("content") for each in content if isinstance(each, dict))
+
+    @staticmethod
+    def cut_off(event):
+        return event.get("subtype") == "api_retry"
 
 
 class Codex:
@@ -136,7 +141,8 @@ class Codex:
         options = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--ephemeral"]
         options += ["--ignore-user-config", "--web-search", "disabled", "--model", model]
         # What the person connected to their account, and what reaches out of the sandbox.
-        for feature in ("apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use"):
+        reaching = ("apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use")
+        for feature in (*reaching, "multi_agent"):
             options += ["--disable", feature]
         return [program, "exec", *options, *(["--effort", effort] if effort else []), "-"], prompt
 
@@ -158,18 +164,22 @@ class Codex:
         if event.get("type") == "item.completed":
             yield event["item"].get("aggregated_output")
 
+    @staticmethod
+    def cut_off(event):
+        return event.get("type") == "error" and str(event.get("message")).startswith("Reconnecting")
+
 
 class OpenCode:
     program = "opencode"
     # The service, and the list of models that it reads as it starts.
-    hosts = {"opencode": {"opencode.ai", "models.dev"}, "deepseek": {"api.deepseek.com", "models.dev"}}
+    hosts = {"opencode": {"opencode.ai", "models.opencode.ai"}, "deepseek": {"api.deepseek.com", "models.opencode.ai"}}
 
     @staticmethod
     def provider(model):
         """The provider alone that `model` needs: `opencode-go/…` is a plan of OpenCode's."""
         return "opencode" if model.startswith("opencode") else model.partition("/")[0]
 
-    environment = {"OPENCODE_CONFIG_CONTENT": '{"permission": {"webfetch": "deny", "websearch": "deny"}}'}
+    environment = {"OPENCODE_CONFIG_CONTENT": '{"permission": {"webfetch": "deny", "websearch": "deny", "subagent": "deny"}}'}
 
     @staticmethod
     def home(directory, model):
@@ -214,6 +224,10 @@ class OpenCode:
         if event.get("type") == "tool_use":
             yield event["part"]["state"].get("output")
 
+    @staticmethod
+    def cut_off(event):
+        return event.get("type") == "retry"
+
 
 AGENTS = {"claude": Claude, "codex": Codex, "opencode": OpenCode}
 
@@ -251,19 +265,40 @@ def mistakes(kind, events):
     return list(dict.fromkeys(told))
 
 
-# The directories that hold a sign-in, in memory, each named after the process that made it.
+def lost_its_service(kind, events, silent):
+    """Whether a run cut at the limit had lost its model's service, after `silent` seconds without a word."""
+    return silent > SILENT_SECONDS or bool(events and kind.cut_off(events[-1]))
+
+
+# The directories of a run, each named after the process that made it.
+
+
+def cleared(path):
+    """Deletes what an agent put at `path`, whatever it is; a link goes, not what it names."""
+    if path.is_dir() and not path.is_symlink():
+
+        def opened(delete, inside, _):
+            # In a directory that the agent closed to writing.
+            for each in (Path(inside).parent, Path(inside)):
+                if not each.is_symlink():
+                    each.chmod(0o700)
+            delete(inside)
+
+        shutil.rmtree(path, onexc=opened)
+    else:
+        path.unlink(missing_ok=True)
 
 
 class Homes:
     PREFIX = "uwui-agent-bench-"
 
-    def __init__(self):
-        self.root = Path(os.environ["XDG_RUNTIME_DIR"])
+    def __init__(self, root):
+        self.root = root
         self.open = set()
         # A bench killed left its own.
         for left in self.root.glob(f"{self.PREFIX}*"):
             if not Path(f"/proc/{left.name.removeprefix(self.PREFIX).partition('-')[0]}").exists():
-                shutil.rmtree(left)
+                cleared(left)
 
     @contextlib.contextmanager
     def one(self):
@@ -272,14 +307,8 @@ class Homes:
         try:
             yield home
         finally:
-            shutil.rmtree(home, ignore_errors=True)
+            cleared(home)
             self.open.discard(home)
-
-    def stop(self, number, _):
-        """On a signal: nothing is left of the sign-ins, and the sandboxes end with this process."""
-        for home in list(self.open):
-            shutil.rmtree(home, ignore_errors=True)
-        os._exit(128 + number)
 
 
 # A run.
@@ -288,16 +317,20 @@ class Homes:
 class Bench:
     """What the runs share: uwui's source, the crates, and a project already built once."""
 
-    def __init__(self, root, tasks, project, work, agents):
-        self.root, self.tasks, self.project, self.work = root, tasks, project, work
+    def __init__(self, root, work, agents):
+        self.root, self.work = root, work
+        # As the commit has them, out of what a sandbox sees: an edit made meanwhile judges no run.
+        self.tasks, self.project = work / "bench/benches/agents/tasks", work / "bench/benches/agents/project"
         missing = [name for name in ("bwrap", "systemd-run", "nix-store") if not shutil.which(name)]
         if missing:
             raise Refused(f"no {', '.join(missing)}: run it in the development shell, on Linux")
-        # What a run is judged by comes from the files, and uwui from the commit: the two are to be one.
-        if self.git("status", "--porcelain", "crates", "benches/agents", "Cargo.toml", "Cargo.lock"):
+        judged = ("crates", "benches/agents", "Cargo.toml", "Cargo.lock")
+        if self.git("status", "--porcelain", *judged):
             raise Refused("commit the changes of uwui and of the bench first: the figures name a commit")
-        self.commit = self.git("rev-parse", "--short=10", "HEAD").strip()
-        self.homes = Homes()
+        # The last that changed them: a commit of anything else lets a bench go on.
+        self.commit = self.git("log", "-1", "--format=%H", "--", *judged).strip()[:10]
+        # In memory: what signs in is never on the disk.
+        self.homes = Homes(Path(os.environ["XDG_RUNTIME_DIR"]))
         stamp = work / "commit"
 
         def ready():
@@ -327,20 +360,33 @@ class Bench:
                     raise Refused("the project that the runs start from does not build")
             stamp.write_text(self.commit)
             fcntl.flock(self.lock, fcntl.LOCK_SH)
+            # The lock is let go for an instant as it becomes a shared one.
+            if not ready():
+                raise Refused("another bench began meanwhile, on another commit: wait for it")
+        self.projects = Homes(work)
+
+    def stop(self, number, _):
+        """On a signal: nothing is left of the runs, their sign-ins first; the sandboxes end with this process."""
+        for directory in [*self.homes.open, *self.projects.open]:
+            shutil.rmtree(directory, ignore_errors=True)
+        os._exit(128 + number)
 
     def git(self, *arguments):
         return subprocess.run(["git", *arguments], cwd=self.root, check=True, capture_output=True, text=True).stdout
 
-    def lay(self):
-        """Writes uwui's source, as its crates ship it, and the project, both at the commit."""
-        uwui, base = self.work / "uwui", self.work / "base"
-        uwui.mkdir(parents=True)
-        archive = subprocess.Popen(
-            ["git", "archive", self.commit, "crates", "Cargo.toml", "Cargo.lock"], cwd=self.root, stdout=subprocess.PIPE
-        )
-        subprocess.run(["tar", "--extract", "--directory", uwui], stdin=archive.stdout, check=True)
+    def extracted(self, into, *paths):
+        """Writes `paths` in `into`, as the commit has them."""
+        into.mkdir(parents=True)
+        archive = subprocess.Popen(["git", "archive", self.commit, *paths], cwd=self.root, stdout=subprocess.PIPE)
+        subprocess.run(["tar", "--extract", "--directory", into], stdin=archive.stdout, check=True)
         if archive.wait():
             raise Refused("git gives no archive of the commit")
+
+    def lay(self):
+        """Writes the bench, uwui's source, as its crates ship it, and the project, all at the commit."""
+        uwui, base = self.work / "uwui", self.work / "base"
+        self.extracted(self.work / "bench", "benches/agents")
+        self.extracted(uwui, "crates", "Cargo.toml", "Cargo.lock")
         manifest = (uwui / "Cargo.toml").read_text()
         # The bench, and its hidden tests, are not to be heard of.
         manifest, changed = re.subn(r"^members = \[.*?\]", 'members = ["crates/*"]', manifest, flags=re.M | re.S)
@@ -379,13 +425,12 @@ class Bench:
 
     def judged(self, project, name, home):
         """The verdict of each hidden test of the task `name` on what `project` holds, and whether it builds."""
+        if (project / "src").is_symlink() or not (project / "src").is_dir():
+            cleared(project / "src")
+            (project / "src").mkdir()
         for given in GIVEN:
-            # Whatever the agent put there.
             there = project / given
-            if there.is_dir() and not there.is_symlink():
-                shutil.rmtree(there)
-            else:
-                there.unlink(missing_ok=True)
+            cleared(there)
             source = self.work / "base" / given
             # Dated now: cargo builds again what is newer than its last build, not what is other.
             if source.is_dir():
@@ -393,7 +438,7 @@ class Bench:
             else:
                 shutil.copyfile(source, there)
         # The agent's own tests judge nothing, and one of theirs may bear the name of the hidden ones.
-        shutil.rmtree(project / "tests", ignore_errors=True)
+        cleared(project / "tests")
         hidden = project / "tests/hidden"
         hidden.mkdir(parents=True)
         shutil.copyfile(self.project / "tests/hidden.rs", hidden / "main.rs")
@@ -424,21 +469,20 @@ class Bench:
         prompt = (self.project / "brief.md").read_text() + "\n" + (self.tasks / name / "brief.md").read_text()
         command, given = kind.command(program, model, effort, prompt)
         with (
-            tempfile.TemporaryDirectory(dir=self.work) as directory,
-            # In memory: what signs in is never on the disk.
+            self.projects.one() as directory,
             self.homes.one() as home,
-            tempfile.TemporaryDirectory() as clean,
+            self.homes.one() as clean,
         ):
-            project = Path(directory) / "program"
+            project = directory / "program"
             self.copied(project, name)
             kind.home(home, model)
-            relay = Relay(Path(clean) / "relay.sock", kind.hosts[kind.provider(model)])
+            relay = Relay(clean / "relay.sock", kind.hosts[kind.provider(model)])
             late, code = False, None
             start = time.monotonic()
             try:
                 with transcript.open("w") as output, transcript.with_suffix(".stderr").open("w") as errors:
                     code = self.sandbox.run(
-                        command, project, home, relay=Path(clean) / "relay.sock", extra=kind.environment,
+                        command, project, home, relay=clean / "relay.sock", extra=kind.environment,
                         timeout=AGENT_SECONDS, input=given, text=True, stdout=output, stderr=errors,
                         **({} if given else {"stdin": subprocess.DEVNULL}),
                     ).returncode
@@ -450,13 +494,14 @@ class Bench:
             events = read_events(transcript.read_text())
             spent = kind.spent(events)
             silent = time.time() - transcript.stat().st_mtime
-            if late and silent > SILENT_SECONDS:
-                raise Refused(f"{agent} said nothing for its last {silent / 60:.0f} minutes on {name}: {transcript}")
+            if late and lost_its_service(kind, events, silent):
+                raise Refused(f"{agent} was cut at the limit without its model's service on {name}: {transcript}")
             if not late and (code or not spent):
                 raise Refused(f"{agent} did not run to its end on {name} (code {code}): {transcript}")
             written = transcript.with_suffix(".rs")
             with contextlib.suppress(OSError):
-                shutil.copyfile(project / "src/program.rs", written)
+                # A link stays one: what it names is not the agent's.
+                shutil.copyfile(project / "src/program.rs", written, follow_symlinks=False)
             tests, builds = self.judged(project, name, clean)
         return {
             "task": name, "agent": agent, "model": model, "effort": effort, "commit": self.commit,
@@ -476,8 +521,16 @@ def run_all(bench, agent, model, effort, tasks, runs, jobs, out):
     if others:
         raise Refused(f"{out} holds the figures of {', '.join(sorted(others))}, not of {bench.commit}: give another directory")
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(number, bench.homes.stop)
+        # One ignored already stays so: `nohup` has the bench outlive its terminal.
+        if signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, bench.stop)
     label = re.sub(r"[^A-Za-z0-9.]+", "-", f"{model}-{effort}" if effort else model)
+    # Held until the end: the same command given twice would write the same transcripts.
+    alone = (out / f"{label}.lock").open("w")
+    try:
+        fcntl.flock(alone, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise Refused(f"another bench gives {label} its tasks in {out}") from None
     stopped = threading.Event()
     failures = []
 

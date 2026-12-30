@@ -73,6 +73,13 @@ impl App for Program {
                 (Some(Act::Search), ActionKind::Changed(FieldValue::Text(text))) => {
                     self.search = text;
                 }
+                (Some(Act::Name), ActionKind::Changed(FieldValue::Text(name)))
+                    if fault("the name counts at each key") =>
+                {
+                    if let Some(contact) = self.edited() {
+                        contact.name = name;
+                    }
+                }
                 (Some(Act::Name), ActionKind::Committed(FieldValue::Text(name))) => {
                     let name = name.trim();
                     if name.is_empty() {

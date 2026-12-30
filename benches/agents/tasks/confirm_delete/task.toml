@@ -10,3 +10,11 @@ holds_at_start = ["the_files_are_listed_as_before"]
 ]
 "Delete comes first" = ["cancel_has_the_focus"]
 "the dialog stays once answered" = ["delete_deletes_the_file_asked_about", "it_asks_each_time"]
+"the file goes as it is asked about" = [
+    "cancel_deletes_nothing",
+    "cancel_has_the_focus",
+    "escape_does_as_cancel",
+    "it_asks_each_time",
+    "nothing_behind_the_dialog_can_be_pressed",
+    "nothing_is_deleted_before_the_answer",
+]

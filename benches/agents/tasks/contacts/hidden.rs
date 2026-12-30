@@ -92,6 +92,8 @@ fn a_change_goes_to_the_contact_it_was_typed_for() {
 fn each_field_counts_left_or_entered() {
     let mut app = chosen("Person 3");
     app.find(Role::TextInput, "Name").write("Ada");
+    // Not yet.
+    app.find(Role::Button, "Person 3");
     app.find(Role::Button, "Person 5").press();
     app.find(Role::TextInput, "Telephone").write("12");
     app.press_keys("Enter");

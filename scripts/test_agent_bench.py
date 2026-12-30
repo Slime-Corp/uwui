@@ -9,7 +9,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
-from agent_runs import Claude, Codex, OpenCode, mistakes, read_events, verdicts  # noqa: E402
+from agent_runs import SILENT_SECONDS, Claude, Codex, Homes, OpenCode, cleared, lost_its_service, mistakes, read_events, verdicts  # noqa: E402
 from agent_sandbox import Relay, index_file  # noqa: E402
 
 
@@ -24,17 +24,17 @@ class Judging(unittest.TestCase):
     TASK = {"kind": "feature", "holds_at_start": ["kept"], "faults": {"a mistake": ["new"]}}
     SOURCE = 'if fault("a mistake") {}'
 
-    def wrong(self, task=None, source=SOURCE, good=None, faulty=None, empty=None, starts=True):
+    def wrong(self, task=None, source=SOURCE, good=None, faulty=None, start=None, empty=None):
         def run(environment):
             if "AGENT_BENCH_FAULT" in environment:
                 return faulty or {"kept": True, "new": False}
             if environment.get("AGENT_BENCH_PROGRAM") == "start":
-                return {"kept": starts, "new": False}
+                return start or {"kept": True, "new": False}
             if environment.get("AGENT_BENCH_PROGRAM") == "empty":
                 return empty or {"kept": False, "new": False}
             return good or {"kept": True, "new": True}
 
-        return load().wrong_with("task", task or self.TASK, source, "", starts, run)
+        return load().wrong_with("task", task or self.TASK, source, "", run)
 
     def test_tests_that_see_what_they_are_there_for(self):
         self.assertEqual(self.wrong(), [])
@@ -43,10 +43,14 @@ class Judging(unittest.TestCase):
         # `kept` holds on the start, no mistake breaks it, and it passes on a program that does nothing.
         self.assertEqual(self.wrong(empty={"kept": True, "new": False}), ["task: nothing here fails kept"])
 
-    def test_an_empty_window_proves_no_test_but_of_the_first_screen(self):
-        task = {"kind": "screen", "faults": self.TASK["faults"]}
-        self.assertEqual(self.wrong(task, starts=False), ["task: nothing here fails kept"])
-        self.assertEqual(self.wrong(task | {"first_screen": ["kept"]}, starts=False), [])
+    def test_what_is_not_there_yet_proves_no_test(self):
+        # `kept` fails on what the agent starts from, and no mistake breaks it.
+        neither = {"kept": False, "new": False}
+        for kind in ("screen", "widget", "feature"):
+            task = {"kind": kind, "faults": self.TASK["faults"]}
+            self.assertEqual(self.wrong(task, start=neither), ["task: nothing here fails kept"])
+            self.assertEqual(self.wrong(task | {"first_screen": ["kept"]}, start=neither), [])
+        self.assertEqual(self.wrong({"kind": "bug", "faults": self.TASK["faults"]}, start=neither), [])
 
     def test_an_answer_that_fails_is_told(self):
         self.assertIn("task: its answer fails new", self.wrong(good={"kept": True, "new": False}))
@@ -89,6 +93,40 @@ class Transcripts(unittest.TestCase):
         done = {"type": "item.completed", "item": {"type": "command_execution", "aggregated_output": output}}
         self.assertEqual(mistakes(Codex, [done, {"type": "item.completed", "item": {"text": output}}]), met)
         self.assertEqual(mistakes(OpenCode, [{"type": "tool_use", "part": {"state": {"output": output, "input": {}}}}]), met)
+
+
+    def test_a_run_that_ends_without_its_service_is_told_from_a_long_one(self):
+        lost = {
+            Claude: {"type": "system", "subtype": "api_retry", "attempt": 3},
+            Codex: {"type": "error", "message": "Reconnecting... waiting for network (Connection failed)"},
+            OpenCode: {"type": "retry", "attempt": 2},
+        }
+        for agent, event in lost.items():
+            self.assertTrue(lost_its_service(agent, [{"type": "other"}, event], silent=5))
+            self.assertFalse(lost_its_service(agent, [event, {"type": "other"}], silent=5))
+            self.assertTrue(lost_its_service(agent, [{"type": "other"}], silent=SILENT_SECONDS + 1))
+            self.assertFalse(lost_its_service(agent, [], silent=5))
+
+
+class Directories(unittest.TestCase):
+    def test_what_an_agent_closed_or_linked_is_cleared(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "kept").mkdir()
+            (root / "kept/file").write_text("the person's")
+            homes = Homes(root)
+            with homes.one() as home:
+                (home / "closed/deep").mkdir(parents=True)
+                (home / "closed/deep/file").touch()
+                (home / "link").symlink_to(root / "kept")
+                (home / "closed/deep").chmod(0o500)
+                (home / "closed").chmod(0o500)
+            self.assertFalse(home.exists())
+            (root / "link").symlink_to(root / "kept")
+            cleared(root / "link")
+            cleared(root / "nothing")
+            self.assertEqual([each.name for each in root.iterdir()], ["kept"])
+            self.assertTrue((root / "kept/file").exists())
 
 
 class Sandboxes(unittest.TestCase):

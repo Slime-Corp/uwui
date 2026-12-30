@@ -65,11 +65,10 @@ def judge(binary, name, environment):
     return verdicts(done.stdout)
 
 
-def wrong_with(name, task, source, shared, starts, run):
+def wrong_with(name, task, source, shared, run):
     """What is wrong with the task `name`, of the table `task`, the answer `source` and what the answers `shared`.
 
-    `starts` says whether its agent starts from a program, rather than from an empty window; `run` gives the
-    verdicts of its hidden tests in an environment.
+    `run` gives the verdicts of its hidden tests in an environment.
     """
     wrong = []
     good = run({})
@@ -81,7 +80,7 @@ def wrong_with(name, task, source, shared, starts, run):
     never = told.keys() - made - set(FAULT.findall(shared))
     wrong += [f"{name}: the answer never makes the mistake {fault!r}" for fault in sorted(never)]
     wrong += [f"{name}: task.toml does not say what {fault!r} fails" for fault in sorted(made - told.keys())]
-    # What shows at first, which no program but an empty window fails.
+    # What shows at first, which no mistake but its absence fails.
     seen = set(task.get("first_screen", []))
     runs = [({"AGENT_BENCH_FAULT": fault}, repr(fault), tests) for fault, tests in told.items()]
     runs.append(({"AGENT_BENCH_PROGRAM": "start"}, "what the agent starts from", None))
@@ -90,8 +89,9 @@ def wrong_with(name, task, source, shared, starts, run):
         if expected is None:
             # A feature's tests of what was there already, which its agent must keep, pass from the start.
             expected = good.keys() - set(task.get("holds_at_start", []))
-        # On an empty window, a test that no more than finds an element fails too: that proves nothing of it.
-        if starts or "AGENT_BENCH_FAULT" in environment:
+        # Where what is asked is not there at all, a test that no more than finds an element fails too: that
+        # proves nothing of it. The start of a bug is itself a mistake.
+        if task["kind"] == "bug" or "AGENT_BENCH_FAULT" in environment:
             seen |= failed
         if failed != set(expected) or not failed:
             wrong.append(f"{name}: {what} fails {sorted(failed)}, where task.toml says {sorted(expected)}")
@@ -130,8 +130,7 @@ def check(asked):
                 raise Refused(f"{name}: the harness tells {sorted(told)}, where hidden.rs has {sorted(there)}")
             return told
 
-        starts = (TASKS / name / "start.rs").exists()
-        return wrong_with(name, read(name), source, shared, starts, run)
+        return wrong_with(name, read(name), source, shared, run)
 
     tasks = names(asked)
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("CARGO_BUILD_JOBS", os.cpu_count()))) as pool:
@@ -191,7 +190,7 @@ def figures(runs, kinds):
         ])
     head = ["Model", "Tasks passed", *(f"{kind.capitalize()}s" for kind in KINDS), "Hidden tests passed"]
     head += ["Output, thousands", "Input", "Cached input", "Dollars", "Minutes", "Errors met", "Cut at the limit"]
-    parts = ["A figure of a run is the median of the runs. One cut at the limit of time tells no tokens.", table(head, whole)]
+    parts = ["A figure of a run is the median of the runs. One cut at the limit of time tells no tokens, but with OpenCode, which tells them as it goes.", table(head, whole)]
     tasks = sorted({run["task"] for run in runs}, key=lambda task: (KINDS.index(kinds[task]), task))
     rows = [[task, kinds[task], *(success([run for run in by_model[model] if run["task"] == task]) for model in models)] for task in tasks]
     parts.append(table(["Task", "Kind", *models], rows))
@@ -238,7 +237,7 @@ def main():
         return check(given.task)
     if given.command == "report":
         return report(given.directory)
-    bench = Bench(ROOT, TASKS, BENCH / "project", WORK, [given.agent])
+    bench = Bench(ROOT, WORK, [given.agent])
     run_all(bench, given.agent, given.model, given.effort, names(given.task), given.runs, given.jobs, given.out)
     return 0
 

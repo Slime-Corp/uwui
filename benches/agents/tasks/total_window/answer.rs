@@ -48,7 +48,12 @@ impl App for Program {
                         continue;
                     }
                     let window = WindowSettings::new("Total", "org.example.Program");
-                    let target = windows.open(window.size(320, 200));
+                    let size = if fault("the second window has the first one's size") {
+                        (900, 640)
+                    } else {
+                        (320, 200)
+                    };
+                    let target = windows.open(window.size(size.0, size.1));
                     let root = ui.add_root("total", RootSettings::on(target), |s| {
                         s.direction(FlexDirection::Column)
                     });
