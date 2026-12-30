@@ -1,6 +1,6 @@
 //! The fonts of an interface: more registered after its first frame, and which elements write a text.
 
-use super::{Element, Fonts, Kind, TEXT_CACHE_BUDGET, TextCache, Ui};
+use super::{Fonts, Kind, TEXT_CACHE_BUDGET, TextCache, Ui};
 
 impl Ui {
     /// The fonts that its texts are laid out with, which the program that draws its display list
@@ -55,8 +55,8 @@ impl Kind {
     }
 }
 
-/// Whether `after`, built over `before`, is styled again: its own style is another, or it writes a text
-/// where there was none, and is told of the fonts that it lacks.
-pub(super) fn styles_again(before: &Element, after: &Element) -> bool {
-    before.style != after.style || (before.kind.is_textless() && !after.kind.is_textless())
+/// Whether an element of the kind `before`, become `after`, writes a text where there was none: it is
+/// styled again, and told of the fonts that it lacks.
+pub(super) fn writes_from_now(before: &Kind, after: &Kind) -> bool {
+    before.is_textless() && !after.is_textless()
 }
