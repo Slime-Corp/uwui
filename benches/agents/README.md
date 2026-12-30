@@ -57,7 +57,7 @@ took, and the traps that it met: what the compiler and uwui's own errors told it
 
 A run cut at 30 minutes counts as it stands, and is told apart. One whose model's service refused it, no longer
 answered at the end, or fell silent for the last ten minutes, counts for nothing and stops the bench: the same command, given
-again, goes on, as long as no commit changed uwui or the bench meanwhile.
+again, goes on, as long as no commit changed uwui, the bench or the tools meanwhile.
 
 ## When it runs
 

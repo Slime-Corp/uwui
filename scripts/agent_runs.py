@@ -24,6 +24,11 @@ JUDGE_SECONDS = 10 * 60
 SILENT_SECONDS = 10 * 60
 # What an agent is told to leave as it is, given again before its program is judged.
 GIVEN = ("Cargo.toml", "Cargo.lock", "src/lib.rs", "src/main.rs", "src/look.rs", "look")
+# What the figures depend on, which the commit that they name last changed.
+DECIDES = (
+    "crates", "Cargo.toml", "Cargo.lock", "benches/agents", "scripts/agent_runs.py", "scripts/agent_sandbox.py",
+    "flake.nix", "flake.lock", "rust-toolchain.toml",
+)
 TEST = re.compile(r"^test (\S+) \.\.\. (ok|FAILED)$", re.MULTILINE)
 HIDDEN = re.compile(r"#\[test\]\s+fn (\w+)")
 # What the compiler, then uwui, tell of a mistake, at the start of a line: in what a command printed, not in a
@@ -277,12 +282,19 @@ def cleared(path):
     """Deletes what an agent put at `path`, whatever it is; a link goes, not what it names."""
     if path.is_dir() and not path.is_symlink():
 
-        def opened(delete, inside, _):
-            # In a directory that the agent closed to writing.
-            for each in (Path(inside).parent, Path(inside)):
+        def opened(delete, inside, why):
+            # The agent closed it, or the directory that holds it, to writing or to reading.
+            inside = Path(inside)
+            if not isinstance(why, PermissionError):
+                raise why
+            for each in (inside.parent, inside):
                 if not each.is_symlink():
                     each.chmod(0o700)
-            delete(inside)
+            if delete in (os.unlink, os.rmdir):
+                delete(inside)
+            else:
+                # It could not be read: all that it holds is there still.
+                cleared(inside)
 
         shutil.rmtree(path, onexc=opened)
     else:
@@ -324,11 +336,11 @@ class Bench:
         missing = [name for name in ("bwrap", "systemd-run", "nix-store") if not shutil.which(name)]
         if missing:
             raise Refused(f"no {', '.join(missing)}: run it in the development shell, on Linux")
-        judged = ("crates", "benches/agents", "Cargo.toml", "Cargo.lock")
-        if self.git("status", "--porcelain", *judged):
+        self.stopping = False
+        if self.git("status", "--porcelain", *DECIDES):
             raise Refused("commit the changes of uwui and of the bench first: the figures name a commit")
         # The last that changed them: a commit of anything else lets a bench go on.
-        self.commit = self.git("log", "-1", "--format=%H", "--", *judged).strip()[:10]
+        self.commit = self.git("log", "-1", "--format=%H", "--", *DECIDES).strip()[:10]
         # In memory: what signs in is never on the disk.
         self.homes = Homes(Path(os.environ["XDG_RUNTIME_DIR"]))
         stamp = work / "commit"
@@ -367,7 +379,10 @@ class Bench:
 
     def stop(self, number, _):
         """On a signal: nothing is left of the runs, their sign-ins first; the sandboxes end with this process."""
-        for directory in [*self.homes.open, *self.projects.open]:
+        # First: a run whose project goes as it is judged is not to be written down as one that does not build.
+        self.stopping = True
+        # The homes again at the end, for a run that was signing in.
+        for directory in [*self.homes.open, *self.projects.open, *self.homes.open]:
             shutil.rmtree(directory, ignore_errors=True)
         os._exit(128 + number)
 
@@ -425,9 +440,11 @@ class Bench:
 
     def judged(self, project, name, home):
         """The verdict of each hidden test of the task `name` on what `project` holds, and whether it builds."""
+        project.chmod(0o700)
         if (project / "src").is_symlink() or not (project / "src").is_dir():
             cleared(project / "src")
             (project / "src").mkdir()
+        (project / "src").chmod(0o700)
         for given in GIVEN:
             there = project / given
             cleared(there)
@@ -536,7 +553,7 @@ def run_all(bench, agent, model, effort, tasks, runs, jobs, out):
 
     def one(name, number):
         figures = out / f"{name}.{label}.{number}.json"
-        if stopped.is_set() or figures.exists():
+        if stopped.is_set() or bench.stopping or figures.exists():
             return
         try:
             done = bench.run(agent, model, effort, name, figures.with_suffix(".jsonl"))
@@ -545,13 +562,15 @@ def run_all(bench, agent, model, effort, tasks, runs, jobs, out):
             stopped.set()
             failures.append(str(why) if isinstance(why, Refused) else f"{name} {number}: {why!r}")
             return
+        if bench.stopping:
+            return
         written = figures.with_suffix(".new")
         written.write_text(json.dumps(done, indent=1, ensure_ascii=False) + "\n")
         written.replace(figures)
         passed = sum(done["tests"].values())
         print(f"{name} {number}: {passed} of {len(done['tests'])} hidden tests, {done['seconds']} s", flush=True)
 
-    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+    with alone, concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         each = [pool.submit(one, name, number) for number in range(1, runs + 1) for name in tasks]
         for future in each:
             future.result()

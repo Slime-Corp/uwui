@@ -6,10 +6,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
-from agent_runs import SILENT_SECONDS, Claude, Codex, Homes, OpenCode, cleared, lost_its_service, mistakes, read_events, verdicts  # noqa: E402
+from agent_runs import SILENT_SECONDS, Claude, Codex, Homes, OpenCode, cleared, lost_its_service, mistakes, read_events, run_all, verdicts  # noqa: E402
 from agent_sandbox import Relay, index_file  # noqa: E402
 
 
@@ -108,6 +109,25 @@ class Transcripts(unittest.TestCase):
             self.assertFalse(lost_its_service(agent, [], silent=5))
 
 
+class Stopping(unittest.TestCase):
+    def written(self, stopping):
+        """The figures written of a run during which the bench was stopped, or not."""
+        bench = mock.Mock(commit="c", stopping=False)
+
+        def run(*_):
+            bench.stopping = stopping
+            return {"tests": {"a": False}, "seconds": 1}
+
+        bench.run.side_effect = run
+        with tempfile.TemporaryDirectory() as out, mock.patch("signal.signal"), mock.patch("builtins.print"):
+            run_all(bench, "claude", "m", None, ["undo", "pager"], 1, 1, Path(out))
+            return len(list(Path(out).glob("*.json"))), bench.run.call_count
+
+    def test_a_run_judged_as_the_bench_stops_is_not_written_down(self):
+        self.assertEqual(self.written(stopping=False), (2, 2))
+        self.assertEqual(self.written(stopping=True), (0, 1))
+
+
 class Directories(unittest.TestCase):
     def test_what_an_agent_closed_or_linked_is_cleared(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -119,6 +139,10 @@ class Directories(unittest.TestCase):
                 (home / "closed/deep").mkdir(parents=True)
                 (home / "closed/deep/file").touch()
                 (home / "link").symlink_to(root / "kept")
+                (home / "unread/deep").mkdir(parents=True)
+                (home / "unread/deep/file").touch()
+                (home / "unread/deep").chmod(0)
+                (home / "unread").chmod(0)
                 (home / "closed/deep").chmod(0o500)
                 (home / "closed").chmod(0o500)
             self.assertFalse(home.exists())
