@@ -84,10 +84,12 @@ fn image_quad(image: &ImagePrimitive, id: ImageId, clip: Option<PixelRect>) -> I
 
 /// Whether an image of this description shows right as the canvas draws it, which takes what the
 /// GPU reads of its texture for light of sRGB's primaries, 1 being SDR white: a texture of an sRGB
-/// format, or of linear numbers.
+/// format, or of linear numbers, whichever display it was mastered on.
 fn shows_right(description: &ColorDescription) -> bool {
-    *description == ColorDescription::SRGB
-        || *description == ColorDescription::new(Primaries::SRGB, Transfer::Linear)
+    let luminances = description.luminances();
+    description.primaries() == Primaries::SRGB
+        && matches!(description.transfer(), Transfer::Srgb | Transfer::Linear)
+        && luminances.max() == luminances.reference_white()
 }
 
 /// Says once for the whole program that an image of `description` does not show right.

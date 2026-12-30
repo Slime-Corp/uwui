@@ -26,7 +26,7 @@ mod shared;
 use std::sync::Arc;
 
 use uwui::Rect;
-use uwui::color::{Color, ColorDescription, Primaries, Transfer};
+use uwui::color::{Color, ColorDescription, Luminances, Mastering, Primaries, Transfer};
 use uwui::display::{
     BoxPrimitive, DisplayList, GradientPrimitive, ImageKey, ImageKind, ImagePrimitive, Primitive,
     ShadowPrimitive, TextPrimitive,
@@ -305,6 +305,11 @@ async fn an_image_whose_colors_are_not_srgb_s_is_drawn_as_if_they_were_and_count
     let red = view(&setup.gpu.texture("red", 1, 1, format, &[255, 0, 0, 255]));
     let linear = ColorDescription::new(Primaries::SRGB, Transfer::Linear);
     let wide = ColorDescription::new(Primaries::DISPLAY_P3, Transfer::Srgb);
+    let screen = Mastering::new(Primaries::SRGB, 0.1, 100.0).expect("a display");
+    let mastered = ColorDescription::SRGB.with_mastering(screen);
+    // Its 1.0 is brighter than its white.
+    let light = Luminances::new(0.0, 1000.0, 203.0).expect("luminances");
+    let bright = linear.clone().with_luminances(light);
     let quad = |x: f32, kind: ImageKind, description: &ColorDescription| {
         let mut image = ImagePrimitive::new(Rect::new(x, 0.0, 32.0, 32.0), ImageKey(7));
         image.kind = kind;
@@ -315,15 +320,17 @@ async fn an_image_whose_colors_are_not_srgb_s_is_drawn_as_if_they_were_and_count
     list.push(quad(0.0, ImageKind::Color, &ColorDescription::SRGB), None);
     list.push(quad(32.0, ImageKind::Color, &linear), None);
     list.push(quad(64.0, ImageKind::Color, &wide), None);
+    list.push(quad(128.0, ImageKind::Color, &mastered), None);
+    list.push(quad(160.0, ImageKind::Color, &bright), None);
     // How much a shape covers is no color.
     list.push(quad(96.0, ImageKind::Coverage, &wide), None);
     let target = setup.target();
     let stats = setup
         .draw_into(&fonts, &list, |_| Some(&red), &target)
         .expect("drawn");
-    assert_eq!((stats.images_taken_for_srgb, stats.missing_images), (1, 0));
+    assert_eq!((stats.images_taken_for_srgb, stats.missing_images), (2, 0));
     let image = answer!(setup.gpu.read_floats(&target));
-    for x in [16, 48, 80] {
+    for x in [16, 48, 80, 144, 176] {
         let at = ((16 * WIDTH + x) * 4) as usize;
         assert_eq!(image.pixels[at..at + 3], [1.0, 0.0, 0.0], "{x}");
     }

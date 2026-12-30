@@ -1,6 +1,6 @@
 # uwui's colour, blending and HDR
 
-Concerns: `crates/uwui`, `crates/uwui-render`, `crates/uwui-types/src/color.rs`
+Concerns: `crates/uwui`, `crates/uwui-render`, `crates/uwui-types/src/color.rs`, `crates/uwui-types/src/color`
 
 How uwui names a colour, how colours mix on the screen, and what is decided for displays and images that show more than sRGB,
 the usual range: *wide gamuts*, colours more saturated, and *HDR*, light brighter than white. The crates are `uwui` and
