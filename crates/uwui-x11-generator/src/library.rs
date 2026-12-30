@@ -243,7 +243,7 @@ impl Library {
             self.members(&declared.what.members, &Scope::default(), it)
                 .map_err(|why| format!("{}: {why}", declared.name))?;
             if let Some(like) = &declared.what.like {
-                // Before it, or in a description imported: never itself, nor one that takes its own shape.
+                // Before it, or in a description imported: never itself.
                 let reached = self.reach(it);
                 let imported = reached.iter().skip(1).flat_map(|it| &it.errors);
                 if !(it.errors[..at].iter().chain(imported)).any(|it| it.name == *like) {
@@ -309,10 +309,9 @@ impl Library {
                 Member::Length(length) => {
                     // It may name members that come after it.
                     let mut all = known.clone();
-                    members
-                        .iter()
-                        .filter_map(name_of)
-                        .for_each(|it| all.knows(it));
+                    for member in members {
+                        self.add(member, &mut all, it)?;
+                    }
                     self.expression(length, &all)?;
                     continue;
                 }
@@ -379,6 +378,9 @@ impl Library {
     ) -> Result<(), String> {
         if let Some(name) = name_of(member) {
             to.knows(name);
+            // Not what the same name says of what is around.
+            to.lists.retain(|(list, ..)| *list != name);
+            to.structures.retain(|structure| structure != name);
         }
         match member {
             Member::List { name, of, .. } => to.lists.push((name, of, it)),
@@ -397,6 +399,9 @@ impl Library {
             parameters(members, &mut asked);
             if let Some(name) = asked.iter().find(|name| !known.names.contains(name)) {
                 return Err(format!("`{of}` asks for `{name}`, which is not before it"));
+            }
+            if let Some(name) = asked.iter().find(|name| !known.is_number(name)) {
+                return Err(format!("`{of}` asks for `{name}`, which is no number"));
             }
         }
         Ok(())
@@ -444,7 +449,7 @@ impl Library {
             Expression::Parameter(name) => Err(format!("nothing holds what asks for `{name}`")),
             Expression::Field(name) => {
                 is_known(name)?;
-                if known.structures.contains(name) {
+                if !known.is_number(name) {
                     return Err(format!("`{name}` is no number"));
                 }
                 Ok(())
@@ -496,6 +501,12 @@ struct Scope<'l> {
 }
 
 impl Scope<'_> {
+    /// Whether what is known under this name may count something.
+    fn is_number(&self, name: &str) -> bool {
+        !self.structures.iter().any(|structure| structure == name)
+            && !self.lists.iter().any(|(list, ..)| *list == name)
+    }
+
     fn knows(&mut self, name: &str) {
         self.names.push(name.to_owned());
     }

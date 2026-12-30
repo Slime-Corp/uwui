@@ -257,8 +257,8 @@ impl<'l> Code<'l> {
         if !slots.iter().all(Slot::is_fixed) {
             return Err("an event of no fixed size is not written yet".to_owned());
         }
-        let size: u64 = slots.iter().map(Slot::least).sum();
-        if size + if event.has_sequence { 3 } else { 1 } > 32 {
+        let size = slots::least(&slots);
+        if size > if event.has_sequence { 29 } else { 31 } {
             return Err("an event of more than 32 bytes is not written yet".to_owned());
         }
         // After the first member, the number of the last request that the server had handled.

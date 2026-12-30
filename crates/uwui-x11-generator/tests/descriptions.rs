@@ -185,8 +185,15 @@ fn what_makes_no_sense_is_refused() {
     for nowhere in ["align=\"0\"", "align=\"3\"", "align=\"4\" offset=\"4\""] {
         assert!(start(nowhere).contains("nothing starts"), "{nowhere}");
     }
-    let why = refused(r#" extension-name="Thing""#, "");
-    assert!(why.contains("extension-name"), "{why}");
+    for alone in [
+        r#"extension-xname="THING""#,
+        r#"extension-multiword="true""#,
+        r#"major-version="1""#,
+        r#"minor-version="2""#,
+    ] {
+        let why = read(&format!(r#"<xcb header="thing" {alone}></xcb>"#)).unwrap_err();
+        assert!(why.to_string().contains("without an"), "{alone}: {why}");
+    }
     let union = |held: &str| {
         let union = format!(r#"<xidunion name="ANY">{held}</xidunion><xidtype"#);
         refused("<xidtype", &union)
@@ -198,6 +205,11 @@ fn what_makes_no_sense_is_refused() {
         r#"<errorcopy name="E" number="4" ref="E" /><error"#,
     );
     assert!(why.contains("no error `E`"), "{why}");
+    let why = refused(
+        "<error",
+        r#"<errorcopy name="E" number="4" ref="BadThing" /><error"#,
+    );
+    assert!(why.contains("no error `BadThing`"), "{why}");
     let why = refused(
         r#"<field type="CARD32" name="count" />"#,
         r#"<field type="POINT" name="count" />"#,
@@ -228,13 +240,31 @@ fn an_event_that_may_be_too_long_is_refused() {
     let moment = r#"<field type="MOMENT" name="moment" />"#;
     let why = refused(moment, r#"<field type="LINE" name="line" />"#);
     assert!(why.contains("fixed size"), "{why}");
-    // Of a size that its place changes, within a structure.
-    let aligned = r#"<struct name="ROW"><field type="CARD8" name="a" /><pad align="4" /></struct>"#;
+    // More than 32 bytes, and more than a number of 64 bits says.
+    let mut types =
+        String::from(r#"<struct name="S0"><pad bytes="4294967295" /><pad bytes="1" /></struct>"#);
+    for (held, at) in (0..).zip(1..4) {
+        types += &format!(
+            r#"<struct name="S{at}"><list type="S{held}" name="a"><value>65536</value></list></struct>"#
+        );
+    }
     let text = DESCRIPTION
-        .replacen("<request", &format!("{aligned}<request"), 1)
-        .replacen(moment, r#"<field type="ROW" name="row" />"#, 1);
+        .replacen("<request", &format!("{types}<request"), 1)
+        .replacen(moment, r#"<field type="S3" name="all" />"#, 1);
     let why = code(&text).unwrap_err();
-    assert!(why.contains("fixed size"), "{why}");
+    assert!(why.contains("32 bytes"), "{why}");
+    // Of a size that its place changes, within a structure, alone or in a list.
+    let aligned = r#"<struct name="ROW"><field type="CARD8" name="a" /><pad align="4" /></struct>"#;
+    for row in [
+        r#"<field type="ROW" name="row" />"#,
+        r#"<list type="ROW" name="rows"><value>2</value></list>"#,
+    ] {
+        let text = DESCRIPTION
+            .replacen("<request", &format!("{aligned}<request"), 1)
+            .replacen(moment, row, 1);
+        let why = code(&text).unwrap_err();
+        assert!(why.contains("fixed size"), "{why}");
+    }
     let why = refused(
         moment,
         r#"<list type="POINT" name="points"><value>9</value></list>"#,
@@ -268,6 +298,53 @@ fn another_name_of_a_structure_hides_nothing() {
     };
     summed("x").unwrap();
     assert!(summed("z").is_err());
+}
+
+/// Names that lead back to themselves are found before anything follows them, whatever stands first.
+#[test]
+fn names_that_go_round_are_refused() {
+    let round = r#"<struct name="S"><field type="A" name="a" /></struct>
+        <typedef oldname="B" newname="A" /><typedef oldname="A" newname="B" />"#;
+    let text = DESCRIPTION.replacen("<request", &format!("{round}<request"), 1);
+    let why = Library::new(vec![read(&text).unwrap()])
+        .map(drop)
+        .unwrap_err();
+    assert!(why.contains("holds itself"), "{why}");
+}
+
+/// What a name says is what is nearest, and a length may name what comes after it.
+#[test]
+fn what_a_name_says_is_found_where_it_stands() {
+    let library = |types: &str| {
+        let text = DESCRIPTION.replacen("<request", &format!("{types}<request"), 1);
+        Library::new(vec![read(&text).unwrap()]).map(drop)
+    };
+    let long = |counted: &str| {
+        library(&format!(
+            r#"<struct name="LONG"><field type="CARD8" name="n" /><length>{counted}</length>
+            <field type="POINT" name="p" /><list type="CARD8" name="ps"><fieldref>n</fieldref></list></struct>"#
+        ))
+    };
+    long(r#"<sumof ref="ps" />"#).unwrap();
+    for no_number in ["<fieldref>p</fieldref>", "<fieldref>ps</fieldref>"] {
+        assert!(
+            long(no_number).unwrap_err().contains("no number"),
+            "{no_number}"
+        );
+    }
+    let asks = r#"<struct name="ASKS"><list type="CARD8" name="all"><paramref type="CARD8">p</paramref></list></struct>"#;
+    let why = library(&format!(
+        r#"{asks}<struct name="HOLDS"><field type="POINT" name="p" /><field type="ASKS" name="it" /></struct>"#
+    ))
+    .unwrap_err();
+    assert!(why.contains("no number"), "{why}");
+    library(
+        r#"<struct name="CASES"><field type="POINT" name="n" /><field type="CARD32" name="on" />
+        <switch name="which"><fieldref>on</fieldref><bitcase><enumref ref="Parts">Left</enumref>
+        <field type="CARD8" name="n" /><list type="CARD8" name="all"><fieldref>n</fieldref></list>
+        </bitcase></switch></struct>"#,
+    )
+    .unwrap();
 }
 
 /// Types that each hold the next twice would double the work at each.

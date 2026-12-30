@@ -25,6 +25,8 @@ cargo run -p uwui-x11-generator     # in the development shell, which names the 
 
 - Be needed to build uwui-x11: the code it writes is in the repository.
 - Guess: what a description does not say plainly is an error.
+- Read a stranger's descriptions: a damaged one is refused, but nothing bounds the time and the depth that thousands of types held in one
+  another would take. uwui-x11, which reads a server's bytes, bounds both.
 
 ## Tests
 

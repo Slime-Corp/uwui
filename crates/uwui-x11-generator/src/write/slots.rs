@@ -151,7 +151,7 @@ impl Slot {
             Self::Meant { plain, .. } | Self::Count { plain, .. } | Self::Mask { plain, .. } => {
                 plain.size().into()
             }
-            Self::Array { shape, count, .. } => shape.least * u64::from(*count),
+            Self::Array { shape, count, .. } => shape.least.saturating_mul((*count).into()),
         }
     }
 }
@@ -167,6 +167,11 @@ impl Shape {
     }
 }
 
+/// The fewest bytes that they take together; the most that a number says, where it cannot say it.
+pub(super) fn least(slots: &[Slot]) -> u64 {
+    (slots.iter().map(Slot::least)).fold(0, u64::saturating_add)
+}
+
 pub(super) fn borrow(slots: &[Slot]) -> &'static str {
     if slots.iter().any(Slot::borrows) {
         "<'b>"
@@ -178,8 +183,11 @@ pub(super) fn borrow(slots: &[Slot]) -> &'static str {
 impl Code<'_> {
     /// What a type's name is in the code of `of`, whose own types it names without a path.
     pub(super) fn shape(&mut self, name: &str, of: &Description) -> Result<Shape, String> {
-        // A name of X11's own encoding for a truth of 4 bytes.
-        if name == "BOOL32" {
+        // The descriptions' name for a truth of 4 bytes, which they give a number.
+        if name == "BOOL32"
+            && let Found::Declared(_, declared) = self.library.type_named(name, of)?
+            && matches!(&declared.what, Type::Alias(of) if of == "CARD32")
+        {
             return Ok(Shape {
                 rust: "bool".to_owned(),
                 plain: Some(Plain::U32),
@@ -225,7 +233,7 @@ impl Code<'_> {
                     plain: None,
                     borrows: !borrow(&slots).is_empty(),
                     copies: slots.iter().all(Slot::copies),
-                    least: slots.iter().map(Slot::least).sum(),
+                    least: least(&slots),
                     is_fixed: slots.iter().all(Slot::is_fixed),
                 }
             }
@@ -445,7 +453,7 @@ impl Code<'_> {
         for slot in self.slots(members, of, "")? {
             match slot {
                 Slot::Array { shape, count, .. } if shape.plain.is_some() => {
-                    sizes.insert(shape.least * u64::from(count));
+                    sizes.insert(shape.least.saturating_mul(count.into()));
                 }
                 _ => return Err("only a union of numbers is written yet".to_owned()),
             }

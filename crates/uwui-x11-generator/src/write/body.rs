@@ -129,8 +129,10 @@ fn together<'s>(pieces: impl Iterator<Item = Piece<'s>>) -> Vec<Piece<'s>> {
             Piece::Member(Slot::Skip(size)) => Piece::Skip(*size),
             piece => piece,
         };
-        if let (Some(Piece::Skip(before)), Piece::Skip(size)) = (together.last_mut(), piece) {
-            *before += size;
+        if let (Some(Piece::Skip(before)), Piece::Skip(size)) = (together.last_mut(), piece)
+            && let Some(both) = before.checked_add(size)
+        {
+            *before = both;
         } else {
             together.push(piece);
         }
