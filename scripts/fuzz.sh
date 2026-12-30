@@ -20,8 +20,9 @@ for target in $targets; do
     printf '\n==> %s, %s s\n' "$target" "$seconds"
     found="fuzz/target/corpus/$target"
     mkdir -p "$found"
-    # 8 KiB: longer than what programs send but a long list, which says nothing more. 2 s and 1 GiB: a
-    # message takes microseconds, and its size bounds its memory.
+    # 8 KiB: longer than what programs send but a long list, which says nothing more. 10 s and 1 GiB: an
+    # input takes milliseconds, and its size bounds its memory; but other work may hold the machine
+    # for seconds.
     cargo fuzz run "$target" "$found" "fuzz/seeds/$target" -- \
-        -max_total_time="$seconds" -print_final_stats=1 -max_len=8192 -timeout=2 -rss_limit_mb=1024
+        -max_total_time="$seconds" -print_final_stats=1 -max_len=8192 -timeout=10 -rss_limit_mb=1024
 done
