@@ -18,7 +18,7 @@ another. From the bottom up:
   shows, and draws nothing. With its feature `unstable-agents`, it answers an agent about the interface.
 - **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the
   browser's WebGPU, each a feature.
-- **Reading and driving:** `uwui-accesskit`, the interface's meaning for screen readers; `uwui-agent-channel`, the sockets and pipes by
+- **Reading and driving:** `uwui-accesskit`, the interface's meaning given to the system's screen readers, which alone names AccessKit; `uwui-agent-channel`, the sockets and pipes by
   which an agent's tool attaches to a program; `uwui-mcp`, the tools of an MCP server.
 - **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
   the GPU; `uwui-desktop`, the host on it, for an application on uwui alone.

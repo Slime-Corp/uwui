@@ -15,17 +15,17 @@ rust-version = "1.101"
 publish = false
 
 # Third-party dependencies, one version for the whole workspace. Each one is listed with its reason
-# in docs/dependencies.md. accesskit and rmcp, whose types cross between uwui and SlimeEngine, are
-# raised in both, uwui first.
+# in docs/dependencies.md. accesskit and rmcp, which SlimeEngine uses too, are raised in both, uwui
+# first.
 [workspace.dependencies]
 # What the interface means, read by screen readers through AccessKit: its tree, which uwui-accesskit
-# translates the interface's meaning into and re-exports.
+# translates the interface's meaning into. That crate alone names AccessKit and its adapters.
 accesskit = "0.25.2"
 # uwui-accesskit's tests only: the tree that AccessKit's adapters build from the updates, which
 # panics on an update that is not one. Already built by the adapters.
 accesskit_consumer = "0.39.2"
-# AccessKit's adapters in uwui-windowing, the layer of the desktop host: AT-SPI on Linux, through
-# D-Bus on async-io, its default, and UI Automation on Windows.
+# AccessKit's adapters, in uwui-accesskit: AT-SPI on Linux, through D-Bus on async-io, its default,
+# and UI Automation on Windows.
 accesskit_unix = "0.24.2"
 accesskit_windows = "0.35.3"
 # Vulkan's functions, handles and structures by their names, for uwui-render's `vulkan` feature and

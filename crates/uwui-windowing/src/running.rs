@@ -21,15 +21,14 @@
 
 use std::task::Waker;
 
-use accesskit::{Affine, TreeUpdate};
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use uwui_types::input::{CursorShape, Pointer, TextCause};
 use uwui_types::time::Instant;
 use uwui_types::window::{Edge, PointKind};
 
 use crate::{
-    Activation, ClipboardRead, Control, Drawn, Error, Handler, Happened, Layer, Opening, Shape,
-    Stopped, TextField, TextStart, WindowId,
+    Activation, ClipboardRead, Control, Drawn, Error, Handler, Happened, Layer, Opening,
+    ReaderSpace, Shape, Stopped, TextField, TextStart, WindowId,
 };
 
 /// A platform's layer, its first window asked open: what the loop reads and waits for, and the
@@ -111,16 +110,10 @@ pub(crate) trait Platform {
         let _ = window;
     }
 
-    /// [`Layer::update_reader`]: nothing on a platform whose screen readers the layer does not serve
-    /// yet.
-    fn update_reader(&mut self, window: WindowId, update: TreeUpdate) {
-        let _ = (window, update);
-    }
-
     /// [`Layer::reader_space`].
-    fn reader_space(&self, window: WindowId) -> Affine {
+    fn reader_space(&self, window: WindowId) -> ReaderSpace {
         let _ = window;
-        Affine::IDENTITY
+        ReaderSpace::PIXELS
     }
 
     /// The run ended by the host's own will, every window told closing: the platform's last wait,
@@ -478,6 +471,7 @@ mod tests {
                 min_size: None,
                 fullscreen: false,
                 bar: 0,
+                readers: None,
             };
             match (self.does, self.turns) {
                 (Does::End, 2) | (Does::Several, 4) => Control::Exit,

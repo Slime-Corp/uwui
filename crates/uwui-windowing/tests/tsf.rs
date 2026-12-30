@@ -421,6 +421,7 @@ fn opening(title: &str) -> Opening {
         min_size: None,
         fullscreen: false,
         bar: 0,
+        readers: None,
     }
 }
 

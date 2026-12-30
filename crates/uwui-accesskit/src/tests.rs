@@ -1187,13 +1187,6 @@ fn a_zero_character_is_told_as_a_space() {
     }
 }
 
-/// `uwui-windowing` gives this number to the window's node of the tree that it answers alone with
-/// (`readers.rs`, `lone_window`), and the whole tree must take its place.
-#[test]
-fn the_windows_node_has_the_number_that_the_layer_gives_it() {
-    assert_eq!(WINDOW, NodeId(0));
-}
-
 /// A dialog in a layer that leaves the rest to the person, as the sheet of the shortcuts, is not
 /// modal; and a status made of a text is read with it.
 #[test]

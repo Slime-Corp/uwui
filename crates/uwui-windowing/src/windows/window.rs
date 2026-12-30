@@ -62,10 +62,10 @@ use windows_sys::core::BOOL;
 use super::frame::{self, AUTOHIDDEN_TASKBAR};
 use super::life::{self, Hidden, Hiding, Notices};
 use super::pointer::{self, Held};
-use super::reader::Reader;
 use super::touch::{self, Point, Pointers};
 use super::{DPI_OF_ONE, Modal, Run, WM_MOUSELEAVE, WM_NCMOUSELEAVE, keyboard};
 use crate::clock;
+use crate::readers::Readers;
 use crate::win32_cover as rules;
 use crate::win32_keys::{
     Keystroke, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN, WM_KEYUP, WM_SYSCHAR, WM_SYSDEADCHAR,
@@ -227,7 +227,7 @@ pub(super) struct Window {
     sizing: Cell<bool>,
     pub(super) images: Cell<u64>,
     /// What screen readers read of the window, from before it shows until it goes.
-    pub(super) reader: RefCell<Option<Reader>>,
+    pub(super) readers: RefCell<Option<Rc<Readers>>>,
 }
 
 impl Window {
@@ -272,7 +272,7 @@ impl Window {
             cover_draws: Cell::new(false),
             sizing: Cell::new(false),
             images: Cell::new(0),
-            reader: RefCell::new(None),
+            readers: RefCell::new(None),
         }
     }
 
@@ -303,14 +303,14 @@ impl Window {
             signal: told.signal,
             presentations: Vec::new(),
             exposed: false,
-            reader: self.reader_asked(),
+            readers_asked: self.readers_asked(),
         };
         (window.configured.is_some()
             || window.drawn.is_some()
             || window.close_asked
             || window.signal.is_some()
-            || window.reader.is_some())
-        .then_some(window)
+            || window.readers_asked)
+            .then_some(window)
     }
 
     /// The refresh that the window's display's thread told, at `at`, given: the host's wait ends.
