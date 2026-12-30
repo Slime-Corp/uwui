@@ -118,6 +118,15 @@ that the project publishes.
 |---|---|---|---|
 | KDL's official tests, its documents and the normal form of its valid ones, in [`crates/uwui-kdl/tests/kdl-suite`](../crates/uwui-kdl/tests/kdl-suite/README.md) | `uwui-kdl`'s tests, which check its reader against KDL 2.0 ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)) | [kdl-org/kdl](https://github.com/kdl-org/kdl), `tests/test_cases`, at the commit that the folder's README names | CC BY-SA 4.0, KDL's contributors; left out of `uwui-kdl`'s package |
 
+## References of tests
+
+Libraries that judge a part of uwui's own, each in a workspace apart with its own `Cargo.lock`
+([why](rules/independence.md#the-proof)). No program on uwui holds them.
+
+| Library | Judges | Alternative considered | License |
+|---|---|---|---|
+| [x11rb-protocol](https://crates.io/crates/x11rb-protocol) 0.14.0, in [`references/x11`](../references/x11/README.md) | `uwui-x11`: each message's bytes and values, on random ones | xcb's C library, which gives no bytes without a server | MIT OR Apache-2.0 |
+
 ## Development tools
 
 Provided by the Nix development shell ([`flake.nix`](../flake.nix)). None is linked into uwui.
@@ -132,6 +141,7 @@ Provided by the Nix development shell ([`flake.nix`](../flake.nix)). None is lin
 | [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks) | Tells what a change of `uwui` or `uwui-types` breaks in the programs that use them, by comparing what rustdoc says of both ([public.md](rules/public.md#its-repository)) | cargo-public-api, which needs a nightly Rust, and lists what changed without saying what breaks | MIT OR Apache-2.0 |
 | [lychee](https://github.com/lycheeverse/lychee) | Checks links and anchors between Markdown files ([ADR-0007](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0007-documentation-tooling-and-ci.md)) | markdown-link-check, which needs Node.js | Apache-2.0 OR MIT |
 | [mold](https://github.com/rui314/mold) | Links what is built for Linux in the development shell, which sets it through `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`: a program's change builds again faster than with rustc's own lld ([ADR-0221](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0221-compiling-within-its-budgets.md)) | wild, as fast here but before its 1.0; rustc's own lld, which builds without the shell | MIT |
+| [xcb-proto](https://gitlab.freedesktop.org/xorg/proto/xcbproto) | X11's official descriptions, in XML, from which `uwui-x11-generator` writes `uwui-x11`'s messages; the shell gives their folder in `UWUI_X11_XML`. The names and the numbers stay in the code written, with [their licence](../crates/uwui-x11/LICENSE-XCB-PROTO) | The messages written by hand, where one wrong offset passes unseen | X11's, close to MIT |
 | [hyperfine](https://github.com/sharkdp/hyperfine) | Times a program's start, from its process's launch to its exit after its first frame, over runs that it repeats ([ADR-0175](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0175-the-quality-bar.md), [ADR-0189](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0189-first-measures-of-time.md)) | The programs' logs alone, which do not see the process's launch and exit; a loop timed by the script, without hyperfine's statistics | MIT OR Apache-2.0 |
 | [brotli](https://github.com/google/brotli) | Compresses a build for the web as servers send it, to weigh uwui against its budget of 1 MB compressed ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md), [ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)) | xz, which compresses more than what browsers read, and so weighs less than what they download | MIT |
 | [`strip`](https://www.gnu.org/software/binutils/), of GNU binutils | Removes a binary's symbols, for [`scripts/uwui-program.sh`](../scripts/uwui-program.sh) and [`scripts/host-cost.py`](../scripts/host-cost.py), which give a program's size as built and as shipped ([ADR-0180](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0180-one-canvas-and-the-frameworks-foundations.md)); from the compiler's environment of the development shell | Cargo's `strip` setting, which would need a profile of its own | GPL-3.0-or-later, a tool |

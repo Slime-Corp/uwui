@@ -91,6 +91,10 @@
           ];
           SLIME_AT_SPI = "${pkgs.at-spi2-core}";
 
+          # The official descriptions of X11's messages, in XML, which crates/uwui-x11-generator writes
+          # uwui-x11's code from.
+          UWUI_X11_XML = "${pkgs.xcb-proto}/share/xcb";
+
           # The desktop host opens the windowing system's libraries and the Vulkan loader at run time
           # instead of linking them, and fontique, in uwui, fontconfig, which finds the system's fonts.
           # NixOS has no global library directory, so the dynamic loader has to be told where they are.

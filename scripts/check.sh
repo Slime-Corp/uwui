@@ -183,6 +183,10 @@ if runs lint; then
     # features that it lacks.
     lint -p uwui-desktop --lib
 
+    step "The judge of X11's messages, a workspace of its own"
+    cargo fmt --manifest-path references/x11/Cargo.toml --check
+    lint --manifest-path references/x11/Cargo.toml --all-targets
+
     step "Clippy for Windows (compiles the Windows code paths without a Windows machine)"
     lint --workspace --all-targets --target $windows
     lint --workspace --all-targets --features uwui-desktop/agents --target $windows
@@ -248,6 +252,7 @@ if runs lint; then
 
     step "Dependencies (licences, advisories, sources)"
     cargo deny --locked check
+    cargo deny --locked --manifest-path references/x11/Cargo.toml --config deny.toml check
 
     step "No kept copy of a family's version changed"
     # A family's kept copy, `families/<family>.<version>.txt`, holds what its version held when it was
@@ -346,6 +351,14 @@ if runs lint || [ "$part" = --fast ]; then
         echo "uwui-types depends on the crates above"
         exit 1
     fi
+    # Those of X11 neither, and no crate of uwui's holds them yet but the generator's tool, which reads XML.
+    messages=$(tree -p uwui-x11 "${whole[@]}")
+    if grep -v '^uwui-x11 ' <<< "$messages" | grep -E '^[a-z]'; then
+        echo "uwui-x11 depends on the crates above"
+        exit 1
+    fi
+    refuse "a crate of uwui's depends on uwui-x11 or its generator, which no program uses yet" 'uwui-x11(-generator)?' \
+        --workspace --exclude uwui-x11 --exclude uwui-x11-generator "${whole[@]}"
     # The core for agents, and its channel, are linked by a tool without uwui's text and layout.
     refuse "uwui-agent depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|agent-channel|desktop|kdl|macros|mcp|render|types|windowing)' \
@@ -444,6 +457,9 @@ if runs headless; then
     VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         cargo test --locked -p uwui-render --features vulkan
     cargo test --locked -p uwui-render --features metal --test shader_metal
+
+    step "X11's messages beside x11rb's"
+    cargo test --locked --manifest-path references/x11/Cargo.toml
 
     # A clock set is the one way short of a suspend to make the kernel cancel the notice of a resume,
     # and it needs root: CI's throwaway runners alone run it, never a person's machine. It fails unless

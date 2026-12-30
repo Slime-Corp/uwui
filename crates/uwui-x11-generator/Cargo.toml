@@ -1,0 +1,14 @@
+[package]
+name = "uwui-x11-generator"
+description = "Writes uwui-x11's code of X11's messages from the protocol's official descriptions, in XML."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[dependencies]
+uwui-xml.workspace = true
+
+[lints]
+workspace = true

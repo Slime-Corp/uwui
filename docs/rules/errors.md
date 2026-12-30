@@ -16,7 +16,7 @@ runs an application in windows of its own, does when a run fails.
   `uwui-kdl` told.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **Errors are derived with `thiserror`,** which shows in no public type. Written by hand: those of a crate that depends on nothing,
-  `uwui-kdl`, `uwui-types` and `uwui-xml`, and `DocumentErrors`, whose message walks a list.
+  `uwui-kdl`, `uwui-types`, `uwui-x11` and `uwui-xml`, and `DocumentErrors`, whose message walks a list.
 - **A document of a later version is told one way,** by `DocumentError::later`, whatever the document, so that a program that writes
   its file never writes over it.
 - **`assert!` checks what is cheap enough to keep in a release build; `debug_assert!`, what lies on a hot path.**
