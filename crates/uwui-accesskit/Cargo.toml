@@ -1,6 +1,6 @@
 [package]
 name = "uwui-accesskit"
-description = "What a uwui interface means, given to screen readers as AccessKit's tree, and what they ask of it given back to the interface."
+description = "uwui's interface over screen readers: what an interface means, given to those that read its window, and what they ask of it given back."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,14 +11,23 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-# The tree that screen readers read, re-exported, so that a host builds its window's node and
-# hands the updates to its adapter with the crate's own version (ADR-0261).
+# The tree that AccessKit's adapters, below, give screen readers, and what they ask of it. This
+# crate alone names AccessKit, and shows none of its types: uwui's own bridges take its place one
+# day (docs/rules/independence.md).
 accesskit.workspace = true
 # A warning when the interface refuses the window a reader of meaning, and each request of a screen
 # reader at the debug level (ADR-0282).
 tracing.workspace = true
 # The interface, read through its public meaning, its readers and its targets.
 uwui.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Each window read by screen readers through AT-SPI, on D-Bus, from a thread of the adapter's own.
+accesskit_unix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Each window read by screen readers through UI Automation, which asks in the window's procedure.
+accesskit_windows.workspace = true
 
 [dev-dependencies]
 # Builds AccessKit's tree from the updates, as the adapters do, and panics on an update that is

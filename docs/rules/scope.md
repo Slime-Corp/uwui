@@ -16,7 +16,7 @@ to them.
 - **A framework of its own.** uwui adopts no other framework and forks none. It is to write its own parts too:
   [a page apart](independence.md) says which and how, and rules here in place of the ADRs. Until each has proved itself, parley
   lays out its text, taffy its boxes, and AccessKit speaks to screen readers. The types of parley and taffy stay inside the crate `uwui`; those
-  of AccessKit stay out of it, in `uwui-accesskit` and the hosts. ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md),
+  of AccessKit stay out of it, in `uwui-accesskit` alone. ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md),
   [ADR-0146](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0146-screen-readers.md))
 - **Its name is uwui,** in prose as in code; its crates are `uwui` and `uwui-…`.
   ([ADR-0179](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0179-the-framework-named-uwui.md))

@@ -48,7 +48,7 @@ Traps:
 - **No crate of SlimeEngine's,** nor wgpu: uwui knows none of its users.
 - **The core runs without a window, a GPU, a clock or a thread of its own.** Its host gives it the events, the times and the size, and calls it.
 - **Only `uwui-windowing` names a platform's windows and input,** and only `uwui-render` and `uwui-desktop`'s `gpu/` a graphics interface, each in one module; `uwui-agent-channel` names a system's
-  sockets and pipes. A program on uwui writes no line for one system.
+  sockets and pipes, and `uwui-accesskit` its screen readers. A program on uwui writes no line for one system.
 - **No line for one maker of GPUs:** ask the device what it can do.
 - **Nothing at rest:** no frame, no wake-up, no polling while nothing changes.
 - Dependencies between crates go one way, as [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#who-may-depend-on-whom) says; `scripts/check.sh` holds it.
@@ -74,7 +74,7 @@ These are uwui's own; SlimeEngine, where they began, changes its own apart.
 ## What others count on
 
 - **`main` is never rewritten:** SlimeEngine names one commit of it, and Yuna and the owner's programs will.
-- **accesskit and rmcp, whose types cross to SlimeEngine,** are raised here first, then there.
+- **accesskit and rmcp, which SlimeEngine uses too,** are raised here first, then there.
 - **The families of messages for agents have versions:** a kept copy, `families/<family>.<version>.txt`, is never edited.
 - A rule that both repositories need is written in both; a change of it is made twice.
 

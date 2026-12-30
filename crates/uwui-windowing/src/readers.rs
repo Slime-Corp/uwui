@@ -1,296 +1,168 @@
-//! What screen readers ask of a window, and the tree that they read of it: part of the layer's
-//! core, which knows no platform. AccessKit's adapters serve the platforms' own services, AT-SPI on
-//! Linux (`readers/unix.rs`) and UI Automation on Windows (`windows/reader.rs`); macOS' layer has
-//! none yet (`docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md`).
+//! The window's side of its screen readers: the layer knows neither what serves them nor what they
+//! read, and passes on what the platform alone tells it ([`ReaderBridge`]). The host gives each
+//! window its own as it opens it ([`crate::Opening::readers`]); what screen readers ask turns the
+//! loop, and the host reads it from its bridge at that turn.
 //!
-//! A screen reader asks at any time: on Linux from a thread of the adapter's, on Windows from UI
-//! Automation's threads and within the window's procedure. What it asks is kept ([`Asked`]) and the
-//! loop woken; the host hears it at its next turn ([`crate::WindowHappened::reader`]) and answers by
-//! an update of the tree ([`crate::Layer::update_reader`]). Until then, the adapter shows the window
-//! without what it holds on Windows, and no window on Linux.
-//!
-//! Three rules keep a fault of AccessKit's from spreading:
-//!
-//! - The lock of [`Asked`] is never held while an adapter is called; the adapter's own is held as it
-//!   calls [`Asked`], so that the two are always taken in one order. A lock poisoned is taken still.
-//! - What decides whether an update must be whole is read within the adapter's lock, by the closure
-//!   that gives the update ([`Asked::due`]): a reader may ask again while the host makes one.
-//! - The adapters' handlers do nothing that can panic.
+//! A bridge may send messages to its window on Windows: the layer holds no borrow as it calls one.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::rc::Rc;
 use std::task::Waker;
 
-use accesskit::{
-    ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node, NodeId, Role,
-    TreeId, TreeInfo, TreeUpdate,
-};
+/// What serves the system's screen readers in one window, which the layer tells what the platform
+/// does, on the window's thread. On macOS, the layer calls none yet.
+pub trait ReaderBridge {
+    /// The window is made, and has not shown: screen readers may read it from now on. `waker` turns
+    /// the loop, from any thread, as one asks something. `window` is the window's `HWND` on
+    /// Windows; none elsewhere.
+    fn opens(&self, window: Option<isize>, waker: Waker);
 
-#[cfg(target_os = "linux")]
-mod unix;
-#[cfg(target_os = "linux")]
-pub(crate) use unix::Reader;
+    /// The window has the keyboard, or lost it.
+    fn focus(&self, focused: bool);
 
-/// The most actions of screen readers that wait for the host's turn: more than a person asks
-/// between two turns, and few enough that a client that floods the program fills nothing.
-const ACTIONS: usize = 256;
+    /// The window, of `size`, lies at `at` on the screen, in its pixels, without the frame that a
+    /// window manager draws around it: on X11 alone, once a screen reader reads the window
+    /// ([`reads`](Self::reads)), then as it moves.
+    fn place(&self, at: [i32; 2], size: [u32; 2]);
 
-/// What screen readers asked of a window since the host's last turn.
-#[derive(Debug, Default, PartialEq)]
-pub struct ReaderAsked {
-    /// Whether one reads the window from now on, or none any more: the last word, if any came.
-    pub reads: Option<Reads>,
-    /// What they asked to do, in their order: a press, the focus, a value set. At most 256 wait
-    /// for a turn; past them, the later ones are dropped.
-    pub actions: Vec<ActionRequest>,
+    /// The answer to Windows' `WM_GETOBJECT` of `wparam` and `lparam`; none where it asks for what
+    /// Windows answers.
+    fn object(&self, wparam: usize, lparam: isize) -> Option<isize>;
+
+    /// Whether screen readers asked something that the host has not taken yet, which
+    /// [`crate::WindowHappened::readers_asked`] tells it.
+    fn asked(&self) -> bool;
+
+    /// Whether a screen reader reads the window.
+    fn reads(&self) -> bool;
+
+    /// The window is about to be destroyed, or another whose end gives it the keyboard: no screen
+    /// reader hears anything more of it. It may be told more than once.
+    fn closes(&self);
 }
 
-/// Whether a screen reader reads a window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Reads {
-    /// One began to: the host gives the window's whole tree as soon as it can
-    /// ([`crate::Layer::update_reader`]), then what changes.
-    Tree,
-    /// None does any more: the host gives no update until the tree is asked again. Windows never
-    /// tells it.
-    Gone,
+/// How screen readers count the points of a window's image ([`crate::Layer::reader_space`]): a
+/// point times `scale`, less `corner`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReaderSpace {
+    /// What a pixel of the image measures.
+    pub scale: f64,
+    /// Where the corner that they count from lies.
+    pub corner: [f64; 2],
 }
 
-/// What screen readers ask of one window, kept until the host's turn takes it: the adapter's three
-/// handlers, whose clones share it.
-#[derive(Clone)]
-pub(crate) struct Asked {
-    told: Arc<Mutex<Told>>,
-    /// Turns the loop.
-    waker: Waker,
+impl ReaderSpace {
+    /// The image's own pixels, from its corner.
+    pub const PIXELS: Self = Self {
+        scale: 1.0,
+        corner: [0.0; 2],
+    };
 }
 
-#[derive(Default)]
-struct Told {
-    asked: ReaderAsked,
-    /// Whether the adapter waits for a whole tree: from its ask until one is given.
-    whole_due: bool,
-    /// Whether actions were dropped, which is told once.
-    dropped: bool,
-}
+/// The bridge of an open window, if its host gave one: closed as the window goes, however it goes.
+pub(crate) struct Readers(Option<Rc<dyn ReaderBridge>>);
 
-impl Asked {
-    pub(crate) fn new(waker: Waker) -> Self {
-        Self {
-            told: Arc::default(),
-            waker,
+impl Readers {
+    /// Of a window that is made and has not shown.
+    pub(crate) fn opened(
+        bridge: Option<Rc<dyn ReaderBridge>>,
+        window: Option<isize>,
+        waker: Waker,
+    ) -> Self {
+        if let Some(bridge) = &bridge {
+            bridge.opens(window, waker);
+        }
+        Self(bridge)
+    }
+
+    pub(crate) fn focus(&self, focused: bool) {
+        if let Some(bridge) = &self.0 {
+            bridge.focus(focused);
         }
     }
 
-    fn told(&self) -> MutexGuard<'_, Told> {
-        self.told.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// What was asked since the last call, if anything was.
-    pub(crate) fn take(&self) -> Option<ReaderAsked> {
-        let asked = std::mem::take(&mut self.told().asked);
-        (asked.reads.is_some() || !asked.actions.is_empty()).then_some(asked)
-    }
-
-    /// The update that the adapter is given for `update`: itself, unless the adapter waits for a
-    /// whole tree and it is not one, which AccessKit refuses by a panic. The window alone is then
-    /// given, and the whole tree follows, as it was asked. Called within the adapter's lock.
-    pub(crate) fn due(&self, update: TreeUpdate) -> TreeUpdate {
-        let mut told = self.told();
-        if update.tree.is_some() {
-            told.whole_due = false;
-        } else if told.whole_due {
-            return lone_window();
+    #[cfg(target_os = "linux")]
+    pub(crate) fn place(&self, at: [i32; 2], size: [u32; 2]) {
+        if let Some(bridge) = &self.0 {
+            bridge.place(at, size);
         }
-        update
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn object(&self, wparam: usize, lparam: isize) -> Option<isize> {
+        self.0.as_ref()?.object(wparam, lparam)
+    }
+
+    pub(crate) fn asked(&self) -> bool {
+        self.0.as_ref().is_some_and(|bridge| bridge.asked())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn reads(&self) -> bool {
+        self.0.as_ref().is_some_and(|bridge| bridge.reads())
+    }
+
+    pub(crate) fn closes(&self) {
+        if let Some(bridge) = &self.0 {
+            bridge.closes();
+        }
     }
 }
 
-impl ActivationHandler for Asked {
-    /// None: the host gives the tree at its next turn.
-    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        {
-            let mut told = self.told();
-            told.asked.reads = Some(Reads::Tree);
-            told.whole_due = true;
-        }
-        self.waker.wake_by_ref();
-        None
-    }
-}
-
-impl DeactivationHandler for Asked {
-    fn deactivate_accessibility(&mut self) {
-        {
-            let mut told = self.told();
-            told.asked.reads = Some(Reads::Gone);
-            told.whole_due = false;
-        }
-        self.waker.wake_by_ref();
-    }
-}
-
-impl ActionHandler for Asked {
-    fn do_action(&mut self, request: ActionRequest) {
-        let first_dropped = {
-            let mut told = self.told();
-            if told.asked.actions.len() < ACTIONS {
-                told.asked.actions.push(request);
-                false
-            } else {
-                !std::mem::replace(&mut told.dropped, true)
-            }
-        };
-        if first_dropped {
-            tracing::warn!("screen readers ask more than the program can do: the rest is dropped");
-        }
-        self.waker.wake_by_ref();
-    }
-}
-
-/// A tree of the window's node alone: until the whole one comes, and as a window closes.
-pub(crate) fn lone_window() -> TreeUpdate {
-    // The number that `uwui-accesskit` gives the window's node.
-    let window = NodeId(0);
-    TreeUpdate {
-        nodes: vec![(window, Node::new(Role::Window))],
-        tree: Some(TreeInfo::new(window)),
-        tree_id: TreeId::ROOT,
-        focus: window,
+impl Drop for Readers {
+    fn drop(&mut self) {
+        self.closes();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::task::Wake;
-
-    use accesskit::Action;
+    use std::cell::RefCell;
 
     use super::*;
 
+    /// A bridge that writes down what it is told.
     #[derive(Default)]
-    struct Wakes(AtomicUsize);
+    struct Told(RefCell<Vec<String>>);
 
-    impl Wake for Wakes {
-        fn wake(self: Arc<Self>) {
-            self.0.fetch_add(1, Ordering::SeqCst);
+    impl ReaderBridge for Told {
+        fn opens(&self, window: Option<isize>, _: Waker) {
+            self.0.borrow_mut().push(format!("opens {window:?}"));
         }
-    }
-
-    fn asked() -> (Asked, Arc<Wakes>) {
-        let wakes = Arc::new(Wakes::default());
-        (Asked::new(Waker::from(Arc::clone(&wakes))), wakes)
-    }
-
-    fn press(node: u64) -> ActionRequest {
-        ActionRequest {
-            action: Action::Click,
-            target_tree: TreeId::ROOT,
-            target_node: NodeId(node),
-            data: None,
+        fn focus(&self, focused: bool) {
+            self.0.borrow_mut().push(format!("focus {focused}"));
         }
-    }
-
-    /// An update of what changed, which is no whole tree.
-    fn changes() -> TreeUpdate {
-        TreeUpdate {
-            nodes: vec![(NodeId(7), Node::new(Role::Button))],
-            tree: None,
-            tree_id: TreeId::ROOT,
-            focus: NodeId(7),
+        fn place(&self, at: [i32; 2], size: [u32; 2]) {
+            self.0.borrow_mut().push(format!("place {at:?} {size:?}"));
+        }
+        fn object(&self, _: usize, _: isize) -> Option<isize> {
+            None
+        }
+        fn asked(&self) -> bool {
+            true
+        }
+        fn reads(&self) -> bool {
+            true
+        }
+        fn closes(&self) {
+            self.0.borrow_mut().push("closes".to_owned());
         }
     }
 
     #[test]
-    fn what_readers_ask_wakes_the_loop_and_is_taken_once_in_its_order() {
-        let (asked, wakes) = asked();
-        assert_eq!(asked.take(), None);
-        let mut handler = asked.clone();
-        assert!(handler.request_initial_tree().is_none());
-        handler.do_action(press(3));
-        handler.do_action(press(1));
-        assert_eq!(wakes.0.load(Ordering::SeqCst), 3);
-        let taken = asked.take().expect("asked");
-        assert_eq!(taken.reads, Some(Reads::Tree));
-        assert_eq!(taken.actions, [press(3), press(1)]);
-        assert_eq!(asked.take(), None);
+    fn a_bridge_opens_with_its_window_and_closes_as_it_goes() {
+        let told = Rc::new(Told::default());
+        let bridge: Rc<dyn ReaderBridge> = told.clone();
+        let readers = Readers::opened(Some(bridge), Some(7), Waker::noop().clone());
+        assert!(readers.asked());
+        readers.focus(true);
+        drop(readers);
+        assert_eq!(*told.0.borrow(), ["opens Some(7)", "focus true", "closes"]);
     }
 
     #[test]
-    fn a_reader_that_comes_and_goes_within_a_turn_leaves_its_last_word() {
-        let (asked, _) = asked();
-        let mut handler = asked.clone();
-        handler.request_initial_tree();
-        handler.deactivate_accessibility();
-        assert_eq!(
-            asked.take().and_then(|asked| asked.reads),
-            Some(Reads::Gone)
-        );
-        handler.deactivate_accessibility();
-        handler.request_initial_tree();
-        assert_eq!(
-            asked.take().and_then(|asked| asked.reads),
-            Some(Reads::Tree)
-        );
-    }
-
-    #[test]
-    fn a_flood_of_actions_is_bounded_and_the_first_are_kept() {
-        let (asked, _) = asked();
-        let mut handler = asked.clone();
-        for node in 0..=ACTIONS as u64 {
-            handler.do_action(press(node));
-        }
-        let taken = asked.take().expect("asked");
-        assert_eq!(taken.actions.len(), ACTIONS);
-        assert_eq!(taken.actions[0], press(0));
-        // The next turn's are heard again.
-        handler.do_action(press(9));
-        assert_eq!(
-            asked.take().map(|asked| asked.actions),
-            Some(vec![press(9)])
-        );
-    }
-
-    #[test]
-    fn the_adapter_that_waits_for_a_whole_tree_is_given_no_other() {
-        let (asked, _) = asked();
-        // Nothing waits: an update goes as it is.
-        assert_eq!(asked.due(changes()), changes());
-        let mut handler = asked.clone();
-        handler.request_initial_tree();
-        // Taken by the host or not, the whole tree is due until one is given.
-        asked.take();
-        assert_eq!(asked.due(changes()), lone_window());
-        assert_eq!(asked.due(changes()), lone_window());
-        let whole = TreeUpdate {
-            tree: Some(TreeInfo::new(NodeId(7))),
-            ..changes()
-        };
-        assert_eq!(asked.due(whole.clone()), whole);
-        assert_eq!(asked.due(changes()), changes());
-        // Asked, then no more: nothing is due.
-        handler.request_initial_tree();
-        handler.deactivate_accessibility();
-        assert_eq!(asked.due(changes()), changes());
-    }
-
-    #[test]
-    fn a_lock_that_a_panic_poisoned_is_taken_still() {
-        let (asked, _) = asked();
-        let mut handler = asked.clone();
-        handler.do_action(press(1));
-        let poisoned = asked.clone();
-        let panicked = std::thread::spawn(move || {
-            let _told = poisoned.told.lock().expect("not poisoned yet");
-            panic!("while it holds the lock");
-        })
-        .join();
-        assert!(panicked.is_err());
-        assert_eq!(
-            asked.take().map(|asked| asked.actions),
-            Some(vec![press(1)])
-        );
+    fn a_window_whose_host_gave_no_bridge_is_asked_nothing() {
+        let readers = Readers::opened(None, None, Waker::noop().clone());
+        readers.focus(true);
+        assert!(!readers.asked());
     }
 }
