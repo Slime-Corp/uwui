@@ -525,14 +525,20 @@ impl<'t> Reader<'t> {
                 string::piece(rest, escapes).map_err(|fault| self.fault(self.at, fault))?;
             match piece {
                 Piece::Newline => {
-                    return Err(self.error(
-                        self.at,
-                        "a string not closed on its line",
+                    let close = close_quotes(1, hashes);
+                    let fix = if escapes {
                         format!(
-                            "{}, or write the new line as `\\n`, or the text between `\"\"\"`",
-                            close_quotes(1, hashes)
-                        ),
-                    ));
+                            "{close}, or write the new line as `\\n`, or the text between `\"\"\"`"
+                        )
+                    } else {
+                        // A raw string would keep the `\n` as it is written.
+                        let hashes = "#".repeat(hashes);
+                        format!(
+                            "{close}, or write the text between `{hashes}\"\"\"` and \
+                             `\"\"\"{hashes}`, each on a line of its own"
+                        )
+                    };
+                    return Err(self.error(self.at, "a string not closed on its line", fix));
                 }
                 Piece::Escaped(_) | Piece::WhitespaceEscape => form = Form::Escaped,
                 Piece::Char(_) => {}

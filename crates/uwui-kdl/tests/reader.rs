@@ -138,6 +138,22 @@ fn an_error_names_its_line_and_its_column_in_characters() {
 }
 
 #[test]
+fn a_string_left_open_on_its_line_is_mended_by_its_fix() {
+    let error = read("n \"a\nb\"").expect_err("refused");
+    assert_eq!(
+        error.fix,
+        "close it with `\"`, or write the new line as `\\n`, or the text between `\"\"\"`"
+    );
+    // A raw string keeps a `\n` as it is written.
+    let error = read("n #\"a\nb\"#").expect_err("refused");
+    assert_eq!(
+        error.fix,
+        "close it with `\"#`, or write the text between `#\"\"\"` and `\"\"\"#`, each on a line of its own"
+    );
+    assert!(read("n #\"\"\"\na\nb\n\"\"\"#").is_ok());
+}
+
+#[test]
 fn a_document_deeper_than_its_limit_is_refused_at_the_node_too_deep() {
     let nested = |depth: usize| {
         let mut text = String::new();

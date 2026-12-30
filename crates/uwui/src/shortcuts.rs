@@ -254,6 +254,9 @@ const MAC_SYMBOLS: [(NamedKey, &str); 8] = [
     (NamedKey::ArrowRight, "▶"),
 ];
 
+/// The modifiers that a chord names.
+const MODIFIERS: [&str; 5] = ["Primary", "Ctrl", "Alt", "Shift", "Super"];
+
 impl Chord {
     /// The chord that `text` writes, `Primary+Shift+Z`, or why it writes none.
     pub(crate) fn parse(text: &str) -> Result<Self, Fault> {
@@ -272,9 +275,14 @@ impl Chord {
             ));
         }
         if NamedKey::from_name(key).is_some_and(|named| MODIFIER_KEYS.contains(&named)) {
+            let fix = if MODIFIERS.contains(&key) {
+                format!("write the key after it, `{text}+Z`")
+            } else {
+                format!("{}; a key goes after it, `Ctrl+Z`", one_of(key, MODIFIERS))
+            };
             return Err(Fault::new(
                 format!("`{text}` ends with a modifier, `{key}`, which is held with a key"),
-                format!("write the key after it, `{text}+Z`"),
+                fix,
             ));
         }
         let mut chord = Self {
@@ -310,7 +318,7 @@ impl Chord {
                 _ => {
                     return Err(Fault::new(
                         format!("`{modifier}` is not a modifier"),
-                        one_of(modifier, ["Primary", "Ctrl", "Alt", "Shift", "Super"]),
+                        one_of(modifier, MODIFIERS),
                     ));
                 }
             };
@@ -724,11 +732,13 @@ fn scope_name(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Optio
         .next()
         .or_else(|| node.entries().find(|entry| entry.name().is_some()))
     {
+        let mut written = String::new();
+        uwui_kdl::write_string(&mut written, &scope);
         fail(
             extra.span().start,
             Fault::new(
                 format!("a scope takes its name alone, not {}", entry_text(&extra)),
-                format!("write `scope {scope}`"),
+                format!("write `scope {written}`"),
             ),
         );
         return None;
@@ -769,6 +779,9 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Option<(
         fail(at, dollar(&text));
         return None;
     }
+    // As a table writes it: `"Primary+;"` keeps its quotes.
+    let mut written = String::new();
+    uwui_kdl::write_string(&mut written, &text);
     let chord = match Chord::parse(&text) {
         Ok(chord) => chord,
         Err(reason) => {
@@ -781,7 +794,7 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Option<(
             child.span().start,
             Fault::new(
                 format!("the chord `{text}` takes no block"),
-                format!("write the one command that it runs after it, `{text} edit.undo`"),
+                format!("write the one command that it runs after it, `{written} edit.undo`"),
             ),
         );
         return None;
@@ -809,12 +822,14 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Option<(
             first.map_or(at, |entry| entry.span().start),
             Fault::new(
                 format!("the chord `{text}` runs {found}, which is no command"),
-                format!("write a command's name after it, `{text} edit.undo`"),
+                format!("write a command's name after it, `{written} edit.undo`"),
             ),
         );
         return None;
     };
     if let Some(extra) = entries.next() {
+        written.push(' ');
+        uwui_kdl::write_string(&mut written, &command);
         fail(
             extra.span().start,
             Fault::new(
@@ -822,7 +837,7 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Option<(
                     "the chord `{text}` names one command, and {} is written after it",
                     entry_text(&extra)
                 ),
-                format!("write `{text} {command}`"),
+                format!("write `{written}`"),
             ),
         );
         return None;
@@ -832,7 +847,7 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Option<(
             at,
             Fault::new(
                 format!("the chord `{text}` runs a command whose name is empty"),
-                format!("write a command's name after it, `{text} edit.undo`"),
+                format!("write a command's name after it, `{written} edit.undo`"),
             ),
         );
         return None;
