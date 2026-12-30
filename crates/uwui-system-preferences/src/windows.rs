@@ -82,8 +82,7 @@ impl Shared {
         let mut system = lock(&self.system);
         match System::follow(&Arc::downgrade(self)) {
             Ok(followed) => {
-                self.tell_read(&followed);
-                *system = Some(followed);
+                self.tell_read(system.insert(followed));
             }
             Err(error) => {
                 tracing::warn!(%error, "Windows does not give its settings: the last values known stay");
@@ -144,7 +143,10 @@ impl System {
     /// What Windows says now; what does not read stays as in `last`.
     fn read(&self, last: &SystemPreferences) -> SystemPreferences {
         let settings = &self.settings;
-        let mut said = last.clone();
+        let mut said = SystemPreferences {
+            preferences: last.preferences.clone(),
+            ..SystemPreferences::default()
+        };
         let preferences = &mut said.preferences;
         if let Some(background) = read("colours", settings.GetColorValue(UIColorType::Background)) {
             preferences.color_scheme = Some(scheme(background));
@@ -161,7 +163,10 @@ impl System {
         if let Some(factor) = read("size of text", settings.TextScaleFactor()) {
             #[expect(clippy::cast_possible_truncation, reason = "it goes from 1 to 2.25")]
             let size = TextSize::factor(factor as f32);
-            preferences.text_size = size.ok();
+            match size {
+                Ok(size) => preferences.text_size = Some(size),
+                Err(_) => tracing::warn!(factor, "Windows gives a size of text out of bounds"),
+            }
         }
         if let Some(full) = read("animations", settings.AnimationsEnabled()) {
             preferences.reduced_motion = Some(!full);
@@ -219,6 +224,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 mod tests {
     use std::sync::mpsc::{Sender, channel};
     use std::task::Wake;
+    use std::time::Instant;
 
     use super::*;
 
@@ -261,6 +267,31 @@ mod tests {
         platform.0.tell(others.clone());
         assert!(woken.try_recv().is_ok());
         assert_eq!(platform.read(), Some(others));
+    }
+
+    #[test]
+    fn what_windows_fails_to_give_stays_as_it_was() {
+        let mut system = System::follow(&Weak::new()).expect("Windows' settings");
+        system.accessibility = None;
+        let mut last = SystemPreferences::default();
+        last.preferences.contrast = Some(Contrast::More);
+        let said = system.read(&last).preferences;
+        assert_eq!(said.contrast, Some(Contrast::More));
+        assert!(said.color_scheme.is_some(), "{said:?}");
+    }
+
+    #[test]
+    fn what_the_last_run_knew_is_not_told_again() {
+        let said = System::follow(&Weak::new()).expect("Windows' settings");
+        let said = said.read(&SystemPreferences::default());
+        let mut platform = Platform::start(&said);
+        // Windows' word has come once the settings are there.
+        let end = Instant::now() + Duration::from_secs(20);
+        while lock(&platform.0.system).is_none() {
+            assert!(Instant::now() < end, "Windows does not give its settings");
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(platform.read(), None);
     }
 
     #[test]

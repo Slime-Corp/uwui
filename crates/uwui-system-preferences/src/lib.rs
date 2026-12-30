@@ -96,7 +96,7 @@ impl Reader {
     }
 
     /// Gives the reader what wakes its owner's loop, which then calls [`Reader::read`]: Windows tells a change on a thread of
-    /// its own. What it told before is there to read, without a wake. A waker that panics there ends the program.
+    /// its own. What it told before is there to read, without a wake. A waker that panics at a change ends the program.
     #[cfg(windows)]
     pub fn set_waker(&mut self, waker: std::task::Waker) {
         self.platform.set_waker(waker);

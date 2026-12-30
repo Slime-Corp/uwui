@@ -195,7 +195,8 @@ fn the_persons_settings_reach_the_window_as_they_change() {
     follows(&mut example, "full transparency", || {
         assert!(set_theme("EnableTransparency", true));
     });
-    follows(&mut example, "more contrast", || {
+    // The contrast theme of Windows' own choice is dark: both are waited for, as Windows may tell them apart.
+    follows(&mut example, "dark, more contrast", || {
         assert!(set_high_contrast(true));
     });
     follows(&mut example, "light, normal contrast", || {

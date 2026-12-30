@@ -29,7 +29,7 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
   nor a theme.
 - **On Windows, `UISettings` and `AccessibilitySettings` are read,** by the crate `windows` (owner). Refused: the registry's keys, undocumented.
 - **Any program of the session may write to this one,** so the bus alone is believed about who holds the portal's name, and that holder alone about the
-  settings. What does not read is as not said. A portal that comes back is asked again: an update may have changed what it says.
+  settings. What does not read there is as not said. A portal that comes back is asked again: an update may have changed what it says.
 - **Tests never change the person's settings nor use their bus:** they have their own, or CI's machine.
 
 ## The size of text
