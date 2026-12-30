@@ -3,11 +3,15 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::panic::Location;
+use std::rc::Rc;
 
+use super::live::Builder;
 use super::{Element, ElementId, Key, Kind, Node, TargetId, Ui, field, fonts};
 
-/// The children that a builder gives an element ([`Ui::build`]), matched with those it gave
-/// before by their keys.
+/// The children that a builder gives an element, matched with those it gave before by their keys: a view,
+/// which runs once ([`Ui::view`]), a child's that runs again as the [signals](crate::signals) that it read
+/// change ([`Children::live`]), or one that the program runs itself ([`Ui::build`]).
 pub struct Children<'a> {
     ui: &'a mut Ui,
     parent: ElementId,
@@ -19,6 +23,8 @@ pub struct Children<'a> {
     given: Vec<ElementId>,
     /// Their keys.
     keys: HashSet<Key>,
+    /// The names of what was asked to be kept ([`Children::once`]).
+    kept: Vec<Key>,
 }
 
 impl<'a> Children<'a> {
@@ -37,6 +43,7 @@ impl<'a> Children<'a> {
             before,
             given: Vec::new(),
             keys: HashSet::new(),
+            kept: Vec::new(),
         }
     }
 
@@ -53,6 +60,9 @@ impl<'a> Children<'a> {
         children: impl FnOnce(&mut Children<'_>),
     ) -> ElementId {
         let id = self.place(key.into(), element);
+        if !self.tries() {
+            self.ui.end_live(id);
+        }
         let mut grandchildren = Children::new(self.ui, id, self.owner);
         children(&mut grandchildren);
         grandchildren.finish();
@@ -67,24 +77,128 @@ impl<'a> Children<'a> {
     ///
     /// If a sibling given before has the same key.
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
-        self.place(key.into(), element)
+        let id = self.place(key.into(), element);
+        if !self.tries() {
+            self.ui.end_live(id);
+        }
+        id
+    }
+
+    /// Adds the child `element` under `key`, as [`Children::add`] does, whose children `build` gives now,
+    /// and gives again each time that a signal which it read changes, or, where it asks for them, as a list
+    /// shows other rows ([`Children::rows`]) and as another tab is chosen ([`Children::chosen`]): the child
+    /// alone is built again, what makes it is not. Its children are matched by their keys as at any build,
+    /// so that what they keep survives; what the builder made at its last run, its signals and its effects,
+    /// goes.
+    ///
+    /// `build` stays as long as the child: given again, by a builder around it that runs again, another is
+    /// not run. It reads what changes from signals, never from a value that it captured of the builder
+    /// around it; a debug build tries each later one, and tells one that would build something else
+    /// ([`Ui::problems`]).
+    ///
+    /// # Panics
+    ///
+    /// If a sibling given before has the same key.
+    #[track_caller]
+    pub fn live(
+        &mut self,
+        key: impl Into<Key>,
+        element: Element,
+        build: impl Fn(&mut Children<'_>) + 'static,
+    ) -> ElementId {
+        let made = Location::caller();
+        let captures = size_of_val(&build) != 0;
+        let build: Builder = Rc::new(build);
+        let id = self.place(key.into(), element);
+        if self.tries() {
+            self.ui.try_live(id, &build);
+        } else {
+            self.ui.make_live(id, made, captures, build);
+        }
+        id
+    }
+
+    /// What `make` gives, made the first time that the element whose children these are is built, and kept
+    /// under `name` for as long as it is there: the signals of a widget that an outer builder makes again.
+    ///
+    /// ```
+    /// # use uwui::signals::Signal;
+    /// # use uwui::tree::{Children, Element};
+    /// fn counter(children: &mut Children<'_>) {
+    ///     let count = children.once("count", || Signal::new(0));
+    ///     children.add("shown", Element::label(move || count.get().to_string()), |_| {});
+    /// }
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If this builder asked for the same name before, or the value kept under it is of another type.
+    #[track_caller]
+    pub fn once<T: Clone + 'static>(
+        &mut self,
+        name: impl Into<Key>,
+        make: impl FnOnce() -> T,
+    ) -> T {
+        let (name, at) = (name.into(), Location::caller());
+        assert!(
+            !self.kept.contains(&name),
+            "`{name}` is kept twice in one element, the second time at {at}\n  fix: give each value kept \
+             in one element a name of its own"
+        );
+        self.kept.push(name.clone());
+        self.ui.keep_once(self.parent, name, at, make)
+    }
+
+    /// Whether the builder is tried beside what another built, and changes nothing.
+    fn tries(&self) -> bool {
+        self.ui.lives.trial.is_some()
     }
 
     /// Puts the child `element` under `key` among the children given.
-    fn place(&mut self, key: Key, element: Element) -> ElementId {
+    fn place(&mut self, key: Key, mut element: Element) -> ElementId {
         assert!(
             self.keys.insert(key.clone()),
             "two siblings of the key `{key}`"
         );
-        let id = match self.kept(&key, &element.kind) {
+        if self.tries() {
+            return self.compare(&key, element);
+        }
+        let kept = self.kept(&key, &element.kind);
+        let watched = self.ui.watch(kept, &mut element);
+        let id = match kept {
             Some(id) => {
                 self.ui.describe(id, element);
                 id
             }
             None => self.make(key, element),
         };
+        self.ui.keep_watched(id, watched);
         self.given.push(id);
         id
+    }
+
+    /// Compares the child `element`, which a builder tried gives under `key`, with the one there, and gives
+    /// that one, or the id of none.
+    fn compare(&mut self, key: &Key, element: Element) -> ElementId {
+        let id = self.before.remove(key).unwrap_or(ElementId::NOWHERE);
+        let there = self.ui.node(id).map(|node| &node.element);
+        if there.is_none_or(|there| !describes(&element.settled(), there)) {
+            self.differs(key);
+        }
+        self.given.push(id);
+        id
+    }
+
+    /// Notes that the builder tried gives the child `key` otherwise than it is.
+    fn differs(&mut self, key: &Key) {
+        let mut path = self.ui.path(self.parent).unwrap_or_default();
+        // From the builder's own element down.
+        let from = self.ui.path(self.owner).map_or(0, |path| path.len());
+        let path = path.drain(from.min(path.len())..).chain([key.clone()]);
+        let path: Vec<String> = path.map(|key| key.to_string()).collect();
+        if let Some(trial) = &mut self.ui.lives.trial {
+            trial.differs.get_or_insert(path.join("/"));
+        }
     }
 
     /// The child of `key` and of the kind of `kind` given before; one of another kind under the key is
@@ -116,21 +230,50 @@ impl<'a> Children<'a> {
     }
 
     /// For the children of a list, the rows that show: those to add, keyed by their numbers.
-    /// Empty for another element, or a list not yet laid out.
-    pub fn rows(&self) -> Range<usize> {
+    /// Empty for another element, or a list not yet laid out. The builder runs again as the list shows
+    /// others, unless it is a view's, which runs once.
+    #[track_caller]
+    pub fn rows(&mut self) -> Range<usize> {
+        if self.ui.is_built_once(self.owner) {
+            self.ui
+                .tell_asked_once(Location::caller(), "which rows a list shows");
+        }
         self.ui.visible_rows(self.parent)
     }
 
     /// The place of the chosen tab of `bar`, a bar of tabs that this builder added, among its
     /// tabs: the builder shows its panel. A control of segments' and a list to choose from's choice
-    /// too; 0 for another element.
-    pub fn chosen(&self, bar: ElementId) -> usize {
+    /// too; 0 for another element. The builder runs again as the person chooses another tab, unless it is
+    /// a view's, which runs once.
+    #[track_caller]
+    pub fn chosen(&mut self, bar: ElementId) -> usize {
+        if self.ui.is_built_once(self.owner) {
+            self.ui
+                .tell_asked_once(Location::caller(), "which tab is chosen");
+        }
         self.ui.chosen(bar).unwrap_or(0)
     }
 
     /// Puts the children given in place, removes those not given, and marks the parent laid out
     /// again if they changed.
-    pub(super) fn finish(self) {
+    pub(super) fn finish(mut self) {
+        if self.tries() {
+            let there = self.ui.children(self.parent);
+            if there != self.given {
+                // One left out, or moved.
+                let other = there
+                    .iter()
+                    .zip(&self.given)
+                    .find(|(one, other)| one != other);
+                let id = other
+                    .map(|(one, _)| *one)
+                    .or(there.get(self.given.len()).copied());
+                if let Some(node) = id.and_then(|id| self.ui.node(id)) {
+                    self.differs(&node.key.clone());
+                }
+            }
+            return;
+        }
         let Self {
             ui,
             parent,
@@ -179,7 +322,7 @@ impl Ui {
     }
 
     /// Gives the field, the check box or the slider `id` the value of `kind`, which the program gave.
-    fn give_value(&mut self, id: ElementId, kind: &Kind) {
+    pub(super) fn give_value(&mut self, id: ElementId, kind: &Kind) {
         let node = self.node_mut(id).expect("kept");
         // A field takes the program's text when it differs from the later of what the program gave
         // before and what the field last committed, and keeps the user's otherwise. It is read at
@@ -216,7 +359,7 @@ impl Ui {
 
     /// Marks what `changes`, made to the description of `id`, have the next frame do again; `meant` says
     /// whether it meant something before.
-    fn described(&mut self, id: ElementId, changes: Changes, meant: bool) {
+    pub(super) fn described(&mut self, id: ElementId, changes: Changes, meant: bool) {
         if changes.runs {
             self.grey_as_its_action(id);
         }
@@ -248,7 +391,7 @@ impl Ui {
 
 /// What an element's new description changes of the one before.
 #[derive(Clone, Copy, Debug, Default)]
-struct Changes {
+pub(super) struct Changes {
     /// How it is laid out; a change of style is weighed once the style is made again.
     layout: bool,
     style: bool,
@@ -281,7 +424,31 @@ impl Changes {
         }
     }
 
-    fn of_kind(before: &Kind, after: &Kind) -> Self {
+    /// Its name or its tooltip, which it does not draw.
+    pub(super) fn of_name() -> Self {
+        Self {
+            meaning: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn of_placeholder() -> Self {
+        Self {
+            meaning: true,
+            drawing: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn of_classes() -> Self {
+        Self {
+            classes: true,
+            drawing: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn of_kind(before: &Kind, after: &Kind) -> Self {
         let changed = before != after;
         Self {
             layout: lays_out_again(before, after),
@@ -291,6 +458,22 @@ impl Changes {
             ..Self::default()
         }
     }
+}
+
+/// Whether `element` describes what is there, `there`, whatever the order of its classes: one that follows a
+/// signal is added last.
+fn describes(element: &Element, there: &Element) -> bool {
+    let sorted = |element: &Element| {
+        let mut classes = element.classes.clone();
+        classes.sort_unstable();
+        classes
+    };
+    sorted(element) == sorted(there)
+        && *element
+            == Element {
+                classes: element.classes.clone(),
+                ..there.clone()
+            }
 }
 
 /// Whether changing what `before` holds into what `after` holds lays the element out again, rather

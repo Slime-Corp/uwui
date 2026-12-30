@@ -1,0 +1,829 @@
+//! What an element keeps of a program's to run: the closures that give its values, the builder that
+//! makes its children again, its handlers, and what its builders made to last as long as it. And what
+//! runs them, between a change and the frame that shows it ([`Ui::settle`]).
+
+use std::any::Any;
+use std::cell::Cell;
+use std::fmt;
+use std::panic::Location;
+use std::rc::Rc;
+
+use super::children::Changes;
+use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui, kind_name};
+use crate::action::{Action, ActionKind};
+use crate::document::Fault;
+use crate::problem::{Cause, Problem, Silent};
+use crate::signals::graph::{At, Graph, Id, Reader, Trap, Work};
+
+/// A builder that runs again.
+pub(super) type Builder = Rc<dyn Fn(&mut Children<'_>)>;
+
+/// What an element was given to run, until the tree holds it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Bound {
+    pub(super) values: Vec<Follow>,
+    pub(super) handlers: Vec<Handler>,
+}
+
+/// A closure that gives a value of an element, and where it was given.
+#[derive(Clone)]
+pub(super) struct Follow {
+    pub(super) made: At,
+    pub(super) value: Followed,
+}
+
+/// The value that a closure gives, in what of the element it goes.
+#[derive(Clone)]
+pub(super) enum Followed {
+    /// One of what its kind holds.
+    Kind(Rc<dyn Fn(&mut Kind)>),
+    /// Whether it has a class.
+    Class {
+        name: Rc<str>,
+        /// Whether the closure last said that it has it.
+        held: Cell<bool>,
+        holds: Rc<dyn Fn() -> bool>,
+    },
+    Name(Rc<dyn Fn() -> String>),
+    Tooltip(Rc<dyn Fn() -> String>),
+    Placeholder(Rc<dyn Fn() -> String>),
+}
+
+/// What runs as an action comes, given it.
+type ActionHandler = Rc<dyn Fn(&mut Ui, &Action)>;
+
+/// What runs as the person or an agent acts on an element.
+#[derive(Clone)]
+pub(super) enum Handler {
+    Press { run: Rc<dyn Fn(&mut Ui)>, made: At },
+    Action(ActionHandler),
+}
+
+impl Followed {
+    pub(super) fn class(name: &str, holds: Rc<dyn Fn() -> bool>) -> Self {
+        Self::Class {
+            name: name.into(),
+            held: Cell::new(false),
+            holds,
+        }
+    }
+}
+
+impl Handler {
+    fn takes(&self, action: &Action) -> bool {
+        matches!(self, Self::Action(_)) || action.kind == ActionKind::Press
+    }
+
+    /// The closure, by its place in memory: what two handlers are told apart by.
+    fn place(&self) -> *const () {
+        match self {
+            Self::Press { run, .. } => Rc::as_ptr(run).cast(),
+            Self::Action(run) => Rc::as_ptr(run).cast(),
+        }
+    }
+}
+
+impl Follow {
+    fn place(&self) -> *const () {
+        match &self.value {
+            Followed::Kind(give) => Rc::as_ptr(give).cast(),
+            Followed::Class { holds, .. } => Rc::as_ptr(holds).cast(),
+            Followed::Name(give) | Followed::Tooltip(give) | Followed::Placeholder(give) => {
+                Rc::as_ptr(give).cast()
+            }
+        }
+    }
+
+    /// Puts in `element`, just described, what the closure gives.
+    fn give(&self, element: &mut Element) {
+        match &self.value {
+            Followed::Kind(give) => give(&mut element.kind),
+            Followed::Class { name, held, holds } => {
+                held.set(holds());
+                if held.get() {
+                    element.classes.push(name.to_string());
+                }
+            }
+            Followed::Name(give) => element.name = Some(give()),
+            Followed::Tooltip(give) => element.tooltip = Some(Tooltip::new("", give())),
+            Followed::Placeholder(give) => element.placeholder = Some(give()),
+        }
+    }
+}
+
+impl PartialEq for Follow {
+    fn eq(&self, other: &Self) -> bool {
+        self.place() == other.place()
+    }
+}
+
+impl PartialEq for Handler {
+    fn eq(&self, other: &Self) -> bool {
+        self.place() == other.place()
+    }
+}
+
+impl fmt::Debug for Follow {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "a value followed at {}", self.made)
+    }
+}
+
+impl fmt::Debug for Handler {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Press { .. } => "on_press",
+            Self::Action(_) => "on_action",
+        })
+    }
+}
+
+/// What an element keeps to run.
+#[derive(Default)]
+pub(crate) struct Held {
+    /// Its builder that runs again as what it read changes ([`Children::live`]).
+    live: Option<Live>,
+    /// What its builder made at its last run, where [`Ui::build`] or [`Ui::view`] ran it.
+    run: Option<Id>,
+    /// Whether that builder runs once ([`Ui::view`]).
+    once: bool,
+    /// What lasts as long as the element: what [`Children::once`] and its handlers made.
+    scope: Option<Id>,
+    /// What [`Children::once`] gave, by its names.
+    kept: Vec<(Key, Box<dyn Any>)>,
+    /// The closures that give its values, each with what runs it again.
+    values: Vec<(Id, Follow)>,
+    handlers: Vec<Handler>,
+}
+
+struct Live {
+    observer: Id,
+    builder: Builder,
+}
+
+/// What the interface runs of the program's.
+pub(super) struct Lives {
+    pub(super) graph: Rc<Graph>,
+    /// The handlers of the elements that went, whose last actions may wait.
+    departed: Vec<(ElementId, Vec<Handler>)>,
+    /// The builders given again to children that keep their first, to be tried in a debug build.
+    later: Vec<(ElementId, At, Builder)>,
+    /// The builder tried now, for nothing.
+    pub(super) trial: Option<Trial>,
+}
+
+/// What a builder tried beside what another built finds.
+#[derive(Default)]
+pub(super) struct Trial {
+    /// The first child that it describes otherwise, by its path from the builder's element.
+    pub(super) differs: Option<String>,
+}
+
+impl Lives {
+    pub(super) fn new() -> Self {
+        Self {
+            graph: Graph::new(),
+            departed: Vec::new(),
+            later: Vec::new(),
+            trial: None,
+        }
+    }
+}
+
+impl Ui {
+    /// Runs `view`, a program's view, which gives `parent` its children, now and once: what they show
+    /// follows the [signals](crate::signals) that the closures given them read. Given again, a view
+    /// replaces the one before, and what that one made goes.
+    ///
+    /// # Panics
+    ///
+    /// If `parent` names nothing, or the view gives two siblings the same key.
+    pub fn view(&mut self, parent: ElementId, view: impl FnOnce(&mut Children<'_>)) {
+        self.run_builder(parent, true, view);
+        self.node_mut(parent).expect("built above").built = None;
+    }
+
+    /// Runs `make`, what it makes, signals, memos and effects, lasting as long as the interface: for the
+    /// state that a program keeps apart from its view. In a view, they go with what makes them.
+    ///
+    /// ```
+    /// # use uwui::signals::Signal;
+    /// # use uwui::text::Fonts;
+    /// # use uwui::tree::Ui;
+    /// let ui = Ui::new(Fonts::new());
+    /// let volume = ui.in_scope(|| Signal::new(0.5));
+    /// volume.set(0.8);
+    /// ```
+    pub fn in_scope<R>(&self, make: impl FnOnce() -> R) -> R {
+        self.lives.graph.within_root(make)
+    }
+
+    /// Runs what waits until nothing does: the handlers of the actions that came, then what follows the
+    /// signals that changed, the closures of elements, builders and effects, each once however many of
+    /// its signals changed. [`Ui::frame`] does so first; a host does so before it asks whether a frame is
+    /// needed ([`Ui::needs_frame`]), so that a change that shows nothing draws nothing. Nothing happens
+    /// within what the interface itself calls, a view, a handler.
+    ///
+    /// # Panics
+    ///
+    /// Where what runs again changes, each time, what it reads itself.
+    pub fn settle(&mut self) {
+        let graph = Rc::clone(&self.lives.graph);
+        if graph.runs_now() {
+            return;
+        }
+        graph.settle();
+        loop {
+            self.run_handlers();
+            if self.run_asked() {
+                continue;
+            }
+            if let Some((observer, work)) = graph.next() {
+                match work {
+                    Work::Effect(run) => graph.observe(observer, || run(self)),
+                    Work::Element(id) => self.run_again(id, observer),
+                }
+            } else if !self.awaits_handler() {
+                break;
+            }
+        }
+        self.lives.departed.clear();
+        graph.clear_left();
+        self.try_later();
+        self.tell_traps();
+    }
+
+    /// Runs `build`, which gives `parent` its children, `once` or as [`Ui::build`] is asked again: what
+    /// its last run made goes.
+    pub(super) fn run_builder(
+        &mut self,
+        parent: ElementId,
+        once: bool,
+        build: impl FnOnce(&mut Children<'_>),
+    ) {
+        assert!(self.node(parent).is_some(), "a parent in this interface");
+        self.end_live(parent);
+        let graph = Rc::clone(&self.lives.graph);
+        if let Some(held) = self.held_mut(parent) {
+            held.once = once;
+            if let Some(run) = held.run.take() {
+                graph.leave(run);
+            }
+        } else if once {
+            self.hold(parent).once = true;
+        }
+        self.built += 1;
+        let mut run = None;
+        graph.within_scope(&mut run, Reader::Once, || {
+            let mut children = Children::new(self, parent, parent);
+            build(&mut children);
+            children.finish();
+        });
+        if run.is_some() {
+            self.hold(parent).run = run;
+        }
+        self.node_mut(parent).expect("built above").rebuild = false;
+        self.asked.retain(|&asked| asked != parent);
+    }
+
+    /// Whether the builder of `id` runs once.
+    pub(super) fn is_built_once(&self, id: ElementId) -> bool {
+        self.held(id).is_some_and(|held| held.once)
+    }
+
+    /// Whether the builder of `id` runs again as what it read changes.
+    pub(super) fn is_live(&self, id: ElementId) -> bool {
+        self.held(id).is_some_and(|held| held.live.is_some())
+    }
+
+    fn held(&self, id: ElementId) -> Option<&Held> {
+        self.node(id)?.held.as_deref()
+    }
+
+    fn held_mut(&mut self, id: ElementId) -> Option<&mut Held> {
+        self.node_mut(id)?.held.as_deref_mut()
+    }
+
+    /// What `id`, which is there, keeps to run.
+    fn hold(&mut self, id: ElementId) -> &mut Held {
+        self.node_mut(id)
+            .expect("an element there")
+            .held
+            .get_or_insert_default()
+    }
+
+    /// Takes out of `element` what it was given to run, and puts in it what its closures give now, each
+    /// watched by what watched those of `before`, the same child described before, which watches them no
+    /// more. [`Ui::keep_watched`] gives it to the element once it is in the tree.
+    pub(super) fn watch(
+        &mut self,
+        before: Option<ElementId>,
+        element: &mut Element,
+    ) -> Option<Watched> {
+        let bound = element.bound.take();
+        let held = before.and_then(|before| self.held_mut(before));
+        let mut watched = held
+            .map(|held| std::mem::take(&mut held.values))
+            .unwrap_or_default();
+        let Some(bound) = bound else {
+            let graph = &self.lives.graph;
+            for (observer, _) in watched.drain(..) {
+                graph.leave(observer);
+            }
+            return None;
+        };
+        let graph = Rc::clone(&self.lives.graph);
+        let Bound { values, handlers } = *bound;
+        let mut watched = watched.into_iter();
+        let values: Vec<_> = values
+            .into_iter()
+            .map(|follow| {
+                let before = watched.next().map(|(observer, _)| observer);
+                let observer = graph.observer(before, follow.made);
+                graph.observe(observer, || follow.give(element));
+                (observer, follow)
+            })
+            .collect();
+        for (observer, _) in watched {
+            graph.leave(observer);
+        }
+        Some(Watched { values, handlers })
+    }
+
+    /// Gives `id` what [`Ui::watch`] took out of its description.
+    pub(super) fn keep_watched(&mut self, id: ElementId, watched: Option<Watched>) {
+        let Some(Watched { values, handlers }) = watched else {
+            // Its new description handles nothing.
+            if let Some(held) = self.held_mut(id) {
+                held.handlers.clear();
+            }
+            return;
+        };
+        for (observer, _) in &values {
+            self.lives.graph.set_work(*observer, Work::Element(id));
+        }
+        self.tell_vain_press(id, &handlers);
+        let held = self.hold(id);
+        (held.values, held.handlers) = (values, handlers);
+    }
+
+    /// Runs again, for the element `id`, what `observer` watches: its builder, or a closure that gives one
+    /// of its values.
+    fn run_again(&mut self, id: ElementId, observer: Id) {
+        let Some(held) = self.held(id) else {
+            return;
+        };
+        if (held.live.as_ref()).is_some_and(|live| live.observer == observer) {
+            self.run_live(id);
+            return;
+        }
+        let watched = held.values.iter().find(|(each, _)| *each == observer);
+        let Some((_, follow)) = watched.cloned() else {
+            return;
+        };
+        let graph = Rc::clone(&self.lives.graph);
+        let changes = match follow.value {
+            Followed::Kind(give) => {
+                let mut kind = self.node(id).expect("held above").element.kind.clone();
+                graph.observe(observer, || give(&mut kind));
+                self.follow_kind(id, kind);
+                return;
+            }
+            Followed::Class { name, holds, .. } => {
+                let holds = graph.observe(observer, || holds());
+                return self.follow_class(id, observer, &name, holds);
+            }
+            Followed::Name(give) => {
+                let name = Some(graph.observe(observer, || give()));
+                let element = &self.node(id).expect("held above").element;
+                (element.name != name).then_some((Changes::of_name(), Given::Name(name)))
+            }
+            Followed::Tooltip(give) => {
+                let text = graph.observe(observer, || give());
+                let tooltip = Some(Tooltip::new("", text));
+                let element = &self.node(id).expect("held above").element;
+                (element.tooltip != tooltip)
+                    .then_some((Changes::of_name(), Given::Tooltip(tooltip)))
+            }
+            Followed::Placeholder(give) => {
+                let text = Some(graph.observe(observer, || give()));
+                let element = &self.node(id).expect("held above").element;
+                (element.placeholder != text)
+                    .then_some((Changes::of_placeholder(), Given::Placeholder(text)))
+            }
+        };
+        let Some((changes, given)) = changes else {
+            return;
+        };
+        let meant = self.means(id);
+        let element = &mut self.node_mut(id).expect("held above").element;
+        match given {
+            Given::Name(name) => element.name = name,
+            Given::Tooltip(tooltip) => element.tooltip = tooltip,
+            Given::Placeholder(text) => element.placeholder = text,
+        }
+        self.described(id, changes, meant);
+    }
+
+    /// Gives `id` the kind `kind`, the one that it had but for a value that it follows.
+    fn follow_kind(&mut self, id: ElementId, kind: Kind) {
+        let chosen = self.chosen(id);
+        // The same value given again may replace what the person left since.
+        self.give_value(id, &kind);
+        let node = self.node(id).expect("an element there");
+        let owner = node.owner;
+        let before = &node.element.kind;
+        if *before != kind {
+            let changes = Changes::of_kind(before, &kind);
+            let meant = self.means(id);
+            self.node_mut(id).expect("an element there").element.kind = kind;
+            self.described(id, changes, meant);
+        }
+        if self.chosen(id) != chosen {
+            self.mark_chosen(id);
+            // What made a bar of tabs shows the panel of the one chosen.
+            let node = self.node(id).expect("an element there");
+            if let (Kind::TabBar { .. }, Some(owner)) = (&node.element.kind, owner) {
+                self.ask_build(owner);
+            }
+        }
+        self.update_rows(id);
+    }
+
+    /// Notes that the closure watched by `observer` says whether `id` has the class `name`.
+    fn follow_class(&mut self, id: ElementId, observer: Id, name: &str, holds: bool) {
+        let held = self.held(id).and_then(|held| {
+            let (_, follow) = held.values.iter().find(|(each, _)| *each == observer)?;
+            match &follow.value {
+                Followed::Class { held, .. } => Some(held.replace(holds)),
+                _ => None,
+            }
+        });
+        if held.is_none_or(|held| held == holds) {
+            return;
+        }
+        let meant = self.means(id);
+        let classes = &mut self.node_mut(id).expect("held above").element.classes;
+        if holds {
+            classes.push(name.to_owned());
+        } else if let Some(at) = classes.iter().rposition(|class| class == name) {
+            classes.remove(at);
+        }
+        self.described(id, Changes::of_classes(), meant);
+    }
+
+    /// Has `builder`, given at `made`, make the children of `id` now, and again as what it reads changes;
+    /// unless another does already, which stays.
+    pub(super) fn make_live(&mut self, id: ElementId, made: At, sized: bool, builder: Builder) {
+        if self.is_live(id) {
+            // One that captured nothing is the same.
+            if cfg!(debug_assertions) && sized {
+                self.lives.later.retain(|(later, _, _)| *later != id);
+                self.lives.later.push((id, made, builder));
+            }
+            return;
+        }
+        let graph = Rc::clone(&self.lives.graph);
+        let observer = graph.observer(None, made);
+        graph.set_work(observer, Work::Element(id));
+        let held = self.hold(id);
+        held.live = Some(Live { observer, builder });
+        held.once = false;
+        if let Some(run) = held.run.take() {
+            graph.leave(run);
+        }
+        self.node_mut(id).expect("held above").built = None;
+        self.run_live(id);
+    }
+
+    /// Runs the live builder of `id`.
+    fn run_live(&mut self, id: ElementId) {
+        let Some(live) = self.held(id).and_then(|held| held.live.as_ref()) else {
+            return;
+        };
+        let (observer, builder) = (live.observer, Rc::clone(&live.builder));
+        self.built += 1;
+        self.node_mut(id).expect("held above").rebuild = false;
+        self.asked.retain(|&asked| asked != id);
+        let graph = Rc::clone(&self.lives.graph);
+        graph.observe(observer, || {
+            let mut children = Children::new(self, id, id);
+            builder(&mut children);
+            children.finish();
+        });
+    }
+
+    /// The children of `id` are another's to give than its live builder, which goes.
+    pub(super) fn end_live(&mut self, id: ElementId) {
+        if let Some(live) = self.held_mut(id).and_then(|held| held.live.take()) {
+            self.lives.graph.leave(live.observer);
+            self.lives.later.retain(|(later, _, _)| *later != id);
+        }
+    }
+
+    /// Runs the live builders asked to run again whatever they read, a list showing other rows, another
+    /// tab chosen; whether there was one.
+    fn run_asked(&mut self) -> bool {
+        let mut ran = false;
+        while let Some(&id) = self.asked.iter().find(|&&id| self.is_live(id)) {
+            self.run_live(id);
+            ran = true;
+        }
+        ran
+    }
+
+    /// The value that `parent` keeps under `name`, made by `make` the first time.
+    pub(super) fn keep_once<T: Clone + 'static>(
+        &mut self,
+        parent: ElementId,
+        name: Key,
+        at: At,
+        make: impl FnOnce() -> T,
+    ) -> T {
+        let kept = self.held(parent).and_then(|held| {
+            let (_, value) = held.kept.iter().find(|(each, _)| *each == name)?;
+            Some(value)
+        });
+        if let Some(value) = kept {
+            return value.downcast_ref::<T>().cloned().unwrap_or_else(|| {
+                panic!(
+                    "`{name}` kept a value of another type than the one asked at {at}\n  fix: give each \
+                     value kept in one element a name of its own"
+                )
+            });
+        }
+        if self.lives.trial.is_some() {
+            return make();
+        }
+        let value = self.within_lasting(parent, Reader::Once, |_| make());
+        self.hold(parent).kept.push((name, Box::new(value.clone())));
+        value
+    }
+
+    /// Runs `run`, what it makes lasting as long as the element `id`; no longer than it, where `id` is
+    /// gone.
+    fn within_lasting<R>(
+        &mut self,
+        id: ElementId,
+        reader: Reader,
+        run: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let graph = Rc::clone(&self.lives.graph);
+        let mut scope = self.held(id).and_then(|held| held.scope);
+        let given = graph.within_scope(&mut scope, reader, || run(self));
+        if let Some(scope) = scope {
+            if self.node(id).is_some() {
+                self.hold(id).scope = Some(scope);
+            } else {
+                graph.leave(scope);
+            }
+        }
+        given
+    }
+
+    /// What `id`, removed, kept to run goes; its handlers once its last actions reached them.
+    pub(super) fn let_go(&mut self, id: ElementId, held: Held) {
+        let live = held.live.map(|live| live.observer);
+        let values = held.values.iter().map(|(observer, _)| *observer);
+        for id in values.chain(live).chain(held.run).chain(held.scope) {
+            self.lives.graph.leave(id);
+        }
+        if !held.handlers.is_empty() {
+            self.lives.departed.push((id, held.handlers));
+        }
+        self.lives.later.retain(|(later, _, _)| *later != id);
+    }
+
+    // Handlers.
+
+    /// The actions that the program has not taken yet, in the order they came, taken. Those on a
+    /// person's root are the host's ([`Ui::take_person_actions`]), never given here; nor are those that a
+    /// handler of their element takes ([`Element::on_press`](Element::on_press),
+    /// [`Element::on_action`](Element::on_action)), which runs then.
+    pub fn take_actions(&mut self) -> Vec<Action> {
+        if !self.lives.graph.runs_now() {
+            self.run_handlers();
+        }
+        // One that a handler takes stays, for a program that asks within another handler.
+        let actions = std::mem::take(&mut self.interaction.actions);
+        let (handled, others) = actions
+            .into_iter()
+            .partition(|action| self.handler_of(action).is_some());
+        self.interaction.actions = handled;
+        others
+    }
+
+    /// The handler that takes `action`, the first given of its element's.
+    fn handler_of(&self, action: &Action) -> Option<&Handler> {
+        let id = action.element?;
+        let handlers = match self.held(id) {
+            Some(held) => &held.handlers,
+            None => {
+                let mut departed = self.lives.departed.iter();
+                &departed.find(|(each, _)| *each == id)?.1
+            }
+        };
+        handlers.iter().find(|handler| handler.takes(action))
+    }
+
+    fn awaits_handler(&self) -> bool {
+        (self.interaction.actions.iter()).any(|action| self.handler_of(action).is_some())
+    }
+
+    /// Gives each action that waits to the handler that takes it, in the order that they came; the others
+    /// wait for the program.
+    pub(super) fn run_handlers(&mut self) {
+        // What the interface's own fields and parts did is its own, or their well's.
+        self.drop_palette_actions();
+        self.settle_picker_actions();
+        let mut from = 0;
+        while let Some(at) = (self.interaction.actions.iter().skip(from))
+            .position(|action| self.handler_of(action).is_some())
+        {
+            from += at;
+            let action = self.interaction.actions.remove(from);
+            let handler = self.handler_of(&action).expect("found above").clone();
+            let id = action.element.expect("found above");
+            self.as_origin(action.origin, |ui| {
+                ui.within_lasting(id, Reader::None, |ui| match handler {
+                    Handler::Press { run, .. } => run(ui),
+                    Handler::Action(run) => run(ui, &action),
+                });
+            });
+        }
+    }
+
+    // What compiles and would stay silent.
+
+    /// Tells of an [`Element::on_press`] that nothing ever runs.
+    fn tell_vain_press(&mut self, id: ElementId, handlers: &[Handler]) {
+        let Some(made) = handlers.iter().find_map(|handler| match handler {
+            Handler::Press { made, .. } => Some(*made),
+            Handler::Action(_) => None,
+        }) else {
+            return;
+        };
+        let element = &self.node(id).expect("an element there").element;
+        let fault = match &element.kind {
+            Kind::Button { .. } | Kind::MenuItem { .. } if element.runs.is_none() => return,
+            Kind::Button { .. } | Kind::MenuItem { .. } => Fault::new(
+                "a press here runs the action that `runs` names, never this closure",
+                "keep one of the two: `runs` for an action that agents, shortcuts and the palette \
+                 run too",
+            ),
+            kind => Fault::new(
+                format!(
+                    "a `{:?}` gives no press: this closure never runs",
+                    kind_name(kind)
+                ),
+                "take what it gives by `on_action`, or make it an `Element::button`",
+            ),
+        };
+        self.tell_silent(Silent::VainPress, made, fault);
+    }
+
+    /// Tells that a builder that runs once asks, at `at`, what changes as the person acts.
+    pub(super) fn tell_asked_once(&mut self, at: At, asked: &str) {
+        let fault = Fault::new(
+            format!("a view, which runs once, asks {asked}: it never shows another"),
+            "ask it in the builder of a `Children::live`, which runs again as it changes",
+        );
+        self.tell_silent(Silent::AskedOnce, at, fault);
+    }
+
+    /// Tells what the graph found.
+    fn tell_traps(&mut self) {
+        for trap in self.lives.graph.take_traps() {
+            match trap {
+                Trap::ReadOnce { made, at } => {
+                    let fault = Fault::new(
+                        format!(
+                            "the signal made at {made} is read by a builder that does not run again \
+                             as it changes"
+                        ),
+                        "give a closure where the value goes, `move || signal.get()`; add children that \
+                         depend on it by `Children::live`; or read it by `get_untracked`, for its value \
+                         as it is now",
+                    );
+                    self.tell_silent(Silent::ReadOnce, at, fault);
+                }
+                Trap::Gone { reader, made } => {
+                    let fault = Fault::new(
+                        format!(
+                            "what is given here stays, and read the signal made at {made}, which went \
+                             with what made it"
+                        ),
+                        "make the signal where it lasts as long: outside the builder that runs again, \
+                         or by `Children::once`",
+                    );
+                    self.tell_silent(Silent::Gone, reader, fault);
+                }
+            }
+        }
+    }
+
+    /// Tries, in a debug build, the builders given again to children that keep their first: one that would
+    /// build another thing captured a value that changed since, which nothing shows.
+    fn try_later(&mut self) {
+        let graph = Rc::clone(&self.lives.graph);
+        for (id, made, builder) in std::mem::take(&mut self.lives.later) {
+            let live = self.held(id).and_then(|held| held.live.as_ref());
+            let Some(observer) = live.map(|live| live.observer) else {
+                continue;
+            };
+            self.lives.trial = Some(Trial::default());
+            graph.tried(observer, || self.try_builder(id, &builder));
+            let differs = self.lives.trial.take().and_then(|trial| trial.differs);
+            let Some(child) = differs else {
+                continue;
+            };
+            let key = self.node(id).expect("held above").key.clone();
+            let fault = Fault::new(
+                format!(
+                    "the builder of `{key}` captured a value that changed: the first builder given \
+                     stays, and this one would build `{child}` otherwise"
+                ),
+                "read the value from a signal within the builder, or put the value in the child's key",
+            );
+            self.tell_silent(Silent::Later, made, fault);
+        }
+    }
+
+    /// Runs `builder`, given to `id`, comparing what it gives with what is there.
+    pub(super) fn try_builder(&mut self, id: ElementId, builder: &Builder) {
+        let mut children = Children::new(self, id, id);
+        builder(&mut children);
+        children.finish();
+    }
+
+    /// Tries `builder`, given to the live child `id` within a builder tried itself.
+    pub(super) fn try_live(&mut self, id: ElementId, builder: &Builder) {
+        let live = self.held(id).and_then(|held| held.live.as_ref());
+        match live.map(|live| live.observer) {
+            Some(observer) => {
+                let graph = Rc::clone(&self.lives.graph);
+                graph.tried(observer, || self.try_builder(id, builder));
+            }
+            None => self.try_builder(id, builder),
+        }
+    }
+
+    fn tell_silent(&mut self, silent: Silent, at: At, fault: Fault) {
+        let tell = || Problem::in_code(at, fault);
+        self.problems.tell(Cause::Code(silent, at), false, tell);
+    }
+}
+
+/// What an element was given to run, its closures watched.
+pub(super) struct Watched {
+    values: Vec<(Id, Follow)>,
+    handlers: Vec<Handler>,
+}
+
+/// A value that a closure gave again.
+enum Given {
+    Name(Option<String>),
+    Tooltip(Option<Tooltip>),
+    Placeholder(Option<String>),
+}
+
+impl Element {
+    /// The element, whose kind's value `put` writes: `value`, or what it gives each time that a signal
+    /// which it reads changes.
+    #[track_caller]
+    pub(super) fn with_value<T: 'static, M>(
+        mut self,
+        value: impl crate::signals::Given<T, M>,
+        put: fn(&mut Kind, T),
+    ) -> Self {
+        match value.value() {
+            crate::signals::Value::Still(value) => put(&mut self.kind, value),
+            crate::signals::Value::Follows(value) => {
+                let give = move |kind: &mut Kind| put(kind, value());
+                self.follow(Followed::Kind(Rc::new(give)));
+            }
+        }
+        self
+    }
+
+    #[track_caller]
+    pub(super) fn follow(&mut self, value: Followed) {
+        let made = Location::caller();
+        let bound = self.bound.get_or_insert_default();
+        bound.values.push(Follow { made, value });
+    }
+
+    pub(super) fn handle(&mut self, handler: Handler) {
+        self.bound.get_or_insert_default().handlers.push(handler);
+    }
+
+    /// Puts in it what its closures give, for the comparison with another.
+    pub(super) fn settled(mut self) -> Self {
+        if let Some(bound) = self.bound.take() {
+            for follow in &bound.values {
+                follow.give(&mut self);
+            }
+        }
+        self
+    }
+}

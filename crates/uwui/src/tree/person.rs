@@ -459,7 +459,7 @@ impl Ui {
             }
             let shown = self.rect(element).unwrap_or_default();
             let covers = Covered {
-                modal: !self.in_scope(element),
+                modal: !self.reached_by_focus(element),
                 by_others: self.hidden_by_roots(target, element, shown, false),
                 by_own: self.hidden_by_roots(target, element, shown, true),
             };

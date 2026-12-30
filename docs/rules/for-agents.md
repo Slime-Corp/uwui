@@ -22,7 +22,7 @@ Agents write most programs on uwui. What uwui does so that they write them right
 It comes from the start of [Stage 1](stages.md), before Pluto is written, not at [the public launch](public.md) alone, once the API is frozen (owner).
 
 - **What compiles and stays silent is closed before the contract settles:** refused by the compiler, else a `Problem`, with the file, the line and the fix, on which a test without a window fails. Where nothing is said, an agent believes that all is well.
-  Five are closed; those that the contract itself opens are closed with it.
+  Those met before Stage 1 are closed, and [those that signals open](state.md); those that the contract itself opens are closed with it.
 - **A short reference ships with the crate, for its exact version:** an index, examples that compile, and a page of traps for who comes from React, Flutter or Dioxus.
 - **Refused:** the reference without the bench, a guess left unchecked; a language or a markup of its own for agents; a whole manual given at once; and a skill as the only carrier, which agents often do not open.
 

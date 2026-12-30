@@ -70,3 +70,5 @@ Node.text_ratio
 Node.motion
 Node.reveal
 Node.layer
+Ui.lives: the graph of the interface's signals and what it runs of the program's; one a tree, as every handler and closure reaches it
+Node.held: the closures and the handlers that go with the element, freed with it; a pointer, empty for most elements

@@ -143,10 +143,14 @@ impl<A: App> Session<A> {
     }
 
     /// The application's step, after the events that came and before the frames: it reads the person's `preferences` as
-    /// they are now, and those that it says they chose reach the interface at once, then a step of its own.
+    /// they are now, and those that it says they chose reach the interface at once, then a step of its own. Before it, the
+    /// handlers of the elements took their actions; after it, what follows the signals written ran again, so that a
+    /// change that shows nothing asks no frame.
     pub(crate) fn step(&mut self, preferences: &mut Followed) {
         preferences.tell(&mut self.ui, &mut self.windows);
+        self.ui.settle();
         self.app.step(&mut self.ui, &mut self.windows);
+        self.ui.settle();
         self.tell_after_the_step(preferences);
         self.settle_ending();
     }

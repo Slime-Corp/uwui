@@ -537,7 +537,7 @@ impl Ui {
     /// waits for the person, nor from an agent what is the person's alone
     /// ([`Element::guarded`](super::Element::guarded)).
     pub fn set_value(&mut self, id: ElementId, text: &str) -> bool {
-        if !self.focusable(id) || !self.in_scope(id) || !self.may_change(id) {
+        if !self.focusable(id) || !self.reached_by_focus(id) || !self.may_change(id) {
             return false;
         }
         let Some(node) = self.node(id) else {

@@ -108,12 +108,45 @@ pub(crate) enum Cause {
     NoFont(Vec<String>),
     /// An action that something names and that does not run.
     Action(String),
+    /// Something in the code, there, that compiles and shows nothing.
+    Code(Silent, &'static Location<'static>),
+}
+
+/// What compiles in a program's code and does nothing, or does not what it seems to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Silent {
+    /// A signal read by a builder that does not run again.
+    ReadOnce,
+    /// A signal that went, read by what stays.
+    Gone,
+    /// A later builder of a live child that captured another value than the first.
+    Later,
+    /// A press awaited from what gives none.
+    VainPress,
+    /// The rows or the chosen tab asked by a view.
+    AskedOnce,
+}
+
+/// What a problem comes from, which the program may change as it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    /// The look, or the fonts.
+    Look,
+    /// The actions declared, or the shortcuts.
+    Actions,
+    /// The code: what is wrong there stands as long as the program runs.
+    Code,
 }
 
 impl Cause {
-    /// Whether it comes from the actions declared or the shortcuts; from the look otherwise.
-    fn of_actions(&self) -> bool {
-        matches!(self, Self::Action(_))
+    fn source(&self) -> Source {
+        match self {
+            Self::Action(_) => Source::Actions,
+            Self::Code(..) => Source::Code,
+            Self::Lacking(_) | Self::Undeclared(_) | Self::VainState(..) | Self::NoFont(_) => {
+                Source::Look
+            }
+        }
     }
 }
 
@@ -125,6 +158,8 @@ pub(crate) struct Problems {
     more_of_look: bool,
     /// The same of the actions and their shortcuts.
     more_of_actions: bool,
+    /// The same of the code.
+    more_of_code: bool,
 }
 
 #[derive(Debug)]
@@ -159,10 +194,10 @@ impl Problems {
             self.told.remove(mended);
         }
         if self.told.len() == Self::MOST {
-            let more = if cause.of_actions() {
-                &mut self.more_of_actions
-            } else {
-                &mut self.more_of_look
+            let more = match cause.source() {
+                Source::Look => &mut self.more_of_look,
+                Source::Actions => &mut self.more_of_actions,
+                Source::Code => &mut self.more_of_code,
             };
             if !std::mem::replace(more, true) {
                 tracing::warn!(
@@ -189,7 +224,7 @@ impl Problems {
     pub(crate) fn look_changed(&mut self) {
         self.more_of_look = false;
         for told in &mut self.told {
-            told.stands &= told.cause.of_actions();
+            told.stands &= told.cause.source() != Source::Look;
         }
     }
 
@@ -205,7 +240,7 @@ impl Problems {
     pub(crate) fn actions_changed(&mut self) {
         self.more_of_actions = false;
         for told in &mut self.told {
-            told.stands &= !told.cause.of_actions();
+            told.stands &= told.cause.source() != Source::Actions;
         }
     }
 
@@ -224,7 +259,7 @@ impl Problems {
         let standing = self.told.iter().filter(|told| told.stands && !told.persons);
         (
             standing.map(|told| &told.problem),
-            self.more_of_look || self.more_of_actions,
+            self.more_of_look || self.more_of_actions || self.more_of_code,
         )
     }
 }

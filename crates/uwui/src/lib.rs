@@ -17,6 +17,7 @@ mod paint;
 pub mod problem;
 mod rect;
 pub mod shortcuts;
+pub mod signals;
 pub mod style;
 pub mod text;
 pub mod theme;

@@ -15,8 +15,11 @@ does again. The code is `uwui::tree`.
 
 ## What runs a builder
 
-- **A builder runs again only for a reason:** the *revision*, a number that `Ui::build` takes and that the program moves when what the builder reads changes; a list below that shows rows not built yet; another
-  [tab](widgets.md) chosen in a bar that it made; a dock that builds into a slot where another built last.
+- **A view runs once,** `Ui::view`, and gives a root its elements: [signals](state.md) then change what it shows.
+- **Where the elements themselves depend on a signal,** a program adds `Children::live(key, element, builder)`. The builder runs again each time a signal that it read changes; a list's, when other rows show too; one that made a bar of
+  [tabs](widgets.md), when another is chosen. The first builder given is kept as long as the child stays: changes come to it by signals, never by the values that a later builder captured, [which is told](state.md).
+- **A builder of the program's own, `Ui::build`, runs again only for a reason:** the *revision*, a number that it takes and that the program moves when what the builder reads changes; a list below that shows rows not built yet; another
+  tab chosen in a bar that it made; a dock that builds into a slot where another built last.
 - **A panel stands in a slot** (`Children::add_slot`): an element whose children a builder of its own gives, by its own revision. When its parent is built again, the slot takes its new description and its children stay as
   they are.
 
@@ -43,10 +46,8 @@ does again. The code is `uwui::tree`.
 
 All of it comes with uwui's Stage 1, but for what [its roadmap](../ROADMAP.md#4-stages) gives to a later stage. Until then, all of the above holds.
 
-- **`Ui::build` closes to programs** in Stage 1, before Pluto begins. A root's builder is the program's view, given once: [signals](state.md) then change what it shows. The engine's editor keeps its uwui until
+- **`Ui::build` closes to programs** in Stage 1, before Pluto begins. A root's children are then its view's alone. The engine's editor keeps its uwui until
   [its port](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/following.md), then moves panel by panel, each old one a `live` child that reads one signal, a count of its changes.
-- **Where the elements themselves depend on a signal,** a program adds `Children::live(key, element, builder)`. The builder runs again each time a signal that it read changes; a list's, when other rows show too. The first
-  builder given is kept as long as the child stays: changes come to it by signals, never by the values that a later builder captured.
 - **The tree writes down what each call of a [widget](widgets.md) read:** its state, its style, a signal. When that changed, the call is made again, and no other. A check, on in tests, makes every call again and compares
   the results; it does not count the calls.
 - **A frame visits what changed, and nothing else** (owner): in every walk, of layout, of places, of drawing, of what is sent to the GPU. Beside what changed, only the elements above it, and the children of a box laid out

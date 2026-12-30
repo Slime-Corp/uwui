@@ -71,8 +71,7 @@ Android, with their hosts.
 
 ### What a reload keeps
 
-- **A [signal](state.md) keeps its value if its author names it:** `RwSignal::kept("selected", || 0)`, or `Stored::kept` for a value
-  that no closure follows. Its first value comes from the closure, run only when no reload kept one. A signal without a name
+- **A [signal](state.md) keeps its value if its author names it:** `Signal::kept("selected", || 0)`. Its first value comes from the closure, run only when no reload kept one. A signal without a name
   starts again; none is ever matched by the order in which it was made.
   ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md))
 - **A name is unique in its [scope](state.md),** the root's, a row's or a dynamic view's: a second one alike panics, at the first run.
@@ -94,6 +93,6 @@ Android, with their hosts.
 
 ## See also
 
-- [Signals, live values, tasks and other threads](state.md)
+- [Signals](state.md), and [live values, tasks and other threads](tasks.md)
 - [uwui's documents in KDL, and their versions](documents.md): an application's files built into it
 - [What a change of file does to a running program](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/hot-reload.md), in the engine
