@@ -5,6 +5,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
 
+use super::streams::beginning_of_a_long_signal;
 use super::*;
 use crate::descriptors::{MAX_DESCRIPTORS, MAX_PASSED};
 use crate::wire::{self, Field};
@@ -144,6 +145,45 @@ fn a_descriptor_waits_for_the_end_of_its_message() {
     assert!(becomes_closed(&pipe));
 }
 
+/// The place of a descriptor counts from the connection's first byte, whatever was read and let go before its message:
+/// longer lines and a longer message here.
+#[test]
+fn a_descriptor_keeps_its_place_after_longer_bytes() {
+    let (mut connection, mut bus) = FakeBus::pair(Descriptors::Accepted);
+    bus.write(format!("OK {}\r\nAGREE_UNIX_FD\r\n", "a".repeat(400)).as_bytes());
+    let bytes = naming(2, 1);
+    Pipe::new().send(&bus, &bytes[..20], 1);
+    assert!(connection.read().unwrap().is_empty());
+    bus.write(&bytes[20..]);
+    assert_eq!(given(&mut connection, 1), [(2, 1)]);
+
+    bus.write(&signal_bytes(3, 400));
+    let bytes = naming(4, 1);
+    Pipe::new().send(&bus, &bytes[..20], 1);
+    assert_eq!(given(&mut connection, 1), [(3, 0)]);
+    bus.write(&bytes[20..]);
+    assert_eq!(given(&mut connection, 1), [(4, 1)]);
+}
+
+/// The descriptors of a message too long to be held come beside bytes that are let go: they are closed, and the next
+/// message has its own.
+#[test]
+fn a_message_too_long_lets_go_of_its_descriptors() {
+    const SIZE: usize = 5 << 20;
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Accepted);
+    let mut beginning = beginning_of_a_long_signal(2, SIZE);
+    beginning.extend([b'x'; 100]);
+    let long = Pipe::new().send(&bus, &beginning, 1);
+    let (own, given_own) = (Pipe::new(), naming(3, 1));
+    let writer = std::thread::spawn(move || {
+        bus.write(&vec![b'x'; SIZE - 100]);
+        own.send(&bus, &given_own, 1)
+    });
+    assert_eq!(given(&mut connection, 2), [(2, 0), (3, 1)]);
+    assert!(becomes_closed(&long));
+    drop(writer.join().expect("the writer"));
+}
+
 /// Descriptors that their message does not announce, those of a message that is refused, and those of one that brings too
 /// many are closed, and none reaches the next message.
 #[test]
@@ -247,6 +287,14 @@ fn a_connection_that_refuses_descriptors_holds_none() {
     let message = read_messages(&mut connection, 1).remove(0);
     assert!(becomes_closed(&pipe));
     assert!(message.body::<(Descriptor,)>().is_err());
+
+    // The system's work to close them counts in a read, as that of taking them.
+    for serial in 3..103 {
+        Pipe::new().send(&bus, &naming(serial, 1), 1);
+    }
+    let first = connection.read().expect("a read").len();
+    assert!((1..=64).contains(&first), "{first} of 100");
+    read_messages(&mut connection, 100 - first);
 }
 
 /// A bus that agrees to pass none is still a bus.

@@ -170,7 +170,7 @@ fn what_came_before_the_end_is_given_after_a_failed_write() {
 }
 
 /// The first bytes of a signal whose body would be a list of `size` bytes.
-fn beginning_of_a_long_signal(serial: u32, size: usize) -> Vec<u8> {
+pub(super) fn beginning_of_a_long_signal(serial: u32, size: usize) -> Vec<u8> {
     let mut bytes = signal_bytes(serial, 0);
     let list_at = bytes.len() - 4;
     let size = u32::try_from(size).unwrap();
@@ -232,15 +232,13 @@ fn a_message_too_long_is_told_and_the_stream_followed() {
 #[test]
 fn a_read_of_many_small_messages_is_bounded() {
     let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
-    bus.stream.set_nonblocking(true).expect("no wait");
-    let sent = std::iter::repeat_with(|| bus.stream.write(&signal_bytes(2, 0)))
-        .take_while(Result::is_ok)
-        .count();
+    // Room for all of them at once.
+    rustix::net::sockopt::set_socket_send_buffer_size(&bus.stream, 1 << 20).expect("its size");
+    const SENT: usize = 2000;
+    bus.write(&signal_bytes(2, 0).repeat(SENT));
     let first = connection.read().expect("a read").len();
-    if sent > 2000 {
-        assert!((500..1200).contains(&first), "{first} of {sent}");
-    }
-    read_messages(&mut connection, sent - first);
+    assert!((500..1300).contains(&first), "{first} of {SENT}");
+    read_messages(&mut connection, SENT - first);
 }
 
 /// The bound of a line holds alike however its bytes come.
