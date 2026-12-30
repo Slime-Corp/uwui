@@ -1,11 +1,12 @@
 //! The last values known, kept in a file from one run to the next, so that a first frame is drawn in them.
 //!
 //! A line names the format and its version, then each value that the system said has a line of its own. Nothing is lost with
-//! the file: the system says it again. So one that does not read, or of another version, is left out whole and written again.
+//! the file: the system says it again. So one that is damaged, or of another version, is left out whole and removed.
 
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use uwui_types::preferences::{ColorScheme, Contrast, TextSize};
 use uwui_types::window::{WindowButton, WindowButtons};
@@ -19,8 +20,8 @@ const MAX_FILE: u64 = 4096;
 
 /// What `file` keeps; none where it is not there or does not read.
 pub(crate) fn read(file: &Path) -> Option<SystemPreferences> {
-    let mut text = String::new();
-    let read = File::open(file).and_then(|file| file.take(MAX_FILE).read_to_string(&mut text));
+    let mut bytes = Vec::new();
+    let read = File::open(file).and_then(|file| file.take(MAX_FILE).read_to_end(&mut bytes));
     match read {
         Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
@@ -29,9 +30,10 @@ pub(crate) fn read(file: &Path) -> Option<SystemPreferences> {
             return None;
         }
     }
-    let kept = parse(&text);
+    let kept = std::str::from_utf8(&bytes).ok().and_then(parse);
     if kept.is_none() {
-        tracing::warn!(file = %file.display(), "the preferences kept are not of this version, or damaged");
+        tracing::warn!(file = %file.display(), "the preferences kept are not of this version, or damaged: removed");
+        let _ = fs::remove_file(file);
     }
     kept
 }
@@ -42,7 +44,10 @@ pub(crate) fn write(file: &Path, known: &SystemPreferences) -> io::Result<()> {
         fs::create_dir_all(folder)?;
     }
     let mut beside = file.as_os_str().to_owned();
-    beside.push(format!(".{}", std::process::id()));
+    // The time too: two programs, each in a sandbox of its own, may have the same number.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let nanos = now.map_or(0, |since| since.as_nanos());
+    beside.push(format!(".{}.{nanos}", std::process::id()));
     let written = File::create(&beside)
         .and_then(|mut new| new.write_all(text(known).as_bytes()))
         .and_then(|()| fs::rename(&beside, file));
@@ -223,6 +228,10 @@ mod tests {
         assert_eq!(left.count(), 1, "nothing is left beside it");
         fs::write(&file, vec![b'#'; 1 << 20]).expect("written");
         assert_eq!(read(&file), None, "a long file is not read whole");
+        assert!(!file.exists(), "a damaged file is not met again");
+        fs::write(&file, b"# system-preferences 1\n\xff").expect("written");
+        assert_eq!(read(&file), None, "it is no text");
+        assert!(!file.exists());
         fs::remove_dir_all(&folder).expect("removed");
     }
 }

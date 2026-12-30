@@ -3057,3 +3057,18 @@ at rest.
 | Binary, as built / stripped | 20 MB | | 17.8 / 14.0 MB | 13.5 / 12.1 MB |
 
 A build that ships takes under a third of its budget, even so. A change is built, not seen: `uwui dev`, [not built yet](rules/reload.md), is what the 2 s judge.
+
+## The system's preferences read at the start (2026-12-30)
+
+Beside `51619f0`, on an AMD Ryzen 7 7800X3D, Linux 7.4.0. The reader started 2,000 times in release on a `dbus-daemon` of its own, with a portal played by the same program; the sizes, of the
+example `application` in release.
+
+**Disturbed:** other sessions built meanwhile, a load of 45 on 16 threads. The medians and the sizes hold; the 99th says what a machine that busy adds.
+
+| Budget | Figure | What the reader adds |
+|---|---|---|
+| Start, warm, to its first image | 100 ms | 0.04 ms at the median, 0.4 to 2.1 ms at the 99th, to connect, ask and read once |
+| Binary, stripped | 20 MB | 0.34 MB: 14.05 MB, then 14.39 MB |
+| Compiling | in debug, from nothing, 60 s proposed | 5 crates, 188 then 193; the time not measured, on a machine so busy |
+
+A portal that answers at once has told everything 1 to 2 ms after the start, at the median: long before a first image, at some 40 ms. A desktop's own portal, and one that must start first, were not measured.

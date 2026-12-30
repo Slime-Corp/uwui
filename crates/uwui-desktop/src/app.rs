@@ -381,8 +381,8 @@ impl Windows {
     }
 
     /// Sets the preferences that the person chose in the application, in a page of settings most often: each one comes before
-    /// the system's, and one left unsaid follows the system. They reach the interface from the end of this call of the
-    /// application's, [`Ui::preferences`] giving both together. The application keeps them from one run to the next, and
+    /// the system's, and one left unsaid follows the system. They reach the interface before its next frame,
+    /// [`Ui::preferences`] giving both together. The application keeps them from one run to the next, and
     /// gives them as it starts.
     ///
     /// An application under this host never calls [`Ui::set_preferences`] itself: the system's next change would undo it.

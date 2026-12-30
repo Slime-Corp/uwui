@@ -1046,7 +1046,7 @@ impl<A: App> Host<A> {
             let served = &mut self.served;
             #[cfg(feature = "agents")]
             let agents = &mut self.agents;
-            let closed = session.close_windows(|ui, target| {
+            let closed = session.close_windows(&mut self.preferences, |ui, target| {
                 #[cfg(feature = "agents")]
                 if let Some(agents) = agents {
                     agents.window_closed(ui, target);

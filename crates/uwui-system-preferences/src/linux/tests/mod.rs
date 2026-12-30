@@ -425,7 +425,11 @@ fn a_bus_too_busy_is_tried_again_then_left_alone() {
         assert_eq!(platform.read(), None);
         assert!(waits.len() < 50, "it goes on for ever");
     }
-    assert!(waits.len() >= 3 && waits.is_sorted(), "{waits:?}");
+    // The last against the first alone: a machine that pauses between two shortens what is left of one.
+    assert!(
+        waits.len() >= 3 && waits.last() > waits.first(),
+        "{waits:?}"
+    );
     assert!(platform.watched().is_none());
     std::fs::remove_dir_all(&folder).expect("removed");
 }

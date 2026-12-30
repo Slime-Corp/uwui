@@ -101,6 +101,11 @@ fn the_size_of_text_reaches_what_rules_and_code_size_but_not_icons() {
         [13.0, 20.0, 16.0, 13.0],
         "back to the styles' sizes"
     );
+    ui.set_preferences(text_size(1.0));
+    assert!(
+        !ui.needs_frame(TargetId::MAIN),
+        "the same size, once the system says it"
+    );
 }
 
 /// The rows of a list of 100 rows of 20 logical pixels, built, in a root at `scale` under the size

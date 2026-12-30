@@ -256,7 +256,9 @@ impl<A: App> Windowless<A> {
         let (clipboard, reads) = (&mut self.clipboard, &mut self.reads);
         let closed = self
             .session
-            .close_windows(|ui, target| Self::serve(ui, target, clipboard, reads));
+            .close_windows(&mut self.preferences, |ui, target| {
+                Self::serve(ui, target, clipboard, reads)
+            });
         self.shown.retain(|shown| !closed.contains(&shown.target));
         if self.session.ending() {
             return;

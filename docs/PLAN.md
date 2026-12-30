@@ -27,7 +27,7 @@ Done: 1.1, the core's public types may grow; 1.2, the display list closed, and e
 - *Components.* [1.21](plan/1.21-simple-controls.md) the simple controls; [1.22](plan/1.22-tabs-and-splits.md) tabs and splits; [1.23](plan/1.23-docks-and-the-bar.md) docks, floating panels, the window's bar; [1.24](plan/1.24-palette-notices-prompt.md) the palette, notices, shortcuts, the agents' prompt; [1.25](plan/1.25-the-old-way-closes.md) the old way closes.
 - *What a frame costs.* [1.26](plan/1.26-visit-what-changed.md) a frame visits what changed; [1.27](plan/1.27-fades-and-scroll-apart.md) fades and scrolling apart; [1.28](plan/1.28-items-kept.md) the list of items kept and corrected; [1.29](plan/1.29-canvas-keeps-its-items.md) the canvas keeps its items.
 - *The end.* [1.30](plan/1.30-uwuis-look.md) uwui's one look; [1.31](plan/1.31-facade.md) an application started in one call; [1.32](plan/1.32-reference-for-agents.md) the reference for agents, and the bench again; [1.33](plan/1.33-stage-ends.md) Stage 1's end.
-- *Beside.* [the system's preferences read](plan/1-beside-system-preferences.md), once the owner agrees to the crate `windows`; [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
+- *Beside.* [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
 
 **How each is held.** It starts from its share of the 293 tests of the contract's prototype, uwui's branch `e1c-prototype` at `68d774d`, in `crates/uwui-e1-widgets/tests`, failing first, and lists the old tests that a
 decision changes; of the prototype's files, `moved` is for 1.8, its check box, and 1.19, its choice; `group`,

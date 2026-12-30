@@ -745,6 +745,10 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   On Windows and macOS nothing is read, and a program shows what the person chose in it alone. Windows' waits for the owner's choice of its calls: [the plan](plan/1-beside-system-preferences.md).
   Nothing reads the system's saving of power, its accent, nor whether the middle button pastes, which [the clipboard's rules](rules/clipboard.md) ask for.
   A program that calls `Ui::set_preferences` itself under the desktop host loses what it gave at the next change: a line of the log says so, no type refuses it.
+- **Two sandboxes of one application may write their files over each other** (`crates/uwui-desktop/src/crash.rs`, `crates/uwui-agent-channel/src/grants.rs`).
+  The hours of use and the person's grants to agents are written beside their file, under a name that holds the program's number, then renamed; two programs of the same number, each in a sandbox of its own as Flatpak's, share that name, and one may put the other's half-written file in place. Read, not tried; the system's preferences add the time to theirs.
+- **The clipboard's test between two programs may fail on a machine loaded far beyond its processors** (`a_text_is_copied_and_pasted_between_programs`).
+  It waits half a second between two pastes, and wants the program's end within five: at a load of some 45 on the owner's machine, on 2026-12-30, 2 runs of 12 failed. It passes in CI.
 - **uwui's client of D-Bus is tested in CI against `dbus-daemon` alone, and fuzzed by hand, as X11's connection is.**
   Some systems run another bus, `dbus-broker`, which refuses more: the tests of `crates/uwui-dbus/src/tests/bus.rs` were run against one, version 37, by hand, on 2026-12-30, all but the one that ends its bus.
   It starts through systemd's activation and asks a bus of systemd's for its own launcher, so that a test needs more than a program and a folder to have one.

@@ -37,9 +37,9 @@
 //! Places in a field's text are counted in the unit that the host names ([`TextUnit`]): uwui holds
 //! text in UTF-8 and converts.
 //!
-//! The system's preferences that the interface reads, the size of text and less motion, come
-//! through [`Ui::set_preferences`](crate::tree::Ui::set_preferences), a host's and a program's
-//! door alike ([`crate::preferences`]). The system's resume after a suspend comes through
+//! The preferences that the interface reads, what the person chose in the program completed by what
+//! the system says ([`crate::preferences::Preferences::or`]), come through
+//! [`Ui::set_preferences`](crate::tree::Ui::set_preferences), the host's door. The system's resume after a suspend comes through
 //! [`Ui::resumed`](crate::tree::Ui::resumed), which only a host calls, and reaches the program as
 //! an action
 //! (`docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md`).
