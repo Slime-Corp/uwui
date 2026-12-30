@@ -2337,6 +2337,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwui-system-preferences"
+version = "0.6.0"
+dependencies = [
+ "rustix",
+ "tracing",
+ "uwui-dbus",
+ "uwui-types",
+]
+
+[[package]]
 name = "uwui-types"
 version = "0.6.0"
 
