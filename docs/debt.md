@@ -389,6 +389,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   A field undoes up to 100 edits, each a whole copy of its text, and forgets them when the program gives it another text.
   A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again. Measured at the audit of 2026-12-29: a paste of 4 MB in an area takes 1.6 s and 1.4 GB, and one of 16 MB, which the clipboard accepts, passes 3 GB at the first letter typed after it.
   Followed at [1.13](plan/1.13-long-texts.md), the layout by paragraph and a large layout outside the cache's budget, then at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
+  A field that the program builds empty, as it did before the person typed, keeps what they typed, and nothing says so: the program empties it by `Ui::set_value`. The task `tag_field` of [the bench of agents](../benches/agents/README.md) holds it, and one run of DeepSeek's 60 fell into it.
   A field of numbers has no bounds, and reads a full stop alone as its decimal mark, whatever the user's language.
   A field of numbers without a prefix is dragged only while it does not hold the focus.
   A line break followed by a combining mark, which an input method or a paste may write, stops a debug build in a field: parley 0.12 asserts, as it moves the caret there, that a line's end is a cluster's; a release build does not check it.
@@ -410,7 +411,6 @@ names again first, since one of them may have settled it. Once answered, it goes
   Whether a section is open, which tab is chosen and where a handle stands are the interface's alone: they tell the program nothing, and an element that a builder removes forgets them.
   A box or a button that toggles, which a person turns and the program does not, stays turned: built again with the value that the program gave before, it keeps the person's, and nothing says so. The program puts
   it back by `Ui::set_state`. Two tasks of [the bench of agents](../benches/agents/README.md) hold it, `full_order` and `sort_songs`.
-  A field of text does the same: emptied as it was before, after a comma typed in it, it keeps what the person typed. The task `tag_field` holds it, and one run of the 60 of DeepSeek's fell into it.
   A test's `press` on an open section falls in its middle, on what it holds, and does not fold it, in silence: the keyboard folds it.
   Followed at [1.21](plan/1.21-simple-controls.md) and [1.22](plan/1.22-tabs-and-splits.md).
 - **The look's foundations** ([ADR-0149](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0149-the-looks-foundations.md)).

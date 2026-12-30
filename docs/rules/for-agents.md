@@ -1,6 +1,6 @@
 # uwui made for the agents that write with it
 
-Concerns: `crates/uwui`, `crates/uwui-testing`, `benches/agents`, `scripts/agent-bench.py`, `docs/ideal-code`
+Concerns: `crates/uwui`, `crates/uwui-testing`, `benches/agents`, `scripts/agent-bench.py`, `scripts/agent_runs.py`, `scripts/agent_sandbox.py`, `docs/ideal-code`
 
 Agents write most programs on uwui. What uwui does so that they write them right, and how that is known.
 
@@ -12,8 +12,8 @@ Agents write most programs on uwui. What uwui does so that they write them right
 - **The errors have one form, with their fix,** in the tests, in the log and to agents, who ask for them with `interface/problems`: [errors](errors.md). The obvious way to silence an error is its fix.
 - **[A bench of 20 tasks](../../benches/agents/README.md) judges all this,** by hidden tests that use the program as a person does, each tried first on the mistakes that it is there to see: a change that agents misread is seen before
   programs are written on it. It shows large differences alone: three runs of a task are few. The bench against the rivals stays at the launch. `scripts/agent-bench.py check` holds the tests; a milestone that breaks them mends them.
-- **DeepSeek alone runs the bench from now on, without asking** (owner): `contacts`, `task_board`, `tag_field`, `sort_songs` and `full_order` after 1.10, 1.18 and 1.25, the 20 tasks at 1.32, three runs each. It is the cheapest, and the one
-  that stumbles most, so that it shows a trap first. Claude Code and Codex ran it once, as Stage 1 started; they do so again only where DeepSeek shows a clear fall, and with the owner's go, since they spend the owner's subscriptions. What is
+- **DeepSeek alone runs the bench from now on, without asking** (owner): `contacts`, `task_board`, `tag_field`, `sort_songs` and `full_order` after 1.10, 1.18 and 1.25, the 20 tasks at 1.32, three runs each. It costs a fiftieth of
+  Claude Code's price, and it alone failed tasks; its runs met an error about as often as Claude Code's. Claude Code and Codex ran it once, as Stage 1 started; they do so again only where DeepSeek shows a clear fall, and with the owner's go, since they spend the owner's subscriptions. What is
   given up: a change that hinders one of those two alone is not seen.
 - **The errors met and the tokens are read as much as the tasks passed:** nearly all are passed already, 58 of 60 by DeepSeek ([figures](../measurements.md#the-bench-of-agents-its-first-run-2026-12-30)), so that a harder API shows there first.
 
