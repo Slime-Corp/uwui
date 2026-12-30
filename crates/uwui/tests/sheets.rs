@@ -248,29 +248,29 @@ fn shares_of_shares_past_every_number_end_no_program() {
 fn each_wrong_value_is_refused_at_its_line() {
     let cases: &[(&str, &str)] = &[
         // The measures of numbers, and their units.
-        ("layout { padding top=(%)50; }", "not `(%)`"),
         (
-            "layout { size (fr)1 Auto; }",
-            "a share of its parent's, `(%)50`, not `(fr)`",
+            "layout { padding top=(%)50; }",
+            "a length takes no unit `(%)`",
         ),
-        (
-            "layout { columns (%)50; }",
-            "a share of the space left, `(fr)1`, not `(%)`",
-        ),
+        ("layout { size (fr)1 Auto; }", "`(fr)` is no unit of a size"),
+        ("layout { columns (%)50; }", "`(%)` is no unit of a track"),
         (
             "layout { size (px)$space Auto; }",
-            "a name takes the unit of its value's group",
+            "a unit on `$space`, which has its value's own",
         ),
         (
             "paint border_width=(px)$space",
-            "a name takes the unit of its value's group",
+            "a unit on `$space`, which has its value's own",
         ),
-        ("transition duration=0.2", "a duration writes its unit"),
+        (
+            "transition duration=0.2",
+            "the duration `0.2` without its unit",
+        ),
         (
             "transition duration=(min)1",
-            "a duration is in `(ms)` or `(s)`, not `(min)`",
+            "a duration takes no unit `(min)`",
         ),
-        ("transition duration=(ms)-5", "a duration is never negative"),
+        ("transition duration=(ms)-5", "a duration below zero"),
         ("transition duration=(s)1e30", "a duration too long to hold"),
         (
             "transition duration=$space",
@@ -300,15 +300,15 @@ fn each_wrong_value_is_refused_at_its_line() {
             "more than 1000000 `(%)`",
         ),
         ("paint border_width=#nan", "not finite"),
-        ("paint border_width=\"4\"", "a length goes here, not \"4\""),
+        ("paint border_width=\"4\"", "\"4\" is not a length"),
         (
             "layout wrap=\"#true\"",
-            "`#true` or `#false` goes here, not \"#true\"",
+            "\"#true\" is neither true nor false",
         ),
-        ("layout basis=(px)Auto", "not `(px)`\"Auto\""),
+        ("layout basis=(px)Auto", "`(px)`\"Auto\" is no size"),
         (
             "layout { column span=2.5; }",
-            "a whole number from 0 to 65535 goes here",
+            "`2.5` is no whole number from 0 to 65535",
         ),
         (
             "layout { column span=(px)2; }",
@@ -317,7 +317,7 @@ fn each_wrong_value_is_refused_at_its_line() {
         // Names.
         (
             "paint background=$nothing",
-            "no theme gives a value named `nothing`",
+            "no theme gives `nothing`, a color",
         ),
         ("paint background=\"$\"", "`$` names no value"),
         (
@@ -328,20 +328,20 @@ fn each_wrong_value_is_refused_at_its_line() {
             "paint background=$tick",
             "`$tick` is a text, where a color goes",
         ),
-        ("icons tick=(x)\"a\"", "a text takes no type `(x)`"),
+        ("icons tick=(x)\"a\"", "a text takes no unit `(x)`"),
         // Values of the wrong kind.
-        ("paint background=#null", "a color goes here, not `#null`"),
+        ("paint background=#null", "`#null` is not a color"),
         ("paint background=\"#12345\"", "is not a color"),
         (
             "paint background=(rgb)\"#123456\"",
-            "a color takes no type `(rgb)`",
+            "a color takes no unit `(rgb)`",
         ),
-        ("layout wrap=1", "`#true` or `#false` goes here, not `1`"),
+        ("layout wrap=1", "`1` is neither true nor false"),
         (
             "layout direction=Diagonal",
-            "`Diagonal` is not one of `Row`, `Column`",
+            "`Diagonal` is not one of the names that go here\n  fix: write one of `Row`, `Column`",
         ),
-        ("layout direction=(x)Row", "which takes no type"),
+        ("layout direction=(x)Row", "a name takes no type"),
         ("layout { size 1 2 3; }", "`size` holds 2 values, not 3"),
         (
             "layout { gap 1 x=2; }",
@@ -351,54 +351,72 @@ fn each_wrong_value_is_refused_at_its_line() {
             "layout { gap 1 2 { a; }; }",
             "`gap` holds its values as arguments, not in a block",
         ),
-        ("layout { gap (t)1 2; }", "not `(t)`"),
+        ("layout { gap (t)1 2; }", "a length takes no unit `(t)`"),
         ("text { style { fonts Geist size=2; }; }", "not properties"),
         ("layout { (t)gap 1 2; }", "`gap` takes no type"),
-        ("icons tick=1", "a text goes here, not `1`"),
-        ("layout direction=1", "goes here, not `1`"),
-        ("select kind=#true", "goes here, not `#true`"),
+        ("icons tick=1", "`1` is not a text"),
+        (
+            "layout direction=1",
+            "`1` is not one of the names that go here",
+        ),
+        (
+            "select kind=#true",
+            "`#true` is not one of the names that go here",
+        ),
         // Fields in the wrong form, unknown or given twice.
         (
             "layout padding=4",
-            "`padding` is written as a child node, `padding …`, not a property",
+            "`padding` is a child node, not a property",
         ),
         (
             "paint { background red; }",
-            "`background` is written as a property, `background=…`",
+            "`background` is a property, not a child node",
         ),
         (
             "paint border_width=1 border_width=2",
-            "`border_width` is given twice in `paint`",
+            "`border_width`, in `paint`, is given twice, first at line 4",
         ),
         (
             "paint background=\"#ff0000\"\n    paint opacity=1",
-            "`paint` is given twice in `a`",
+            "`paint`, in `a`, is given twice, first at line 4",
         ),
-        ("paint colour=red", "`colour` is none of what `paint` holds"),
+        (
+            "paint colour=red",
+            "`paint` holds no `colour`\n  fix: write one of `background`",
+        ),
         (
             "style { paint; }",
-            "`style` is none of what `a` holds: `select`, `layout`",
+            "`a` holds no `style`\n  fix: write one of `select`, `layout`",
         ),
         ("(t)paint opacity=1", "`paint` takes no type"),
-        ("paint 1", "`paint` holds its fields as properties"),
+        ("paint 1", "`paint` holds fields, and this value names none"),
         (
             "paint { shadow #null blur=1; }",
-            "`shadow #null` empties it, and holds nothing else",
+            "`#null` empties it, and other values are written with it",
         ),
         // Selectors.
-        ("select key=\"#3\"", "written as a number, `key=3`"),
-        ("select key=-1", "a numbered key is a whole number from 0"),
-        ("select key=1.5", "a numbered key is a whole number from 0"),
-        ("select { classes $panel; }", "a name never starts with `$`"),
+        (
+            "select key=\"#3\"",
+            "`#3` starts with `#`, which no key's name does",
+        ),
+        ("select key=-1", "`-1` is no numbered key"),
+        ("select key=1.5", "`1.5` is no numbered key"),
+        (
+            "select { classes $panel; }",
+            "starts with `$`, which names a theme's value, never a name",
+        ),
         // Without an escape: `$$` in a name is refused too.
         (
             "select { classes \"$$panel\"; }",
-            "a name never starts with `$`",
+            "starts with `$`, which names a theme's value, never a name",
         ),
-        ("select key=$tabs", "a name never starts with `$`"),
+        (
+            "select key=$tabs",
+            "starts with `$`, which names a theme's value, never a name",
+        ),
         (
             "select { inside class=\"$$bar\"; }",
-            "a name never starts with `$`",
+            "starts with `$`, which names a theme's value, never a name",
         ),
         (
             "select { classes x=1; }",
@@ -408,15 +426,15 @@ fn each_wrong_value_is_refused_at_its_line() {
         ("select kind=Window", "`Window` is not one of"),
         (
             "select { inside kind=Label place=1; }",
-            "`place` is none of what `inside` holds",
+            "`inside` holds no `place`",
         ),
-        ("select\n    select", "`select` is given twice in a rule"),
-        ("select { classes 1; }", "a name goes here, not `1`"),
-        ("select { classes (t)a; }", "a name takes no type"),
         (
-            "select { inside class=#true; }",
-            "a name goes here, not `#true`",
+            "select\n    select",
+            "`select`, in one rule, is given twice",
         ),
+        ("select { classes 1; }", "`1` is no name"),
+        ("select { classes (t)a; }", "a name takes no type"),
+        ("select { inside class=#true; }", "`#true` is no name"),
         (
             "select { (t)classes a; }",
             "`classes` holds its names as arguments alone",
@@ -428,7 +446,7 @@ fn each_wrong_value_is_refused_at_its_line() {
         // A rule for a kind sets what that kind reads alone.
         (
             "select kind=Label\n    control fill=\"#ffffff\"",
-            "a rule for `Label` sets `control.fill`",
+            "a `Label` never reads `control.fill`, which its rule sets",
         ),
     ];
     for (body, problem) in cases {
@@ -437,7 +455,7 @@ fn each_wrong_value_is_refused_at_its_line() {
         let line = 4 + body.matches('\n').count();
         let error = refused(&sheet);
         assert!(
-            error.starts_with(&format!("a.style.kdl: line {line},")) && error.contains(problem),
+            error.starts_with(&format!("a.style.kdl:{line}:")) && error.contains(problem),
             "{body}: {error}"
         );
     }
@@ -445,24 +463,24 @@ fn each_wrong_value_is_refused_at_its_line() {
     for (sheet, place, problem) in [
         (
             "a {\n}\na {\n}\n",
-            "line 3,",
+            "3:",
             "the rule `a` is given twice, first at line 1",
         ),
         (
             "a 1 {\n}\n",
-            "line 1,",
-            "`a` holds its fields as properties",
+            "1:",
+            "`a` holds fields, and this value names none",
         ),
         (
             "a select=Button {\n}\n",
-            "line 1,",
-            "`select` is written as a child node, `select …`, not a property",
+            "1:",
+            "`select` is a child node, not a property",
         ),
-        ("a {\n    paint (\n}\n", "line 2,", ""),
+        ("a {\n    paint (\n}\n", "2:", ""),
     ] {
         let error = refused(sheet);
         assert!(
-            error.starts_with(&format!("a.style.kdl: {place}")) && error.contains(problem),
+            error.starts_with(&format!("a.style.kdl:{place}")) && error.contains(problem),
             "{sheet}: {error}"
         );
     }
@@ -486,18 +504,15 @@ fn the_errors_of_themes_then_sheets_are_gathered_in_their_order() {
     let places: Vec<String> = errors
         .errors()
         .iter()
-        .map(|error| {
-            let text = error.to_string();
-            text[..text.find(", column").expect("a place")].to_owned()
-        })
+        .map(|error| format!("{}:{}", error.document, error.line))
         .collect();
     assert_eq!(
         places,
         [
-            "a.style.kdl: line 2",
-            "a.style.kdl: line 3",
-            "a.style.kdl: line 6",
-            "b.style.kdl: line 2"
+            "a.style.kdl:2",
+            "a.style.kdl:3",
+            "a.style.kdl:6",
+            "b.style.kdl:2"
         ]
     );
     // A theme's errors come first, the sheets read only once the themes are taken.
@@ -514,10 +529,7 @@ fn the_errors_of_themes_then_sheets_are_gathered_in_their_order() {
         )
         .expect_err("a wrong theme");
     assert_eq!(errors.errors().len(), 1, "{errors}");
-    assert!(
-        errors.to_string().starts_with("b.theme.kdl: line 2"),
-        "{errors}"
-    );
+    assert!(errors.to_string().starts_with("b.theme.kdl:2:"), "{errors}");
 }
 
 #[test]

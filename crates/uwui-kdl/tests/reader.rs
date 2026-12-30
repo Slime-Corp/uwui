@@ -125,10 +125,7 @@ fn an_error_names_its_line_and_its_column_in_characters() {
     // A block closed that was never opened, after a character of two bytes.
     let error = read("first\né1 }").expect_err("refused");
     assert_eq!((error.line, error.column, error.offset), (2, 4, 10));
-    assert!(
-        error.to_string().starts_with("line 2, column 4: "),
-        "{error}"
-    );
+    assert!(error.to_string().starts_with("2:4: "), "{error}");
     // A carriage return and a line feed end one line.
     let error = read("first\r\nsecond }").expect_err("refused");
     assert_eq!((error.line, error.column), (2, 8));
@@ -138,6 +135,22 @@ fn an_error_names_its_line_and_its_column_in_characters() {
     // A text that ends after a string's `\\` leaves the string open.
     let error = read("n \"a\\").expect_err("refused");
     assert!(error.message.contains("not closed"), "{error}");
+}
+
+#[test]
+fn a_string_left_open_on_its_line_is_mended_by_its_fix() {
+    let error = read("n \"a\nb\"").expect_err("refused");
+    assert_eq!(
+        error.fix,
+        "close it with `\"`, or write the new line as `\\n`, or the text between `\"\"\"`"
+    );
+    // A raw string keeps a `\n` as it is written.
+    let error = read("n #\"a\nb\"#").expect_err("refused");
+    assert_eq!(
+        error.fix,
+        "close it with `\"#`, or write the text between `#\"\"\"` and `\"\"\"#`, each on a line of its own"
+    );
+    assert!(read("n #\"\"\"\na\nb\n\"\"\"#").is_ok());
 }
 
 #[test]
@@ -201,11 +214,12 @@ fn reading_never_recurses_however_deep_the_document() {
 fn an_error_placed_by_a_reader_above_lies_where_the_reader_would_place_it() {
     let text = "first\r\nsecond é=1\nthird";
     let at = text.find("é").expect("é");
-    let error = uwui_kdl::Error::at(text, at, "a fault");
+    let fault = || uwui_kdl::Fault::new("a fault", "its fix");
+    let error = uwui_kdl::Error::at(text, at, fault());
     assert_eq!((error.line, error.column, error.offset), (2, 8, at));
-    assert_eq!(error.to_string(), "line 2, column 8: a fault");
+    assert_eq!(error.to_string(), "2:8: a fault\n  fix: its fix");
     // Inside a character: at its first byte; past the text: at its end.
-    assert_eq!(uwui_kdl::Error::at(text, at + 1, "x").offset, at);
-    let end = uwui_kdl::Error::at(text, text.len() + 9, "x");
+    assert_eq!(uwui_kdl::Error::at(text, at + 1, fault()).offset, at);
+    let end = uwui_kdl::Error::at(text, text.len() + 9, fault());
     assert_eq!((end.line, end.column, end.offset), (3, 6, text.len()));
 }

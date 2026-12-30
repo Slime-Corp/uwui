@@ -128,7 +128,7 @@ if [ "$part" = --fast ]; then
     cargo fmt --all --check
 
     step "Clippy, for Linux"
-    CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --features uwui-desktop/agents --locked -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --features uwui-desktop/agents,uwui-desktop/testing --locked -- -D warnings
 
     step "The unit tests of the packages changed since the last commit"
     packages=$(changed_packages)
@@ -169,7 +169,7 @@ if runs lint; then
     step "Clippy"
     lint --workspace --all-targets
     # The desktop host with its channel for agents.
-    lint --workspace --all-targets --features uwui-desktop/agents
+    lint --workspace --all-targets --features uwui-desktop/agents,uwui-desktop/testing
     # `--all-targets` leaves out the test targets marked `test = false`, so they are named here, in a
     # separate command: cargo ignores `--test` when `--all-targets` is given.
     lint -p uwui-desktop --features agents --test rest
@@ -189,7 +189,7 @@ if runs lint; then
 
     step "Clippy for Windows (compiles the Windows code paths without a Windows machine)"
     lint --workspace --all-targets --target $windows
-    lint --workspace --all-targets --features uwui-desktop/agents --target $windows
+    lint --workspace --all-targets --features uwui-desktop/agents,uwui-desktop/testing --target $windows
     lint -p uwui-desktop --features agents --test rest --test windows --target $windows
     lint -p uwui-windowing --test tsf --target $windows
     lint -p uwui-render --features d3d12 --all-targets --target $windows
@@ -197,7 +197,7 @@ if runs lint; then
     lint -p uwui-desktop --lib --target $windows
 
     step "Clippy for macOS (without a Mac)"
-    lint --workspace --all-targets --features uwui-desktop/agents --target $mac
+    lint --workspace --all-targets --features uwui-desktop/agents,uwui-desktop/testing --target $mac
     lint -p uwui-desktop --features agents --test macos --target $mac
     lint -p uwui-render --features metal --all-targets --target $mac
     lint -p uwui-render --features vulkan,metal --all-targets --target $mac
@@ -209,7 +209,7 @@ if runs lint; then
 
     step "Rustdoc"
     # With the desktop host's channel for agents, whose items it documents.
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features uwui-desktop/agents --no-deps --locked
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --features uwui-desktop/agents,uwui-desktop/testing --no-deps --locked
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked -p uwui-render --features vulkan
     # And with Direct3D 12, which Windows' build alone holds, and Metal, which macOS's alone does.
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked -p uwui-render --features d3d12 --target $windows
@@ -381,6 +381,8 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "a crate but uwui-desktop depends on uwui-windowing, which is public nowhere, or on the host" \
         'uwui-windowing|uwui-desktop' \
         --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}"
+    refuse "uwui-testing reaches the GPU by the crates above: its host gives it the pictures" \
+        'uwui-render|naga|ash|objc2-metal' -p uwui-testing "${whole[@]}"
     # AccessKit is named in one crate, so that uwui's own bridges to screen readers take its place there
     # alone. The same tree with that crate names it, or the check would pass on any.
     refuse "a crate but uwui-accesskit names AccessKit, whose crates are above" 'accesskit(_[a-z]+)?' \
@@ -429,6 +431,11 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "an application on uwui holds the crates of an MCP server above" 'uwui-mcp|rmcp' \
         -p uwui-desktop -e normal --all-features
     grep -q '^rmcp ' <<< "$(tree -p uwui-mcp -e normal)" || { echo "uwui-mcp holds no rmcp: the check above would pass on any"; exit 1; }
+    # The driver of tests is for the tests: the same tree with the feature `testing` holds it.
+    refuse "an application on uwui without the feature \`testing\` holds the crates above" 'uwui-testing' \
+        -p uwui-desktop -e normal --features agents
+    grep -q '^uwui-testing ' <<< "$(tree -p uwui-desktop -e normal --features testing)" ||
+        { echo "uwui-desktop with \`testing\` holds no driver of tests: the check above would pass on any"; exit 1; }
     # An application that did not ask for agents holds nothing of theirs. The same tree with the
     # feature `agents` holds it, or the check would pass on any.
     refuse "an application on uwui without the feature \`agents\` holds the crates above" \
@@ -451,14 +458,14 @@ fi
 
 if runs headless; then
     step "Build"
-    cargo build --workspace --all-targets --features uwui-desktop/agents --locked
+    cargo build --workspace --all-targets --features uwui-desktop/agents,uwui-desktop/testing --locked
 
     step "Tests (the GPU's on lavapipe, the Vulkan driver that renders on the CPU, as in CI)"
     # The channel for agents listens in the user's runtime folder: the tests' programs listen in the
     # script's own, which CI's runners may lack, and which keeps their sockets apart from the
     # developer's. With Vulkan's validation layer, any message of which fails a test.
     XDG_RUNTIME_DIR="$runtime" VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
-        cargo test --workspace --features uwui-desktop/agents --locked
+        cargo test --workspace --features uwui-desktop/agents,uwui-desktop/testing --locked
     # The canvas and the display lists as a program on Vulkan builds them, without what the workspace's
     # other crates turn on; and the shader kept for Metal is still what naga writes: the one check of
     # that path that needs no Mac.
@@ -476,7 +483,7 @@ if runs headless; then
     if [ "${UWUI_TEST_SETS_CLOCK:-}" = 1 ]; then
         step "The kernel's notice of a resume, from the clock set to now through sudo (CI alone)"
         clock_test=wait::tests::a_clock_set_ends_the_wait_and_leaves_the_notice_watching
-        cargo test --locked --workspace --features uwui-desktop/agents --lib -- --ignored --exact "$clock_test" 2>&1 |
+        cargo test --locked --workspace --features uwui-desktop/agents,uwui-desktop/testing --lib -- --ignored --exact "$clock_test" 2>&1 |
             tee "$runtime/clock-set.log"
         if [ "$(grep -cxF "test $clock_test ... ok" "$runtime/clock-set.log")" != 1 ]; then
             echo "the kernel's notice of a resume: its test did not run once and pass" >&2

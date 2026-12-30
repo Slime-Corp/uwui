@@ -73,7 +73,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # without what its default features bring, blocks and Grand Central Dispatch among them.
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std"] }
 objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std"] }
-# Writes the captures that the MCP library returns, and reads and writes the tests' reference images.
+# Writes the captures that the MCP library returns and the pictures that uwui-testing leaves, and reads
+# and writes the tests' reference images.
 png = "0.18.1"
 # uwui-macros, the derive macros, with `quote` and `syn`: tokens, their quoting, and the parsing of
 # the type a derive is given. Already built for thiserror's derive. `syn`'s default features, without
@@ -156,6 +157,7 @@ uwui-kdl = { path = "crates/uwui-kdl" }
 uwui-macros = { path = "crates/uwui-macros" }
 uwui-render = { path = "crates/uwui-render" }
 uwui-system-preferences = { path = "crates/uwui-system-preferences" }
+uwui-testing = { path = "crates/uwui-testing" }
 uwui-types = { path = "crates/uwui-types" }
 uwui-windowing = { path = "crates/uwui-windowing" }
 uwui-xml = { path = "crates/uwui-xml" }

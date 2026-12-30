@@ -53,7 +53,7 @@ fn styled(sheet: &str, theme: &str) -> Result<String, DocumentErrors> {
     for token in &declared {
         out.push_str(&format!("token {} {:?}\n", token.name, tokens.value(token)));
     }
-    out.push_str(&format!("lacking {:?}\n", styling.lacking));
+    out.push_str(&format!("lacking {:?}\n", styling.lacking_names()));
     for rule in &styling.rules {
         out.push_str(&format!("rule {:?}\n", rule.selector));
         for declaration in &rule.declarations {
@@ -350,7 +350,7 @@ fn no_rule_of_a_style_sheet_is_named_version() {
         let error = &errors.errors()[0];
         assert_eq!(error.line, line, "{error}");
         assert!(
-            error.to_string().ends_with("; no rule is named `version`"),
+            error.message.ends_with("; no rule is named `version`"),
             "{sheet}: {error}"
         );
     }

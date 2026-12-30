@@ -17,6 +17,7 @@ use std::time::Duration;
 use super::{ElementId, RootSettings, Ui};
 use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::host::TargetId;
+use crate::problem::{Cause, Problem};
 use crate::rect::Rect;
 use crate::time::Instant;
 
@@ -130,6 +131,21 @@ impl Ui {
         self.add_root_element(super::Key::from(key), settings, element)
     }
 
+    /// Tells that `element`, or else a shortcut, runs the action `name`, which the program does not declare
+    /// so.
+    pub(super) fn tell_undeclared_action(&mut self, name: &str, element: Option<ElementId>) {
+        let persons = element.is_some_and(|id| self.is_persons(id));
+        let actions = &self.interaction.actions_declared;
+        let tell = || {
+            Problem::new(match element {
+                Some(_) => actions.runs_nothing(name),
+                None => actions.chord_runs_nothing(name),
+            })
+        };
+        self.problems
+            .tell(Cause::Action(name.to_owned()), persons, tell);
+    }
+
     /// Queues the action `kind` on `element`, done by the origin of what the interface does now
     /// ([`Action::origin`]): left out for an element of a person's root that an agent reaches, or
     /// that takes no action yet ([`PERSON_ROOT_DELAY`]), and for an action to run that the program
@@ -140,11 +156,16 @@ impl Ui {
         if let ActionKind::Run(call) = &kind
             && !self.may_run(call, origin)
         {
-            tracing::warn!(
-                action = call.name(),
-                by_an_agent = origin.is_agent(),
-                "an action left out: the program declares none such, or it is the person's alone"
-            );
+            if origin.is_agent() {
+                tracing::warn!(
+                    action = call.name(),
+                    "an agent's action left out: the program declares none such, or it is the \
+                     person's alone"
+                );
+            } else {
+                let name = call.name().to_owned();
+                self.tell_undeclared_action(&name, element);
+            }
             return;
         }
         if matches!(kind, ActionKind::Changed(_) | ActionKind::Committed(_)) {

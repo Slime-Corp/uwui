@@ -39,7 +39,7 @@ What gives an element of uwui its style, which source wins, and how a change of 
 - **A hover or a press written in code cannot change the element's box:** the compiler refuses the layout, the border's width, the text's style and a control's size there. An element that
   shrank under the pointer would leave it and come back without end.
 - **The pointer hovers and presses only the kinds that take it,** a button or a control, not a label or a box. It hovers a field too, but a press there places the caret, and never shows as
-  pressed. A debug build warns once for each kind and state that code writes in vain, but not for a field's press.
+  pressed. In a debug build, one written in vain is a [problem](errors.md), but not a field's press.
 - **An array is set one element at a time:** a width written in code leaves the height to the rules. A sheet writes both. A colour, a list or an option, as a shadow, is set whole, in a sheet
   too: one channel of a colour alone is refused.
 - **Each call keeps its place in the code,** with what it set, for [agents](agent-interface.md) and the live inspector to come.

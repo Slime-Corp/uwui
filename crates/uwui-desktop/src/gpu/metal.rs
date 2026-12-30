@@ -5,7 +5,8 @@
 //! - `choice`: which GPU draws, in plain values;
 //! - `open`: the device, its two frames in flight, the wait for one of them, how each ended, and the
 //!   device's loss;
-//! - `chain`: a window's images, taken from the Metal layer of its view, shown or given back.
+//! - `chain`: a window's images, taken from the Metal layer of its view, shown or given back;
+//! - `picture`: an image drawn without a window, for the tests of a program.
 //!
 //! *One thread* makes every call, AppKit's main one: nothing here is shared, and no call needs a lock.
 //! Nothing of this module runs by itself: no thread, no timer, no block that Metal calls back.
@@ -37,6 +38,8 @@
 mod chain;
 mod choice;
 mod open;
+#[cfg(feature = "testing")]
+mod picture;
 #[cfg(test)]
 mod tests;
 
@@ -59,6 +62,8 @@ use chain::Window;
 use open::{Frame, Open};
 
 pub(super) use chain::{Chain, Image};
+#[cfg(feature = "testing")]
+pub(super) use picture::picture;
 /// What outlives a lost device: which GPU the environment asks for, read once.
 pub(super) type Instance = Preference;
 

@@ -104,10 +104,13 @@ fn a_duration_in_seconds_and_a_name_take_their_group_s_unit() {
 #[test]
 fn each_wrong_value_is_refused_at_its_line() {
     let cases: &[(&str, &str)] = &[
-        ("colors {\n}\n", "line 1, column 1: `colors` is not a group"),
+        (
+            "colors {\n}\n",
+            "1:1: `colors` is no group of a theme\n  fix: write `color`",
+        ),
         (
             "length {\n}\nlength {\n}\n",
-            "line 3, column 1: the group `length` is given twice, first at line 1",
+            "3:1: the group `length` is given twice, first at line 1",
         ),
         (
             "length 4 {\n}\n",
@@ -115,24 +118,21 @@ fn each_wrong_value_is_refused_at_its_line() {
         ),
         (
             "length {\n    gap 1\n}\nnumber {\n    gap 2\n}\n",
-            "line 5, column 5: `gap` is given twice in this theme, first at line 2",
+            "5:5: `gap` is given twice in this theme, first at line 2",
         ),
         ("color {\n    fill #null\n}\n", "`#null` removes no value"),
         (
             "duration {\n    fast 120\n}\n",
-            "a duration writes its unit",
+            "the duration `120` without its unit",
         ),
-        (
-            "duration {\n    fast (ms)-1\n}\n",
-            "a duration is never negative",
-        ),
+        ("duration {\n    fast (ms)-1\n}\n", "a duration below zero"),
         (
             "duration {\n    fast (px)1\n}\n",
-            "a duration is in `(ms)` or `(s)`, not `(px)`",
+            "a duration takes no unit `(px)`",
         ),
         (
             "length {\n    gap (ms)1\n}\n",
-            "a length is in logical pixels",
+            "a length takes no unit `(ms)`",
         ),
         (
             "number {\n    weight (px)1\n}\n",
@@ -140,18 +140,15 @@ fn each_wrong_value_is_refused_at_its_line() {
         ),
         (
             "duration {\n    slow (ms)1\n    fast (ms)$slow\n}\n",
-            "a name takes the unit of its value's group",
+            "a unit on `$slow`, which has its value's own",
         ),
-        ("length {\n    gap #inf\n}\n", "a number that is not finite"),
+        ("length {\n    gap #inf\n}\n", "`#inf` is not finite"),
         (
             "length {\n    gap \"wide\"\n}\n",
-            "a length goes here, not \"wide\"",
+            "\"wide\" is not a length",
         ),
-        (
-            "length {\n    gap 1 2\n}\n",
-            "a value is one argument, a length",
-        ),
-        ("length {\n    gap size=1\n}\n", "not a property"),
+        ("length {\n    gap 1 2\n}\n", "2 values, where one goes"),
+        ("length {\n    gap size=1\n}\n", "not as a property"),
         ("color {\n    fill \"#12345\"\n}\n", "is not a color"),
         ("color {\n    fill $\n}\n", "`$` names no value"),
         (
@@ -164,13 +161,13 @@ fn each_wrong_value_is_refused_at_its_line() {
         ),
         (
             "color {\n    fill $a\n    a $fill\n}\n",
-            "which names it back through other values",
+            "which names it back",
         ),
         (
             "length {\n    gap $nowhere\n}\n",
-            "no theme gives a value named `nowhere`",
+            "no theme gives `nowhere`, a length",
         ),
-        ("color { fill = }\n", "a.theme: line 1,"),
+        ("color { fill = }\n", "a.theme:1:"),
         // A number past what an `f32` holds, which would be taken as infinite.
         ("length {\n    gap 1e39\n}\n", "past what an `f32` holds"),
         (
@@ -211,7 +208,7 @@ fn each_wrong_value_is_refused_at_its_line() {
     ];
     for (theme, expected) in cases {
         let error = refused(&[("a.theme", theme)]);
-        assert!(error.starts_with("a.theme: line "), "{theme}: {error}");
+        assert!(error.starts_with("a.theme:"), "{theme}: {error}");
         assert!(error.contains(expected), "{theme}: {error}");
     }
 }
@@ -224,8 +221,8 @@ fn a_later_theme_that_gives_a_name_in_another_group_is_refused_naming_both_place
     ]);
     assert_eq!(
         error,
-        "project.theme: line 2, column 5: `gap` is a number here, but a length in `base.theme`, \
-         at line 2: the first theme to give a name sets its kind"
+        "project.theme:2:5: `gap` is a number here, but a length in `base.theme`, at line 2, which \
+         sets its kind\n  fix: write it in the block `length`, or under another name"
     );
 }
 
@@ -234,8 +231,8 @@ fn a_token_given_in_another_group_is_refused_at_its_value() {
     let error = refused(&[("a.theme", "number {\n    gap 4\n}\n")]);
     assert_eq!(
         error,
-        "a.theme: line 2, column 5: `gap` is a token, a length that code reads: the themes give \
-         it as a number"
+        "a.theme:2:5: `gap` is a token, a length that code reads: the themes give it as a number\n  \
+         fix: give it in the block `length`"
     );
 }
 
@@ -275,7 +272,7 @@ fn a_chain_of_names_past_its_bound_and_functions_nested_too_deep_are_refused_wit
         "alpha(".repeat(20_000),
         ", 50%)".repeat(20_000)
     );
-    assert!(refused(&[("a.theme", &deep)]).contains("colour functions nested deeper than 8"));
+    assert!(refused(&[("a.theme", &deep)]).contains("color functions nested deeper than 8"));
     let eight = format!(
         "color {{\n    fill \"{}#000000{}\"\n}}\n",
         "alpha(".repeat(8),
@@ -287,9 +284,10 @@ fn a_chain_of_names_past_its_bound_and_functions_nested_too_deep_are_refused_wit
 #[test]
 fn errors_are_gathered_up_to_their_cap() {
     let two = refused(&[("a.theme", "length {\n    a \"x\"\n    b \"y\"\n}\n")]);
-    assert_eq!(two.lines().count(), 2, "{two}");
+    // Each its place and what is wrong, then its fix.
+    assert_eq!(two.lines().count(), 4, "{two}");
     assert!(
-        two.lines().nth(1).unwrap().starts_with("a.theme: line 3,"),
+        two.lines().nth(2).unwrap().starts_with("a.theme:3:"),
         "{two}"
     );
     let mut many = String::from("length {\n");
@@ -321,6 +319,42 @@ fn a_theme_of_many_wrong_values_is_refused_in_time_linear_in_its_size() {
     assert!(
         start.elapsed() < Time::from_secs(20),
         "{:?} for 100 000 values",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn many_names_that_nothing_gives_are_refused_in_time_linear_in_their_number() {
+    // The nearest name is looked for among them all, for the errors told alone.
+    let mut given = String::from("color {\n");
+    let mut wrong = given.clone();
+    let mut sheet = String::new();
+    for at in 0..10_000 {
+        given.push_str(&format!("    v{at:06} \"#ffffff\"\n"));
+        wrong.push_str(&format!(
+            "    v{at:06} \"#ffffff\"\n    w{at:06} $x{at:06}\n"
+        ));
+        sheet.push_str(&format!(
+            "r{at:06} {{\n    paint background=$x{at:06} border_color=\"alpha($x{at:06}, 0.5)\"\n}}\n"
+        ));
+    }
+    given.push_str("}\n");
+    wrong.push_str("}\n");
+    let start = Instant::now();
+    let error = refused(&[("a.theme", &wrong)]);
+    assert!(error.ends_with("and more, past the first 16"), "{error}");
+    let error = Ui::new(Fonts::new())
+        .set_style(
+            &[StyleSheet::from_text("a.style", &sheet)],
+            &[Theme::from_text("a.theme", &given)],
+        )
+        .expect_err("names that nothing gives")
+        .to_string();
+    assert!(error.contains("write `$v"), "{error}");
+    // A debug build reads both in about a second; a search for each wrong name, in minutes.
+    assert!(
+        start.elapsed() < Time::from_secs(20),
+        "{:?} for 30 000 names",
         start.elapsed()
     );
 }
@@ -372,7 +406,7 @@ fn a_whole_number_of_a_theme_sets_a_field_of_whole_numbers_and_a_fraction_is_ref
     assert!(
         error
             .to_string()
-            .contains("a number that is not whole from 0 to 65535"),
+            .contains("`$span` is 2.5, not a whole number from 0 to 65535"),
         "{error}"
     );
 }

@@ -82,6 +82,11 @@ struct OwnToken {
 }
 
 impl Own {
+    /// The place of the call that wrote it.
+    pub(crate) fn place(&self) -> &'static Location<'static> {
+        self.place
+    }
+
     /// The number of the leaf it sets.
     pub(crate) fn leaf(&self) -> usize {
         self.declaration.leaf()
@@ -221,9 +226,12 @@ impl OwnStyle {
             .filter(move |own| own.state == Some(state))
     }
 
-    /// The tokens that it names, in order, each as often as it names it.
-    pub(crate) fn tokens(&self) -> impl Iterator<Item = &Erased> {
-        self.tokens.iter().map(|named| &named.token)
+    /// The tokens that it names, in order, each as often as it names it, with where it does.
+    pub(crate) fn tokens(&self) -> impl Iterator<Item = (&Erased, &'static Location<'static>)> {
+        self.declarations.iter().filter_map(|own| {
+            let named = &self.tokens[usize::from(own.token?)];
+            Some((&named.token, own.place))
+        })
     }
 
     /// The states that it writes, as a set of [`state_bit`]s.
