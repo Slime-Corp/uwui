@@ -42,6 +42,17 @@ fn is_whole(name: &str, bytes: &[u8]) -> bool {
     }
 }
 
+/// Whether the list that these bytes end with claims more elements than there are bytes.
+///
+/// x11rb reserves what a list claims before it reads it: up to 160 GiB where the count has 4 bytes, and the
+/// program ends where the system refuses. It is not asked then. Both of these have their count at the same place.
+fn claims_too_much(name: &str, bytes: &[u8]) -> bool {
+    ["ClientIdValue", "QueryClientIdsReply"].contains(&name)
+        && bytes.get(8..12).is_some_and(|count| {
+            u32::from_ne_bytes(count.try_into().unwrap()) as usize > bytes.len()
+        })
+}
+
 /// Reads the same bytes with both.
 fn judge<'b, O, T>(name: &str, bytes: &'b [u8]) -> bool
 where
@@ -49,6 +60,10 @@ where
     T: TryParse + std::fmt::Debug,
 {
     let ours = O::read(&mut Reader::new(bytes));
+    if claims_too_much(name, bytes) {
+        assert!(ours.is_err(), "{name}: {ours:?} is read in {bytes:?}");
+        return false;
+    }
     match (ours, T::try_parse(bytes)) {
         (Ok(ours), Ok((theirs, _))) => {
             assert!(
