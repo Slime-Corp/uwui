@@ -57,7 +57,7 @@ the figures, in `<directory>`, out of the repository.
 
 A run cut at 30 minutes counts as it stands, and is told apart. One whose model's service refused it, no longer
 answered at the end, or fell silent for the last ten minutes, counts for nothing and stops the bench: the same command, given
-again, goes on, as long as no commit changed uwui, the tasks, what runs them or the tools meanwhile.
+again, goes on, as long as no commit changed uwui, the tasks, the tools, or how a run is made and judged.
 
 ## When it runs
 

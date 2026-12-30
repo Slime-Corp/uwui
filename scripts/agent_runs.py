@@ -283,14 +283,23 @@ def lost_its_service(kind, events, silent):
 
 
 def cleared(path):
-    """Deletes what an agent put at `path`, whatever it is; a link goes, not what it names."""
-    if path.is_dir() and not path.is_symlink():
+    """Deletes what an agent put at `path`, whatever it is; a link goes, not what it names.
 
-        def opened(delete, inside, why):
+    What cannot go keeps nothing else: the first error is raised once all the rest is gone.
+    """
+    if path.is_dir() and not path.is_symlink():
+        errors = []
+
+        def gone_on(delete, inside, why):
+            try:
+                if not isinstance(why, PermissionError):
+                    raise why
+                opened(delete, Path(inside))
+            except Exception as error:
+                errors.append(error)
+
+        def opened(delete, inside):
             # The agent closed it, or the directory that holds it, to writing or to reading.
-            inside = Path(inside)
-            if not isinstance(why, PermissionError):
-                raise why
             for each in (inside.parent, inside):
                 if not each.is_symlink():
                     each.chmod(0o700)
@@ -300,7 +309,9 @@ def cleared(path):
                 # It could not be read: all that it holds is there still.
                 cleared(inside)
 
-        shutil.rmtree(path, onexc=opened)
+        shutil.rmtree(path, onexc=gone_on)
+        if errors:
+            raise errors[0]
     else:
         path.unlink(missing_ok=True)
 
@@ -404,7 +415,8 @@ class Bench:
     def stop(self, number, _):
         """On a signal: deletes what the runs hold, their sign-ins first; the sandboxes end with this process.
 
-        A run that was beginning may leave an empty home or a project, which the next bench deletes: never a sign-in.
+        A run that was beginning may leave an empty home or a project, and an agent what it wrote last, which the next
+        bench deletes: never a sign-in.
         """
         for each in SIGNALS:
             signal.signal(each, signal.SIG_IGN)
@@ -414,11 +426,9 @@ class Bench:
         self.signing.acquire()
         # The homes again at the end, for an agent that wrote in its own as it went.
         for directory in [*self.homes.open, *self.projects.open, *self.homes.open]:
-            # It ends at the first file that an agent, which still runs, writes behind it.
+            # An agent, which still runs, may have written behind it: no error keeps the next from going.
             with contextlib.suppress(Exception):
                 cleared(directory)
-            # What is left, then, and what is written meanwhile keeps nothing else.
-            shutil.rmtree(directory, ignore_errors=True)
         os._exit(128 + number)
 
     def git(self, *arguments):

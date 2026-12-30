@@ -1,9 +1,11 @@
 """Tests of scripts/agent-bench.py and of what it runs agents with, that need neither an agent nor a sandbox."""
 
 import contextlib
+import errno
 import importlib.util
 import io
 import os
+import signal
 import socket
 import sys
 import tempfile
@@ -15,7 +17,7 @@ from unittest import mock
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 from agent_runs import (  # noqa: E402
-    SILENT_SECONDS, Bench, Claude, Codex, Homes, OpenCode, Refused, cleared, keep, lost_its_service, mistakes,
+    SIGNALS, SILENT_SECONDS, Bench, Claude, Codex, Homes, OpenCode, Refused, cleared, keep, lost_its_service, mistakes,
     read_events, run_all, secret, verdicts,
 )
 from agent_sandbox import Relay, index_file  # noqa: E402
@@ -169,6 +171,7 @@ class Directories(unittest.TestCase):
             (source / "closed/part.rs").touch(mode=0)
             (source / "program.rs").write_text("new")
             (source / "link").symlink_to(root / "machine")
+            (source / "file").symlink_to(root / "machine/private")
             # Of an earlier run, cut.
             (root / "kept/closed").mkdir(parents=True)
             (root / "kept/closed/old.rs").touch()
@@ -177,7 +180,7 @@ class Directories(unittest.TestCase):
                 each.chmod(0)
             keep(source, root / "kept")
             kept = sorted(str(each.relative_to(root / "kept")) for each in (root / "kept").rglob("*"))
-            self.assertEqual(kept, ["closed", "closed/part.rs", "link", "program.rs"])
+            self.assertEqual(kept, ["closed", "closed/part.rs", "file", "link", "program.rs"])
             self.assertTrue((root / "kept/link").is_symlink())
             self.assertEqual((root / "machine/private").stat().st_mode & 0o777, 0o400)
             os.mkfifo(source / "pipe")
@@ -202,9 +205,11 @@ class Signing(unittest.TestCase):
     def stop(self, signing):
         """Stops a bench whose runs sign in under the lock `signing`."""
         bench = mock.Mock(homes=self.homes, projects=mock.Mock(open=set()), signing=signing)
-        with mock.patch("os._exit") as left, mock.patch("signal.signal"):
+        with mock.patch("os._exit") as left, mock.patch("signal.signal") as handled:
             Bench.stop(bench, 15, None)
         left.assert_called_once_with(143)
+        # A second signal would begin another stop in the middle of this one.
+        self.assertEqual(handled.call_args_list, [mock.call(each, signal.SIG_IGN) for each in SIGNALS])
 
     def signed_in(self):
         return list(self.homes.root.rglob("sign-in.json"))
@@ -220,10 +225,21 @@ class Signing(unittest.TestCase):
 
     def test_a_stop_goes_on_where_an_agent_still_writes(self):
         with self.homes.one() as home:
-            secret(home / "sign-in.json", {})
-            with mock.patch("agent_runs.cleared", side_effect=OSError("Directory not empty")):
+            # One on each side of the sign-in, whatever the order in which they are deleted.
+            (home / "busy-before").mkdir()
+            secret(home / "closed/sign-in.json", {})
+            (home / "closed").chmod(0o500)
+            (home / "busy-after").mkdir()
+            rmdir = os.rmdir
+
+            def written_behind(path, **options):
+                if "busy" in str(path):
+                    raise OSError(errno.ENOTEMPTY, "Directory not empty")
+                rmdir(path, **options)
+
+            with mock.patch("os.rmdir", side_effect=written_behind):
                 self.stop(threading.Lock())
-            self.assertEqual(self.signed_in(), [])
+            self.assertEqual([each.name for each in home.iterdir() if "busy" not in each.name], [])
 
     def test_a_stop_waits_for_a_run_that_signs_in(self):
         with contextlib.ExitStack() as runs:
