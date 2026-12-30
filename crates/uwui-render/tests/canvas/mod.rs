@@ -484,6 +484,36 @@ async fn a_number_without_end_shows_as_the_brightest_and_spoils_nothing_laid_ove
     assert_eq!(image.pixels[at..at + 2], [255, 255]);
 }
 
+async fn an_image_that_covers_by_more_than_1_covers_wholly_and_by_less_than_0_not_at_all() {
+    let mut setup = setup().await;
+    let gpu = setup.gpu.clone();
+    // 2, minus 1 and the infinite, in floats of 16 bits.
+    let views = [0x4000_u16, 0xbc00, 0x7c00].map(|covers| {
+        let mut texel = [0; 8];
+        texel[..2].copy_from_slice(&covers.to_le_bytes());
+        view(&gpu.texture("covers", 1, 1, TextureFormat::Rgba16Float, &texel))
+    });
+    let mut canvas = Canvas::new();
+    canvas.draw_box(&CanvasBox {
+        fill: Color::WHITE,
+        ..shape(PixelRect::new(0.0, 0.0, 48.0, 64.0))
+    });
+    for (index, x) in [(0, 0.0), (1, 16.0), (2, 32.0)] {
+        canvas.draw_image(&ImageQuad {
+            rect: PixelRect::new(x, 0.0, 16.0, 64.0),
+            image: ImageId(index),
+            part: ImagePart::WHOLE,
+            kind: ImageKind::Coverage,
+            color: RED,
+            clip: None,
+        });
+    }
+    let image = setup.draw(&canvas, &views.each_ref()).await;
+    for (x, color) in [(8, RED), (24, Color::WHITE), (40, RED)] {
+        assert_eq!(pixel(&image, (x, 32)), held(color), "{x}");
+    }
+}
+
 async fn into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_shape() {
     let mut setup = setup().await;
     let gpu = setup.gpu.clone();
@@ -1266,6 +1296,7 @@ tests! {
     colors_mix_as_srgb_values_whatever_the_target_holds,
     a_target_of_floats_holds_colors_beyond_sdr_and_one_of_8_bits_the_nearest,
     a_number_without_end_shows_as_the_brightest_and_spoils_nothing_laid_over_it,
+    an_image_that_covers_by_more_than_1_covers_wholly_and_by_less_than_0_not_at_all,
     into_an_srgb_target_a_border_s_color_is_encoded_and_a_shadow_keeps_its_shape,
     a_clip_between_two_pixels_covers_them_in_part_and_an_empty_one_leaves_its_item_out,
     an_image_cut_by_its_clip_keeps_its_place,
