@@ -130,6 +130,7 @@ mod tests {
     struct Host(i32);
 
     impl Turn for Host {
+        #[cfg(target_os = "linux")]
         fn watched(&self) -> Option<crate::Watched<'_>> {
             None
         }
