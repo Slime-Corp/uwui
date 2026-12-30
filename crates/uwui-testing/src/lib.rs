@@ -217,7 +217,11 @@ impl<P: Program> Tested<P> {
     pub fn picture(&self, target: TargetId) -> Picture {
         match self.program.picture(target) {
             Ok(picture) => picture,
-            Err(cause) => panic!("window {} cannot be drawn: {cause}", target.0),
+            Err(cause) => fail(
+                format!("window {} cannot be drawn: {cause}", target.0),
+                "ask for a window that is open, on a machine with a graphics card or a driver that draws \
+                 on the processor, as lavapipe on Linux",
+            ),
         }
     }
 

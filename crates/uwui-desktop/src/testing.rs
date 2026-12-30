@@ -64,7 +64,8 @@
 //!
 //! The application's own files, threads and connections are real: a test gives it a place of its own to
 //! write in. Its value is dropped as the test ends, without [`App::stop`] unless the run ended before, as
-//! by [`Tested::close`].
+//! by [`Tested::close`]; a test that fails leaves it, as [`run`](crate::run) does after a panic: its code
+//! runs no more.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::task::{Wake, Waker};
@@ -99,7 +100,10 @@ pub fn open<A: App>(look: Look, window: WindowSettings, app: A) -> Tested<Window
     match Windowless::start(look, window, app) {
         Ok(program) => Tested::new(program, START),
         Err(StartError::Look(errors)) => panic!("the application's look does not read:\n{errors}"),
-        Err(StartError::App(error)) => panic!("the application cannot start: {error}"),
+        Err(StartError::App(error)) => panic!(
+            "the application cannot start: {error}\n  fix: give the test what `App::start` asks for, or \
+             mend what it refuses"
+        ),
     }
 }
 

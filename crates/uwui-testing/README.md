@@ -30,8 +30,8 @@ fn a_name_added_is_listed() {
 - It fails on what the program runs on with and that no call told it, `Ui::problems`: a token that no list declares, a text that no
   font draws, a shortcut that runs nothing.
 - Every failure is told at the test's own line, in the form of all of uwui's errors: what is wrong, then `  fix: ` and what to do.
-- A test that fails writes the interface as text on the standard error, and the path of each window's picture, a PNG in the
-  temporary directory. `UWUI_TEST_REPORT=1 cargo test -- --nocapture` has those that pass write them too.
+- A test that fails writes the interface as text on the standard error, and the path of each window's picture, a PNG in
+  `uwui-tests` in Cargo's target directory, or else in the temporary one. `UWUI_TEST_REPORT=1 cargo test -- --nocapture` has those that pass write them too.
 
 ## Entry points
 

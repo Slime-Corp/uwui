@@ -2,6 +2,7 @@
 //! opened whole, used by role and name as a person uses it, and read.
 
 use std::collections::HashSet;
+use std::process::Command;
 use std::time::Duration;
 
 use uwui::host::TargetId;
@@ -103,4 +104,35 @@ fn closing_its_only_window_ends_it() {
     let mut app = open();
     app.close();
     assert!(app.windows().is_empty());
+}
+
+/// A test that fails, for the next one to run.
+#[test]
+#[ignore = "it fails, for `a_failure_gives_the_error_the_tree_and_a_picture` to read what it leaves"]
+fn it_fails() {
+    open().find(Role::Button, "Ad").press();
+}
+
+#[test]
+fn a_failure_gives_the_error_the_tree_and_a_picture() {
+    let output = Command::new(std::env::current_exe().expect("this program"))
+        .args(["--ignored", "--exact", "it_fails"])
+        .output()
+        .expect("this program runs again");
+    assert!(!output.status.success());
+    let told = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    for part in [
+        "no Button \"Ad\"\n  fix: name one that is there: Button \"Add\"",
+        "crates/uwui-desktop/tests/application.rs:",
+        "\n    Button \"Add\"\n",
+    ] {
+        let part = part.replace('/', std::path::MAIN_SEPARATOR_STR);
+        assert!(told.contains(&part), "without {part:?}:\n{told}");
+    }
+    let picture = told
+        .lines()
+        .find_map(|line| line.strip_prefix("picture of window 0: "))
+        .unwrap_or_else(|| panic!("no picture:\n{told}"));
+    let bytes = std::fs::read(picture).expect("the picture");
+    assert!(bytes.starts_with(b"\x89PNG"));
 }

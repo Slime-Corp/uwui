@@ -163,6 +163,10 @@ impl<'a, P: Program> Found<'a, P> {
     #[track_caller]
     fn click(&mut self) -> TargetId {
         self.tested.pass(BEFORE_A_PRESS);
+        // The program may have changed it meanwhile.
+        if let Some(meaning) = self.tested.ui().meaning_of(self.meaning.id) {
+            self.meaning = meaning;
+        }
         if self.meaning.state.disabled {
             fail(
                 format!("{} is disabled", named(&self.meaning)),

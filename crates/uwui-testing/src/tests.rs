@@ -24,6 +24,8 @@ struct Small {
     checked: bool,
     revision: u64,
     open: bool,
+    /// When the button "Never" changes next, and whether it is disabled then.
+    turns_at: Option<(Instant, bool)>,
     wakes: bool,
     turns: u32,
 }
@@ -57,6 +59,7 @@ impl Small {
             checked: false,
             revision: 0,
             open: true,
+            turns_at: None,
             wakes: true,
             turns: 0,
         };
@@ -126,13 +129,19 @@ impl Program for Small {
             self.revision += 1;
         }
         self.build();
+        if let Some((_, disabled)) = self.turns_at.filter(|&(at, _)| now >= at) {
+            let never = self.ui.element_by_path("main/never").expect("a button");
+            let state = ElementState::default().disabled(disabled);
+            self.ui.set_state(never, state);
+            self.turns_at = None;
+        }
         let shown = FrameShown::simulated(now);
         self.ui.set_frame_shown(TargetId::MAIN, shown);
         let _ = self.ui.frame(TargetId::MAIN);
     }
 
     fn turn_asked(&self) -> bool {
-        false
+        self.turns_at.is_some()
     }
 
     fn wait_for_wake(&mut self, _: Duration) -> bool {
@@ -189,6 +198,23 @@ fn two_presses_are_two_clicks_and_time_passes_when_asked() {
     app.shows("Added");
     app.wait(Duration::from_secs(60));
     app.hides("Added");
+}
+
+#[test]
+fn a_button_that_changes_before_the_press_is_pressed_as_it_is_then() {
+    let mut app = small();
+    app.wait(Duration::from_secs(1));
+    // Enabled during the time that a person takes before the press.
+    app.program.turns_at = Some((app.now + Duration::from_millis(300), false));
+    app.find(Role::Button, "Never").press();
+
+    let told = failure(|app| {
+        app.program.turns_at = Some((app.now, false));
+        app.wait(Duration::from_secs(1));
+        app.program.turns_at = Some((app.now + Duration::from_millis(300), true));
+        app.find(Role::Button, "Never").press();
+    });
+    assert!(told.starts_with("Button \"Never\" is disabled"), "{told}");
 }
 
 #[test]
