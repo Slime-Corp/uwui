@@ -65,7 +65,8 @@ impl ColorDescription {
     #[must_use]
     pub fn with_luminances(self, luminances: Luminances) -> Self {
         let max = match self.transfer() {
-            Transfer::Pq => luminances.min + PQ_SWING,
+            // Above the black, however bright, where the sum is rounded back to it.
+            Transfer::Pq => (luminances.min + PQ_SWING).max(luminances.min.next_up()),
             _ => luminances.max,
         };
         Self::of(Told {
@@ -364,9 +365,11 @@ mod tests {
         assert_eq!(film.luminances().reference_white(), 203.0);
         // Its own luminances, said again, change nothing; a black however bright stays below the most.
         assert_eq!(film.clone().with_luminances(film.luminances()), film);
-        let dazzling = Luminances::new(20_000.0, 30_000.0, 25_000.0).expect("luminances");
-        let held = film.with_luminances(dazzling).luminances();
-        assert!(held.max() > held.min());
+        for (min, max, white) in [(20_000.0, 30_000.0, 25_000.0), (1e12, 3e12, 2e12)] {
+            let dazzling = Luminances::new(min, max, white).expect("luminances");
+            let held = film.clone().with_luminances(dazzling).luminances();
+            assert_eq!(Luminances::new(held.min(), held.max(), white), Some(held));
+        }
     }
 
     #[test]
