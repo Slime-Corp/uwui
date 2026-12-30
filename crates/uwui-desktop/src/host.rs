@@ -36,23 +36,24 @@ use std::fmt::{self, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
+use uwui::Rect;
 use uwui::host::{
     BAR_HEIGHT, Event, Input, ReadId, TargetId, TargetSize, WindowFrame, WindowRequest, WindowShape,
 };
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
 use uwui::window::{Margins, PointKind};
-use uwui_accesskit::accesskit::Rect;
+use uwui_accesskit::{Reads, ScreenReaders, WindowNode};
 use uwui_windowing::{
-    ClipboardRead, Configured, Control, Drawn, Handler, Happened, Layer, Opening, ReaderAsked,
-    Reads, Shape, Stopped, WindowHappened, WindowId,
+    ClipboardRead, Configured, Control, Drawn, Handler, Happened, Layer, Opening, Shape, Stopped,
+    WindowHappened, WindowId,
 };
 
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
 use crate::crash::{self, Crashes};
 use crate::gpu::{Acquired, Device, Handles, Loss, Lost, Remade, Surface};
 use crate::pacing::{Judge, Missed, Next, Pacing};
-use crate::readers::{Readers, WindowNode};
+use crate::readers;
 use crate::recovery::{MAX_RECOVERIES, Remake, Replacement, WINDOW};
 use crate::session::{Session, StartError, Unwound};
 use crate::text_input::{self, Fields, Method};
@@ -141,7 +142,8 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     if crashes.is_some() {
         crash::install_hook();
     }
-    let opening = opening_of(first);
+    let readers = ScreenReaders::new(TargetId::MAIN);
+    let opening = opening_of(first, &readers);
     let judge = judge();
     let host = Host {
         waiting: Some(Unwound::new((look, windows, app))),
@@ -149,7 +151,10 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
         #[cfg(feature = "agents")]
         agents: None,
         crashes,
-        windows: vec![Shown::new(WindowId::FIRST, TargetId::MAIN, judge)],
+        windows: vec![Shown {
+            readers,
+            ..Shown::new(WindowId::FIRST, TargetId::MAIN, judge)
+        }],
         device: None,
         lost: None,
         devices: Replacement::default(),
@@ -164,8 +169,9 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     host.end_application(ran, true)
 }
 
-/// How `window` opens: the requests that its opening makes taken, the others left for the turn.
-fn opening_of(window: &mut Window) -> Opening {
+/// How `window` opens, read through `readers`: the requests that its opening makes taken, the others
+/// left for the turn.
+fn opening_of(window: &mut Window, readers: &ScreenReaders) -> Opening {
     let fullscreen = window.take_opening_requests();
     Opening {
         title: window.title().to_owned(),
@@ -174,6 +180,7 @@ fn opening_of(window: &mut Window) -> Opening {
         min_size: window.min_size(),
         fullscreen,
         bar: BAR_HEIGHT as u32,
+        readers: Some(readers::bridge(readers)),
     }
 }
 
@@ -308,7 +315,7 @@ struct Shown {
     /// The frame that uwui draws, where the platform draws no bar, as the interface was last told.
     frame: Option<WindowFrame>,
     /// What screen readers read of it.
-    readers: Readers,
+    readers: ScreenReaders,
 }
 
 impl Shown {
@@ -326,7 +333,7 @@ impl Shown {
             remake: Remake::default(),
             held_moves: Vec::new(),
             frame: None,
-            readers: Readers::new(target),
+            readers: ScreenReaders::new(target),
         }
     }
 
@@ -612,6 +619,8 @@ impl<A: App> Host<A> {
                 shown.pacing.asked_from_outside();
             }
         }
+        // What screen readers asked of each window.
+        let mut read = Vec::new();
         for (window, part) in &told {
             let Some(shown) = self
                 .windows
@@ -629,10 +638,18 @@ impl<A: App> Host<A> {
                     presentation.refresh,
                 );
             }
-            if let Some(reads) = part.reader.as_ref().and_then(|asked| asked.reads) {
-                shown.pacing.read(reads == Reads::Tree);
+            let mut asks = asks_from_outside(part);
+            if part.readers_asked
+                && let Some(asked) = shown.readers.take()
+            {
+                if let Some(reads) = asked.reads() {
+                    shown.pacing.read(reads == Reads::Tree);
+                }
+                // A screen reader that goes asks nothing.
+                asks |= asked.reads() == Some(Reads::Tree) || asked.acts();
+                read.push((*window, asked));
             }
-            if asks_from_outside(part) {
+            if asks {
                 shown.pacing.asked_from_outside();
             }
         }
@@ -670,27 +687,25 @@ impl<A: App> Host<A> {
         session
             .ui
             .set_now(first_input.map_or(now, |first| first.min(now)));
-        let mut acts = Vec::new();
+        for (window, asked) in &read {
+            if let Some(shown) = self.windows.iter_mut().find(|each| each.window == *window) {
+                shown.readers.told(Some(&mut session.ui), asked);
+            }
+        }
         for (window, part) in told {
             let WindowHappened {
                 configured,
                 drawn,
                 close_asked,
                 exposed,
-                reader,
                 // Read above.
+                readers_asked: _,
                 signal: _,
                 presentations: _,
             } = part;
             let Some(shown) = self.windows.iter_mut().find(|shown| shown.window == window) else {
                 continue;
             };
-            if let Some(ReaderAsked { reads, actions }) = reader {
-                if let Some(reads) = reads {
-                    shown.readers.told(&mut session.ui, reads);
-                }
-                acts.push((window, actions));
-            }
             // The platform lost the window's image: the next frame draws it again.
             if exposed {
                 shown.pacing.host_changed();
@@ -801,16 +816,14 @@ impl<A: App> Host<A> {
         session.ui.set_now(now);
         // What the person did through a screen reader, as their other input: before the agents',
         // so that what they answered or stopped holds for what an agent asks at the same turn.
-        for (window, actions) in acts {
+        for (window, asked) in read {
             let Some(shown) = self.windows.iter().find(|shown| shown.window == window) else {
                 continue;
             };
             let ui = &mut session.ui;
-            for request in &actions {
-                shown.readers.act(ui, request, now);
-            }
+            shown.readers.act(ui, &asked, now);
             let window = (window, shown.target);
-            if !actions.is_empty() && serve_outputs(ui, layer, &mut self.served, window, now) {
+            if asked.acts() && serve_outputs(ui, layer, &mut self.served, window, now) {
                 session.close_requested(Asked::Window(shown.target));
             }
         }
@@ -1007,14 +1020,10 @@ impl<A: App> Host<A> {
                 .window_shape(shown.target)
                 .unwrap_or_default()
                 .margins;
-            let node = WindowNode {
-                title: window.title().to_owned(),
-                bounds: window_box(shown.drawn, margins),
-                space: layer.reader_space(shown.window),
-            };
-            if let Some(update) = shown.readers.update(&mut session.ui, node) {
-                layer.update_reader(shown.window, update);
-            }
+            let mut node = WindowNode::new(window.title(), window_box(shown.drawn, margins));
+            let space = layer.reader_space(shown.window);
+            (node.scale, node.corner) = (space.scale, space.corner);
+            shown.readers.tell(Some(&mut session.ui), node);
         }
     }
 
@@ -1040,7 +1049,7 @@ impl<A: App> Host<A> {
                 }
                 // The window closes: a close that its frame asks changes nothing.
                 if let Some(shown) = windows.iter_mut().find(|shown| shown.target == target) {
-                    shown.readers.closes(ui);
+                    shown.readers.closes(Some(ui));
                     let _ = serve_outputs(ui, layer, served, (shown.window, target), now);
                 }
             });
@@ -1067,8 +1076,12 @@ impl<A: App> Host<A> {
                 let Some(window) = session.windows.get_mut(target) else {
                     continue;
                 };
-                match layer.open(opening_of(window)) {
-                    Ok(window) => self.windows.push(Shown::new(window, target, self.judge)),
+                let readers = ScreenReaders::new(target);
+                match layer.open(opening_of(window, &readers)) {
+                    Ok(window) => self.windows.push(Shown {
+                        readers,
+                        ..Shown::new(window, target, self.judge)
+                    }),
                     Err(error) => {
                         tracing::warn!(%error, target = target.0, "a window cannot open");
                         session.window_failed(target);
@@ -1412,16 +1425,13 @@ fn asks_from_outside(happened: &WindowHappened) -> bool {
         drawn,
         close_asked,
         exposed,
-        reader,
+        // Weighed with what was asked: a screen reader that goes asks nothing.
+        readers_asked: _,
         // The platform's own pace, which asks nothing.
         signal: _,
         presentations: _,
     } = happened;
-    // A screen reader that goes asks nothing.
-    let read = reader
-        .as_ref()
-        .is_some_and(|asked| asked.reads == Some(Reads::Tree) || !asked.actions.is_empty());
-    *close_asked || configured.is_some() || drawn.is_some() || *exposed || read
+    *close_asked || configured.is_some() || drawn.is_some() || *exposed
 }
 
 /// Makes the requests of `window` that the application made, on the layer's window of `shown`:
@@ -1696,12 +1706,11 @@ fn layer_shape(shape: WindowShape) -> Shape {
 fn window_box(drawn: Drawn, margins: Margins) -> Rect {
     let [width, height] = drawn.pixels.map(f64::from);
     let pixels = |margin: u32| f64::from(margin) * drawn.scale;
-    Rect {
-        x0: pixels(margins.left),
-        y0: pixels(margins.top),
-        x1: width - pixels(margins.right),
-        y1: height - pixels(margins.bottom),
-    }
+    let (x, y) = (pixels(margins.left), pixels(margins.top));
+    let (right, bottom) = (pixels(margins.right), pixels(margins.bottom));
+    let sides = [x, y, width - x - right, height - y - bottom];
+    let [x, y, width, height] = sides.map(|side| side as f32);
+    Rect::new(x, y, width, height)
 }
 
 /// The size of a window's content as the platform `configured` it, which the application reads:
@@ -1741,7 +1750,7 @@ mod tests {
         window.set_maximized(true);
         window.minimize();
         window.bring_to_front();
-        let opening = opening_of(window);
+        let opening = opening_of(window, &ScreenReaders::new(TargetId::MAIN));
         assert_eq!(opening.title, "another title");
         assert_eq!(opening.min_size, Some([200, 100]));
         assert!(opening.fullscreen);
@@ -1766,10 +1775,7 @@ mod tests {
             right: 30,
         };
         let shown = window_box(drawn, margins);
-        assert_eq!(
-            (shown.x0, shown.y0, shown.x1, shown.y1),
-            (45.0, 30.0, 1215.0, 885.0)
-        );
+        assert_eq!(shown, Rect::new(45.0, 30.0, 1170.0, 855.0));
     }
 
     /// An application that writes down its calls and its drop.

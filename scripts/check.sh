@@ -214,7 +214,12 @@ if runs lint; then
     step "The core shows no type of another crate but uwui-types"
     # rustdoc's JSON is no promise of stable Rust, which this variable has it write all the same.
     RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui --lib -- -Zunstable-options --output-format json
-    python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui.json"
+    python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui.json" uwui_types
+
+    step "The bridge to screen readers shows no type of AccessKit's"
+    RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui-accesskit --lib -- -Zunstable-options --output-format json
+    # Its types from the core that it shows are written where they are defined, `uwui-types`' among them.
+    python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui_accesskit.json" uwui uwui_types
 
     step "What breaks the programs that use the core, since main: a report, which refuses nothing yet"
     # Each milestone of Stage 1 breaks the core's API on purpose, until the old way closes
@@ -350,12 +355,18 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "a crate but uwui-desktop depends on uwui-windowing, which is public nowhere, or on the host" \
         'uwui-windowing|uwui-desktop' \
         --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}"
+    # AccessKit is named in one crate, so that uwui's own bridges to screen readers take its place there
+    # alone. The same tree with that crate names it, or the check would pass on any.
+    refuse "a crate but uwui-accesskit names AccessKit, whose crates are above" 'accesskit(_[a-z]+)?' \
+        --workspace --exclude uwui-accesskit --depth 1 "${whole[@]}"
+    grep -q '^accesskit_unix ' <<< "$(tree -p uwui-accesskit --depth 1 "${whole[@]}")" ||
+        { echo "uwui-accesskit names no adapter of AccessKit's: the check above would pass on any"; exit 1; }
     # The host speaks no platform itself: its layer does. It calls the GPU's interfaces alone, each
     # within one module of its own: Vulkan by `ash`, Direct3D 12 by `windows`, whose features say which
     # interfaces it names, the GPU's and the events that a wait for it sleeps on, and Metal by Apple's
     # bindings, of the window's view and its layer too.
     host_direct=$(tree -p uwui-desktop -e normal --depth 1)
-    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-core|windows-sys|objc2|objc2-[a-z-]+|accesskit_[a-z]+) ' \
+    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-core|windows-sys|objc2|objc2-[a-z-]+) ' \
         <<< "$host_direct" \
         | grep -v -E '^objc2(-app-kit|-core-foundation|-core-graphics|-foundation|-metal|-quartz-core)? '; then
         echo "uwui-desktop speaks a platform through the crates above: only its layer may"

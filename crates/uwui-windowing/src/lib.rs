@@ -84,13 +84,13 @@ mod fingers;
     )
 )]
 mod lent;
-// What screen readers ask of a window, and the tree that they read.
+// What serves a window's screen readers, told what the platform does.
 #[cfg_attr(
     target_os = "macos",
     allow(dead_code, reason = "macOS' layer has no screen readers yet")
 )]
 mod readers;
-pub use readers::{ReaderAsked, Reads};
+pub use readers::{ReaderBridge, ReaderSpace};
 mod running;
 // The field that an input method writes in, and its edits.
 mod text;
@@ -140,10 +140,10 @@ mod x11;
 mod xkb;
 
 use std::fmt;
+use std::rc::Rc;
 use std::task::Waker;
 use std::time::Duration;
 
-use accesskit::{Affine, TreeUpdate};
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 use uwui_types::input::{
     ButtonState, CursorShape, KeyEvent, Modifiers, MouseButton, NamedKey, Pointer, ScrollDelta,
@@ -171,7 +171,7 @@ fn named_text(named: NamedKey, space: impl FnOnce() -> Option<String>) -> Option
 }
 
 /// How the window opens.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Opening {
     /// Its title.
     pub title: String,
@@ -191,6 +191,8 @@ pub struct Opening {
     /// caption lies ([`Handler::point`])
     /// (`docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md`).
     pub bar: u32,
+    /// What serves the window's screen readers; none for a window that none can read.
+    pub readers: Option<Rc<dyn ReaderBridge>>,
 }
 
 /// A person's input, in the window's physical pixels, from its image's top left: a frame's margins
@@ -460,9 +462,9 @@ pub struct WindowHappened {
     /// window's image, or takes with the next one what the layer told it since, as Wayland the
     /// place of an input method's window: the next image must be drawn and presented again.
     pub exposed: bool,
-    /// What screen readers asked of the window, if anything: its tree, or an action. Each ask wakes
-    /// the loop. Never on macOS yet.
-    pub reader: Option<ReaderAsked>,
+    /// Whether screen readers asked something of the window, which the host takes from its bridge
+    /// ([`Opening::readers`]). Each ask wakes the loop. Never on macOS yet.
+    pub readers_asked: bool,
 }
 
 /// What the layer does after a turn.
@@ -772,32 +774,16 @@ impl Layer<'_> {
         }
     }
 
-    /// Gives the screen readers that read `window` an `update` of its tree, whose root is the
-    /// window's node: whole, with [`TreeUpdate::tree`], once they asked for it
-    /// ([`Reads::Tree`]), then what changed, each update once and in its order.
-    /// Nothing while none reads, for a window that is not open, and on macOS yet. The layer tells
-    /// them whether the window has the keyboard, and on X11 where it lies.
-    ///
-    /// # Panics
-    ///
-    /// On Windows, for an update that is not one, as one that names a node never given. On Linux,
-    /// it is told as an error, and no screen reader reads the program any more.
-    pub fn update_reader(&mut self, window: WindowId, update: TreeUpdate) {
-        if self.has(window) {
-            self.platform.update_reader(window, update);
-        }
-    }
-
     /// How a point of `window`'s image, in its physical pixels from its top left, is told to screen
-    /// readers: the transform of the window's node. On Wayland, in logical pixels from the window's
+    /// readers. On Wayland, in logical pixels from the window's
     /// corner, its frame's margins left out, since compositors place the windows that way. As it is
     /// elsewhere, where the adapter adds the window's place on the screen. It changes with the
     /// window's scale and its shape ([`Layer::set_shape`]).
-    pub fn reader_space(&self, window: WindowId) -> Affine {
+    pub fn reader_space(&self, window: WindowId) -> ReaderSpace {
         if self.has(window) {
             self.platform.reader_space(window)
         } else {
-            Affine::IDENTITY
+            ReaderSpace::PIXELS
         }
     }
 

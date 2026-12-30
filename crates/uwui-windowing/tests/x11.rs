@@ -160,6 +160,7 @@ fn opening(fullscreen: bool) -> uwui_windowing::Opening {
         min_size: None,
         fullscreen,
         bar: 0,
+        readers: None,
     }
 }
 
@@ -682,6 +683,7 @@ fn a_present_in_flight_across_a_resize_is_not_told_for_the_next_image() {
             min_size: None,
             fullscreen: false,
             bar: 0,
+            readers: None,
         },
         host,
     );

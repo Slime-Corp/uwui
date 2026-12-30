@@ -51,7 +51,6 @@ use std::sync::Arc;
 use std::task::Waker;
 use std::time::Duration;
 
-use accesskit::{Rect, TreeUpdate};
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle, XcbDisplayHandle, XcbWindowHandle};
 use uwui_types::input::{ButtonState, CursorShape, Pointer};
 use uwui_types::time::{EventTime, Instant};
@@ -73,7 +72,7 @@ use x11rb::xcb_ffi::XCBConnection;
 use crate::anchor::Anchor;
 use crate::clock::{self, Clock, Suspends};
 use crate::fingers::Fingers;
-use crate::readers::Reader;
+use crate::readers::Readers;
 use crate::wait::Waits;
 use crate::wake::{self, Asks};
 use crate::{
@@ -180,7 +179,7 @@ impl Gathered {
 /// A window of the layer.
 struct Window {
     id: WindowId,
-    reader: Reader,
+    readers: Readers,
     /// Whether the screen readers that read the window must be told where it lies.
     place_stale: bool,
     window: xproto::Window,
@@ -390,8 +389,9 @@ impl Platform {
         cursors.show(connection, CursorShape::Default);
         self.windows.push(Window {
             id,
-            reader: Reader::new(self.asks.waker()),
-            place_stale: false,
+            readers: Readers::opened(opening.readers.clone(), None, self.asks.waker()),
+            // Told once a screen reader reads the window; its bridge keeps it for the next one.
+            place_stale: true,
             window,
             cursors,
             frames: Frames::new(self.extensions.present),
@@ -714,15 +714,11 @@ impl Platform {
     fn tell_places(&mut self) {
         let (connection, root) = (&self.connection, self.root);
         for window in &mut self.windows {
-            if !window.reader.reads() || !std::mem::take(&mut window.place_stale) {
+            if !window.readers.reads() || !std::mem::take(&mut window.place_stale) {
                 continue;
             }
             match place(connection, root, window.window) {
-                Ok(at) => {
-                    let [x, y] = at.map(f64::from);
-                    let [width, height] = window.size.map(f64::from);
-                    window.reader.place(Rect::new(x, y, x + width, y + height));
-                }
+                Ok(at) => window.readers.place(at, window.size),
                 Err(error) => {
                     tracing::warn!(%error, "where the window lies could not be read");
                 }
@@ -1380,7 +1376,7 @@ impl running::Platform for Platform {
                 input,
                 self.windows.iter_mut().find(|each| each.id == window),
             ) {
-                window.reader.focus(focused);
+                window.readers.focus(focused);
             }
         }
         let mut windows = Vec::new();
@@ -1389,15 +1385,13 @@ impl running::Platform for Platform {
                 self.read_period(at);
             }
             let window = &mut self.windows[at];
-            let reader = window.reader.take();
-            // Before the host gives the tree, which is read with it.
-            window.place_stale |= reader.as_ref().is_some_and(|asked| asked.reads.is_some());
+            let readers_asked = window.readers.asked();
             let (signal, presentations) = window.frames.take(now);
             let gathered = std::mem::take(&mut window.gathered);
             if gathered.count() > 0
                 || signal.is_some()
                 || !presentations.is_empty()
-                || reader.is_some()
+                || readers_asked
             {
                 windows.push((
                     window.id,
@@ -1408,11 +1402,12 @@ impl running::Platform for Platform {
                         signal,
                         presentations,
                         exposed: gathered.exposed,
-                        reader,
+                        readers_asked,
                     },
                 ));
             }
         }
+        // Before the host gives the tree, which is read with it.
         self.tell_places();
         Ok(Happened {
             inputs: std::mem::take(&mut self.inputs),
@@ -1516,12 +1511,6 @@ impl running::Platform for Platform {
 
     fn waker(&self) -> Waker {
         self.asks.waker()
-    }
-
-    fn update_reader(&mut self, window: WindowId, update: TreeUpdate) {
-        if let Some(window) = self.window_mut(window) {
-            window.reader.update(update);
-        }
     }
 
     fn set_title(&mut self, window: WindowId, title: &str) {

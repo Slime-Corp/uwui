@@ -181,12 +181,11 @@ Wayland, X11, Windows and macOS.
   platform layer the field that takes text, as uwui's outputs say, and gives the interface the
   method's edits
   ([ADR-0387](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md)).
-- Gives screen readers each window's tree, always (`readers`): `uwui-accesskit` translates the target's
-  meaning after a frame, once a reader asks, or when the title or the window's box changes; the window's
-  node, which the host makes, holds both; the platform layer's adapter serves it. What a reader does is
-  done after the turn's input, before the agents' requests. A window that holds its frames draws up to
-  three for each ask from outside while it is read (`pacing`)
-  ([ADR-0397](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0397-screen-readers-in-uwuis-desktop-host-accesskits-adapters-in-the-layer-always-there.md)).
+- Has each window read by screen readers, always: `uwui-accesskit` gives them the target's meaning
+  after a frame, once a reader asks, or when the title or the window's box changes; `readers` joins it
+  to the platform layer. What a reader does is done after the turn's input, before the agents'
+  requests. A window that holds its frames draws up to three for each ask from outside while it is
+  read (`pacing`) ([the rules](../../docs/rules/accessibility.md)).
 - Holds its frames on Windows while other windows cover all of its window, as its platform layer
   tells it; `UWUI_COVERED_DRAWS`, set neither empty nor `0`, keeps such a window drawing
   ([ADR-0322](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0322-a-windows-window-covered-by-others-chromiums-rule-borderless-displays-a-net-while-held.md)).

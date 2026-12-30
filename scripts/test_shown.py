@@ -4,6 +4,9 @@ import unittest
 
 import shown
 
+# What the core may show.
+CORE = shown.STANDARD | {"uwui_types"}
+
 
 def rustdoc(*inners):
     """rustdoc's JSON of a crate whose items are `inners`, which may name the types numbered 1 to 3."""
@@ -29,22 +32,27 @@ def of(number, *arguments):
 
 class Shown(unittest.TestCase):
     def test_the_standard_librarys_and_uwui_types_pass(self):
-        self.assertEqual(shown.foreign(rustdoc({"struct_field": of(1, of(2))}, {"struct_field": of(0)})), [])
+        self.assertEqual(shown.foreign(rustdoc({"struct_field": of(1, of(2))}, {"struct_field": of(0)}), CORE), [])
 
     def test_uwui_types_are_found_when_asked_which_proves_the_reading(self):
         self.assertEqual(shown.foreign(rustdoc({"struct_field": of(2)}), {"core"}), [("a.rs:0", "uwui_types::color::Color")])
 
+    def test_a_crate_named_passes_and_no_other_does(self):
+        both = rustdoc({"struct_field": of(2)}, {"struct_field": of(3)})
+        self.assertEqual(shown.foreign(both, CORE | {"uwui_kdl"}), [])
+        self.assertEqual(shown.foreign(both, shown.STANDARD | {"uwui_kdl"}), [("a.rs:0", "uwui_types::color::Color")])
+
     def test_another_crates_is_found_however_deep(self):
-        found = shown.foreign(rustdoc({"struct_field": of(0)}, {"function": {"sig": {"output": of(1, of(3))}}}))
+        found = shown.foreign(rustdoc({"struct_field": of(0)}, {"function": {"sig": {"output": of(1, of(3))}}}), CORE)
         self.assertEqual(found, [("a.rs:1", "uwui_kdl::Error")])
 
     def test_another_crates_given_again_is_found(self):
-        self.assertEqual(shown.foreign(rustdoc({"use": {"source": "uwui_kdl::Error", "name": "Error", "id": 3}})), [("a.rs:0", "uwui_kdl::Error")])
+        self.assertEqual(shown.foreign(rustdoc({"use": {"source": "uwui_kdl::Error", "name": "Error", "id": 3}}), CORE), [("a.rs:0", "uwui_kdl::Error")])
 
     def test_what_the_compiler_implements_is_not_read(self):
         blanket = {"impl": {"is_synthetic": False, "blanket_impl": {"generic": "T"}, "trait": {"path": "Read", "id": 3}}}
         ours = {"impl": {"is_synthetic": False, "blanket_impl": None, "trait": {"path": "Read", "id": 3}}}
-        self.assertEqual(shown.foreign(rustdoc(blanket, ours)), [("a.rs:1", "uwui_kdl::Error")])
+        self.assertEqual(shown.foreign(rustdoc(blanket, ours), CORE), [("a.rs:1", "uwui_kdl::Error")])
 
 
 if __name__ == "__main__":
