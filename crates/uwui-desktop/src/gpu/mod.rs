@@ -682,7 +682,7 @@ mod tests {
         });
         let (list, _) = ui.frame(TargetId::MAIN);
         // Without a font that has its letters, a text is in the list and draws nothing.
-        let drawn = list.items().iter().any(|item| match &item.primitive {
+        let drawn = list.items().any(|item| match item.primitive {
             Primitive::Text(text) => text.layout.runs().iter().any(|run| !run.glyphs.is_empty()),
             _ => false,
         });

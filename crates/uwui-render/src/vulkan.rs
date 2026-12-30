@@ -246,8 +246,8 @@ impl CanvasRenderer {
     /// covers, drawn in a color ([`ImageKind::Coverage`]); of colors, drawn as they are
     /// ([`ImageKind::Color`]), not multiplied by their alpha, decoded first if the view is sRGB.
     /// Texels are filtered before they are multiplied by their alpha: a transparent texel beside an
-    /// opaque one should hold its color, or the edge between them darkens. [`TargetFormat`] says how
-    /// colors mix in each format.
+    /// opaque one should hold its color, or the edge between them darkens. Colors mix
+    /// encoded as sRGB, whatever the target's format.
     ///
     /// Returns what it drew, and the GPU time of an earlier canvas, the latest of the frames finished.
     ///
@@ -332,12 +332,12 @@ impl CanvasRenderer {
         if stats.passes == 0 {
             return Ok(stats);
         }
-        let encode = self.format.encodes();
+        let bounded = self.format.bounded();
         if drawn.replaces() && self.replacing.is_none() {
             let made = pipeline(&self.device, &self.layouts, &self.passes, true)?;
             self.replacing = Some(made);
         }
-        let store = drawn.store(encode);
+        let store = drawn.store(bounded);
         if store.len() as u64 > self.device.largest_store {
             return Err(Error::OutOfMemory {
                 label: LABEL.to_owned(),
@@ -352,7 +352,7 @@ impl CanvasRenderer {
         // SAFETY: the caller's word: the target is live, and as it says.
         let view = unsafe { TargetView::new(&self.device, &self.passes, target)? };
         // Nothing fails from here on: what is recorded is recorded whole.
-        let values = drawn.frame([target.width, target.height], encode);
+        let values = drawn.frame([target.width, target.height], bounded);
         // SAFETY: the slot was found for this store, these uploads and these images, which are live by
         // the caller's word, as the blank one is by the renderer's.
         unsafe {
@@ -362,7 +362,7 @@ impl CanvasRenderer {
         let pass = Pass {
             framebuffer: view.framebuffer(),
             size: [target.width, target.height],
-            clear: drawn.clear(encode),
+            clear: drawn.clear(bounded),
             area: vk::Rect2D {
                 offset: vk::Offset2D::default(),
                 extent: vk::Extent2D {

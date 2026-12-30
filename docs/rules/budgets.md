@@ -2,8 +2,6 @@
 
 Concerns: `crates/uwui`, `benches`, `scripts/host-cost.py`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
-
 What an interface on uwui, and an application on it, may cost; on which machines; and what it must equal or beat. The
 figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are taken is [another page](measures.md).
 

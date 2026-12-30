@@ -21,6 +21,7 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **What a component shows without a look,** before the 1.0 ([ADR-0230](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md), [ADR-0356](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
 - **Whether an application may refuse the system's power saving,** before the 1.0 ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)).
 - **One seat whose pointer and keys are in two windows,** before the 1.0 ([ADR-0256](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md), [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
+- **Whether transitions mix encoded colours,** as [the interface does](rules/colour.md) since milestone 1.2, or linear ones still, before the 1.0: `between`, in `crates/uwui/src/tree/motion.rs`. Encoded is recommended: a fade then passes through the same colours as an opacity, and as in CSS ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md)).
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 ## What is missing or wrong
@@ -268,9 +269,14 @@ names again first, since one of them may have settled it. Once answered, it goes
   An image's edges are neither rounded nor smoothed between two pixels.
   An image of colors darkens where an opaque texel meets a transparent one of another color, its texels filtered before they are multiplied by their alpha.
   A shadow is an approximation, a few hundredths of its alpha from the box blurred exactly.
+  An image's number that is none, or infinite, is kept out by `min` and `max`, whose result Vulkan and Metal do not promise there: right on lavapipe, on CI's Macs and Windows machine and in the browser, not tried on a phone's GPU, and to be tried when Android comes.
   A canvas draws at most as many items as its store holds, a storage buffer, and never more than `MAX_CANVAS_ITEMS`; those past them are left out, with a warning.
   The interface's budget is checked on the RX 6900 XT alone, through ADR-0114's ratios.
   Writing a canvas's items into its buffer costs the CPU in proportion to their number, item by item ([`measurements.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md), M6b.3a): 100,000 items made in 3.1 ms and written in 2.9 ms, one written alone in 1.2 µs ([M6d.4a](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d4a-the-canvass-prototype)); followed at [1.29](plan/1.29-canvas-keeps-its-items.md), where the canvas keeps its items across frames and writes what changed ([ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md)).
+- **An image whose description is not sRGB's is drawn as if it were** ([the rule](rules/colour.md)).
+  Its colors come out wrong: duller for Display P3 and BT.2020, washed out for PQ and HLG. `UiStats::images_taken_for_srgb` counts such images, and a warning says so once for the whole program.
+  Linear numbers are drawn right only from a texture that holds linear ones, encoded ones only from one of an sRGB format: nothing checks that a description and its texture agree.
+  Followed after the 1.0, with wide gamuts and HDR images ([ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md)).
 - **uwui drawn with Direct3D 12 itself has run on Windows' renderer on the processor alone** ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)).
   CI's Windows machine has no graphics card: no driver of one has drawn the canvas, the display lists nor the desktop host's windows, and their speed and their memory are not measured there.
   Not seen for the same reason: the choice among several GPUs, a window shown on a display wired to another GPU than the one that draws, how a window looks while a person resizes it, and a GPU really reset by Windows. CI has Direct3D take the device away (`RemoveDevice`), has the queue wait in place of a GPU that never answers, and tries the choice's rules on plain values (`crates/uwui-desktop/src/gpu/direct3d`).
@@ -356,6 +362,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   SlimeEngine's holds it there too. It goes once a release of `blocking` ends its idle threads again.
 - **The interface's tree** ([ADR-0140](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0140-the-tree-of-elements.md)).
   A frame walks every element of its roots, to find what to draw again and to gather the display list, even when nothing changed.
+  A modal root open in which nothing can take the focus is searched for it at each frame, which `Visits::focus` counts.
   A list shows the rows of a new range one frame late, when it first shows or when it scrolls after its builder ran.
   A text in a root laid out from right to left keeps its own direction: a Latin paragraph starts at its box's left.
   No element is placed out of its parent's flow but in a layer of its own ([ADR-0150](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0150-layers.md)).

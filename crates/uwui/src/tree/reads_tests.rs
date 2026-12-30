@@ -1015,8 +1015,7 @@ pub(super) fn configurations(kind: KindName) -> Vec<Configuration> {
             alone(
                 ui,
                 root,
-                Element::of(Kind::Surface { image: ImageKey(9) })
-                    .style(|s| s.with_style(&sized(leaves, 60.0, 40.0))),
+                Element::surface(ImageKey(9)).style(|s| s.with_style(&sized(leaves, 60.0, 40.0))),
             )
         })],
     }
@@ -1272,9 +1271,8 @@ fn color_part(
 /// color, any other primitive by its fields, and each with its clip, transform and layer.
 fn describe(list: &DisplayList) -> Vec<String> {
     list.items()
-        .iter()
         .map(|item| {
-            let what = match &item.primitive {
+            let what = match item.primitive {
                 Primitive::Text(text) => format!(
                     "text {:?} at {:?} in {:?}, lines {:?}, runs {:?}",
                     text.layout.shown(),

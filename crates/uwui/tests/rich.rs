@@ -227,8 +227,7 @@ fn a_bar_of_progress_gives_its_share_and_one_without_moves_with_the_clock() {
     let moving = |ui: &mut Ui| {
         let (list, _) = ui.frame(TargetId::MAIN);
         list.items()
-            .iter()
-            .filter_map(|item| match &item.primitive {
+            .filter_map(|item| match item.primitive {
                 Primitive::Box(boxed)
                     if boxed.rect.x >= unknown.x
                         && boxed.rect.y >= unknown.y
@@ -428,8 +427,7 @@ fn a_prefix_given_later_makes_room_and_a_composition_keeps_it_from_dragging() {
     let number_x = |ui: &mut Ui| {
         let (list, _) = ui.frame(TargetId::MAIN);
         list.items()
-            .iter()
-            .find_map(|item| match &item.primitive {
+            .find_map(|item| match item.primitive {
                 Primitive::Text(text) if text.layout.shown() == "1" => Some(text.origin[0]),
                 _ => None,
             })
@@ -518,8 +516,8 @@ fn a_field_of_lengths_shows_meters_and_converts_what_is_typed() {
     assert!(!ui.set_value(field, "90°"), "an angle is no length");
     // The symbol of its unit is drawn after its number.
     let (list, _) = ui.frame(TargetId::MAIN);
-    assert!(list.items().iter().any(|item| matches!(
-        &item.primitive,
+    assert!(list.items().any(|item| matches!(
+        item.primitive,
         Primitive::Text(text) if text.layout.shown() == "m"
     )));
 }
@@ -655,7 +653,7 @@ fn a_tooltip_of_a_title_and_a_text_is_read_as_both() {
 /// The x of the start and the end of the drawn text `text`, in the display list of a frame.
 fn drawn_text(ui: &mut Ui, text: &str) -> Option<(f32, f32)> {
     let (list, _) = ui.frame(TargetId::MAIN);
-    list.items().iter().find_map(|item| match &item.primitive {
+    list.items().find_map(|item| match item.primitive {
         Primitive::Text(drawn) if drawn.layout.shown() == text => {
             Some((drawn.origin[0], drawn.origin[0] + drawn.layout.width()))
         }
