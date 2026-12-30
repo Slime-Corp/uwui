@@ -11,6 +11,7 @@ publish = false
 
 [dev-dependencies]
 uwui-x11 = { path = "../../crates/uwui-x11" }
+x11rb = { version = "0.14.0", features = ["composite", "res", "sync", "xfixes"] }
 x11rb-protocol = { version = "0.14.0", default-features = false, features = [
     "std",
     "composite",
@@ -20,6 +21,11 @@ x11rb-protocol = { version = "0.14.0", default-features = false, features = [
     "sync",
     "xfixes",
 ] }
+
+# It needs a compositor, in which it starts servers of its own: `scripts/check.sh windowed` runs it.
+[[test]]
+name = "connection"
+test = false
 
 [lints.rust]
 unsafe_code = "deny"

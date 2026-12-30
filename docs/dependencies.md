@@ -125,7 +125,7 @@ Libraries that judge a part of uwui's own, each in a workspace apart with its ow
 
 | Library | Judges | Alternative considered | License |
 |---|---|---|---|
-| [x11rb-protocol](https://crates.io/crates/x11rb-protocol) 0.14.0, in [`references/x11`](../references/x11/README.md) | `uwui-x11`: each message's bytes and values, on random ones | xcb's C library, which gives no bytes without a server | MIT OR Apache-2.0 |
+| [x11rb](https://crates.io/crates/x11rb) and [x11rb-protocol](https://crates.io/crates/x11rb-protocol) 0.14.0, in [`references/x11`](../references/x11/README.md) | `uwui-x11`: each message's bytes and values, on random ones; its connection, on a real Xwayland | xcb's C library, which gives no bytes without a server | MIT OR Apache-2.0 |
 
 ## Development tools
 
