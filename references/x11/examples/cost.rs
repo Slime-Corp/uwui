@@ -5,15 +5,15 @@
 //! cost <ours|theirs|server> <orders|events|questions|answers|property> <messages>
 //! ```
 //!
-//! Both are given the same bytes by the same server, played in memory, so that no system's call is counted; `server`
-//! is that server alone, given and asked the same bytes, to be taken away from both. It prints the nanoseconds of a
-//! message.
+//! Both are given the same bytes by the same server, played in memory, so that no call to a real stream is counted;
+//! `server` is that server alone, given and asked the same bytes, to be taken away from both. It prints the nanoseconds
+//! of a message, then how many times a message waited for the stream, wrote to it and read from it.
 
 use std::cell::RefCell;
 use std::hint::black_box;
 use std::io::{Error, ErrorKind, Result};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use uwui_x11::connection::{Asked, Connection, Limits, Message, Opening, Progress};
 use uwui_x11::protocol::{Event, xproto};
@@ -26,7 +26,8 @@ use x11rb::x11_utils::TryParse;
 /// How many messages go or come at once, where the case says several.
 const TOGETHER: usize = 64;
 
-/// The bytes that are read at once: x11rb's own choice, and libxcb's.
+/// The bytes that are read at once: x11rb's own choice, and libxcb's. x11rb reads what is left of a longer packet at
+/// once, whatever its length.
 const READ: usize = 4096;
 
 const PROPERTY: usize = 64 * 1024;
@@ -39,11 +40,15 @@ struct Server {
     to_read: Vec<u8>,
     /// Where those not read yet begin.
     start: usize,
+    waits: usize,
+    writes: usize,
+    reads: usize,
 }
 
 impl Server {
     /// Takes whole requests.
     fn write(&mut self, mut bytes: &[u8]) {
+        self.writes += 1;
         while let [opcode, _, low, high, ..] = *bytes {
             self.number = self.number.wrapping_add(1);
             match opcode {
@@ -79,6 +84,7 @@ impl Server {
     }
 
     fn read(&mut self, to: &mut [u8]) -> usize {
+        self.reads += 1;
         let left = &self.to_read[self.start..];
         let count = left.len().min(to.len());
         to[..count].copy_from_slice(&left[..count]);
@@ -89,6 +95,11 @@ impl Server {
         }
         count
     }
+
+    /// The waits, the writes and the reads so far.
+    fn calls(&self) -> [usize; 3] {
+        [self.waits, self.writes, self.reads]
+    }
 }
 
 /// The server as x11rb's stream.
@@ -96,6 +107,7 @@ struct Shared(Rc<RefCell<Server>>);
 
 impl Stream for Shared {
     fn poll(&self, _: PollMode) -> Result<()> {
+        self.0.borrow_mut().waits += 1;
         Ok(())
     }
 
@@ -211,18 +223,12 @@ impl Ours {
                     self.connection.send(black_box(&MOVED)).unwrap();
                 }
                 self.flush();
+                self.server.happen();
+                self.read(assert_moved);
             }
             "events" => {
                 (0..TOGETHER).for_each(|_| self.server.happen());
-                self.read(|message| {
-                    let Message::Happened(happened) = message else {
-                        panic!("{message:?}");
-                    };
-                    assert!(matches!(
-                        black_box(happened).event,
-                        Event::ConfigureNotify(_)
-                    ));
-                });
+                self.read(assert_moved);
             }
             "questions" => {
                 let asked = self.connection.ask(black_box(&NAMED)).unwrap();
@@ -251,6 +257,16 @@ impl Ours {
             }
         }
     }
+}
+
+fn assert_moved(message: Message<'_>) {
+    let Message::Happened(happened) = message else {
+        panic!("{message:?}");
+    };
+    assert!(matches!(
+        black_box(happened).event,
+        Event::ConfigureNotify(_)
+    ));
 }
 
 fn atom(message: Message<'_>, asked: Asked<xproto::InternAtom<'static>>) -> u32 {
@@ -290,16 +306,12 @@ impl Theirs {
                     let _ = connection.configure_window(6, black_box(&moved)).unwrap();
                 }
                 connection.flush().unwrap();
+                self.server.borrow_mut().happen();
+                self.assert_moved();
             }
             "events" => {
                 (0..TOGETHER).for_each(|_| self.server.borrow_mut().happen());
-                for _ in 0..TOGETHER {
-                    let event = connection.poll_for_event().unwrap();
-                    assert!(matches!(
-                        black_box(event),
-                        Some(x11rb::protocol::Event::ConfigureNotify(_))
-                    ));
-                }
+                (0..TOGETHER).for_each(|_| self.assert_moved());
             }
             "questions" => {
                 let asked = connection.intern_atom(false, name).unwrap();
@@ -318,6 +330,14 @@ impl Theirs {
                 assert_eq!(black_box(reply.value).len(), PROPERTY);
             }
         }
+    }
+
+    fn assert_moved(&self) {
+        let event = self.connection.poll_for_event().unwrap();
+        assert!(matches!(
+            black_box(event),
+            Some(x11rb::protocol::Event::ConfigureNotify(_))
+        ));
     }
 }
 
@@ -348,8 +368,11 @@ impl Alone {
 
     fn run(&mut self, case: &str) {
         self.server.write(black_box(&self.requests));
-        if case == "events" {
-            (0..TOGETHER).for_each(|_| self.server.happen());
+        match case {
+            // One, by which x11rb learns that the orders arrived, and forgets them.
+            "orders" => self.server.happen(),
+            "events" => (0..TOGETHER).for_each(|_| self.server.happen()),
+            _ => {}
         }
         while self.server.read(&mut self.buffer) > 0 {
             black_box(&self.buffer);
@@ -372,27 +395,53 @@ fn main() {
     };
     let messages: usize = count.parse().expect("a number of messages");
     let rounds = messages / together(case);
-    let time = |mut run: Box<dyn FnMut()>| {
-        // What grows to its size does so before.
-        run();
-        let start = Instant::now();
-        (0..rounds).for_each(|_| run());
-        start.elapsed()
-    };
-    let case = case.clone();
-    let taken = match who.as_str() {
+    let (taken, calls) = match who.as_str() {
         "ours" => {
             let mut ours = Ours::open();
-            time(Box::new(move || ours.run(&case)))
+            measure(
+                &mut ours,
+                rounds,
+                |ours| ours.run(case),
+                |ours| ours.server.calls(),
+            )
         }
         "theirs" => {
             let mut theirs = Theirs::open();
-            time(Box::new(move || theirs.run(&case)))
+            measure(
+                &mut theirs,
+                rounds,
+                |theirs| theirs.run(case),
+                |theirs| theirs.server.borrow().calls(),
+            )
         }
         _ => {
-            let mut alone = Alone::open(&case);
-            time(Box::new(move || alone.run(&case)))
+            let mut alone = Alone::open(case);
+            measure(
+                &mut alone,
+                rounds,
+                |alone| alone.run(case),
+                |alone| alone.server.calls(),
+            )
         }
     };
-    println!("{:.2}", taken.as_nanos() as f64 / messages as f64);
+    let [waits, writes, reads] = calls.map(|calls| calls as f64 / messages as f64);
+    let taken = taken.as_nanos() as f64 / messages as f64;
+    println!("{taken:.2} {waits:.2} {writes:.2} {reads:.2}");
+}
+
+/// The time of the rounds, and the calls to the stream that they made.
+fn measure<T>(
+    subject: &mut T,
+    rounds: usize,
+    mut run: impl FnMut(&mut T),
+    calls: impl Fn(&T) -> [usize; 3],
+) -> (Duration, [usize; 3]) {
+    // What grows to its size does so before.
+    run(subject);
+    let before = calls(subject);
+    let start = Instant::now();
+    (0..rounds).for_each(|_| run(subject));
+    let taken = start.elapsed();
+    let after = calls(subject);
+    (taken, std::array::from_fn(|at| after[at] - before[at]))
 }
