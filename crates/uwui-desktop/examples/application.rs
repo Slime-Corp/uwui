@@ -103,7 +103,7 @@ use uwui::tree::{
 use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
 
 #[path = "application/look.rs"]
-mod look;
+pub mod look;
 #[path = "application/told.rs"]
 mod told;
 
@@ -152,7 +152,7 @@ impl Default for Asks {
 
 /// The application: its list's rows and the field's name, and the elements whose actions it reads.
 #[derive(Default)]
-struct Application {
+pub struct Application {
     root: Option<ElementId>,
     rows: Vec<String>,
     name: String,
@@ -930,6 +930,14 @@ fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
         .shrink(0.0)
 }
 
+/// The settings of its first window.
+pub fn window() -> WindowSettings {
+    WindowSettings::new("uwui application", "dev.uwui.Application")
+        .version(env!("CARGO_PKG_VERSION"))
+        .size(720, 480)
+        .min_size(480, 320)
+}
+
 fn main() {
     if cfg!(debug_assertions) {
         // The first of the process: none can have been set before.
@@ -937,10 +945,6 @@ fn main() {
         let _ = tracing::subscriber::set_global_default(told::Told { messages });
     }
     let look = look::look();
-    let window = WindowSettings::new("uwui application", "dev.uwui.Application")
-        .version(env!("CARGO_PKG_VERSION"))
-        .size(720, 480)
-        .min_size(480, 320);
     let mut application = Application::default();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let mut given = arguments.iter().map(String::as_str);
@@ -960,5 +964,5 @@ fn main() {
             }
         }
     }
-    uwui_desktop::run(look, window, application);
+    uwui_desktop::run(look, window(), application);
 }

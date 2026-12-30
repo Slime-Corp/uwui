@@ -2,8 +2,6 @@
 
 Concerns: `crates/uwui-mcp`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
-
 MCP, the Model Context Protocol, is the open protocol through which AI agents call the tools of other programs.
 `uwui-mcp` is uwui's library for writing an MCP server: it turns an agent's call into requests of the
 [agents' protocol](agent-protocol.md), and a program's answers into what the agent reads. The engine's server,
@@ -41,6 +39,7 @@ MCP, the Model Context Protocol, is the open protocol through which AI agents ca
 - **A program's fault is a tool's error,** `isError`, whose text the model reads to correct itself. For a cursor that is
   `STALE`, it says to list again from the start. JSON-RPC's errors are for an unknown tool or a malformed call alone.
   ([ADR-0269](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md))
+- **What is wrong in the program is told as its log tells it,** by the tool `problems`: [the one form](errors.md), its fix with it. None is no error: the answer says that nothing is wrong that uwui sees.
 - **A family that the program does not serve** is refused by the carrier as it sends. No check comes before: the request
   could go to another program by then.
   ([ADR-0274](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0274-the-engines-families-typed-on-the-cores-way-a-family-not-served-refused-as-it-is-sent-m6d9a2b-cut-in-two.md))
@@ -54,14 +53,14 @@ MCP, the Model Context Protocol, is the open protocol through which AI agents ca
 
 - **One way to read a long list.** Each tool that reads one takes `cursor`, and writes `next` first, as a client may cut
   a long output. `gather` gathers the program's pages for it, their cursors passed on untouched. What it gives is small
-  enough for a client to take whole (`PAGE_BYTES`).
+  enough for a client to take whole (`PAGE_BYTES`); the actions' names alone, a small part of what is read, come from eight times as much.
   ([ADR-0260](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md),
   [ADR-0269](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md))
 
 ## Waiting for a change
 
 - **An agent follows what changes through tools that wait,** never events: its client gives the model what a tool
-  returns, and no notification. What changes between two calls is seen at the next, from its handle.
+  returns, and no notification. What came and went between two calls [is missed](agent-interface.md#waiting-for-a-change).
   ([ADR-0269](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0269-uwuis-mcp-library-reaches-a-program-through-its-host-faults-as-tool-errors-changes-followed-by-requests-that-wait-m6d9a2-cut-in-three.md))
 - **A tool waits `MOST_WAIT` at most,** under the 60 seconds after which one client stops a call; a longer wait is cut
   to it. Past its bound, the request is cancelled through the protocol, never dropped, so that the program frees its
@@ -69,8 +68,8 @@ MCP, the Model Context Protocol, is the open protocol through which AI agents ca
   ([ADR-0308](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0308-m6d9a2c-cut-in-four-each-familys-messages-described-in-lines-read-from-its-types-a-kept-copy-for-each-version.md),
   [ADR-0310](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md),
   [ADR-0314](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md))
-- **The handle goes both ways.** The next call takes it as an argument, and the result gives it on a line: `end`, a
-  cursor at a list's end, or `after`, the [elements that a wait showed](agent-interface.md). A wait that nothing met
+- **The handle goes both ways.** The next call takes it as an argument, and the result gives it on a line: `after`, the
+  [elements that a wait showed](agent-interface.md), or `end`, the cursor at a list's end that the engine's journal gives. A wait that nothing met
   gives back the one that it was given.
   ([ADR-0310](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0310-the-journals-wait-answered-once-the-simulation-ran-through-a-read-of-its-own-its-tool-gives-end.md),
   [ADR-0314](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md))

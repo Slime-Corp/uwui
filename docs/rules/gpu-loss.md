@@ -86,4 +86,4 @@ The engine's runs follow [their own page](https://github.com/Slime-Corp/SlimeEng
 - [When uwui's desktop host draws](frames.md)
 - [How uwui reaches the GPU, and what a host lends it](gpu.md)
 - [The contract between uwui and Yuna](yuna.md): a device lost while a compositor draws uwui's interfaces
-- [Errors, open types, panics and crash reports](errors.md)
+- [Panics and crash reports](crashes.md)

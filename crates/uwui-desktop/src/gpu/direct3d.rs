@@ -10,7 +10,8 @@
 //! - `debug_layer`: Direct3D's debug layer and DXGI's, heard in a debug build where they are installed;
 //! - `choice`: which GPU, in plain values;
 //! - `open`: the device, its two frames in flight, its waits, each with a limit, and its loss;
-//! - `swap_chain`: a window's images, resized, taken, shown and given back, and when they showed.
+//! - `swap_chain`: a window's images, resized, taken, shown and given back, and when they showed;
+//! - `picture`: an image drawn without a window, for the tests of a program.
 //!
 //! The host has one thread, which makes every call: nothing here is shared, and no call needs a lock. No
 //! thread is started here and no timer set: once a frame is shown, nothing runs until the next.
@@ -25,6 +26,8 @@ mod choice;
 mod debug_layer;
 mod instance;
 mod open;
+#[cfg(feature = "testing")]
+mod picture;
 mod swap_chain;
 #[cfg(test)]
 mod tests;
@@ -49,6 +52,8 @@ use instance::Opened;
 use open::Open;
 
 pub(super) use instance::Instance;
+#[cfg(feature = "testing")]
+pub(super) use picture::picture;
 pub(super) use swap_chain::{Chain, Image};
 
 /// A window that cannot be drawn into is told as it opens.

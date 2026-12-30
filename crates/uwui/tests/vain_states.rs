@@ -75,8 +75,13 @@ fn a_hover_written_for_a_kind_that_the_pointer_never_reaches_is_warned_of_once()
             children.add("box", panel, |_| {});
         });
         ui.frame(TargetId::MAIN);
-        assert_eq!(warnings.0.load(Ordering::Relaxed), 3);
+        let told: Vec<String> = ui.problems().map(ToString::to_string).collect();
+        let vain = told.iter().filter(|told| told.contains("never reaches"));
+        assert_eq!(vain.count(), 3, "{told:#?}");
+        // The program has no font either, which is told of its first text.
+        assert_eq!(told.len(), 4, "{told:#?}");
+        assert_eq!(warnings.0.load(Ordering::Relaxed), 4);
         ui.frame(TargetId::MAIN);
-        assert_eq!(warnings.0.load(Ordering::Relaxed), 3, "not told again");
+        assert_eq!(warnings.0.load(Ordering::Relaxed), 4, "not told again");
     });
 }

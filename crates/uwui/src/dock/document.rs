@@ -4,7 +4,7 @@
 use uwui_kdl::{Limits, Node as KdlNode, Value};
 
 use super::{Floating, Layout, Node, Share};
-use crate::document::{DocumentError, DocumentErrors, Format, Version};
+use crate::document::{DocumentError, DocumentErrors, Fault, Format, Version, one_of};
 
 /// The version of the format of a layout's document that this crate writes and reads; a document
 /// of a later one is not read ([`DocumentError::later`]).
@@ -234,11 +234,13 @@ pub fn read(name: &str, text: &str, reading: Reading) -> Result<Read, DocumentEr
             Version::Known { more: Some(at) } => reader.unknown(at, LAYOUT.wrong()),
             Version::Known { more: None } => {}
         },
-        Some(node) => reader.fail(
-            node.span().start,
-            "a layout starts with its version, `version 1`",
+        other => reader.fail(
+            other.map_or(0, |node| node.span().start),
+            Fault::new(
+                "a layout without its version",
+                format!("write `version {VERSION}` first"),
+            ),
         ),
-        None => reader.fail(0, "a layout starts with its version, `version 1`"),
     }
     let mut default = Once::default();
     let mut root = Once::default();
@@ -268,9 +270,12 @@ pub fn read(name: &str, text: &str, reading: Reading) -> Result<Read, DocumentEr
             }
             other => reader.unknown(
                 at,
-                format!(
-                    "`{other}` is not a node of a layout: `version`, `default`, `Split`, `Tabs`, \
-                     `floating` or `closed`"
+                Fault::new(
+                    format!("a layout holds no `{other}`"),
+                    one_of(
+                        other,
+                        ["version", "default", "Split", "Tabs", "floating", "closed"],
+                    ),
                 ),
             ),
         }
@@ -279,7 +284,10 @@ pub fn read(name: &str, text: &str, reading: Reading) -> Result<Read, DocumentEr
     if root.is_none() && reader.errors.is_empty() {
         reader.fail(
             text.len(),
-            "the layout lacks its docked panels, a node `Split` or `Tabs`",
+            Fault::new(
+                "the layout lacks its docked panels",
+                "write a node `Split` or `Tabs`, `Tabs chosen=0 { panels hierarchy }`",
+            ),
         );
     }
     let Some(root) = root.filter(|_| reader.errors.is_empty()) else {
@@ -305,6 +313,14 @@ struct Reader<'a> {
     warnings: DocumentErrors,
 }
 
+/// What is wrong with `written`, which a stack gives as its `chosen`.
+fn chosen_wrong(written: &str) -> Fault {
+    Fault::new(
+        format!("`chosen` is `{written}`, not the place of a panel"),
+        "write the place of the panel shown, a whole number from 0",
+    )
+}
+
 /// A field given once: a second is an error.
 struct Once<T> {
     value: Option<T>,
@@ -324,7 +340,10 @@ impl<T> Once<T> {
     /// Takes `read`, the field `what` at the byte `at`, an error if it was given before.
     fn set(&mut self, reader: &mut Reader<'_>, at: usize, what: &str, read: Option<T>) {
         if std::mem::replace(&mut self.given, true) {
-            reader.fail(at, format!("{what} is given twice"));
+            reader.fail(
+                at,
+                Fault::new(format!("{what} is given twice"), "keep one of the two"),
+            );
         } else {
             self.value = read;
         }
@@ -341,22 +360,56 @@ struct Entries<'d, 't> {
 }
 
 impl<'a> Reader<'a> {
-    /// The error `message` at the byte `at`.
-    fn fail(&mut self, at: usize, message: impl Into<String>) {
+    /// The error `fault` at the byte `at`.
+    fn fail(&mut self, at: usize, fault: Fault) {
         let (name, text) = (self.name, self.text);
         self.errors
-            .push_with(|| DocumentError::at(name, text, at, message));
+            .push_with(|| DocumentError::at(name, text, at, fault));
     }
 
     /// What the reader does not know, at the byte `at`: a warning, read leniently, and an error,
     /// strictly.
-    fn unknown(&mut self, at: usize, message: impl Into<String>) {
+    fn unknown(&mut self, at: usize, fault: Fault) {
         let (name, text) = (self.name, self.text);
-        let found = || DocumentError::at(name, text, at, message);
+        let found = || DocumentError::at(name, text, at, fault);
         match self.reading {
             Reading::Lenient => self.warnings.push_with(found),
             Reading::Strict => self.errors.push_with(found),
         }
+    }
+
+    /// The error that a node or a value has an annotation, at the byte `at`.
+    fn annotated(&mut self, at: usize) {
+        self.fail(
+            at,
+            Fault::new(
+                "an annotation has no meaning in a layout",
+                "leave it out, with its parentheses",
+            ),
+        );
+    }
+
+    /// The error that `node`, at its start, lacks its field `field`, written `how`.
+    fn lacks(&mut self, node: KdlNode<'_, '_>, field: &str, how: &str) {
+        let name = node.name().text();
+        self.fail(
+            node.span().start,
+            Fault::new(format!("`{name}` lacks {field}"), format!("write {how}")),
+        );
+    }
+
+    /// `child`, which `node` does not take, unknown: it takes those named in `known`.
+    fn unknown_child(&mut self, node: KdlNode<'_, '_>, child: KdlNode<'_, '_>, known: &[&str]) {
+        let (name, child_name) = (node.name().text(), child.name().text());
+        let fix = if known.is_empty() {
+            format!("leave it out: `{name}` takes no block")
+        } else {
+            one_of(&child_name, known.iter().copied())
+        };
+        self.unknown(
+            child.span().start,
+            Fault::new(format!("`{name}` holds no `{child_name}`"), fix),
+        );
     }
 
     /// `node`'s entries: its arguments, and its properties among `known`, the others unknown; an
@@ -364,10 +417,7 @@ impl<'a> Reader<'a> {
     /// children are left to the caller.
     fn entries<'d, 't>(&mut self, node: KdlNode<'d, 't>, known: &[&str]) -> Entries<'d, 't> {
         if let Some(annotation) = node.annotation() {
-            self.fail(
-                annotation.span().start,
-                "an annotation has no meaning in a layout",
-            );
+            self.annotated(annotation.span().start);
         }
         let mut entries = Entries {
             arguments: Vec::new(),
@@ -376,7 +426,7 @@ impl<'a> Reader<'a> {
         for entry in node.entries() {
             let at = entry.span().start;
             if entry.annotation().is_some() {
-                self.fail(at, "an annotation has no meaning in a layout");
+                self.annotated(at);
             }
             let Some(name) = entry.name() else {
                 entries.arguments.push((at, entry.value()));
@@ -385,12 +435,22 @@ impl<'a> Reader<'a> {
             let name = name.text();
             match known.iter().position(|each| *each == name) {
                 Some(place) if entries.properties[place].is_some() => {
-                    self.fail(at, format!("`{name}` is given twice"));
+                    self.fail(
+                        at,
+                        Fault::new(format!("`{name}` is given twice"), "keep one of the two"),
+                    );
                 }
                 Some(place) => entries.properties[place] = Some((at, entry.value())),
                 None => self.unknown(
                     at,
-                    format!("`{name}` is not a property of `{}`", node.name().text()),
+                    Fault::new(
+                        format!("`{}` has no property `{name}`", node.name().text()),
+                        if known.is_empty() {
+                            "leave it out".to_owned()
+                        } else {
+                            one_of(&name, known.iter().copied())
+                        },
+                    ),
                 ),
             }
         }
@@ -402,10 +462,13 @@ impl<'a> Reader<'a> {
         if let Some(extra) = node.arguments().nth(count) {
             self.unknown(
                 extra.span().start,
-                format!(
-                    "`{}` takes {count} argument{}",
-                    node.name().text(),
-                    if count == 1 { "" } else { "s" }
+                Fault::new(
+                    format!(
+                        "`{}` takes {count} argument{}",
+                        node.name().text(),
+                        if count == 1 { "" } else { "s" }
+                    ),
+                    "leave this one out",
                 ),
             );
         }
@@ -414,14 +477,7 @@ impl<'a> Reader<'a> {
     /// Each child of `node`, unknown: for a node that takes none.
     fn no_children(&mut self, node: KdlNode<'_, '_>) {
         for child in node.children() {
-            self.unknown(
-                child.span().start,
-                format!(
-                    "`{}` is not a child of `{}`",
-                    child.name().text(),
-                    node.name().text()
-                ),
-            );
+            self.unknown_child(node, child, &[]);
         }
     }
 
@@ -431,9 +487,10 @@ impl<'a> Reader<'a> {
         self.extra_arguments(node, 1);
         self.no_children(node);
         let Some((at, value)) = entries.arguments.first() else {
-            self.fail(
-                node.span().start,
-                "`default` names the default that the layout was made from, `default \"editor 1\"`",
+            self.lacks(
+                node,
+                "the name of the default that the layout was made from",
+                "it after, `default \"editor 1\"`",
             );
             return None;
         };
@@ -444,14 +501,23 @@ impl<'a> Reader<'a> {
     /// with `$`.
     fn name(&mut self, at: usize, value: &Value<'_, '_>) -> Option<String> {
         let Value::String(string) = value else {
-            self.fail(at, format!("`{value}` is not a name: a string"));
+            self.fail(
+                at,
+                Fault::new(
+                    format!("`{value}` is not a name"),
+                    format!("write it in quotes, `\"{value}\"`, if it is one"),
+                ),
+            );
             return None;
         };
         let name = string.text();
         if name.starts_with('$') {
             self.fail(
                 string.span().start,
-                format!("`{name}` starts with `$`, which names a theme's value, never a panel"),
+                Fault::new(
+                    format!("`{name}` starts with `$`, which names a theme's value, never a panel"),
+                    "write the name without its `$`",
+                ),
             );
             return None;
         }
@@ -489,29 +555,26 @@ impl<'a> Reader<'a> {
     fn tabs(&mut self, node: KdlNode<'_, '_>) -> Option<Node> {
         let entries = self.entries(node, &["chosen"]);
         self.extra_arguments(node, 0);
-        let at = node.span().start;
         let chosen = match &entries.properties[0] {
             Some((_, Value::Number(number))) => {
                 let chosen = number
                     .to_i64()
                     .and_then(|chosen| u32::try_from(chosen).ok());
                 if chosen.is_none() {
-                    self.fail(
-                        number.span().start,
-                        "`chosen` is the place of the panel shown, a whole number from 0",
-                    );
+                    self.fail(number.span().start, chosen_wrong(number.text()));
                 }
                 chosen
             }
             Some((given, other)) => {
-                self.fail(
-                    *given,
-                    format!("`chosen` is the place of the panel shown, not `{other}`"),
-                );
+                self.fail(*given, chosen_wrong(&other.to_string()));
                 None
             }
             None => {
-                self.fail(at, "`Tabs` lacks `chosen`, the place of the panel shown");
+                self.lacks(
+                    node,
+                    "`chosen`, the place of the panel shown",
+                    "`chosen=0` after its name",
+                );
                 None
             }
         };
@@ -522,17 +585,15 @@ impl<'a> Reader<'a> {
                 let read = self.names(child);
                 panels.set(self, child_at, "`panels`", read);
             } else {
-                self.unknown(
-                    child_at,
-                    format!(
-                        "`{}` is not a child of `Tabs`: `panels`",
-                        child.name().text()
-                    ),
-                );
+                self.unknown_child(node, child, &["panels"]);
             }
         }
         if !panels.given {
-            self.fail(at, "`Tabs` lacks `panels`, its panels' keys");
+            self.lacks(
+                node,
+                "`panels`, its panels' keys",
+                "them in its block, `{ panels hierarchy console }`",
+            );
         }
         Some(Node::Tabs {
             panels: panels.value?,
@@ -544,20 +605,23 @@ impl<'a> Reader<'a> {
     fn split(&mut self, node: KdlNode<'_, '_>) -> Option<Node> {
         let entries = self.entries(node, &["side_by_side"]);
         self.extra_arguments(node, 0);
-        let at = node.span().start;
         let side_by_side = match &entries.properties[0] {
             Some((_, Value::Bool(side_by_side))) => Some(*side_by_side),
             Some((given, other)) => {
                 self.fail(
                     *given,
-                    format!("`side_by_side` is `#true` or `#false`, not `{other}`"),
+                    Fault::new(
+                        format!("`side_by_side` is `{other}`, neither true nor false"),
+                        "write `#true` for children side by side, `#false` for one above another",
+                    ),
                 );
                 None
             }
             None => {
-                self.fail(
-                    at,
-                    "`Split` lacks `side_by_side`, whether its children lie side by side",
+                self.lacks(
+                    node,
+                    "`side_by_side`, whether its children lie side by side",
+                    "`side_by_side=#true`, or `#false`, after its name",
                 );
                 None
             }
@@ -570,13 +634,7 @@ impl<'a> Reader<'a> {
                 whole &= read.is_some();
                 children.extend(read);
             } else {
-                self.unknown(
-                    child.span().start,
-                    format!(
-                        "`{}` is not a child of `Split`: `children`",
-                        child.name().text()
-                    ),
-                );
+                self.unknown_child(node, child, &["children"]);
             }
         }
         Some(Node::Split {
@@ -589,17 +647,23 @@ impl<'a> Reader<'a> {
     fn share(&mut self, node: KdlNode<'_, '_>) -> Option<Share> {
         let entries = self.entries(node, &["share"]);
         self.extra_arguments(node, 0);
-        let at = node.span().start;
         let share = match &entries.properties[0] {
             Some((_, Value::Number(number))) => Some(number.to_f32()),
             Some((given, other)) => {
-                self.fail(*given, format!("`share` is a number, not `{other}`"));
+                self.fail(
+                    *given,
+                    Fault::new(
+                        format!("`share` is `{other}`, not a number"),
+                        "write a share of the split's length, `0.5`",
+                    ),
+                );
                 None
             }
             None => {
-                self.fail(
-                    at,
-                    "`children` lacks `share`, its share of the split's length",
+                self.lacks(
+                    node,
+                    "`share`, its share of the split's length",
+                    "`share=0.5` after its name",
                 );
                 None
             }
@@ -612,14 +676,15 @@ impl<'a> Reader<'a> {
                     let read = self.tree(child);
                     part.set(self, child_at, "the part, `Split` or `Tabs`,", read);
                 }
-                other => self.unknown(
-                    child_at,
-                    format!("`{other}` is not a child of `children`: `Split` or `Tabs`"),
-                ),
+                _ => self.unknown_child(node, child, &["Split", "Tabs"]),
             }
         }
         if !part.given {
-            self.fail(at, "`children` lacks its part, a node `Split` or `Tabs`");
+            self.lacks(
+                node,
+                "its part of the layout",
+                "a node `Split` or `Tabs` in its block",
+            );
         }
         Some(Share {
             share: share?,
@@ -632,11 +697,14 @@ impl<'a> Reader<'a> {
     fn floating(&mut self, node: KdlNode<'_, '_>) -> Option<Floating> {
         let entries = self.entries(node, &["panel"]);
         self.extra_arguments(node, 0);
-        let at = node.span().start;
         let panel = match &entries.properties[0] {
             Some((given, value)) => self.name(*given, value),
             None => {
-                self.fail(at, "`floating` lacks `panel`, its panel's key");
+                self.lacks(
+                    node,
+                    "`panel`, its panel's key",
+                    "`panel=history` after its name",
+                );
                 None
             }
         };
@@ -652,15 +720,13 @@ impl<'a> Reader<'a> {
                     let read = self.pair(child);
                     size.set(self, child_at, "`size`", read);
                 }
-                other => self.unknown(
-                    child_at,
-                    format!("`{other}` is not a child of `floating`: `origin` or `size`"),
-                ),
+                _ => self.unknown_child(node, child, &["origin", "size"]),
             }
         }
         for (given, what) in [(origin.given, "origin"), (size.given, "size")] {
             if !given {
-                self.fail(at, format!("`floating` lacks `{what}`"));
+                let how = format!("`{what} 300 200` in its block");
+                self.lacks(node, &format!("`{what}`"), &how);
             }
         }
         Some(Floating {
@@ -689,10 +755,9 @@ impl<'a> Reader<'a> {
                 .map_or(node.span().start, |(at, _)| *at);
             self.fail(
                 at,
-                format!(
-                    "`{}` is two numbers, `{} 300 200`",
-                    node.name().text(),
-                    node.name().text()
+                Fault::new(
+                    format!("`{}` is not two numbers", node.name().text()),
+                    format!("write `{} 300 200`", node.name().text()),
                 ),
             );
         }

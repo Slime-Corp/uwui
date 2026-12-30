@@ -1,9 +1,8 @@
-# Errors, open types, panics and crash reports
+# Errors and open types
 
-Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui-desktop/src/crash.rs`, `crates/uwui`, `crates/uwui-types`
+Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui/src/problem.rs`, `crates/uwui`, `crates/uwui-types`
 
-How uwui's crates tell what went wrong, how their public types stay open, and what `uwui-desktop`, the *host* that
-runs an application in windows of its own, does when a run fails.
+How uwui's crates tell what went wrong, and how their public types stay open.
 
 ## Errors, assertions and the log
 
@@ -17,6 +16,13 @@ runs an application in windows of its own, does when a run fails.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
 - **Errors are derived with `thiserror`,** which shows in no public type. Written by hand: those of a crate that depends on nothing,
   `uwui-kdl`, `uwui-types`, `uwui-x11` and `uwui-xml`, and `DocumentErrors`, whose message walks a list.
+- **An error that whoever writes a program can mend has one form, everywhere:** `file:line:column: what is wrong`, then `  fix: ` and what to write instead, in the log, a test's failure and the
+  answer to an agent (owner). The fix is a field that has no default, `Fault`'s in `uwui-kdl`, so that no error of a document comes without one. It is followed as it stands: `tests/error_texts.rs` holds the
+  whole text of the likeliest ones.
+- **What a program runs on with, and no call told it, is a `Problem`** that the interface keeps, `Ui::problems`: a token that no list declares, a text whose style names no font that is there, a shortcut that runs nothing,
+  and, in a debug build alone, [a hover that never comes](styles.md).
+  Each is logged once, and stands until what it comes from changes: the look, the fonts, the actions or the shortcuts; 64 at most stand. An agent is told none of what is found in [the person's roots](agent-rights.md). A test without a window fails on one, with no way to silence it but its fix (owner). What a call refuses is that call's
+  own error alone, since a program may handle it.
 - **A document of a later version is told one way,** by `DocumentError::later`, whatever the document, so that a program that writes
   its file never writes over it.
 - **`assert!` checks what is cheap enough to keep in a release build; `debug_assert!`, what lies on a hot path.**
@@ -45,63 +51,8 @@ runs an application in windows of its own, does when a run fails.
 - **One whose fields cannot grow stays closed,** a rectangle or the number that names a target, with
   `#[allow(clippy::exhaustive_structs, reason = "…")]`.
 
-## What ends an application's run
-
-- **A panic on the host's thread ends the run without `App::stop`,** nor any other call of the application, whether it came
-  from its code, uwui's or the host's: the state that panicked could be written over the last good document. The application
-  is not even dropped, since its `Drop` is its code too. Nothing is saved then: what survives is what the application kept
-  before. The host lets go of the device and the windows, tells the panic on standard error, and ends the process with
-  status 101, `EXIT_PANICKED`. ([ADR-0298](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md),
-  [ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-- **The panic is caught within each call that the platform makes of the host:** one that left some of these calls would
-  abort the process. ([ADR-0298](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0298-a-panic-ends-a-run-without-stop-the-same-rule-in-both-hosts.md))
-- **A failure is not a crash.** When the host fails, or the application's `start`, the run ends cleanly, and the host tells
-  why. A panic that follows gives its own status, the failure told all the same.
-  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-- **A second termination signal, half a second or more after the first, ends the process at once,** with status 130,
-  `EXIT_TERMINATED`, and no call of the application, even one that stayed open at the first: to insist always ends a run.
-  The next start counts it as a crash.
-  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md),
-  [M6d.7a2b3](https://github.com/Slime-Corp/SlimeEngine/blob/21a3c678541b01d74cd614354d939970b984b0a2/docs/stage-6d.md#m6d7a2b3--crashes-and-panics))
-
-## Crash reports
-
-- **They stay on the machine,** in a directory for each application, named by its identity, in the user's state directory;
-  the user's home directory is written `~` in them. A test or a tool that runs an application gives it an `XDG_STATE_HOME`
-  of its own, or it writes in the user's.
-  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-- **The user alone reads them,** where the system has modes: the directory and its files are made so. Checked by
-  `what_a_run_leaves_is_the_user_s_alone`.
-- **They are never a reason to stop:** what fails there is told on standard error, and the run goes on.
-  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-- **The hook of panics writes nothing,** since a panic within a hook aborts the process, and a write may fail. It keeps what
-  a report needs; the host writes the report once it caught a panic that ends the run. A panic that the application catches
-  itself, or one on another thread, leaves none: it ends no run.
-  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-- **A *marker* finds the runs that did not end.** A run makes this file before its window opens, holds its lock, and removes
-  it at a clean end; the system lets the lock go however the process ends. A start that finds a marker that no live run holds
-  tells it on standard error, with where the system may keep its own report, counts a crash, then removes it.
-  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-- **The hours of use are never overstated.** A run that was killed counts no time, its length unknown, and markers are
-  counted before they are removed. What a later version wrote, a marker or the count, is left as it is, and so is a count
-  that does not read: nothing is counted then, and a crash found is told all the same, once.
-  ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-
-## Not built yet
-
-- **A panic in a widget is caught by the host, never by uwui,** with uwui's first stage. The interface, a `Ui`, is then only
-  dropped. uwui drops each state, each description and each signal in a catch of its own, and `Ui::close` tells how many
-  panicked again. For this, a state never leaves the tree while a call runs, `unmount` included. Not contained, beside what
-  [the contract with Yuna](yuna.md) names: a state that holds two values that both panic as they go, and a program built to
-  abort at a panic. ([ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md))
-- **The last lines of the log** join a report once uwui keeps a log of its own; until then, the report says that none is
-  kept. ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
-- **Whether a second process writes *minidumps*,** which would tell a crash that is not a panic, is decided later, on
-  figures: its wakes at rest, its memory beside a blank window's, the symbols to keep for each build.
-  ([ADR-0270](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md))
-
 ## See also
 
-- [uwui's desktop host](desktop.md): an application's calls, and what closes its windows
+- [Panics and crash reports](crashes.md): what ends an application's run
 - [Signals, live values, the executor and threads](state.md): a signal whose scope is gone
-- [The contract between uwui and Yuna](yuna.md), the owner's compositor: what it does when an interface fails
+- [uwui made for the agents that write with it](for-agents.md)

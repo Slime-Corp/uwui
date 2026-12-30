@@ -53,7 +53,7 @@ impl Nowhere {
 
     fn on(library: ash::Entry, maintenance: bool) -> Self {
         let heard = Heard::default();
-        let platform = ext::headless_surface::NAME;
+        let platform = Some(ext::headless_surface::NAME);
         let instance =
             instance::Instance::with(library, platform, maintenance, Heard::clone(&heard))
                 .expect("Vulkan starts; CONTRIBUTING.md lists the drivers");
@@ -235,7 +235,9 @@ fn an_image_drawn_in_part_is_given_back_and_no_present_waits_for_it() {
             turn(&open.functions, slot.commands, image.handle, ARRIVED, SHOWN);
             // SAFETY: the command buffer is being recorded.
             unsafe { open.functions.end_command_buffer(slot.commands) }.expect("ended");
-            open.submit(image.frame, None, false).expect("submitted");
+            let taken = Some(open.slot(image.frame).taken);
+            open.submit(image.frame, taken, None, false)
+                .expect("submitted");
             if chain.discard(image) {
                 configure(&device, &mut chain, SIZE, false);
             }
@@ -365,7 +367,7 @@ fn a_gpu_is_told_by_its_name_its_driver_and_vulkan() {
 
 #[test]
 fn a_platform_that_no_driver_draws_on_is_an_error() {
-    let platform = c"VK_KHR_nowhere_surface";
+    let platform = Some(c"VK_KHR_nowhere_surface");
     let opened = instance::Instance::with(library(), platform, true, Heard::default());
     let refused = opened.err().expect("refused").to_string();
     assert!(refused.contains("VK_KHR_nowhere_surface"), "{refused}");
@@ -804,4 +806,15 @@ fn a_gpu_says_whether_its_driver_passed_vulkan_s_tests() {
     assert!(found.iter().any(passed));
     UNTESTED.set(true);
     assert!(!found.iter().any(passed));
+}
+
+#[cfg(feature = "testing")]
+#[test]
+fn a_picture_is_drawn_without_a_word_of_the_validation_layer() {
+    let heard = Heard::default();
+    let (ui, list) = words(SIZE);
+    let pixels = super::picture::drawn(Heard::clone(&heard), ui.fonts(), &list, Some(&list), SIZE)
+        .expect("a GPU draws");
+    assert!(pixels.chunks(4).any(|pixel| pixel != &pixels[..4]), "words");
+    assert_eq!(heard.load(Ordering::Relaxed), 0, "the layer said something");
 }

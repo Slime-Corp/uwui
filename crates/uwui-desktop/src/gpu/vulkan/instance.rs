@@ -46,15 +46,25 @@ impl Instance {
         // says.
         let library = unsafe { ash::Entry::load() }
             .map_err(|cause| error("Vulkan's library cannot be opened", cause))?;
-        Self::with(library, platform, true, Heard::default()).map(Rc::new)
+        Self::with(library, Some(platform), true, Heard::default()).map(Rc::new)
+    }
+
+    /// Opens Vulkan without a window: it draws into images of its own alone.
+    #[cfg(feature = "testing")]
+    pub(super) fn windowless(heard: Heard) -> Result<Rc<Self>, GpuError> {
+        // SAFETY: as in `new`.
+        let library = unsafe { ash::Entry::load() }
+            .map_err(|cause| error("Vulkan's library cannot be opened", cause))?;
+        Self::with(library, None, false, heard).map(Rc::new)
     }
 
     /// Opens Vulkan, of `library`, with `platform`, the extension that makes the windows' surfaces,
-    /// and, where `maintenance`, with what the device's `VK_EXT_swapchain_maintenance1` needs, if it is
-    /// there. The validation layer, if it is, counts its messages in `heard`.
+    /// none for a run that opens no window, and, where `maintenance`, with what the device's
+    /// `VK_EXT_swapchain_maintenance1` needs, if it is there. The validation layer, if it is, counts
+    /// its messages in `heard`.
     pub(super) fn with(
         library: ash::Entry,
-        platform: &CStr,
+        platform: Option<&CStr>,
         maintenance: bool,
         heard: Heard,
     ) -> Result<Self, GpuError> {
@@ -76,7 +86,10 @@ impl Instance {
                 .iter()
                 .any(|each| each.extension_name_as_c_str() == Ok(name))
         };
-        let mut extensions = vec![khr::surface::NAME, platform];
+        let mut extensions = match platform {
+            Some(platform) => vec![khr::surface::NAME, platform],
+            None => Vec::new(),
+        };
         if let Some(missing) = extensions.iter().find(|name| !offers(name)) {
             return Err(error(
                 "no driver of Vulkan's draws into windows here",
@@ -137,24 +150,37 @@ impl Instance {
             library,
         };
         if layer {
-            let functions =
-                ash::ext::debug_utils::Instance::new(&instance.library, &instance.functions);
-            // SAFETY: the instance is live, its extension turned on, and it holds the counter that the
-            // messenger writes.
-            match unsafe { functions.create_debug_utils_messenger(&listening, None) } {
-                Ok(messenger) => {
-                    tracing::info!("Vulkan's validation layer checks every call");
-                    instance.listener = Some(Listener {
-                        functions,
-                        messenger,
-                    });
-                }
-                Err(cause) => {
-                    tracing::warn!(%cause, "Vulkan's validation layer cannot be heard");
-                }
-            }
+            // SAFETY: the layer is there, so its extension was turned on, and the instance holds the
+            // counter that the messenger writes.
+            instance.listener = unsafe { instance.listened(&listening) };
         }
         Ok(instance)
+    }
+
+    /// The validation layer's messages, told to `listening`; none where the layer refuses.
+    ///
+    /// # Safety
+    ///
+    /// This instance turned `VK_EXT_debug_utils` on, and holds what `listening` writes.
+    unsafe fn listened(
+        &self,
+        listening: &vk::DebugUtilsMessengerCreateInfoEXT<'_>,
+    ) -> Option<Listener> {
+        let functions = ash::ext::debug_utils::Instance::new(&self.library, &self.functions);
+        // SAFETY: the instance is live; the caller answers for the extension and the counter.
+        match unsafe { functions.create_debug_utils_messenger(listening, None) } {
+            Ok(messenger) => {
+                tracing::info!("Vulkan's validation layer checks every call");
+                Some(Listener {
+                    functions,
+                    messenger,
+                })
+            }
+            Err(cause) => {
+                tracing::warn!(%cause, "Vulkan's validation layer cannot be heard");
+                None
+            }
+        }
     }
 
     /// Vulkan's own function that finds every other, for the renderer.

@@ -2282,6 +2282,7 @@ dependencies = [
  "uwui-agent",
  "uwui-agent-channel",
  "uwui-render",
+ "uwui-testing",
  "uwui-windowing",
  "windows",
  "windows-sys 0.61.2",
@@ -2334,6 +2335,14 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-test",
  "windows",
+]
+
+[[package]]
+name = "uwui-testing"
+version = "0.6.0"
+dependencies = [
+ "png",
+ "uwui",
 ]
 
 [[package]]

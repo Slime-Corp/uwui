@@ -81,7 +81,7 @@ fn lines() -> String {
             let value = tokens.value(token);
             out.push_str(&format!("token {} {value:?}\n", token.name));
         }
-        out.push_str(&format!("lacking {:?}\n", styling.lacking));
+        out.push_str(&format!("lacking {:?}\n", styling.lacking_names()));
         for (number, rule) in styling.rules.iter().enumerate() {
             out.push_str(&format!("rule {} {:?}\n", number + 1, rule.selector));
             // By leaf: a rule sets each leaf once, and the order of a rule's own declarations,

@@ -35,8 +35,8 @@ server as a program comes with a carrier of uwui's own, `uwui dev`'s, at uwui's 
   serve is refused by the carrier, as it sends
   ([ADR-0274](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0274-the-engines-families-typed-on-the-cores-way-a-family-not-served-refused-as-it-is-sent-m6d9a2b-cut-in-two.md)).
 - `interface_family` gives the interface's family, for any server's type that is a carrier:
-  `find_elements`, `element_at`, `act_on_interface`, `capture_element`, `element_style` and
-  `wait_for_elements`, which waits for elements to match a role, a name and states, or for none
+  `find_elements`, `element_at`, `act_on_interface`, `capture_element`, `element_style`,
+  `problems`, what is wrong in the program and how to mend it, and `wait_for_elements`, which waits for elements to match a role, a name and states, or for none
   to, and gives `after`, the handle of the elements seen, which its next call takes to see each
   change once
   ([ADR-0314](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0314-m6d9a2c4-cut-in-two-an-interfaces-wait-gives-the-elements-seen-as-after.md)).

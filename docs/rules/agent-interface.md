@@ -2,8 +2,6 @@
 
 Concerns: `crates/uwui-agent/src/interface.rs`, `crates/uwui/src/agents.rs`, `crates/uwui/src/agents`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
-
 How an interface tells an agent, an AI that works through tools, what it shows; what the agent does in it; how it waits for a
 change. The messages are in `uwui-agent` (`interface`), the answers in `uwui` (`uwui::agents`).
 
@@ -21,7 +19,7 @@ An interface is one tree of elements or several, each from its *root*. A *target
   ([ADR-0143](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0143-what-agents-see-of-the-interface.md),
   [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md))
 - **Its role is one of uwui's own** (`Role`), under the names of AccessKit, the library that serves screen readers. Its kind gives it;
-  its builder may give another. **Its name** is its builder's, or else a button's label or a text's own. A box given a name is a group.
+  its builder may give another, but for a secret's field. **Its name** is its builder's, or else the label or the title that it shows, or a text's own. A box given a name is a group.
   ([ADR-0143](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0143-what-agents-see-of-the-interface.md))
 - **Its actions are those that it takes now:** none under a modal root, a dialog for instance. **Its bounds** are the part of it that
   shows, in pixels of its target; none where it is hidden whole.
@@ -35,14 +33,14 @@ An interface is one tree of elements or several, each from its *root*. A *target
 ## What an agent reads
 
 - **Every element names its target.** A pixel is read on the target that the request names, or else on the active one, the last that
-  took a key or a press.
+  took a key, a press or the system's focus.
   ([ADR-0259](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md))
 - **Elements are listed by [pages](agent-protocol.md),** in the order of the tree, the roots in the order that they were added: raising
-  a panel changes nothing. A path too long for a page is cut, and then names no element: no agent acts on it.
+  a panel changes nothing. A path too long for a page is cut, and its answer says so: an agent acts on none that is cut ([not refused yet](../debt.md)).
   ([ADR-0260](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md))
 - **An element there from the first page to the last is listed once,** whatever comes or goes beside it, but in three cases, where its
   siblings may be skipped or listed twice, with all that they hold: siblings change their order; an element moves to another parent;
-  the element where a page ended goes with the sibling after it.
+  the element where a page ended is removed with the sibling after it.
   ([ADR-0263](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0263-the-cursor-of-elements-anchored-on-its-next-sibling-what-a-list-may-skip-the-slots-read.md))
 - **A capture of an element is cut from the host's image:** uwui gives the target and the pixels that the element covers. uwui's own
   desktop host refuses captures until it reads its images back from the GPU.
@@ -53,6 +51,9 @@ An interface is one tree of elements or several, each from its *root*. A *target
   rather than the code; never the value. The place is as the compiler gave it: an absolute path for a crate outside the workspace, which
   may show a home folder. The repository's tests write relative ones alone.
   ([ADR-0259](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0259-the-interfaces-family-in-uwui-agent-answered-by-uwui-an-elements-style-by-its-own-request.md))
+
+- **What is wrong in the program is a request of its own,** `interface/problems`: the [problems](errors.md) that the interface keeps, each with its place, what is wrong and its fix, as many as a page holds;
+  the others come once these are mended. A place in the code is told as a style's is. An agent that only looks may ask.
 
 ## What an agent does
 

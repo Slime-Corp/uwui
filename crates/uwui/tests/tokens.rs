@@ -200,17 +200,17 @@ fn a_value_of_another_kind_not_finite_or_a_negative_duration_refuses_the_themes(
         (
             "length {\n    test_gap #nan\n}\n",
             "a length that is no number",
-            "`test_gap`: a number that is not finite",
+            "`test_gap`: `#nan` is not finite",
         ),
         (
             "number {\n    test_dim #inf\n}\n",
             "a number without bounds",
-            "`test_dim`: a number that is not finite",
+            "`test_dim`: `#inf` is not finite",
         ),
         (
             "duration {\n    test_fade (s)-0.1\n}\n",
             "a negative duration",
-            "`test_fade`: a duration is never negative",
+            "`test_fade`: a duration below zero",
         ),
         (
             "color {\n    size \"#FFFFFF\"\n}\nlength {\n    test_gap $size\n}\n",

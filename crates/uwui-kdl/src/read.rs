@@ -13,7 +13,7 @@
 
 use crate::chars::{self, Bare};
 use crate::string::{self, Piece};
-use crate::{Document, EntryData, Error, Form, Limits, NodeData, Token, ValueData, number};
+use crate::{Document, EntryData, Error, Fault, Form, Limits, NodeData, Token, ValueData, number};
 
 /// Reads `text` into a document, within `limits`.
 pub(crate) fn document<'t>(text: &'t str, limits: &Limits) -> Result<Document<'t>, Error> {
@@ -24,7 +24,10 @@ pub(crate) fn document<'t>(text: &'t str, limits: &Limits) -> Result<Document<'t
         return Err(error_at(
             text,
             offset,
-            format!("the text is larger than its limit of {largest} bytes"),
+            Fault::new(
+                format!("the text is larger than its limit of {largest} bytes"),
+                "cut it into several documents, or have the program read a longer one",
+            ),
         ));
     }
     Reader {
@@ -124,6 +127,7 @@ impl<'t> Reader<'t> {
             return Err(self.error(
                 self.text.len(),
                 format!("the block opened at line {line}, column {column} is not closed"),
+                "write `}` where it ends",
             ));
         }
         let first_root = self.nodes.len();
@@ -148,11 +152,15 @@ impl<'t> Reader<'t> {
                     "a node deeper than the limit of {} levels",
                     self.limits.depth
                 ),
+                "take blocks out of one another",
             ));
         }
         self.count_item(start)?;
         let annotation = self.annotation()?;
-        let name = self.string("a node's name")?;
+        let name = self.string(
+            "a node's name",
+            "a node starts with its name, `panel width=4`",
+        )?;
         let entries = narrow(self.entries.len());
         Ok(OpenNode {
             data: NodeData {
@@ -189,7 +197,11 @@ impl<'t> Reader<'t> {
             return Ok(None);
         }
         if !spaced && !slashdashed && self.peek().is_some_and(starts_entry) {
-            return Err(self.error(self.at, "an entry with no space before it"));
+            return Err(self.error(
+                self.at,
+                "an entry with no space before it",
+                "write a space before it",
+            ));
         }
         self.entry(&mut node, slashdashed)?;
         Ok(Some(node))
@@ -217,27 +229,32 @@ impl<'t> Reader<'t> {
             Phase::Blocks => {
                 return Err(self.error(
                     start,
-                    "an entry after a slashdashed block: a node's entries come before its blocks",
+                    "an entry after a slashdashed block",
+                    "write a node's entries before its blocks",
                 ));
             }
             Phase::AfterBlock => {
                 return Err(self.error(
                     start,
-                    "an entry after a node's block: end the node first, with `;` or a new line",
+                    "an entry after a node's block",
+                    "write the entry before the block, or end the node first, with `;` or a new line",
                 ));
             }
         }
         self.count_item(start)?;
         let mut name = None;
         let mut annotation = self.annotation()?;
-        let mut value = self.value("an entry")?;
+        let mut value = self.value(
+            "an entry",
+            "write a value, or `name=value`, or end the node",
+        )?;
         // A string with no annotation, then `=`, is a property's name: KDL's `prop`.
         if let (None, ValueData::String(string)) = (&annotation, &value) {
             let string = string.clone();
             if self.equals_sign()? {
                 name = Some(string);
                 annotation = self.annotation()?;
-                value = self.value("a property's value")?;
+                value = self.value("a property's value", "write its value right after the `=`")?;
             }
         }
         if !(slashdashed || node.discarded) {
@@ -272,7 +289,8 @@ impl<'t> Reader<'t> {
         if !slashdashed && owner.phase == Phase::AfterBlock {
             return Err(self.error(
                 self.at,
-                "a second block: a node has one block at most, and only slashdashed ones after it",
+                "a second block, where a node has one at most",
+                "write what it holds in the first block, or start a node before it",
             ));
         }
         self.blocks.push(Block {
@@ -288,7 +306,11 @@ impl<'t> Reader<'t> {
     /// Closes the innermost block at its `}`, and gives back the node it belongs to.
     fn close_block(&mut self) -> Result<OpenNode, Error> {
         let Some(block) = self.blocks.pop() else {
-            return Err(self.error(self.at, "a block closed that was never opened"));
+            return Err(self.error(
+                self.at,
+                "a block closed that was never opened",
+                "leave this `}` out, or write the `{` that it closes",
+            ));
         };
         self.at += 1;
         let mut owner = block.owner;
@@ -322,6 +344,7 @@ impl<'t> Reader<'t> {
                     "more nodes and entries than the limit of {}",
                     self.limits.items
                 ),
+                "cut it into several documents, or have the program read a longer one",
             ));
         }
         Ok(())
@@ -339,6 +362,7 @@ impl<'t> Reader<'t> {
             return Err(self.error(
                 start,
                 "a slashdash, `/-`, with nothing after it to leave out",
+                "leave the `/-` out, or write it before a node, an entry or a block",
             ));
         }
         Ok(true)
@@ -351,33 +375,43 @@ impl<'t> Reader<'t> {
         }
         self.at += 1;
         self.node_space()?;
-        let annotation = self.string("a type annotation")?;
+        let annotation = self.string(
+            "a type annotation",
+            "write a type between the parentheses, `(ms)120`",
+        )?;
         self.node_space()?;
         if !self.rest().starts_with(')') {
-            return Err(self.unexpected("`)`, closing the type annotation"));
+            return Err(self.unexpected("`)`", "close the type annotation, `(ms)120`"));
         }
         self.at += 1;
         self.node_space()?;
         Ok(Some(annotation))
     }
 
-    /// Reads a string, as a name; `what` names what it is, for an error.
-    fn string(&mut self, what: &str) -> Result<Token, Error> {
+    /// Reads a string, as a name; `what` names what it is, for an error, and `fix` what to write.
+    fn string(&mut self, what: &str, fix: &str) -> Result<Token, Error> {
         let start = self.at;
-        match self.value(what)? {
+        match self.value(what, fix)? {
             ValueData::String(token) => Ok(token),
-            _ => Err(self.error(start, format!("{what} must be a string"))),
+            _ => {
+                let written = &self.text[start..self.at];
+                Err(self.error(
+                    start,
+                    format!("{what} is a string, not `{written}`"),
+                    format!("write a name, or `\"{written}\"` if it is one"),
+                ))
+            }
         }
     }
 
     /// Reads a value, without its type annotation: a string, a number, or a keyword, `#true`;
-    /// `what` names what it is, for an error.
-    fn value(&mut self, what: &str) -> Result<ValueData, Error> {
+    /// `what` names what it is, for an error, and `fix` what to write.
+    fn value(&mut self, what: &str, fix: &str) -> Result<ValueData, Error> {
         match self.peek() {
             Some('"') => self.quoted_string().map(ValueData::String),
             Some('#') => self.hashed(),
             Some(c) if chars::is_identifier_char(c) => self.bare_word(),
-            _ => Err(self.unexpected(what)),
+            _ => Err(self.unexpected(what, fix)),
         }
     }
 
@@ -400,20 +434,22 @@ impl<'t> Reader<'t> {
             Bare::Number => {
                 return Err(self.error(
                     start,
-                    "a malformed number: an identifier may not start like a number either",
+                    format!("`{word}` is no number, and a name never starts like one"),
+                    format!("write `\"{word}\"`, in quotes, for a text; a number is `12`, `0.5` or `0xff`"),
                 ));
             }
             Bare::PointNumber => {
                 return Err(self.error(
                     start,
-                    "a number with no digit before its point: an identifier may not start like one \
-                     either",
+                    format!("`{word}` has no digit before its point"),
+                    format!("write `{}`", word.replacen('.', "0.", 1)),
                 ));
             }
             Bare::Keyword => {
                 return Err(self.error(
                     start,
-                    format!("a keyword without its `#`: write `#{word}`, or quote it as a string"),
+                    format!("the keyword `{word}` without its `#`"),
+                    format!("write `#{word}`, or `\"{word}\"` for a text"),
                 ));
             }
         };
@@ -442,8 +478,9 @@ impl<'t> Reader<'t> {
             _ => {
                 return Err(self.error(
                     start,
-                    "a keyword KDL does not know: its keywords are #true, #false, #null, #inf, \
-                     #-inf and #nan",
+                    format!("`{}` is no keyword", &rest[..length]),
+                    "write one of `#true`, `#false`, `#null`, `#inf`, `#-inf`, `#nan`, or a text in \
+                     quotes",
                 ));
             }
         };
@@ -482,17 +519,26 @@ impl<'t> Reader<'t> {
                 break;
             }
             if rest.is_empty() {
-                return Err(self.error(self.at, "a string not closed"));
+                return Err(self.error(self.at, "a string not closed", close_quotes(1, hashes)));
             }
             let (piece, length) =
-                string::piece(rest, escapes).map_err(|message| self.error(self.at, message))?;
+                string::piece(rest, escapes).map_err(|fault| self.fault(self.at, fault))?;
             match piece {
                 Piece::Newline => {
-                    return Err(self.error(
-                        self.at,
-                        "a string not closed on its line: a string holds a new line as `\\n`, or \
-                         is multi-line, `\"\"\"`",
-                    ));
+                    let close = close_quotes(1, hashes);
+                    let fix = if escapes {
+                        format!(
+                            "{close}, or write the new line as `\\n`, or the text between `\"\"\"`"
+                        )
+                    } else {
+                        // A raw string would keep the `\n` as it is written.
+                        let hashes = "#".repeat(hashes);
+                        format!(
+                            "{close}, or write the text between `{hashes}\"\"\"` and \
+                             `\"\"\"{hashes}`, each on a line of its own"
+                        )
+                    };
+                    return Err(self.error(self.at, "a string not closed on its line", fix));
                 }
                 Piece::Escaped(_) | Piece::WhitespaceEscape => form = Form::Escaped,
                 Piece::Char(_) => {}
@@ -512,17 +558,18 @@ impl<'t> Reader<'t> {
         let body_start = start + hashes + 3;
         self.at = body_start;
         if chars::newline_len(self.rest()).is_none() {
-            return Err(self.error(
-                self.at,
-                "a multi-line string starts a new line right after its opening quotes",
-            ));
+            return Err(self.fault(self.at, string::starts_a_line()));
         }
         while !closes(self.rest(), 3, hashes) {
             if self.rest().is_empty() {
-                return Err(self.error(self.at, "a multi-line string not closed"));
+                return Err(self.error(
+                    self.at,
+                    "a multi-line string not closed",
+                    format!("{} on a line of their own", close_quotes(3, hashes)),
+                ));
             }
-            let (_, length) = string::piece(self.rest(), escapes)
-                .map_err(|message| self.error(self.at, message))?;
+            let (_, length) =
+                string::piece(self.rest(), escapes).map_err(|fault| self.fault(self.at, fault))?;
             self.at += length;
         }
         let body_end = self.at;
@@ -534,7 +581,7 @@ impl<'t> Reader<'t> {
             escapes,
             &mut String::new(),
         )
-        .map_err(|fault| self.error(body_start + fault.at, fault.message))?;
+        .map_err(|wrong| self.fault(body_start + wrong.at, wrong.fault))?;
         Ok(Token {
             span: narrow(start)..narrow(self.at),
             form: if escapes {
@@ -594,6 +641,7 @@ impl<'t> Reader<'t> {
         } else {
             Err(self.unexpected(
                 "the end of the line after `\\`, which continues a node on the next line",
+                "leave the `\\` out, or write a new line right after it",
             ))
         }
     }
@@ -631,7 +679,11 @@ impl<'t> Reader<'t> {
                 self.allowed(c)?;
                 self.at += c.len_utf8();
             } else {
-                return Err(self.error(self.at, "a comment not closed"));
+                return Err(self.error(
+                    self.at,
+                    "a comment not closed",
+                    "write `*/` where it ends",
+                ));
             }
         }
     }
@@ -639,7 +691,7 @@ impl<'t> Reader<'t> {
     /// Refuses `c`, read at the current byte, if a document may not hold it.
     fn allowed(&self, c: char) -> Result<(), Error> {
         if chars::is_disallowed(c) {
-            return Err(self.error(self.at, chars::not_allowed(c)));
+            return Err(self.fault(self.at, chars::not_allowed(c)));
         }
         Ok(())
     }
@@ -654,23 +706,28 @@ impl<'t> Reader<'t> {
         self.rest().chars().next()
     }
 
-    /// An error at `offset`.
-    fn error(&self, offset: usize, message: impl Into<String>) -> Error {
-        error_at(self.text, offset, message)
+    /// The error `message` at `offset`, which `fix` mends.
+    fn error(&self, offset: usize, message: impl Into<String>, fix: impl Into<String>) -> Error {
+        self.fault(offset, Fault::new(message, fix))
     }
 
-    /// An error at the character being read, which is not the `expected` one.
-    fn unexpected(&self, expected: &str) -> Error {
+    /// The error `fault` at `offset`.
+    fn fault(&self, offset: usize, fault: Fault) -> Error {
+        error_at(self.text, offset, fault)
+    }
+
+    /// An error at the character being read, which is not the `expected` one; `fix` says what to write.
+    fn unexpected(&self, expected: &str, fix: &str) -> Error {
         let found = match self.peek() {
             None => "the end of the text".to_owned(),
             Some(c) if chars::is_disallowed(c) => {
-                return self.error(self.at, chars::not_allowed(c));
+                return self.fault(self.at, chars::not_allowed(c));
             }
             Some(c) if chars::is_newline(c) => "a new line".to_owned(),
             Some(c) if chars::is_space(c) => "a space".to_owned(),
             Some(c) => format!("`{c}`"),
         };
-        self.error(self.at, format!("expected {expected}, found {found}"))
+        self.error(self.at, format!("{found}, where {expected} goes"), fix)
     }
 }
 
@@ -689,14 +746,24 @@ fn closes(rest: &str, quotes: usize, hashes: usize) -> bool {
             .all(|&byte| byte == b'#')
 }
 
-/// An error at `offset` in `text`, a character's first byte.
-pub(crate) fn error_at(text: &str, offset: usize, message: impl Into<String>) -> Error {
+/// How to close a string opened by `hashes` hashes then `quotes` quotes.
+fn close_quotes(quotes: usize, hashes: usize) -> String {
+    format!(
+        "close it with `{}{}`",
+        "\"".repeat(quotes),
+        "#".repeat(hashes)
+    )
+}
+
+/// The error `fault` at `offset` in `text`, a character's first byte.
+pub(crate) fn error_at(text: &str, offset: usize, fault: Fault) -> Error {
     let (line, column) = line_and_column(&text[..offset]);
     Error {
         line,
         column,
         offset,
-        message: message.into(),
+        message: fault.message,
+        fix: fault.fix,
     }
 }
 

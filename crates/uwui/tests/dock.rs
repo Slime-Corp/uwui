@@ -1119,8 +1119,9 @@ fn a_layout_of_a_later_version_is_not_read() {
     assert_eq!(error.later, Some(2));
     assert_eq!(
         error.to_string(),
-        "later.layout.kdl: line 1, column 9: the layout is of the format's version 2, later than \
-         1, the last that this program reads"
+        "later.layout.kdl:1:9: the layout is of the format's version 2, later than 1, the last that \
+         this program reads\n  fix: open it with the program that wrote it, or a later version of \
+         this one"
     );
     let text = format!("version 1\n{STACK}\n");
     assert!(dock::read("now.layout.kdl", &text, Reading::Strict).is_ok());

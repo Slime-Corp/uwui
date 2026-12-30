@@ -39,6 +39,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
 | A report left by a crash | Available | Not checked | Available | Experimental (9) |
+| A program tested without a window | Available | Available | Available | Available |
 | Drawing without Vulkan or Direct3D 12 | Planned | Planned | Planned | — |
 
 1. What the system sends is translated by code that tests cover, but no test sends it to a window.
@@ -63,7 +64,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 ## The tests
 
 One line for a function of the table and its platforms. *Linux* is both Wayland and X11. The tests are in
-`crates/uwui-desktop/tests`: `rest.rs` for Linux, `windows.rs`, `macos.rs`; those of X11's own are in
+`crates/uwui-desktop/tests`: `rest.rs` for Linux, `windows.rs`, `macos.rs`, and `application.rs` for them all; those of X11's own are in
 `crates/uwui-windowing/tests/x11.rs`.
 
 - **A window: opened, drawn, at rest, closed**
@@ -119,6 +120,8 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
 - **A report left by a crash**
   - Wayland: `a_panic_leaves_its_report_and_the_next_start_finds_each_runs_marker`
   - Windows: `a_stop_that_panics_as_the_session_ends_is_a_crash`
+- **A program tested without a window**
+  - Linux, Windows, macOS: `a_name_written_then_added_is_the_lists_last_row`
 
 ## In each compositor
 

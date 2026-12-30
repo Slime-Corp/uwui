@@ -4,12 +4,19 @@
 
 use std::fmt;
 
+pub(crate) use uwui_kdl::Fault;
 use uwui_kdl::{Document, Node, Value};
 
 /// Why a style sheet, a theme, a table of shortcuts or a dock's layout cannot be taken: the
-/// document at fault, and what is wrong, and where in it.
+/// document at fault, what is wrong and where in it, and what to write instead. Shown as every
+/// [`Problem`](crate::problem::Problem) is:
+///
+/// ```text
+/// editor.style.kdl:12:5: no theme gives `primry`, a color
+///   fix: write `$primary`, or give `primry` a value in a theme's block `color`
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{document}: line {line}, column {column}: {message}")]
+#[error("{document}:{line}:{column}: {message}\n  fix: {fix}")]
 #[non_exhaustive]
 pub struct DocumentError {
     /// The name of the document at fault.
@@ -21,6 +28,8 @@ pub struct DocumentError {
     pub column: u32,
     /// What is wrong.
     pub message: String,
+    /// What to write instead, or to do.
+    pub fix: String,
     /// The version of the document's format, when it is later than the last that this crate
     /// reads: the document was refused whole, and a program that writes such a file never writes
     /// over it, so that what a later program wrote is neither misread nor lost
@@ -32,14 +41,9 @@ pub struct DocumentError {
 }
 
 impl DocumentError {
-    /// The error `message` at the byte `offset` of `text`, the document `document`'s text.
-    pub(crate) fn at(
-        document: &str,
-        text: &str,
-        offset: usize,
-        message: impl Into<String>,
-    ) -> Self {
-        Self::unreadable(document, uwui_kdl::Error::at(text, offset, message))
+    /// The error `fault` at the byte `offset` of `text`, the document `document`'s text.
+    pub(crate) fn at(document: &str, text: &str, offset: usize, fault: Fault) -> Self {
+        Self::unreadable(document, uwui_kdl::Error::at(text, offset, fault))
     }
 
     /// The error `error`, which the reader of KDL found in the document `document`.
@@ -49,9 +53,74 @@ impl DocumentError {
             line: error.line,
             column: error.column,
             message: error.message,
+            fix: error.fix,
             later: None,
         }
     }
+}
+
+/// The fix of `written`, a name that is none of `known`: the one of them that it was likely meant for,
+/// and them all where there are others.
+pub(crate) fn one_of<'a>(written: &str, known: impl IntoIterator<Item = &'a str>) -> String {
+    let known: Vec<&str> = known.into_iter().collect();
+    let all: Vec<String> = known.iter().map(|name| format!("`{name}`")).collect();
+    let all = all.join(", ");
+    if known.len() == 1 {
+        return format!("write {all}");
+    }
+    match closest(written, known) {
+        Some(name) => format!("write `{name}`; what goes here is one of {all}"),
+        None => format!("write one of {all}"),
+    }
+}
+
+/// The name of `known` that `written` was likely meant for: the one that the fewest letters added, left
+/// out or changed make of it, a third of its letters at most.
+pub(crate) fn closest<'a>(
+    written: &str,
+    known: impl IntoIterator<Item = &'a str>,
+) -> Option<&'a str> {
+    // A name of a document may be of any length; no name of a program's is that long.
+    const LONGEST: usize = 64;
+    let written: Vec<char> = written.to_lowercase().chars().take(LONGEST + 1).collect();
+    if written.len() > LONGEST {
+        return None;
+    }
+    known
+        .into_iter()
+        .map(|name| (letters_apart(&written, name), name))
+        .filter(|&(apart, _)| apart <= written.len().div_ceil(3))
+        .min()
+        .map(|(_, name)| name)
+}
+
+/// The fix of `written`, a name that is none of `known`, which `otherwise` gives it: the one of them
+/// that it was likely meant for, if one is near, or `otherwise`.
+pub(crate) fn near_or<'a>(
+    written: &str,
+    known: impl IntoIterator<Item = &'a str>,
+    otherwise: &str,
+) -> String {
+    match closest(written, known) {
+        Some(name) => format!("write `{name}`, or {otherwise}"),
+        None => otherwise.to_owned(),
+    }
+}
+
+/// How many letters are to be added, left out or changed to make `name` of `written`, whatever their
+/// case (Levenshtein's distance).
+fn letters_apart(written: &[char], name: &str) -> usize {
+    let mut row: Vec<usize> = (0..=written.len()).collect();
+    for (above, letter) in name.to_lowercase().chars().enumerate() {
+        let mut corner = row[0];
+        row[0] = above + 1;
+        for (at, &other) in written.iter().enumerate() {
+            let changed = corner + usize::from(other != letter);
+            corner = row[at + 1];
+            row[at + 1] = changed.min(corner + 1).min(row[at] + 1);
+        }
+    }
+    row[written.len()]
 }
 
 /// Why style sheets and themes, tables of shortcuts, or a dock's layout cannot be taken, or what a
@@ -117,6 +186,11 @@ impl DocumentErrors {
         }
     }
 
+    /// Whether an error found now would be left out: what only its message needs is then not looked for.
+    pub(crate) fn is_full(&self) -> bool {
+        self.errors.len() >= Self::MOST
+    }
+
     /// Whether it holds no error.
     pub(crate) fn is_empty(&self) -> bool {
         self.errors.is_empty()
@@ -146,7 +220,7 @@ impl From<DocumentError> for DocumentErrors {
 }
 
 impl fmt::Display for DocumentErrors {
-    /// Each error on a line of its own, then a line saying that more were left out, if they were.
+    /// Each error on lines of its own, then a line saying that more were left out, if they were.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (number, error) in self.errors.iter().enumerate() {
             if number > 0 {
@@ -250,32 +324,41 @@ impl Format {
     }
 
     /// Why a document of version `version` is not read.
-    pub(crate) fn later(self, version: i64) -> String {
-        format!(
-            "{} is of the format's version {version}, later than {}, the last that this program \
-             reads",
-            self.what, self.version
+    pub(crate) fn later(self, version: i64) -> Fault {
+        Fault::new(
+            format!(
+                "{} is of the format's version {version}, later than {}, the last that this program \
+                 reads",
+                self.what, self.version
+            ),
+            "open it with the program that wrote it, or a later version of this one",
         )
     }
 
     /// Why a node `version` is refused that writes no version, or more than its version.
-    pub(crate) fn wrong(self) -> String {
-        format!(
-            "`version` writes one whole number from 1 alone, the version of the format of {}: \
-             `version {}`{}",
-            self.what,
-            self.version,
-            self.never_named()
+    pub(crate) fn wrong(self) -> Fault {
+        Fault::new(
+            format!(
+                "`version` writes one whole number from 1 alone, the version of the format of {}{}",
+                self.what,
+                self.never_named()
+            ),
+            format!("write `version {}`", self.version),
         )
     }
 
     /// Why a node `version` that is not a document's first is refused.
-    pub(crate) fn out_of_place(self) -> String {
-        format!(
-            "`version` is given once, the first node of {}: `version {}`{}",
-            self.what,
-            self.version,
-            self.never_named()
+    pub(crate) fn out_of_place(self) -> Fault {
+        Fault::new(
+            format!(
+                "`version` is given once, the first node of {}{}",
+                self.what,
+                self.never_named()
+            ),
+            format!(
+                "leave it out here, and write `version {}` first",
+                self.version
+            ),
         )
     }
 
@@ -298,8 +381,8 @@ impl Format {
         errors: &mut DocumentErrors,
     ) -> Option<impl Iterator<Item = Node<'d, 't>> + use<'d, 't>> {
         let is_version = |node: &Node<'_, '_>| node.name().text() == "version";
-        let fail = |errors: &mut DocumentErrors, at: usize, message: String| {
-            errors.push_with(|| DocumentError::at(name, text, at, message));
+        let fail = |errors: &mut DocumentErrors, at: usize, fault: Fault| {
+            errors.push_with(|| DocumentError::at(name, text, at, fault));
         };
         for (place, node) in document.nodes().enumerate() {
             if !is_version(&node) {

@@ -15,7 +15,7 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData as McpError, RoleServer, schemars};
 use serde::Deserialize;
 use uwui_agent::Fault;
-use uwui_agent::interface::{Action, ElementSummary, Reply, Request};
+use uwui_agent::interface::{Action, ElementSummary, Problem, Reply, Request};
 
 use crate::carrier::{Answer, Carrier, MOST_WAIT, waited};
 use crate::family::Family;
@@ -115,12 +115,16 @@ pub struct AnElement {
     pub element: String,
 }
 
+/// What `problems` takes: nothing.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct Problems {}
+
 /// What a tool's handler gives: its result, once the program answered.
 type Handled<'a> = Pin<Box<dyn Future<Output = Result<CallToolResult, McpError>> + Send + 'a>>;
 
 /// The interface's family as tools, for a server of type `S`, which carries their requests to a
 /// program: `find_elements`, `element_at`, `act_on_interface`, `capture_element`,
-/// `element_style` and `wait_for_elements`, with their paragraph of the server's instructions.
+/// `element_style`, `problems` and `wait_for_elements`, with their paragraph of the server's instructions.
 pub fn interface_family<S: Carrier>() -> Family<S> {
     Family::new(uwui_agent::interface::FAMILY, INTERFACE, interface_tools())
 }
@@ -131,7 +135,8 @@ const INTERFACE: &str = "A program's interface is read and used as a person uses
      the one at a pixel, `act_on_interface` presses, focuses or scrolls one, gives a field, a \
      slider, two panels, a list to choose from or a color well a value, drops one onto another, \
      or moves the focus, accepts or cancels as keys do, `capture_element` shows \
-     one, `element_style` says where the code that wrote its own style is, and \
+     one, `element_style` says where the code that wrote its own style is, `problems` lists what is \
+     wrong in the program and how to mend it, and \
      `wait_for_elements` waits for elements to come, change or go.";
 
 /// The interface's tools.
@@ -158,6 +163,10 @@ fn interface_tools<S: Carrier>() -> ToolRouter<S> {
             element_style::<S>,
         ))
         .with_route(ToolRoute::new(
+            tool::<Problems>("problems", PROBLEMS),
+            problems::<S>,
+        ))
+        .with_route(ToolRoute::new(
             tool::<WaitForElements>("wait_for_elements", WAIT_FOR_ELEMENTS),
             wait_for_elements::<S>,
         ))
@@ -182,6 +191,11 @@ const FIND_ELEMENTS: &str = "The elements of the program's interface, in the ord
      names its target. Boxes that only lay others out are left out. A page at a time: a page that \
      more follow starts with `next`, which `cursor` takes for the rest. Texts too long for a page \
      are cut, and marked; a cut path names no element.";
+
+const PROBLEMS: &str = "What is wrong in the program, that it runs on with: a token of the theme that \
+     no list declares, a text whose style names no font that is there, a shortcut that runs nothing. \
+     Each gives its file, line and column where they are known, what is wrong, then `fix:`, what to write instead. Read it \
+     after a change of the program's code or look.";
 
 const ELEMENT_AT: &str = "The element of the program's interface at a pixel of its window's image, or of \
      another target's, as the pointer would reach it, or the nearest above it that means \
@@ -281,6 +295,14 @@ fn element_style<S: Carrier>(
         let request = Request::Style { element };
         Ok(answered(server, &context, &request).await)
     })
+}
+
+fn problems<S: Carrier>(
+    server: &S,
+    _: Parameters<Problems>,
+    context: RequestContext<RoleServer>,
+) -> Handled<'_> {
+    Box::pin(async move { Ok(answered(server, &context, &Request::Problems).await) })
 }
 
 fn wait_for_elements<S: Carrier>(
@@ -421,6 +443,19 @@ async fn answered<C: Carrier>(
     }
 }
 
+/// What is wrong, as the program's own log writes it.
+fn problem(problem: &Problem) -> String {
+    let Problem {
+        place,
+        message,
+        fix,
+    } = problem;
+    let place = place.as_ref().map_or_else(String::new, |place| {
+        format!("{}:{}:{}: ", place.file, place.line, place.column)
+    });
+    format!("{place}{message}\n  fix: {fix}")
+}
+
 /// What the interface's `reply` says, with `bytes`, those that followed it.
 async fn described(reply: Reply, bytes: Vec<u8>) -> CallToolResult {
     match reply {
@@ -465,6 +500,16 @@ async fn described(reply: Reply, bytes: Vec<u8>) -> CallToolResult {
                     .collect::<Vec<_>>()
                     .join("\n"),
             )
+        }
+        Reply::Problems { problems, more } => {
+            if problems.is_empty() {
+                return text("nothing is wrong that uwui sees");
+            }
+            let mut told: Vec<String> = problems.iter().map(problem).collect();
+            if more {
+                told.push("and more, told once these are mended".to_owned());
+            }
+            text(told.join("\n"))
         }
         // A reply that `uwui-agent` gained after this tool was built.
         _ => failure("the program gave a reply that this tool does not know: build the tool again"),
