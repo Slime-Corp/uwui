@@ -22,7 +22,8 @@ The crate's rustdoc holds each item's contract, and `connection`'s shows a progr
 ## What it bounds
 
 `Limits` holds the three numbers, and says what happens at each: the bytes received and not read, those not sent, the questions
-without an answer. A server that lies ends in `Broken`. One that says nothing more is the caller's to give up on: the crate
+without an answer. An answer longer than the first is passed over, and its question told: another client chooses how long
+its property is. A server that lies ends in `Broken`. One that says nothing more is the caller's to give up on: the crate
 has no clock.
 
 ## Dependencies

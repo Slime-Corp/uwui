@@ -56,6 +56,7 @@
 //!                 }
 //!             }
 //!             Message::Failure(failure) => println!("{failure:?}"),
+//!             Message::TooLong(request) => println!("the answer to {request} is lost"),
 //!             Message::Happened(happened) => println!("{:?}", happened.event),
 //!         }
 //!     }
@@ -70,10 +71,11 @@
 //!
 //! # What the server says is not trusted
 //!
-//! A server that lies ends in an error, [`Broken`], after which the connection gives and takes nothing more: an
-//! answer that was not asked, one left out, a number out of order, a packet longer than the [`Limits`]. One that
-//! says nothing more cannot be told from one that is slow: a caller that wants to give up after a time looks at a
-//! clock itself, and one that reads the stream sees its end.
+//! A server that lies ends in an error, [`Broken`], after which the connection gives no message and takes no request: an
+//! answer that was not asked, one left out, a number out of order, an event longer than the [`Limits`]. An answer that is
+//! longer may be true, and is [passed over](Message::TooLong). A server that says nothing more cannot be told from one
+//! that is slow: a caller that wants to give up after a time looks at a clock itself, and one that reads the stream
+//! sees its end.
 
 mod error;
 mod ids;
@@ -116,6 +118,8 @@ pub struct Connection {
     received: Queue,
     /// The bytes of the last message given, which go as the next is asked.
     given: usize,
+    /// The bytes still to come of an answer that is too long, which are dropped as they do.
+    dropped: u64,
     unsent: Queue,
     /// The questions without an answer, by their numbers, in order.
     questions: VecDeque<(u64, Asker)>,
@@ -133,6 +137,7 @@ pub struct Connection {
 enum Met {
     Answer(u64, Range<usize>),
     Failure(Failure),
+    TooLong(u64),
     Happened(Happened),
 }
 
@@ -145,6 +150,7 @@ impl Connection {
             limits,
             received: Queue::default(),
             given: 0,
+            dropped: 0,
             unsent: Queue::default(),
             questions: VecDeque::new(),
             made: 0,
@@ -177,7 +183,8 @@ impl Connection {
         self.write(order)
     }
 
-    /// Makes a request that has an answer, a [`Message::Answer`], or a [`Message::Failure`] in its place.
+    /// Makes a request that has an answer, a [`Message::Answer`], or a [`Message::Failure`] or a [`Message::TooLong`] in
+    /// its place.
     ///
     /// # Errors
     ///
@@ -292,7 +299,11 @@ impl Connection {
         if self.received.held().len() >= self.limits.received {
             return Err(Unread);
         }
-        self.received.add(bytes);
+        // What is dropped follows all that is held.
+        let dropped =
+            usize::try_from(self.dropped).map_or(bytes.len(), |left| left.min(bytes.len()));
+        self.dropped -= dropped as u64;
+        self.received.add(&bytes[dropped..]);
         Ok(())
     }
 
@@ -319,6 +330,7 @@ impl Connection {
                 packet: &self.received.held()[place],
             }),
             Met::Failure(failure) => Message::Failure(failure),
+            Met::TooLong(number) => Message::TooLong(RequestNumber(number)),
             Met::Happened(happened) => Message::Happened(happened),
         }))
     }
@@ -327,11 +339,17 @@ impl Connection {
     fn meet(&mut self) -> Result<Option<Met>, Broken> {
         loop {
             self.received.pass(std::mem::take(&mut self.given));
-            let Some(length) = packet_length(self.received.held(), self.limits.received)? else {
+            let held = self.received.held();
+            let Some(said) = packet_length(held) else {
                 return Ok(None);
             };
-            self.given = length;
-            let packet = &self.received.held()[..length];
+            // Told at once: the rest might never come.
+            let is_too_long = said > self.limits.received as u64;
+            let length = usize::try_from(said).map_or(held.len(), |said| said.min(held.len()));
+            if !is_too_long && (length as u64) < said {
+                return Ok(None);
+            }
+            let packet = &held[..length];
             // The one place that says what a packet is. The highest bit says that another client made up an event.
             let (first, is_from_a_client) = (packet[0], packet[0] & 0x80 != 0);
             let number = match first {
@@ -346,6 +364,10 @@ impl Connection {
             }
             let answered = question.filter(|&(asked, _)| asked == number && first <= 1);
             let met = match first {
+                _ if is_too_long => match answered {
+                    Some((_, Asker::Caller)) => Met::TooLong(number),
+                    _ => return Err(Broken::TooLong),
+                },
                 0 => Met::Failure(Failure::read(RequestNumber(number), packet)?),
                 1 if answered.is_none() => return Err(Broken::NotAsked),
                 1 => Met::Answer(number, 0..length),
@@ -356,6 +378,8 @@ impl Connection {
                 }),
             };
             self.reached = number;
+            self.given = length;
+            self.dropped = said - length as u64;
             let Some((_, asker)) = answered else {
                 return Ok(Some(met));
             };
@@ -422,21 +446,15 @@ const GENERIC_EVENT: u8 = 35;
 
 const SHORTEST_PACKET: usize = 32;
 
-/// How many bytes the packet at the start of `bytes` takes. None: not all of them are there.
-fn packet_length(bytes: &[u8], limit: usize) -> Result<Option<usize>, Broken> {
+/// How many bytes the packet at the start of `bytes` says that it takes. None: it did not say it yet.
+fn packet_length(bytes: &[u8]) -> Option<u64> {
     if bytes.len() < SHORTEST_PACKET {
-        return Ok(None);
+        return None;
     }
     // An answer says how much follows its first 32 bytes, in units of 4 bytes. So does an event of the longer
     // form, whoever sent it: a server that passes on a client's writes as many bytes as the client said.
     let is_longer = bytes[0] == 1 || bytes[0] & 0x7f == GENERIC_EVENT;
     let units = u32::from_ne_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
     let more = if is_longer { u64::from(units) * 4 } else { 0 };
-    let length = SHORTEST_PACKET as u64 + more;
-    // Told at once: the rest might never come.
-    if length > limit as u64 {
-        return Err(Broken::TooLong);
-    }
-    let length = length as usize;
-    Ok((bytes.len() >= length).then_some(length))
+    Some(SHORTEST_PACKET as u64 + more)
 }

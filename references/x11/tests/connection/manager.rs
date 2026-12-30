@@ -449,3 +449,43 @@ fn a_made_up_keymap_notify_is_read_and_passed() {
     // The connection has not lost its place.
     ours.settle(|message| panic!("{message:?}"));
 }
+
+/// A client may give its window a name longer than what uwui-x11 holds: a manager that asks for all of it loses that
+/// answer, and nothing else.
+#[test]
+fn a_property_past_the_limit_costs_its_answer_alone() {
+    let server = Server::start();
+    let other = server.theirs();
+    let window = make(&other);
+    let piece = vec![b'a'; 1 << 20];
+    for _ in 0..17 {
+        let (mode, name) = (theirs::PropMode::APPEND, atom::WM_NAME);
+        other
+            .change_property8(mode, window, name, atom::STRING, &piece)
+            .unwrap();
+    }
+    other.get_input_focus().unwrap().reply().unwrap();
+
+    let (mut ours, _) = server.ours(b"").unwrap();
+    let whole = ours.connection.ask(&read(window, atom::WM_NAME)).unwrap();
+    let in_pieces = xproto::GetProperty {
+        long_length: 1024,
+        ..read(window, atom::WM_NAME)
+    };
+    let first = ours.connection.ask(&in_pieces).unwrap();
+    let mut lost = None;
+    let after = ours.wait(|message| match message {
+        Message::TooLong(request) => {
+            lost = Some(request);
+            None
+        }
+        Message::Answer(answer) => {
+            let piece = answer.to(first).expect("the answer to the last").unwrap();
+            assert_eq!(piece.value, [b'a'; 4096]);
+            Some(piece.bytes_after)
+        }
+        message => panic!("{message:?}"),
+    });
+    assert_eq!(lost, Some(whole.number()));
+    assert_eq!(after, (17 << 20) - 4096);
+}

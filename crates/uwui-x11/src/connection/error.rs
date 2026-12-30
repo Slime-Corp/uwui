@@ -2,13 +2,15 @@ use std::fmt;
 
 use crate::wire::{Malformed, Unwritable};
 
-/// How much a connection holds in memory. Each says what happens when it is reached.
+/// How much a connection holds. Each says what happens when it is reached. The bytes held may take up to about twice
+/// as much memory, those that went being given back many at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Limits {
     /// The bytes that the server sent and that no message was made of yet. While there are as many,
-    /// [`receive`](super::Connection::receive) refuses more. A packet that is longer breaks the connection: the longest
-    /// that comes is the answer to the largest question that is asked. 16 MiB by default.
+    /// [`receive`](super::Connection::receive) refuses more. A longer answer to a question of the caller's is passed
+    /// over, and told by [`Message::TooLong`](super::Message::TooLong); any other packet that is longer breaks the
+    /// connection. 16 MiB by default.
     pub received: usize,
     /// The bytes that wait to be sent. A request that would make more is refused with [`Unsent::Full`], and one
     /// that is longer than that alone, with [`Unwritable::TooLong`]. 16 MiB by default.
@@ -32,7 +34,7 @@ impl Default for Limits {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Broken {
-    /// A packet is longer than [`Limits::received`].
+    /// A packet that is not the answer to a question of the caller's is longer than [`Limits::received`].
     TooLong,
     /// The number of a message is that of a request that was not made, or goes back.
     OutOfOrder,
@@ -111,7 +113,8 @@ impl std::error::Error for Unread {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NoId {
-    /// All were given once, and the server is asked which are free again. Ask once more after its next message.
+    /// All were given once, and the server is asked which are free again. Its answer is not given as a
+    /// message: ask once more each time bytes came, once [`next_message`](super::Connection::next_message) gives none.
     Waiting,
     /// All are in use, or the server does not know how to tell which are free.
     AllUsed,

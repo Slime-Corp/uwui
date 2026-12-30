@@ -19,6 +19,7 @@ fn say(message: Message<'_>) -> String {
     match message {
         Message::Answer(answer) => format!("answer {}", answer.request()),
         Message::Failure(failure) => format!("failure {} {}", failure.request, failure.code),
+        Message::TooLong(request) => format!("too long {request}"),
         Message::Happened(happened) => format!("{:?} {}", happened.event, happened.request),
     }
 }

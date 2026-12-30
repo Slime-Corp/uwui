@@ -112,12 +112,18 @@ fn a_length_past_the_limit_breaks_the_connection_before_it_comes() {
     // 16 GiB, then one unit more than the limit of 16 MiB.
     for units in [u32::MAX, (16 << 20) / 4 - 8 + 1] {
         for mut lie in [
-            answer(first, &[]),
+            // An order has no answer, whose length would be told.
+            answer(first + 2, &[]),
             event(first, 35),
             event(first, 0x80 | 35),
         ] {
             put(&mut lie, 4, &units.to_ne_bytes());
             let (mut connection, _) = asked();
+            // The questions before the order have their answers.
+            if lie[0] == 1 {
+                let before = [answer(first, &[]), answer(first + 1, &[])];
+                connection.receive(&before.concat()).unwrap();
+            }
             connection.receive(&lie).unwrap();
             assert_eq!(end(&mut connection), Err(Broken::TooLong));
         }
@@ -131,6 +137,62 @@ fn a_length_past_the_limit_breaks_the_connection_before_it_comes() {
     truth.extend(happened);
     connection.receive(&truth).unwrap();
     assert_eq!(end(&mut connection), Ok(2));
+}
+
+/// Another client may make a property as long as it likes, so that the answer to a question is longer than what
+/// this one holds: the server is true, and the answer alone is lost.
+#[test]
+fn an_answer_past_the_limit_is_passed_over() {
+    let mut limits = Limits::default();
+    limits.received = 4096;
+    // The first is just within it.
+    let answers = |first: u64| {
+        let long = [answer(first, &[7; 4088]), answer(first + 1, &[7; 4092])];
+        [&long.concat()[..], &answer(first + 2, &[1])].concat()
+    };
+    for piece in [1, 31, 33, 4095, 4128, usize::MAX] {
+        let (mut connection, server) = open_with(limits, IDS, "");
+        let first = server.number + 1;
+        for _ in 0..3 {
+            connection.ask(&xproto::GetInputFocus).unwrap();
+        }
+        let bytes = answers(first);
+        let mut came = Vec::new();
+        for (at, piece) in bytes.chunks(piece).enumerate() {
+            connection.receive(piece).unwrap();
+            while let Some(message) = connection.next_message().unwrap() {
+                came.push(match message {
+                    Message::Answer(answer) => (answer.request().value(), true),
+                    Message::TooLong(request) => (request.value(), false),
+                    message => panic!("{message:?}"),
+                });
+            }
+            // Told as soon as its length is, which 32 bytes say.
+            if piece.len() == 1 && at + 1 == 4096 + 32 {
+                assert_eq!(came, [(first, true), (first + 1, false)]);
+            }
+        }
+        assert_eq!(came, [(first, true), (first + 1, false), (first + 2, true)]);
+    }
+}
+
+#[test]
+fn an_answer_past_the_limit_takes_no_memory_and_leaves_the_connection_open() {
+    let (mut connection, first) = asked();
+    let mut lie = answer(first, &[]);
+    put(&mut lie, 4, &u32::MAX.to_ne_bytes());
+    connection.receive(&lie).unwrap();
+    let message = connection.next_message().unwrap();
+    let Some(Message::TooLong(request)) = message else {
+        panic!("{message:?}");
+    };
+    assert_eq!(request.value(), first);
+    // More than the limit, none of which is held: the last would be refused.
+    for _ in 0..100 {
+        assert_eq!(connection.receive(&[1; 1 << 20]), Ok(()));
+    }
+    assert!(connection.next_message().unwrap().is_none());
+    connection.ask(&xproto::GetInputFocus).unwrap();
 }
 
 #[test]

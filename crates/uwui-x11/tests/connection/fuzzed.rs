@@ -1,6 +1,8 @@
 //! What the fuzz targets run on the bytes that they are given, which `fuzz/targets` takes from here: what a server
 //! sends, and what must hold whatever that is.
 
+use std::collections::VecDeque;
+
 use uwui_x11::connection::{
     Answer, Asked, Connection, Limits, Message, NoId, Opening, Progress, Unsent,
 };
@@ -24,11 +26,13 @@ type Reader = Box<dyn Fn(&Answer<'_>) -> bool>;
 /// A connection that checks what it is given.
 struct Checked {
     connection: Connection,
-    /// What reads the answers of the questions asked, those of which came as well.
-    readers: Vec<Reader>,
-    /// The number of the last message, and that of the last request.
+    /// The questions that wait for their answers, by their numbers, in order.
+    questions: VecDeque<(u64, Reader)>,
+    /// The number of the last message, and that of the last request made here.
     reached: u64,
     made: u64,
+    /// The requests that the connection made by itself since, at most.
+    its_own: u64,
 }
 
 impl Checked {
@@ -36,9 +40,10 @@ impl Checked {
     fn new(connection: Connection, number: u64) -> Self {
         Self {
             connection,
-            readers: Vec::new(),
+            questions: VecDeque::new(),
             reached: number,
             made: number,
+            its_own: 0,
         }
     }
 
@@ -50,10 +55,9 @@ impl Checked {
         };
         assert!(asked.number().value() > self.made);
         self.made = asked.number().value();
-        self.readers.push(Box::new(move |answer| {
-            // Read or refused: either is well.
-            answer.to(asked).map(drop).is_some()
-        }));
+        // Read or refused: either is well.
+        let reader: Reader = Box::new(move |answer| answer.to(asked).is_some());
+        self.questions.push_back((self.made, reader));
     }
 
     fn send(&mut self) {
@@ -119,17 +123,34 @@ impl Checked {
                     return false;
                 }
                 Ok(Some(Message::Answer(answer))) => {
-                    let mut readers = self.readers.iter();
-                    let its = readers.position(|reads| reads(&answer));
-                    let its = its.expect("an answer to what was asked, once");
-                    drop(self.readers.remove(its));
+                    let (number, reads) = self.questions.pop_front().expect("a question");
+                    assert_eq!(answer.request().value(), number);
+                    assert!(reads(&answer), "an answer that its question does not know");
                     answer.request()
                 }
-                Ok(Some(Message::Failure(failure))) => failure.request,
+                Ok(Some(Message::Failure(failure))) => {
+                    let number = failure.request.value();
+                    self.questions.pop_front_if(|(asked, _)| *asked == number);
+                    failure.request
+                }
+                Ok(Some(Message::TooLong(request))) => {
+                    let (number, _) = self.questions.pop_front().expect("a question");
+                    assert_eq!(request.value(), number);
+                    request
+                }
                 Ok(Some(Message::Happened(happened))) => happened.request,
             };
             assert!(number.value() >= self.reached, "a number that goes back");
             self.reached = number.value();
+            assert!(
+                self.reached <= self.made + self.its_own,
+                "a request to come"
+            );
+            let next = self.questions.front();
+            assert!(
+                next.is_none_or(|(asked, _)| *asked >= self.reached),
+                "a question without an answer"
+            );
         }
     }
 
@@ -141,6 +162,7 @@ impl Checked {
     }
 
     fn new_id(&mut self) {
+        self.its_own += 1;
         match self.connection.new_id() {
             Ok(id) => assert_ne!(id, 0),
             Err(NoId::Waiting | NoId::AllUsed | NoId::Unsent(_)) => {}

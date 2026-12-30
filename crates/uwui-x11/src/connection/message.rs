@@ -22,7 +22,8 @@ impl fmt::Display for RequestNumber {
     }
 }
 
-/// A question that was asked, by which its answer is known and read.
+/// A question that was asked, by which its answer is known and read. It is of its connection alone: nothing tells
+/// it from another connection's of the same number.
 pub struct Asked<Q> {
     number: RequestNumber,
     question: PhantomData<fn() -> Q>,
@@ -65,19 +66,26 @@ impl<Q> fmt::Debug for Asked<Q> {
 #[derive(Clone, Copy, Debug)]
 #[allow(
     clippy::exhaustive_enums,
-    reason = "the protocol has these three alone"
+    reason = "a caller must say what it does of each"
 )]
 pub enum Message<'c> {
     /// The answer to a question.
     Answer(Answer<'c>),
     /// A request that failed. The answer to one that is a question does not come.
     Failure(Failure),
+    /// The answer to this question is longer than [`Limits::received`](super::Limits::received): it is passed over as it
+    /// comes, and the connection goes on.
+    ///
+    /// Another client chooses how long its property is. One that is asked in pieces, by the `long_offset` and the
+    /// `long_length` of [`GetProperty`](crate::protocol::xproto::GetProperty), always comes: 32 bytes, then 4 for each
+    /// unit of `long_length`.
+    TooLong(RequestNumber),
     /// Something happened, or another client says so.
     Happened(Happened),
 }
 
 /// The answer to a question.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Answer<'c> {
     pub(super) request: RequestNumber,
     pub(super) packet: &'c [u8],
@@ -98,6 +106,17 @@ impl<'c> Answer<'c> {
     #[must_use]
     pub fn to<Q: Question>(&self, asked: Asked<Q>) -> Option<Result<Q::Reply<'c>, Malformed>> {
         (self.request == asked.number).then(|| Read::read(&mut Reader::new(self.packet)))
+    }
+}
+
+// Its bytes may be many, or what a person copied: they are not shown.
+impl fmt::Debug for Answer<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Answer")
+            .field("request", &self.request)
+            .field("length", &self.packet.len())
+            .finish()
     }
 }
 
@@ -143,7 +162,7 @@ pub struct Happened {
     /// Whether another client made it up, by [`SendEvent`](crate::protocol::xproto::SendEvent): the server did not
     /// check what it says.
     pub is_from_a_client: bool,
-    /// The last request that the server had read by then. What asked for this event, if it was a request, is no
-    /// later.
+    /// The last request that the server had read by then: what asked for this event, if it was a request, is no
+    /// later. A `KeymapNotify` does not say it: it has that of the message before it.
     pub request: RequestNumber,
 }

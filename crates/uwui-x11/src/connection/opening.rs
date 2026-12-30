@@ -234,6 +234,8 @@ impl Opening {
                 }
                 Some(Message::Answer(answer)) => Some(read_numbers(answer.packet)?),
                 Some(Message::Failure(failure)) if failure.request == number => None,
+                // All are short.
+                Some(Message::TooLong(_)) => return Err(Broken::TooLong.into()),
                 Some(_) => continue,
             };
             self.asked.pop_front();
@@ -241,7 +243,8 @@ impl Opening {
             let server = &mut self.connection.server;
             match said {
                 Some(Said::Numbers(numbers)) => server.set_extension(extension, numbers)?,
-                Some(Said::Version(said)) => *version = Some(said),
+                // Some servers say their own, whatever they were asked.
+                Some(Said::Version(said)) => *version = Some(said.min(extension.version)),
                 Some(Said::Longest(longest)) => {
                     server.take_longer_requests(&longest);
                     // It has one version, which it does not say.

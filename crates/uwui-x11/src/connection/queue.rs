@@ -1,9 +1,18 @@
+use std::fmt;
+
 /// Bytes that come and go in order: what the server sent and nobody read, or what waits to be sent.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(super) struct Queue {
     bytes: Vec<u8>,
     /// Where those that did not go yet begin.
     start: usize,
+}
+
+// The bytes hold the proof of who connects, and what a person copied: they are not shown.
+impl fmt::Debug for Queue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} bytes", self.held().len())
+    }
 }
 
 /// The room that an empty queue keeps, so that small messages take no memory each time.

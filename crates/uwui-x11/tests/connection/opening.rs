@@ -121,7 +121,35 @@ fn events_that_come_as_it_opens_are_passed_over() {
         bytes.extend(answer_opening(number, request, ""));
         bytes
     };
-    lead(opening(), &setup(IDS), &mut server, answer).unwrap();
+    let (mut connection, _) = lead(opening(), &setup(IDS), &mut server, answer).unwrap();
+    for extension in EXTENSIONS {
+        let version = connection.version(extension);
+        assert_eq!(version, Some(extension.version), "{}", extension.name);
+    }
+    assert!(connection.next_message().unwrap().is_none());
+}
+
+#[test]
+fn a_version_past_this_crates_is_not_spoken() {
+    let mut server = Server::default();
+    let answer = |number, request: &[u8]| {
+        let mut answer = answer_opening(number, request, "");
+        // Composite's question, whose answer has the numbers at once.
+        if request[0] == 142 {
+            put(&mut answer, 8, &9_u32.to_ne_bytes());
+            put(&mut answer, 12, &9_u32.to_ne_bytes());
+        }
+        answer
+    };
+    let (connection, _) = lead(opening(), &setup(IDS), &mut server, answer).unwrap();
+    let extension = &composite::EXTENSION;
+    assert_eq!(connection.version(extension), Some(extension.version));
+}
+
+#[test]
+fn the_proof_of_who_connects_is_not_shown() {
+    let opening = Opening::new(b"MIT-MAGIC-COOKIE-1", &[201; 16], &[], Limits::default()).unwrap();
+    assert!(!format!("{opening:?}").contains("201, 201"));
 }
 
 #[test]
