@@ -29,6 +29,7 @@ What gives the messages an order: the opening, the numbers of requests, their re
    happens when it is reached;
 3. a packet is an answer, an error or an event by its first byte, looked at in one place, and an event says whether another client sent it; the longest request follows the server's word;
 4. nothing blocks and nothing runs at rest: each call returns, and a full socket keeps what is left to write, within a bound;
-5. the raw bytes of a connection are fuzzed, guided by coverage, for ten minutes without a fault. The fuzzer is a new dependency, of a project apart, and waits for the owner;
+5. the raw bytes of a connection are fuzzed, guided by coverage, for ten minutes without a fault. The owner agreed on 2026-12-30 to `libfuzzer-sys`, in the project apart `fuzz/`, which
+   the client of D-Bus brings: no program holds it, and it needs a trial version of Rust;
 6. the instructions and the memory of a message stand beside x11rb's, measured with the owner's go;
 7. Yuna's session has read the interface for its M2.17; both reviews are done; the trial's answer, the true cost, is given to the owner.
