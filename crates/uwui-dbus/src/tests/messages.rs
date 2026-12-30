@@ -72,7 +72,8 @@ fn a_message_comes_back_whole_from_its_bytes() {
     assert_eq!(hello.signature(), "");
 }
 
-/// The bytes that `dbus-daemon` 1.16 sends for a reply to `NameHasOwner`, big-endian as an old machine would write them.
+/// The bytes that `dbus-daemon` 1.16 sends for a reply to `NameHasOwner`, big-endian as an old machine would write
+/// them.
 #[test]
 fn a_big_endian_message_is_read() {
     let mut bytes = vec![b'B', 2, 0, 1];
@@ -244,5 +245,8 @@ fn a_message_longer_than_the_bound_is_refused() {
         MessageError::TooLong(whole)
     );
     bytes.resize(whole, 0);
-    assert!(Message::decode(&bytes).is_err());
+    assert_eq!(
+        Message::decode(&bytes).unwrap_err(),
+        MessageError::TooLong(whole)
+    );
 }

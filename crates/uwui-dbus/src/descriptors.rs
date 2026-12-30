@@ -22,13 +22,14 @@ pub(crate) struct Arrived {
 }
 
 impl Arrived {
-    /// Keeps `descriptor`, which came with one of the bytes that a read gave, the last of which is before the byte `end`.
+    /// Keeps `descriptor`, which came with one of the bytes that a read gave, the last of which is before the byte
+    /// `end`.
     pub(crate) fn add(&mut self, end: u64, descriptor: OwnedFd) {
         self.waiting.push_back((end, descriptor));
     }
 
-    /// The descriptors that came with the message that ends before the byte `end`, which announces `count` of them; none
-    /// when another number came, or more than [`MAX_DESCRIPTORS`]: they are closed then.
+    /// The descriptors that came with the message that ends before the byte `end`, which announces `count` of them;
+    /// none when another number came, or more than [`MAX_DESCRIPTORS`]: they are closed then.
     pub(crate) fn take(&mut self, end: u64, count: usize) -> Option<Vec<OwnedFd>> {
         let own = self.waiting.partition_point(|(beside, _)| *beside <= end);
         let taken: Vec<OwnedFd> = self.waiting.drain(..own).map(|(_, one)| one).collect();

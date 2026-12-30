@@ -19,8 +19,8 @@ fn a_message_split_across_reads_is_given_once_whole() {
     assert_eq!(messages[0].body::<(Vec<u8>,)>().unwrap().0.len(), 100);
 }
 
-/// A malformed message whose frame is whole is dropped, as is one of a kind to come, and the next one comes; a frame that
-/// cannot be followed ends the connection, once what came before it was given.
+/// A malformed message whose frame is whole is dropped, as is one of a kind to come, and the next one comes; a frame
+/// that cannot be followed ends the connection, once what came before it was given.
 #[test]
 fn a_malformed_message_is_dropped_and_the_stream_followed() {
     let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
@@ -169,6 +169,27 @@ fn what_came_before_the_end_is_given_after_a_failed_write() {
     ));
 }
 
+/// A bus that takes no more, while its socket stays open, is told as gone at once: nothing else would wake its owner.
+/// What it sent before is still given.
+#[test]
+fn a_bus_that_reads_no_more_is_told() {
+    let ping = Message::method_call(BUS_NAME, BUS_PATH, BUS_INTERFACE, "GetId", Body::empty());
+    for sent in [0, 1] {
+        let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+        bus.write(&signal_bytes(5, 10).repeat(sent));
+        bus.stream.shutdown(std::net::Shutdown::Read).unwrap();
+        connection.send(&ping).unwrap();
+        assert_eq!(connection.flush().is_ok(), sent == 1);
+        if sent == 1 {
+            assert_eq!(connection.read().expect("what it sent").len(), 1);
+        }
+        assert!(matches!(
+            connection.failure(),
+            Some(ConnectionError::Closed)
+        ));
+    }
+}
+
 /// The first bytes of a signal whose body would be a list of `size` bytes.
 pub(super) fn beginning_of_a_long_signal(serial: u32, size: usize) -> Vec<u8> {
     let mut bytes = signal_bytes(serial, 0);
@@ -228,7 +249,8 @@ fn a_message_too_long_is_told_and_the_stream_followed() {
     ));
 }
 
-/// Small messages cost more than their bytes: a read gives some 1,000 at most, and the next one the others.
+/// Small messages cost more than their bytes, and long headers too: a read gives some hundreds at most, or some of
+/// these, and the next one the others.
 #[test]
 fn a_read_of_many_small_messages_is_bounded() {
     let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
@@ -237,8 +259,15 @@ fn a_read_of_many_small_messages_is_bounded() {
     const SENT: usize = 2000;
     bus.write(&signal_bytes(2, 0).repeat(SENT));
     let first = connection.read().expect("a read").len();
-    assert!((500..1300).contains(&first), "{first} of {SENT}");
+    assert!((300..1000).contains(&first), "{first} of {SENT}");
     read_messages(&mut connection, SENT - first);
+
+    let mut long = Message::signal("/a", "a.b", "c", Body::empty());
+    long.path = Some(format!("/{}", "a".repeat(60 << 10)));
+    bus.write(&long.encode(3).unwrap().repeat(4));
+    let first = connection.read().expect("a read").len();
+    assert!((1..=2).contains(&first), "{first} of 4");
+    read_messages(&mut connection, 4 - first);
 }
 
 /// The bound of a line holds alike however its bytes come.

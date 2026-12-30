@@ -17,8 +17,8 @@ use crate::value::{Arguments, FromBus, ToBus, Value, signature_of_arguments};
 use crate::wire::{self, Field, Fixed, Order};
 
 /// The longest message sent, or held as it comes, its header and its body: 4 MiB, far under the 128 MiB of the
-/// specification, so that one message never holds a program's memory nor its loop. The arguments of a longer one are let
-/// go as they come.
+/// specification, so that one message never holds a program's memory nor its loop. The arguments of a longer one are
+/// let go as they come.
 pub const MAX_MESSAGE: usize = 4 << 20;
 
 /// The longest message of the specification: past it, a length is no length, and the stream cannot be followed.
@@ -129,7 +129,8 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// None while `prefix` is shorter than [`FRAME_PREFIX`]. What is refused here leaves the stream impossible to follow.
+    /// None while `prefix` is shorter than [`FRAME_PREFIX`]. What is refused here leaves the stream impossible to
+    /// follow.
     pub(crate) fn read(prefix: &[u8]) -> Result<Option<Frame>, MessageError> {
         let Some(fixed) = prefix.get(..FRAME_PREFIX) else {
             return Ok(None);
@@ -156,6 +157,15 @@ impl Frame {
             body_start,
             length,
         }))
+    }
+
+    /// How many bytes are read as its header: none of one that is too long.
+    pub(crate) fn header(&self) -> usize {
+        if self.body_start <= MAX_HEADER {
+            self.body_start
+        } else {
+            0
+        }
     }
 
     /// How many of the message's first bytes are held to read it: all, or its header alone when it is too long, or less
@@ -249,9 +259,9 @@ pub struct Message {
     pub member: Option<String>,
     /// The error's name.
     pub error_name: Option<String>,
-    /// The serial of the call that it answers, in a [`Kind::MethodReturn`] or a [`Kind::Error`] alone: one that comes in
-    /// another kind is left out. Alone, it does not prove who answers: the session's bus, as it is most often set, lets
-    /// any program send a reply that nobody asked it for. The [`sender`](Message::sender) does.
+    /// The serial of the call that it answers, in a [`Kind::MethodReturn`] or a [`Kind::Error`] alone: one that comes
+    /// in another kind is left out. Alone, it does not prove who answers: the session's bus, as it is most often set,
+    /// lets any program send a reply that nobody asked it for. The [`sender`](Message::sender) does.
     pub reply_serial: Option<u32>,
     /// Whom it is for: a bus name.
     pub destination: Option<String>,
@@ -351,9 +361,9 @@ impl Message {
     ///
     /// # Errors
     ///
-    /// When the message was longer than [`MAX_MESSAGE`], when its signature is not that of `T`, or when its bytes are not what its signature says: only the header was
-    /// read when the message came. More than 262,144 values are refused: containers count, and each letter of a variant's
-    /// signature; bytes (`Vec<u8>`) count for one.
+    /// When the message was longer than [`MAX_MESSAGE`], when its signature is not that of `T`, or when its bytes are
+    /// not what its signature says: only the header was read when the message came. More than 262,144 values are
+    /// refused: containers count, and each letter of a variant's signature; bytes (`Vec<u8>`) count for one.
     pub fn body<T: Arguments + FromBus>(&self) -> Result<T, MessageError> {
         if let Some(length) = self.too_long {
             return Err(MessageError::TooLong(length));
@@ -400,7 +410,8 @@ impl Message {
     /// # Errors
     ///
     /// When a bus would disconnect whoever sends it, for a name or a path that breaks the rules, or a field missing;
-    /// when it is longer than [`MAX_MESSAGE`], or its header than 64 KiB; when it holds file descriptors, which this client does not send.
+    /// when it is longer than [`MAX_MESSAGE`], or its header than 64 KiB; when it holds file descriptors, which this
+    /// client does not send.
     pub fn encode(&self, serial: u32) -> Result<Vec<u8>, MessageError> {
         if serial == 0 {
             return Err(MessageError::malformed("a serial of 0"));
@@ -469,17 +480,18 @@ impl Message {
         Ok(bytes)
     }
 
-    /// Reads `bytes`, one whole message as a connection sends it, without the file descriptors that it may name. For the
-    /// tests of a program that answers messages without a bus, with [`Message::encode`].
+    /// Reads `bytes`, one whole message as a connection sends it, without the file descriptors that it may name. For
+    /// the tests of a program that answers messages without a bus, with [`Message::encode`].
     ///
     /// # Errors
     ///
-    /// When the bytes are not one message, or when its header breaks the specification.
+    /// When the bytes are not one message, or one longer than [`MAX_MESSAGE`], or when its header breaks the
+    /// specification.
     pub fn decode(bytes: &[u8]) -> Result<Message, MessageError> {
-        let (message, _) = Message::decode_held(bytes)?;
-        message
-            .too_long
-            .map_or(Ok(message), |length| Err(MessageError::TooLong(length)))
+        match Frame::read(bytes)? {
+            Some(frame) if frame.length > MAX_MESSAGE => Err(MessageError::TooLong(frame.length)),
+            _ => Message::decode_held(bytes).map(|(message, _)| message),
+        }
     }
 
     /// Reads what [`Frame::held`] says to hold of a message, and says how many file descriptors it announces.
@@ -547,9 +559,9 @@ impl Message {
         Ok((message, fields.descriptors.unwrap_or(0)))
     }
 
-    /// Refuses a header that a bus disconnects its sender for (the specification's *Header Fields* and *Valid Names*): a
-    /// kind without the fields that it must have, a reply serial of 0, a name or a path that breaks its rules, and those
-    /// that the bus keeps for itself.
+    /// Refuses a header that a bus disconnects its sender for (the specification's *Header Fields* and *Valid Names*):
+    /// a kind without the fields that it must have, a reply serial of 0, a name or a path that breaks its rules, and
+    /// those that the bus keeps for itself.
     fn check_header(&self) -> Result<(), MessageError> {
         if !self.has_required_fields() {
             return Err(MessageError::malformed(format_args!(

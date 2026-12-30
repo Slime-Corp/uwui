@@ -72,8 +72,8 @@ impl Drop for Daemon {
     }
 }
 
-/// Reads and writes the connections, waiting on their sockets, until `done` gives a value from a message that one of them
-/// received, told by its place.
+/// Reads and writes the connections, waiting on their sockets, until `done` gives a value from a message that one of
+/// them received, told by its place.
 fn exchange<T>(
     connections: &mut [&mut Connection],
     mut done: impl FnMut(usize, Message, &mut Connection) -> Option<T>,
@@ -228,8 +228,8 @@ fn two_programs_call_answer_and_signal_through_a_real_bus() {
     assert_eq!(pid.body::<(u32,)>(), Ok((std::process::id(),)));
 }
 
-/// A descriptor goes through a real bus to whoever accepts them, as logind's would; whoever refuses them gets the message
-/// without it.
+/// A descriptor goes through a real bus to whoever accepts them, as logind's would; whoever refuses them gets the
+/// message without it.
 #[test]
 fn a_descriptor_comes_through_a_real_bus() {
     let daemon = Daemon::start("descriptor");
@@ -271,8 +271,9 @@ fn a_descriptor_comes_through_a_real_bus() {
     assert_eq!(text, "through");
 }
 
-/// The session's bus lets through the reply of a program that was not called: the serial alone does not tell it from the
-/// true one, its sender does, which the bus writes. (`dbus-broker` drops it.) What is no reply loses the serial that it names.
+/// The session's bus lets through the reply of a program that was not called: the serial alone does not tell it from
+/// the true one, its sender does, which the bus writes. (`dbus-broker` drops it.) What is no reply loses the serial
+/// that it names.
 #[test]
 fn a_forged_reply_is_told_by_its_sender() {
     let daemon = Daemon::start("forged");
@@ -358,8 +359,8 @@ fn a_bus_that_ends_fails_the_connection_for_good() {
     assert!(matches!(gone, ConnectionError::Io(_)), "{gone}");
 }
 
-/// A real bus takes every name at the edge of the rules, in each field that carries one: it disconnects whoever sends one
-/// that it refuses, and the calls sent after them would never be answered.
+/// A real bus takes every name at the edge of the rules, in each field that carries one: it disconnects whoever sends
+/// one that it refuses, and the calls sent after them would never be answered.
 #[test]
 fn a_real_bus_takes_every_name_at_the_edge_of_the_rules() {
     let daemon = Daemon::start("edges");

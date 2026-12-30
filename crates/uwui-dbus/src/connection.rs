@@ -22,9 +22,11 @@ use crate::{BUS_INTERFACE, BUS_NAME, BUS_PATH};
 pub const MAX_UNSENT: usize = 8 << 20;
 
 /// What [`Connection::read`] reads before it gives what came, so that a bus never holds its owner's loop: 1 MiB, where
-/// each message and each file descriptor counts for more than its bytes, about what it costs beside them.
+/// each message, each byte of its header, whose fields are read one by one, and each file descriptor count for more
+/// than the bytes that came, about what they cost beside them.
 pub(crate) const READ_BUDGET: usize = 1 << 20;
 const MESSAGE_COST: usize = 1 << 10;
+const HEADER_BYTE_COST: usize = 8;
 const DESCRIPTOR_COST: usize = READ_BUDGET / MAX_DESCRIPTORS;
 
 /// The longest line of the authentication.
@@ -94,8 +96,8 @@ enum Stage {
 /// [`wants_write`](Connection::wants_write). It then calls [`read`](Connection::read), which gives the messages that
 /// came, and [`flush`](Connection::flush). Nothing happens between: a bus that is quiet costs nothing.
 ///
-/// A message may be sent at once: it waits in order behind the authentication and `Hello`. A connection that fails stays
-/// so, and every later call says why.
+/// A message may be sent at once: it waits in order behind the authentication and `Hello`. A connection that fails
+/// stays so, and every later call says why.
 #[derive(Debug)]
 pub struct Connection {
     socket: OwnedFd,
@@ -217,8 +219,8 @@ impl Connection {
         Ok(serial)
     }
 
-    /// Writes what waits, as much as the socket takes now. That the bus is gone is told by [`read`](Connection::read),
-    /// after what it sent before, its reasons among it.
+    /// Writes what waits, as much as the socket takes now. When the bus takes nothing more but what it sent before is
+    /// still to be read, its reasons among it, [`read`](Connection::read) gives that, then says that the bus is gone.
     ///
     /// # Errors
     ///
@@ -236,6 +238,10 @@ impl Connection {
                 Err(Errno::PIPE | Errno::CONNRESET) => {
                     self.hung_up = true;
                     self.unsent = VecDeque::new();
+                    // Were nothing to read, nothing would call `read`: a bus may take no more and keep its socket open.
+                    if !self.has_more_to_read() {
+                        return Err(self.fail(ConnectionError::Closed));
+                    }
                 }
                 Err(error) => return Err(self.fail(error.into())),
             }
@@ -246,14 +252,14 @@ impl Connection {
         Ok(())
     }
 
-    /// Reads what came, and gives the messages that are whole, in order; the answer to `Hello` is kept. It reads some 1 MiB
-    /// at most, and less when it brings many messages or many file descriptors: the socket stays ready for reading when
-    /// more waits.
+    /// Reads what came, and gives the messages that are whole, in order; the answer to `Hello` is kept. It reads some 1
+    /// MiB at most, and less when it brings many messages or many file descriptors: the socket stays ready for reading
+    /// when more waits.
     ///
     /// A malformed message is left out, and logged. One that is given without what it should hold tells whoever waits
     /// for a reply that it came: one longer than [`MAX_MESSAGE`](crate::MAX_MESSAGE), whose arguments are an error to
-    /// read, and one whose file descriptors did not all come, because this process may open no more for instance, or are
-    /// more than 64, which has none.
+    /// read, and one whose file descriptors did not all come, because this process may open no more for instance, or
+    /// are more than 64, which has none.
     ///
     /// # Errors
     ///
@@ -269,7 +275,9 @@ impl Connection {
                 Ok((0, _)) => Err(ConnectionError::Closed),
                 Ok((length, descriptors)) => self
                     .take_all(&mut messages)
-                    .map(|taken| length + taken * MESSAGE_COST + descriptors * DESCRIPTOR_COST),
+                    .map(|taken| length + taken + descriptors * DESCRIPTOR_COST),
+                // All that a bus sent before it hung up was given.
+                Err(Errno::AGAIN) if self.hung_up => Err(ConnectionError::Closed),
                 Err(Errno::AGAIN) => break,
                 Err(Errno::INTR) => Ok(0),
                 Err(Errno::CONNRESET) => Err(ConnectionError::Closed),
@@ -325,8 +333,14 @@ impl Connection {
         Ok((count, descriptors))
     }
 
-    /// Takes from what came the lines of the authentication, then the messages, those to give added to `messages`: how
-    /// many, those that are left out among them.
+    /// Whether the socket is ready for reading: bytes wait there, or its end, or its failure.
+    fn has_more_to_read(&self) -> bool {
+        let flags = RecvFlags::DONTWAIT | RecvFlags::PEEK;
+        rustix::net::recv(&self.socket, &mut [0_u8; 1][..], flags).err() != Some(Errno::AGAIN)
+    }
+
+    /// Takes from what came the lines of the authentication, then the messages, those to give added to `messages`: what
+    /// they cost beside their bytes, those that are left out among them.
     fn take_all(&mut self, messages: &mut Vec<Message>) -> Result<usize, ConnectionError> {
         while !matches!(self.stage, Stage::Running) {
             let Some(line) = self.take_line()? else {
@@ -343,7 +357,7 @@ impl Connection {
             };
         }
         let mut start = 0;
-        let mut taken = 0;
+        let mut cost = 0;
         let result = loop {
             let passed = self.passing.min(self.unread.len() - start);
             start += passed;
@@ -351,21 +365,20 @@ impl Connection {
             let rest = &self.unread[start..];
             let frame = match Frame::read(rest) {
                 Ok(Some(frame)) if frame.held() <= rest.len() => frame,
-                Ok(_) => break Ok(taken),
+                Ok(_) => break Ok(cost),
                 Err(error) => break Err(error.into()),
             };
             let read = Message::decode_held(&rest[..frame.held()]);
             start += frame.held();
             self.passing = frame.length - frame.held();
-            taken += 1;
-            let end = self.consumed + (start + self.passing) as u64;
+            cost += MESSAGE_COST + frame.header() * HEADER_BYTE_COST;
+            let end = self.consumed + start as u64;
             if let Err(error) = self.take_message(read, end, messages) {
                 break Err(error);
             }
         };
         // What is left begins one message, of which no more is awaited than what is held of it.
-        self.unread.drain(..start);
-        self.consumed += start as u64;
+        self.let_go(start);
         if result.is_ok() && self.arrived.overflows() {
             return Err(MessageError::malformed(
                 "more file descriptors than one message may bring",
@@ -392,13 +405,20 @@ impl Connection {
             return Ok(None);
         };
         let line = String::from_utf8_lossy(&self.unread[..end]).into_owned();
-        self.unread.drain(..end + 2);
-        self.consumed += end as u64 + 2;
+        self.let_go(end + 2);
         Ok(Some(line))
     }
 
-    /// Adds to `messages` the message `read`, which ends before the byte `end` of the stream, with its descriptors; keeps
-    /// the answer to `Hello`.
+    /// Lets go of the first `count` bytes of what came, read or passed, and closes the descriptors that came beside
+    /// them and that no message took.
+    fn let_go(&mut self, count: usize) {
+        self.unread.drain(..count);
+        self.consumed += count as u64;
+        self.arrived.take(self.consumed, 0);
+    }
+
+    /// Adds to `messages` the message `read`, which ends before the byte `end` of the stream, with its descriptors;
+    /// keeps the answer to `Hello`.
     fn take_message(
         &mut self,
         read: Result<(Message, u32), MessageError>,
@@ -408,7 +428,7 @@ impl Connection {
         let (mut message, announced) = match read {
             Ok(read) => read,
             Err(error) => {
-                // Closes those that came with it.
+                // Closes those that came with it, or the next message in this read would count them as its own.
                 self.arrived.take(end, 0);
                 if !matches!(error, MessageError::UnknownKind(_)) {
                     tracing::warn!(%error, "a message from the bus is dropped");

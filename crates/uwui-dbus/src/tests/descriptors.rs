@@ -43,13 +43,13 @@ pub(super) fn send_with(socket: impl AsFd, bytes: &[u8], descriptors: &[Borrowed
 }
 
 /// The end of a pipe to give, and what tells whether every copy of it is closed: the pipe's other end.
-struct Pipe {
-    given: OwnedFd,
-    other: std::io::PipeReader,
+pub(super) struct Pipe {
+    pub(super) given: OwnedFd,
+    pub(super) other: std::io::PipeReader,
 }
 
 impl Pipe {
-    fn new() -> Pipe {
+    pub(super) fn new() -> Pipe {
         let (other, given) = std::io::pipe().expect("a pipe");
         Pipe {
             given: given.into(),
@@ -71,7 +71,7 @@ fn is_closed(pipe: &std::io::PipeReader) -> bool {
 
 /// Whether it is closed soon. Not at once: a program that another test starts holds a copy of every descriptor of this
 /// process, for the moment between its birth and its first instruction.
-fn becomes_closed(pipe: &std::io::PipeReader) -> bool {
+pub(super) fn becomes_closed(pipe: &std::io::PipeReader) -> bool {
     is_closed_within(pipe, PATIENCE)
 }
 
@@ -174,18 +174,39 @@ fn a_message_too_long_lets_go_of_its_descriptors() {
     let mut beginning = beginning_of_a_long_signal(2, SIZE);
     beginning.extend([b'x'; 100]);
     let long = Pipe::new().send(&bus, &beginning, 1);
-    let (own, given_own) = (Pipe::new(), naming(3, 1));
-    let writer = std::thread::spawn(move || {
-        bus.write(&vec![b'x'; SIZE - 100]);
-        own.send(&bus, &given_own, 1)
-    });
-    assert_eq!(given(&mut connection, 2), [(2, 0), (3, 1)]);
+    assert_eq!(given(&mut connection, 1), [(2, 0)]);
     assert!(becomes_closed(&long));
+    // One beside a later piece is closed too, though no message took it.
+    let late = Pipe::new().send(&bus, &[b'x'; 100], 1);
+    assert!(connection.read().expect("a read").is_empty());
+    assert!(becomes_closed(&late));
+    let writer = std::thread::spawn(move || {
+        bus.write(&vec![b'x'; SIZE - 300]);
+        // The last piece and the next message in one, which is that message's.
+        let both = [&[b'x'; 100][..], &naming(3, 1)].concat();
+        Pipe::new().send(&bus, &both, 1);
+        bus.write(&naming(4, 1));
+        bus
+    });
+    assert_eq!(given(&mut connection, 2), [(3, 1), (4, 0)]);
     drop(writer.join().expect("the writer"));
 }
 
-/// Descriptors that their message does not announce, those of a message that is refused, and those of one that brings too
-/// many are closed, and none reaches the next message.
+/// Nor does one that comes beside a line of the authentication reach a message.
+#[test]
+fn a_descriptor_beside_the_authentication_is_closed() {
+    let (mut connection, mut bus) = FakeBus::pair(Descriptors::Accepted);
+    let one = Pipe::new().send(&bus, b"OK 0a\r\n", 1);
+    assert!(connection.read().unwrap().is_empty());
+    assert!(becomes_closed(&one));
+    let other = Pipe::new().send(&bus, b"AGREE_UNIX_FD\r\n", 1);
+    bus.write(&naming(2, 1));
+    assert_eq!(given(&mut connection, 1), [(2, 0)]);
+    assert!(becomes_closed(&other));
+}
+
+/// Descriptors that their message does not announce, those of a message that is refused, and those of one that brings
+/// too many are closed, and none reaches the next message.
 #[test]
 fn a_descriptor_that_nobody_takes_is_closed() {
     let (mut connection, bus) = FakeBus::running(Descriptors::Accepted);
@@ -213,7 +234,7 @@ fn a_descriptor_that_nobody_takes_is_closed() {
 /// Those of a refused message are closed at once, not once another comes, which gets its own.
 #[test]
 fn a_refused_message_s_descriptor_is_closed_at_once() {
-    let (mut connection, bus) = FakeBus::running(Descriptors::Accepted);
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Accepted);
     let mut refused = naming(2, 1);
     refused[3] = 2;
     let refused = Pipe::new().send(&bus, &refused, 1);
@@ -223,6 +244,16 @@ fn a_refused_message_s_descriptor_is_closed_at_once() {
     let message = read_messages(&mut connection, 1).remove(0);
     assert_eq!(message.serial, 3);
     assert!(!is_closed(&own));
+
+    // One in two pieces, whose end comes with the next message.
+    let mut bytes = naming(4, 1);
+    bytes[3] = 2;
+    let refused = Pipe::new().send(&bus, &bytes[..20], 1);
+    assert!(connection.read().unwrap().is_empty());
+    bus.write(&bytes[20..]);
+    Pipe::new().send(&bus, &naming(5, 1), 1);
+    assert_eq!(given(&mut connection, 1), [(5, 1)]);
+    assert!(becomes_closed(&refused));
 }
 
 /// A message that announces more than came gets none, and does not take those of the next.

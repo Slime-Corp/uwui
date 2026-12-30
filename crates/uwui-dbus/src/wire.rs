@@ -22,9 +22,10 @@ use crate::message::MessageError;
 use crate::names::MAX_NAME;
 use crate::value::{Descriptor, ObjectPath, Value, Variant};
 
-/// The most values that a body may hold, containers included, and each type that a variant's signature names. A value takes 32 bytes once read, where a message may
-/// write it in one or two: without a bound, a message of 4 MiB would take a hundred. The longest lists of real
-/// programs, the children of a node of an interface's tree, hold a few thousand; a picture's bytes count for one.
+/// The most values that a body may hold, containers included, and each type that a variant's signature names. A value
+/// takes 32 bytes once read, where a message may write it in one or two: without a bound, a message of 4 MiB would take
+/// a hundred. The longest lists of real programs, the children of a node of an interface's tree, hold a few thousand; a
+/// picture's bytes count for one.
 pub(crate) const MAX_VALUES: usize = 1 << 18;
 
 /// The order of a number's bytes in a message.
