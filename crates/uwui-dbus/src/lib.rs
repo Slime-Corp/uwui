@@ -1,5 +1,9 @@
 //! uwui's client of D-Bus, by which the programs of a Linux desktop speak to each other and to the system.
 //!
+//! On other systems than Linux, the crate is empty.
+// What follows is left out there with the rest: its example would not compile.
+#![cfg(target_os = "linux")]
+//!
 //! A [`Connection`] sends and receives [`Message`]s through a bus, found by its [`Address`]. It never waits, runs no
 //! thread and sets no timer: its owner watches its socket in its own loop. What a message holds is written and read as
 //! types of Rust ([`Type`]), whose signature follows from them; a value whose type is known only once it comes is a
@@ -47,9 +51,6 @@
 //!
 //! It sends no file descriptor, listens for no connection, and starts no bus. It keeps no table of calls: a program
 //! matches each reply to its call by the call's serial, and by its sender where another program must not answer instead.
-//!
-//! On other systems than Linux, the crate is empty.
-#![cfg(target_os = "linux")]
 // A public enumeration may gain cases without breaking a program; one closed by nature says why it is not marked.
 #![warn(clippy::exhaustive_enums)]
 
