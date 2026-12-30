@@ -5,6 +5,11 @@
 /// where nothing changed. It counts the walks that go down a tree, not the few elements above one
 /// that a question climbs.
 ///
+/// It leaves out what an event starts and no frame repeats, as the marks put on a tree whose scale
+/// changes and the search of what takes the focus in a layer that opens; the marks put for the
+/// readers of what the interface means, below an element that moved; and a prompt of the person's
+/// own ([`Ui::person_frame`](super::Ui::person_frame)), of a few elements.
+///
 /// [`FrameStats::visits`]: super::FrameStats::visits
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
