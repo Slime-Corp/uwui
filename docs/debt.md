@@ -755,9 +755,6 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   A program that calls `Ui::set_preferences` itself under the desktop host loses what it gave at the next change: a line of the log says so, no type refuses it.
 - **Two sandboxes of one application may write their files over each other** (`crates/uwui-desktop/src/crash.rs`, `crates/uwui-agent-channel/src/grants.rs`).
   The hours of use and the person's grants to agents are written beside their file, under a name that holds the program's number, then renamed; two programs of the same number, each in a sandbox of its own as Flatpak's, share that name, and one may put the other's half-written file in place. Read, not tried; the system's preferences add the time to theirs.
-- **The test of Windows' preferences fails where another program's window covers its own** (`the_persons_settings_reach_the_window_as_they_change`).
-  It wants no thread to wake once a change is followed; a window covered is [looked at again every two seconds](rules/windows.md#windows-covered-by-others), on purpose. In CI, it failed once so, on 2026-12-30:
-  the log says that one window covered the example, not which. To mend: the test puts its window above the others, or waits until nothing covers it.
 - **The clipboard's test between two programs may fail on a machine loaded far beyond its processors** (`a_text_is_copied_and_pasted_between_programs`).
   It waits half a second between two pastes, and wants the program's end within five: at a load of some 45 on the owner's machine, on 2026-12-30, 2 runs of 12 failed.
   In CI, it failed once under Mutter, by the fault told next.

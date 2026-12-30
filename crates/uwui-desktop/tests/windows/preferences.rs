@@ -9,7 +9,8 @@ use std::process::Command;
 
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    HWND_BROADCAST, SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE, WM_SETTINGCHANGE,
+    HWND_BROADCAST, HWND_NOTOPMOST, SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE,
+    SWP_NOMOVE, WM_SETTINGCHANGE,
 };
 
 use super::screen_readers::{Client, Element};
@@ -132,6 +133,20 @@ impl Drop for Settings {
     }
 }
 
+/// Puts `window` above the others, where nothing covers it. The runner's own Terminal comes to the front as the window of
+/// the test before closes, and the next may open behind it: covered whole, it would be looked at every two seconds, and
+/// never rest.
+fn raise(window: HWND) {
+    // Always on top, then no more, which leaves it above every other: without the foreground, a program may not ask
+    // for that at once.
+    for place in [HWND_TOPMOST, HWND_NOTOPMOST] {
+        let kept = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+        // SAFETY: a window's handle, which Windows checks, and constants: only its place among the others changes.
+        let placed = unsafe { SetWindowPos(window, place, 0, 0, 0, 0, kept) };
+        assert!(placed != 0, "the window is not raised");
+    }
+}
+
 /// How many times the example's log tells what Windows says.
 fn heard(example: &Example) -> usize {
     let log = example.read_log();
@@ -165,6 +180,7 @@ fn the_persons_settings_reach_the_window_as_they_change() {
     assert!(set_theme("AppsUseLightTheme", true));
     assert!(set_theme("EnableTransparency", true));
     let mut example = Example::start("preferences", &["--commands"]);
+    raise(window_of(example.pid()));
     let mut first = String::new();
     let known = within(Duration::from_secs(10), || {
         first = example.asked("preferences");
