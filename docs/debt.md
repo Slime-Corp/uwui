@@ -410,6 +410,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   Whether a section is open, which tab is chosen and where a handle stands are the interface's alone: they tell the program nothing, and an element that a builder removes forgets them.
   A box or a button that toggles, which a person turns and the program does not, stays turned: built again with the value that the program gave before, it keeps the person's, and nothing says so. The program puts
   it back by `Ui::set_state`. Two tasks of [the bench of agents](../benches/agents/README.md) hold it, `full_order` and `sort_songs`.
+  A field of text does the same: emptied as it was before, after a comma typed in it, it keeps what the person typed. The task `tag_field` holds it, and one run of the 60 of DeepSeek's fell into it.
   A test's `press` on an open section falls in its middle, on what it holds, and does not fold it, in silence: the keyboard folds it.
   Followed at [1.21](plan/1.21-simple-controls.md) and [1.22](plan/1.22-tabs-and-splits.md).
 - **The look's foundations** ([ADR-0149](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0149-the-looks-foundations.md)).
