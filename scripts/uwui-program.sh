@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Measures what a program on uwui compiles: the crates that it builds, its build time from nothing and
-# after a change of its own code, and the size of its binary. The program is the desktop host's example,
-# `application`, built in a package of its own, out of the workspace, as a person's own program is, so
-# that the tests' dependencies do not count: it depends only on what the example uses. Its lock file and
-# its profiles are the workspace's, so that it builds the same versions the same way. It says too
-# whether it compiles the compiler of shaders, which Linux alone needs, and what serves agents.
+# after a change of its own code, in debug, in release and as it ships, and the size of its binary. The
+# program is the desktop host's example, `application`, built in a package of its own, out of the
+# workspace, as a person's own program is, so that the tests' dependencies do not count: it depends only
+# on what the example uses. Its lock file and its profiles are the workspace's, so that it builds the
+# same versions the same way. It says too whether it compiles the compiler of shaders, which Linux alone
+# needs, and what serves agents.
 #
 #     scripts/uwui-program.sh [--features agents]
 #
 # `--features agents` builds the channel for agents in, which a program holds only if it asks. Every
 # build runs from an empty directory of its own under `target/uwui-program`, with every core of the
-# machine: run it in the development shell, on a machine at rest.
+# machine, or `CARGO_BUILD_JOBS`: run it in the development shell, on a machine at rest. It writes the
+# load that it found: above a core or so, other work slowed the builds, and they are to be timed again.
 set -euo pipefail
 # A build that fails inside `$(…)` stops the script.
 shopt -s inherit_errexit
@@ -91,16 +93,16 @@ build() {
     end=$(seconds)
     python3 -I -c "print(f'{$end - $start:.1f} s')"
 }
-for profile in dev release; do
+echo "load before: $(cut -d' ' -f1 /proc/loadavg), of $(nproc) cores; jobs: ${CARGO_BUILD_JOBS:-all}"
+for profile in dev release shipping; do
     rm -rf target
     time=$(build --profile "$profile")
     echo "$profile, from nothing: $time"
     touch src/main.rs
     time=$(build --profile "$profile")
     echo "$profile, after a change of its own code: $time"
+    [ "$profile" != dev ] || continue
+    binary=target/$profile/uwui-program
+    strip -o target/stripped "$binary"
+    echo "$profile binary: $(stat -c %s "$binary") bytes, stripped: $(stat -c %s target/stripped)"
 done
-binary=target/release/uwui-program
-echo "release binary: $(stat -c %s "$binary") bytes"
-cp "$binary" target/stripped
-strip target/stripped
-echo "release binary stripped: $(stat -c %s target/stripped) bytes"
