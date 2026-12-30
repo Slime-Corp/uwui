@@ -63,7 +63,7 @@ UWUI_DESCRIBE=write cargo test -p uwui-agent --lib described                   #
 UWUI_KDL_SEED=<seed> cargo test -p uwui-kdl --test hostile                     # replay the random inputs that failed the reader of KDL, from the seed it printed
 UWUI_XML_SEED=<seed> cargo test -p uwui-xml --test hostile                     # replay the random inputs that failed the reader of XML, from the seed it printed
 UWUI_DBUS_SEED=<seed> cargo test -p uwui-dbus random_messages                  # replay the random messages that failed the client of D-Bus, from the seed it printed
-nix develop .#fuzz -c scripts/fuzz.sh [<seconds>]         # the fuzz targets (fuzz/), each for a minute by default: before a change of what reads D-Bus
+nix develop .#fuzz -c scripts/fuzz.sh [<seconds> [<target>...]]   # the fuzz targets (fuzz/), each for a minute by default: before a change of what reads D-Bus or X11
 UWUI_X11_SEED=<seed> cargo test -p uwui-x11 --test hostile                     # the same for X11's messages
 cargo test -p uwui-x11 --test connection                                        # X11's connection beside a server that lies
 cargo run -p uwui-x11-generator                                                # write X11's messages again, in the Nix shell (crates/uwui-x11-generator/README.md)

@@ -45,5 +45,8 @@ None. The protocol's names and numbers come from xcb-proto, whose licence is in 
   `tests/memory.rs`, on Linux, what a refused message took.
   `UWUI_X11_SEED` replays the seed that a failure prints.
 - `tests/connection` plays the server: a true one, whose bytes come cut anywhere, then one that lies, damaged and random.
+  Its `fuzzed.rs` is what the fuzz targets run, `x11_stream` and `x11_steps`, in [`fuzz/`](../../fuzz/Cargo.toml):
+  `nix develop .#fuzz -c scripts/fuzz.sh 60 x11_stream x11_steps`. The tests run their seeds, which what a fuzzer finds
+  joins, with the fix.
 - [`references/x11`](../../references/x11/README.md) judges the bytes, the values and the connection beside x11rb's.
 - `tests/common/every.rs`, which the generator writes, names every type, so that no test leaves a new one out.

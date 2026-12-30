@@ -3,6 +3,7 @@
 //! `references/x11` holds it beside x11rb's, both given a real server.
 
 mod exchange;
+mod fuzzed;
 mod lies;
 mod opening;
 mod server;

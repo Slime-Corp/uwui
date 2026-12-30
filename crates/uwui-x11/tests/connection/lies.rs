@@ -3,6 +3,7 @@
 use uwui_x11::connection::{Broken, Connection, Limits, Message, NoId, Opening, Progress, Unsent};
 use uwui_x11::protocol::{Event, xproto};
 
+use crate::fuzzed;
 use crate::server::{
     IDS, NUMBERS, QUERY_EXTENSION, Server, WANTED, answer, answer_opening, error, event, open,
     open_with, put, setup,
@@ -295,6 +296,32 @@ fn a_damaged_opening_ends_in_an_error_or_waits_for_more() {
                     break;
                 }
             }
+        }
+    });
+}
+
+/// What the fuzz targets begin with, in `fuzz/seeds`, and what once broke them.
+#[test]
+fn the_seeds_of_the_fuzz_targets_break_nothing() {
+    let seeds = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/seeds");
+    let run = |target: &str, run: &dyn Fn(&[u8])| {
+        let files = std::fs::read_dir(seeds.join(target)).unwrap();
+        let count = files.map(|file| run(&std::fs::read(file.unwrap().path()).unwrap()));
+        assert_ne!(count.count(), 0, "{target} has no seed");
+    };
+    run("x11_stream", &fuzzed::stream);
+    run("x11_steps", &fuzzed::steps);
+}
+
+/// The same, on random bytes: a few of what the fuzzer tries.
+#[test]
+fn random_steps_break_nothing() {
+    with_source(|from| {
+        for _ in 0..3000 {
+            let count = from.below(300);
+            fuzzed::steps(from.bytes(count));
+            let count = from.below(300);
+            fuzzed::stream(from.bytes(count));
         }
     });
 }

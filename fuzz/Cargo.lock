@@ -252,7 +252,12 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "uwui-dbus",
+ "uwui-x11",
 ]
+
+[[package]]
+name = "uwui-x11"
+version = "0.6.0"
 
 [[package]]
 name = "windows-link"
