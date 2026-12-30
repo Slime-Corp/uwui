@@ -125,16 +125,22 @@ impl ShownStyles {
     }
 }
 
-/// The color `share` of the way from `from` to `to`, premultiplied by alpha, so that a color that
-/// fades from transparent shows its own hue all the way, not the hue of the transparent black.
+/// The color `share` of the way from `from` to `to`, by their encoded numbers, as the canvas mixes
+/// colors: a color goes to an opaque one through those that it shows as the other fades in over it.
+/// They are premultiplied by alpha, so that a color that fades from transparent shows its own hue
+/// all the way, not the hue of the transparent black.
 fn between(from: Color, to: Color, share: f32) -> Color {
-    let ([r, g, b, from], [to_r, to_g, to_b, to]) = (from.to_linear(), to.to_linear());
+    // Most of a style's colors stay as they are, and to the bit.
+    if from == to {
+        return to;
+    }
+    let ([r, g, b, from], [to_r, to_g, to_b, to]) = (from.to_srgb(), to.to_srgb());
     let alpha = from + (to - from) * share;
     if alpha <= 0.0 {
         return Color::TRANSPARENT;
     }
     let channel = |a: f32, b: f32| (a * from + (b * to - a * from) * share) / alpha;
-    Color::linear(channel(r, to_r), channel(g, to_g), channel(b, to_b)).with_alpha(alpha)
+    Color::srgb(channel(r, to_r), channel(g, to_g), channel(b, to_b)).with_alpha(alpha)
 }
 
 /// A transition of an element's colors and opacity under way.
@@ -460,5 +466,27 @@ impl Ui {
         self.node(id)
             .and_then(|node| node.reveal)
             .is_some_and(|reveal| !reveal.opening)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_color_that_fades_from_transparent_shows_its_own_hue() {
+        let orange = Color::srgb(1.0, 0.5, 0.25);
+        let shown = between(Color::TRANSPARENT, orange, 0.5).to_srgb();
+        for (shown, expected) in shown.into_iter().zip([1.0, 0.5, 0.25, 0.5]) {
+            assert!((shown - expected).abs() < 1e-6, "{shown} for {expected}");
+        }
+    }
+
+    #[test]
+    fn a_color_that_does_not_change_is_kept_to_the_bit() {
+        for grey in 0..=255 {
+            let color = Color::srgb8(grey, grey, grey).with_alpha(0.7);
+            assert_eq!(between(color, color, 0.3), color);
+        }
     }
 }
