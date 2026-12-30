@@ -125,16 +125,22 @@ impl ShownStyles {
     }
 }
 
-/// The color `share` of the way from `from` to `to`, premultiplied by alpha, so that a color that
-/// fades from transparent shows its own hue all the way, not the hue of the transparent black.
+/// The color `share` of the way from `from` to `to`, by their encoded numbers, as the canvas mixes
+/// colors: a color goes to another through those that the other shows as it fades in over it. They
+/// are premultiplied by alpha, so that a color that fades from transparent shows its own hue all the
+/// way, not the hue of the transparent black.
 fn between(from: Color, to: Color, share: f32) -> Color {
-    let ([r, g, b, from], [to_r, to_g, to_b, to]) = (from.to_linear(), to.to_linear());
+    // Most of a style's colors stay as they are, and to the bit.
+    if from == to {
+        return to;
+    }
+    let ([r, g, b, from], [to_r, to_g, to_b, to]) = (from.to_srgb(), to.to_srgb());
     let alpha = from + (to - from) * share;
     if alpha <= 0.0 {
         return Color::TRANSPARENT;
     }
     let channel = |a: f32, b: f32| (a * from + (b * to - a * from) * share) / alpha;
-    Color::linear(channel(r, to_r), channel(g, to_g), channel(b, to_b)).with_alpha(alpha)
+    Color::srgb(channel(r, to_r), channel(g, to_g), channel(b, to_b)).with_alpha(alpha)
 }
 
 /// A transition of an element's colors and opacity under way.

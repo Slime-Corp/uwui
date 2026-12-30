@@ -41,9 +41,9 @@ A colour's numbers have two meanings: *encoded* by sRGB's curve, as design tools
   [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
 - **An image that is not sRGB's is drawn as if it were, and never in silence:** `UiStats::images_taken_for_srgb` counts it, and a
   warning says so once. It shows right with wide gamuts and HDR images, below.
-- **Transitions mix linear numbers,** unlike all else: half way from black to white shows a light grey, 188 of 255. Whether they
-  mix encoded ones waits for the owner ([open decisions](../debt.md#decisions-left-open)).
-  ([ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
+- **Transitions mix encoded colours too** (owner), multiplied by their opacity: half way from black to white shows the grey 128
+  of 255, the one that white of half an opacity gives over black, and that CSS gives. Refused: linear numbers, which showed 188,
+  the one exception to the blending above. Checked by `crates/uwui/tests/motion.rs`.
 - **The colour well's fields of red, green and blue are linear:** 0.5 typed for a light is kept as 0.5. Its hue, its
   saturation, its value and its hexadecimal code are those of the encoded colour, as in every picker.
   ([ADR-0152](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0152-the-dev-overlay-on-the-engines-interface.md),

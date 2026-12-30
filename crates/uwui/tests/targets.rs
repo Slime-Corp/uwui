@@ -11,6 +11,7 @@ mod declared;
 use std::time::Duration;
 
 use uwui::action::{Action, ActionKind, Intent, Origin};
+use uwui::color::Color;
 use uwui::display::DisplayList;
 use uwui::host::{
     Answer, Event, Input, InputMethod, TargetId, TargetSize, TextInput, TextQuery, TextUnit,
@@ -797,9 +798,9 @@ fn frame_at(ui: &mut Ui, target: TargetId, at: u64) -> (DisplayList, FrameStats)
     ui.frame(target)
 }
 
-/// The red of `id`'s fill, as it shows: 0 black, 1 white.
+/// The encoded red of `id`'s fill, as it shows: 0 black, 1 white to the last bit.
 fn red(ui: &Ui, id: ElementId) -> f32 {
-    ui.style(id).expect("styled").paint.background.to_linear()[0]
+    ui.style(id).expect("styled").paint.background.to_srgb()[0]
 }
 
 /// Styles `ui` with [`BUTTONS`], each target's style shown at once, without a transition.
@@ -1036,7 +1037,7 @@ fn a_root_moved_to_another_target_ends_its_transitions() {
     assert!((red(&ui, buttons[1]) - 0.5).abs() < 1e-4);
     // Placed on `b`'s time, which `a`'s frames do not read, the motion ends where it went.
     ui.set_root(roots[1], settings(A));
-    assert_eq!(red(&ui, buttons[1]), 1.0);
+    assert_eq!(red(&ui, buttons[1]), Color::WHITE.to_srgb()[0]);
 }
 
 #[test]
@@ -1365,7 +1366,11 @@ fn less_motion_asked_during_a_transition_asks_for_its_targets_frame() {
         "half way, as drawn"
     );
     ui.set_preferences(Preferences::default().reduced_motion(true));
-    assert_eq!(red(&ui, buttons[1]), 1.0, "ended at once");
+    assert_eq!(
+        red(&ui, buttons[1]),
+        Color::WHITE.to_srgb()[0],
+        "ended at once"
+    );
     assert!(ui.needs_frame(B), "its end waits for `b`'s frame");
 }
 

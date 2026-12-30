@@ -88,12 +88,13 @@ fn a_color_moves_over_the_time_given_and_less_motion_drops_it() {
     let (list, stats) = ui.frame(TargetId::MAIN);
     assert_eq!(fill(&list, 100.0), Color::linear(0.0, 0.0, 0.0));
     assert!(stats.animating);
-    // Halfway, then at the end, linear in the colors' light.
+    // Halfway, the grey halfway between the encoded numbers, as an opacity of a half over black
+    // shows; then at the end.
     at += Duration::from_millis(100);
     ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(at));
     let (list, _) = ui.frame(TargetId::MAIN);
     assert!(
-        (fill(&list, 100.0).to_linear()[0] - 0.5).abs() < 1e-3,
+        (fill(&list, 100.0).to_srgb()[0] - 0.5).abs() < 1e-3,
         "{:?}",
         fill(&list, 100.0)
     );
@@ -339,7 +340,7 @@ fn a_transition_moves_every_color_that_a_style_holds() {
         ("mark", style.control.mark),
     ] {
         assert!(
-            (color.to_linear()[0] - 0.5).abs() < 1e-3,
+            (color.to_srgb()[0] - 0.5).abs() < 1e-3,
             "the {name} is halfway, not {color:?}"
         );
     }
@@ -383,7 +384,7 @@ fn elements_that_move_alike_share_the_style_that_they_show() {
     ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(at));
     ui.frame(TargetId::MAIN);
     let (shown_a, shown_b) = (ui.style(a).expect("a"), ui.style(b).expect("b"));
-    assert!((shown_a.paint.background.to_linear()[0] - 0.5).abs() < 1e-3);
+    assert!((shown_a.paint.background.to_srgb()[0] - 0.5).abs() < 1e-3);
     assert!(
         std::ptr::eq(shown_a, shown_b),
         "both show one style, made once"
@@ -416,9 +417,9 @@ fn an_element_styled_again_during_its_transition_leaves_the_others() {
     );
 }
 
-/// The red channel of `id`'s background, as it shows.
+/// The red channel of `id`'s background, encoded, as it shows.
 fn red(ui: &Ui, id: ElementId) -> f32 {
-    ui.style(id).expect("styled").paint.background.to_linear()[0]
+    ui.style(id).expect("styled").paint.background.to_srgb()[0]
 }
 
 /// Two buttons, `a` and `b`, in a column, each 100 by 30, of the classes `classes`, none where
@@ -473,7 +474,7 @@ fn elements_from_the_same_colors_at_the_same_time_towards_two_styles_share_nothi
     ui.frame(TargetId::MAIN);
     let a = ui.find(root, &[uwui::tree::Key::from("a")]).expect("a");
     let b = ui.find(root, &[uwui::tree::Key::from("b")]).expect("b");
-    let grey = Color::srgb8(128, 128, 128).to_linear()[0];
+    let grey = Color::srgb8(128, 128, 128).to_srgb()[0];
     assert!((red(&ui, a) - 0.5).abs() < 1e-3, "a is {}", red(&ui, a));
     assert!(
         (red(&ui, b) - grey / 2.0).abs() < 1e-3,
@@ -509,7 +510,7 @@ fn elements_towards_one_style_at_the_same_time_from_two_colors_share_nothing() {
     at += Duration::from_millis(100);
     ui.set_frame_shown(TargetId::MAIN, FrameShown::simulated(at));
     ui.frame(TargetId::MAIN);
-    let grey = Color::srgb8(128, 128, 128).to_linear()[0];
+    let grey = Color::srgb8(128, 128, 128).to_srgb()[0];
     assert!(
         (red(&ui, a) - grey / 2.0).abs() < 1e-3,
         "a is {}",
