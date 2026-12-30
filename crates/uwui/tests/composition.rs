@@ -113,8 +113,7 @@ impl Fields {
     fn boxes(&mut self) -> Vec<Rect> {
         let (list, _) = self.ui.frame(MAIN);
         list.items()
-            .iter()
-            .filter_map(|item| match &item.primitive {
+            .filter_map(|item| match item.primitive {
                 Primitive::Box(shape) => Some(shape.rect),
                 _ => None,
             })

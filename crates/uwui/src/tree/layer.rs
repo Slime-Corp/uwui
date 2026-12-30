@@ -4,7 +4,7 @@
 //! give the focus back to what held it as they close.
 
 use super::size::RootBox;
-use super::{Element, ElementId, Key, Kind, RootSettings, Ui};
+use super::{Element, ElementId, Key, Kind, RootSettings, Ui, Visits};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::host::TargetId;
@@ -376,8 +376,8 @@ impl Ui {
     }
 
     /// Lays out again `t`'s layers whose anchor moved since they were placed: what moved it, a
-    /// layout or a scroll, ran this frame. Gives them.
-    pub(crate) fn follow_anchors(&mut self, t: TargetId) -> Vec<ElementId> {
+    /// layout or a scroll, ran this frame. Gives them, and adds what it visits to `visits`.
+    pub(crate) fn follow_anchors(&mut self, t: TargetId, visits: &mut Visits) -> Vec<ElementId> {
         let mut moved = Vec::new();
         for root in self.layers() {
             let Some(held) = self
@@ -393,7 +393,7 @@ impl Ui {
             };
             if rect != anchored {
                 self.mark_layout(root);
-                crate::layout::lay_out(self, root);
+                crate::layout::lay_out(self, root, visits);
                 moved.push(root);
             }
         }

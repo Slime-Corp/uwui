@@ -225,7 +225,7 @@ fn drawn(
     for item in list.items() {
         let what = format!("{:?}", item.primitive);
         let what: String = what.chars().take(120).collect();
-        match &item.primitive {
+        match item.primitive {
             Primitive::Box(primitive) => {
                 colors.push((primitive.fill, what.clone()));
                 if primitive.border_width > 0.0 {

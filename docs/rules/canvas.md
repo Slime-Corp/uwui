@@ -2,8 +2,6 @@
 
 Concerns: `crates/uwui-render`, `crates/uwui/src/display.rs`, `crates/uwui/src/paint.rs`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
-
 What draws an interface once its [tree](tree.md) is laid out. The *display list*, which the crate `uwui` gives, says what a
 frame shows: boxes, their shadows, texts and parts of images, each cut to a rectangle, its *clip*. The crate `uwui-render` turns
 it into a *canvas*, whose *items* the GPU draws over a *target*, a window's image or a texture; each letter of a text is an
@@ -11,6 +9,8 @@ it into a *canvas*, whose *items* the GPU draws over a *target*, a window's imag
 
 ## The display list
 
+- **How it keeps its items is no promise.** Whoever draws it asks how many it holds, and reads them in their order, one after the
+  other: a frame may later keep the list and correct a part of it without breaking a program. Refused: one slice of them all.
 - **It is data alone:** it knows no GPU, borrows nothing and may be sent to another thread, so that a frame built on one is
   drawn on another. ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md),
   [ADR-0139](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0139-text-drawn-and-the-display-list.md))

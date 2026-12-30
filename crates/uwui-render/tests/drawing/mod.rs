@@ -26,7 +26,7 @@ mod shared;
 use std::sync::Arc;
 
 use uwui::Rect;
-use uwui::color::Color;
+use uwui::color::{Color, ColorDescription, Luminances, Mastering, Primaries, Transfer};
 use uwui::display::{
     BoxPrimitive, DisplayList, GradientPrimitive, ImageKey, ImageKind, ImagePrimitive, Primitive,
     ShadowPrimitive, TextPrimitive,
@@ -103,8 +103,8 @@ impl Setup {
     }
 }
 
-/// The red of white glyphs laid over black, as the GPU lays them over a target of floats, each
-/// glyph's image rasterized by the CPU and placed where the layout puts it, from `origin`.
+/// The red of white glyphs laid over black, encoded as sRGB, as the GPU lays them over a target of
+/// floats, each glyph's image rasterized by the CPU and placed where the layout puts it, from `origin`.
 pub fn reference(fonts: &Fonts, layout: &TextLayout, origin: [i32; 2]) -> Vec<f32> {
     let mut red = vec![0.0f32; (WIDTH * HEIGHT) as usize];
     let mut rasterizer = GlyphRasterizer::new();
@@ -131,10 +131,7 @@ pub fn reference(fonts: &Fonts, layout: &TextLayout, origin: [i32; 2]) -> Vec<f3
                         }
                         GlyphPixels::Color(pixels) => {
                             let alpha = f32::from(pixels[at * 4 + 3]) / 255.0;
-                            (
-                                Color::srgb8(pixels[at * 4], 0, 0).to_linear()[0] * alpha,
-                                alpha,
-                            )
+                            (f32::from(pixels[at * 4]) / 255.0 * alpha, alpha)
                         }
                         _ => unreachable!("a case that this test does not know"),
                     };
@@ -299,6 +296,44 @@ async fn an_image_is_drawn_as_the_program_gives_it_and_one_it_does_not_give_is_l
     assert_eq!(pixel(48, 16), [0.0; 3]);
     assert_eq!(pixel(80, 16), [1.0, 0.0, 0.0]);
     assert_eq!(pixel(112, 16), [0.0; 3]);
+}
+
+async fn an_image_whose_colors_are_not_srgb_s_is_drawn_as_if_they_were_and_counted() {
+    let fonts = fonts();
+    let mut setup = setup(uwui_render::GLYPH_ATLAS_BUDGET).await;
+    let format = TextureFormat::Rgba8UnormSrgb;
+    let red = view(&setup.gpu.texture("red", 1, 1, format, &[255, 0, 0, 255]));
+    let linear = ColorDescription::new(Primaries::SRGB, Transfer::Linear);
+    let wide = ColorDescription::new(Primaries::DISPLAY_P3, Transfer::Srgb);
+    let screen = Mastering::new(Primaries::SRGB, 0.1, 100.0).expect("a display");
+    let mastered = ColorDescription::SRGB.with_mastering(screen);
+    // Its 1.0 is brighter than its white.
+    let light = Luminances::new(0.0, 1000.0, 203.0).expect("luminances");
+    let bright = linear.clone().with_luminances(light);
+    let quad = |x: f32, kind: ImageKind, description: &ColorDescription| {
+        let mut image = ImagePrimitive::new(Rect::new(x, 0.0, 32.0, 32.0), ImageKey(7));
+        image.kind = kind;
+        image.description = description.clone();
+        image
+    };
+    let mut list = DisplayList::new();
+    list.push(quad(0.0, ImageKind::Color, &ColorDescription::SRGB), None);
+    list.push(quad(32.0, ImageKind::Color, &linear), None);
+    list.push(quad(64.0, ImageKind::Color, &wide), None);
+    list.push(quad(128.0, ImageKind::Color, &mastered), None);
+    list.push(quad(160.0, ImageKind::Color, &bright), None);
+    // How much a shape covers is no color.
+    list.push(quad(96.0, ImageKind::Coverage, &wide), None);
+    let target = setup.target();
+    let stats = setup
+        .draw_into(&fonts, &list, |_| Some(&red), &target)
+        .expect("drawn");
+    assert_eq!((stats.images_taken_for_srgb, stats.missing_images), (2, 0));
+    let image = answer!(setup.gpu.read_floats(&target));
+    for x in [16, 48, 80, 144, 176] {
+        let at = ((16 * WIDTH + x) * 4) as usize;
+        assert_eq!(image.pixels[at..at + 3], [1.0, 0.0, 0.0], "{x}");
+    }
 }
 
 /// An atlas whose budget holds no page has room for no glyph: the text is left out, and what else the
@@ -576,6 +611,7 @@ async fn a_tree_of_elements_is_drawn_where_its_layout_places_it_and_mirrored_fro
         for (&id, color) in ids.iter().zip(colors) {
             let rect = ui.rect(id).expect("laid out");
             let inside = pixel(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
+            // 0 and 1 are encoded as themselves.
             assert_eq!(inside, color.to_linear()[..3], "{direction:?} {rect:?}");
             assert_eq!(pixel(rect.x + 1.0, rect.y + rect.height + 1.0), [0.0; 3]);
         }
@@ -719,6 +755,7 @@ async fn every_writing_system_and_images_show_as_in_the_references() {
             rasterized: 358,
             left_out_glyphs: 0,
             missing_images: 1,
+            images_taken_for_srgb: 0,
             atlas_bytes: 5 << 20,
         };
         assert_eq!(stats, expected, "{}", reference.name);
@@ -732,6 +769,7 @@ tests! {
     a_glyph_drawn_again_is_read_from_the_atlas_not_rasterized_again,
     past_its_budget_the_atlas_lets_go_of_the_glyphs_that_no_draw_asked_for_the_longest,
     an_image_is_drawn_as_the_program_gives_it_and_one_it_does_not_give_is_left_out,
+    an_image_whose_colors_are_not_srgb_s_is_drawn_as_if_they_were_and_counted,
     an_atlas_whose_budget_holds_no_page_leaves_every_glyph_out,
     a_canvas_is_drawn_with_the_renderer_of_lists,
     a_text_cut_by_its_clip_is_drawn_inside_it_alone,

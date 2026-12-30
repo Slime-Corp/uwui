@@ -1,18 +1,17 @@
-// The canvas (docs/adr/0137-the-canvas.md): boxes with rounded corners and borders, their shadows,
+// The canvas: boxes with rounded corners and borders, their shadows,
 // gradients and images, drawn in two dimensions over a target, each a quad of two triangles built from the
 // vertex's index alone, in the order given, every item clipped to its rectangle. Colors come
-// multiplied by their alpha, and are laid over the target so: into a target of an sRGB format,
-// which the canvas draws into without its encoding, or of 8 bits a channel without one, encoded
-// first, so that they mix as sRGB values, as design tools and browsers mix them; into one of
-// floats, as they are, linear. `canvas.rs` mixes the
-// items' colors so; an image's texels are encoded here.
+// encoded as sRGB, then multiplied by their alpha, and are laid over the target so, whatever its
+// format: they mix as sRGB values, as design tools and browsers mix them. A target of an sRGB format
+// is drawn into without its encoding. `canvas.rs` encodes the items' colors; an image's texels are
+// encoded here.
 
 struct Frame {
     // The target's size, in pixels.
     size: vec2<f32>,
-    // 1 if colors are encoded before they mix: the target is sRGB, drawn into without its
-    // encoding, or of 8 bits a channel without one.
-    encode: f32,
+    // 1 if the target holds numbers from 0 to 1 alone, 8 bits a channel, which each color is then
+    // kept within before it is multiplied by its alpha; 0 if it holds others, floats.
+    bounded: f32,
     // Where the transforms start in the store, in words: past the items.
     transforms: u32,
     // The window that the items flagged MASKED lie within: its edges, left, top, right, bottom,
@@ -31,7 +30,7 @@ struct Frame {
 // Each stage reads the fields that the item's kind needs, and no other.
 //
 // An item's fields: a shadow keeps in some of them the values of its approximation, which the
-// fragment shader reads; a gradient keeps its corners' colors, mixed as the target mixes colors,
+// fragment shader reads; a gradient keeps its corners' colors, encoded and multiplied by their alpha,
 // in COLOR, BORDER, UV and WIDTHS: top left, top right, bottom right, bottom left.
 //
 // The quad drawn, the pixels that the item may touch: left, top, right, bottom, in pixels of the
@@ -42,8 +41,7 @@ const SHAPE: u32 = 1u;
 // The radii of a box's corners: top left, top right, bottom right, bottom left; for a shadow, the
 // approximation's radius at each corner.
 const RADII: u32 = 2u;
-// The box's fill, or the shadow's or an image's color, multiplied by its alpha, mixed as the target
-// mixes colors.
+// The box's fill, or the shadow's or an image's color, encoded, then multiplied by its alpha.
 const COLOR: u32 = 3u;
 // The border's color, the same way; for a shadow, the approximation's exponent at each corner.
 const BORDER: u32 = 4u;
@@ -158,10 +156,12 @@ fn erf(x: f32) -> f32 {
     return z * inverseSqrt(1.0 + z * z);
 }
 
-// The sRGB encoding of linear values from 0 to 1, as `tone_mapping.wgsl` computes it.
+// The sRGB encoding of linear values, its curve going on above 1 and mirrored below 0, as
+// `uwui_types::color` encodes them.
 fn linear_to_srgb(linear: vec3<f32>) -> vec3<f32> {
-    let curve = 1.055 * pow(linear, vec3<f32>(1.0 / 2.4)) - 0.055;
-    return select(curve, linear * 12.92, linear <= vec3<f32>(0.0031308));
+    let size = abs(linear);
+    let curve = 1.055 * pow(size, vec3<f32>(1.0 / 2.4)) - 0.055;
+    return sign(linear) * select(curve, size * 12.92, size <= vec3<f32>(0.0031308));
 }
 
 @fragment
@@ -241,15 +241,24 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         case COVERAGE: {
             // Level 0, the image's own pixels, as an interface draws them.
             let texel = textureSampleLevel(image, image_sampler, in.uv, 0.0);
-            color = field(index, COLOR) * texel.r;
+            color = field(index, COLOR) * max(min(texel.r, 1.0), 0.0);
         }
         default: {
             let texel = textureSampleLevel(image, image_sampler, in.uv, 0.0);
-            var rgb = texel.rgb;
-            if frame.encode > 0.0 {
-                rgb = linear_to_srgb(min(rgb, vec3<f32>(1.0)));
+            // Kept to what the target holds: numbers from 0 to 1, or what floats of 16 bits hold
+            // once encoded, as `encoding.rs` says. An infinite texel may be no number once
+            // filtered: `min` first shows it as the brightest.
+            let bounded = frame.bounded > 0.0;
+            let least = select(-3.0e11, 0.0, bounded);
+            let most = select(3.0e11, 1.0, bounded);
+            let linear = max(min(texel.rgb, vec3<f32>(most)), vec3<f32>(least));
+            var rgb = linear_to_srgb(linear);
+            if !bounded {
+                // SDR white is 1 to the bit there, as `canvas.rs` encodes it.
+                rgb = select(rgb, vec3<f32>(1.0), linear == vec3<f32>(1.0));
             }
-            color = vec4<f32>(rgb * texel.a, texel.a) * field(index, COLOR).a;
+            let alpha = max(min(texel.a, 1.0), 0.0);
+            color = vec4<f32>(rgb * alpha, alpha) * field(index, COLOR).a;
         }
     }
     return color * clipped;

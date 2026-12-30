@@ -340,7 +340,7 @@ impl CanvasRenderer {
     /// ([`ImageKind::Coverage`]); of colors, drawn as they are ([`ImageKind::Color`]), not multiplied
     /// by their alpha, decoded first if the view is sRGB. Texels are filtered before they are
     /// multiplied by their alpha: a transparent texel beside an opaque one should hold its color, or
-    /// the edge between them darkens. [`TargetFormat`] says how colors mix in each format.
+    /// the edge between them darkens. Colors mix encoded as sRGB, whatever the target's format.
     ///
     /// Returns what it drew, and the GPU time of an earlier canvas, the latest of the frames finished.
     ///
@@ -434,12 +434,12 @@ impl CanvasRenderer {
         if stats.passes == 0 {
             return Ok(stats);
         }
-        let encode = self.format.encodes();
+        let bounded = self.format.bounded();
         let format = formats(self.format).0;
         if drawn.replaces() && self.replacing.is_none() {
             self.replacing = Some(pipeline(&self.device, &self.signature, format, true)?);
         }
-        let store = drawn.store(encode);
+        let store = drawn.store(bounded);
         let needs = Needs::new(store.len(), uploads, images.len());
         let slot = self.slots.free(
             needs.written,
@@ -447,7 +447,7 @@ impl CanvasRenderer {
             || Held::new(&self.device, &needs),
         )?;
         // Nothing fails from here on: what is recorded is recorded whole.
-        let values = drawn.frame(size, encode);
+        let values = drawn.frame(size, bounded);
         // SAFETY: the slot was found for this store, these uploads and these images, which are live by
         // the caller's word.
         unsafe {
@@ -474,7 +474,7 @@ impl CanvasRenderer {
         let pass = Pass {
             target: place,
             size,
-            clear: drawn.clear(encode),
+            clear: drawn.clear(bounded),
         };
         let pipelines = Pipelines {
             over: &self.over,

@@ -11,26 +11,54 @@ ui.kdl.read	bytes taken reading the most nodes document	150994752
 ui.kdl.read	bytes that the large document holds	24117248
 ui.kdl.read	bytes that the look document holds	188416
 ui.kdl.read	bytes that the most nodes document holds	50331648
-ui.tree.editor	allocations of a frame after one value of the inspector changed	31994
+ui.tree.editor	allocations of a frame after one value of the inspector changed	31989
 ui.tree.editor	allocations of a frame standing still	23
-ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2490892
+ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2454692
 ui.tree.editor	bytes allocated by a frame standing still	248328
 ui.tree.editor	elements	12487
-ui.tree.editor	elements visited by a frame standing still	24974
+ui.tree.editor	elements visited by drawing, a frame after one value of the inspector changed	12487
+ui.tree.editor	elements visited by drawing, a frame after the pointer moved	12487
+ui.tree.editor	elements visited by drawing, a frame standing still	12487
+ui.tree.editor	elements visited by gathering, a frame after one value of the inspector changed	12487
+ui.tree.editor	elements visited by gathering, a frame after the pointer moved	12487
+ui.tree.editor	elements visited by gathering, a frame standing still	12487
+ui.tree.editor	elements visited by layout, a frame after one value of the inspector changed	38423
+ui.tree.editor	elements visited by layout, a frame after the pointer moved	0
+ui.tree.editor	elements visited by layout, a frame standing still	0
+ui.tree.editor	elements visited by places, a frame after one value of the inspector changed	12487
+ui.tree.editor	elements visited by places, a frame after the pointer moved	0
+ui.tree.editor	elements visited by places, a frame standing still	0
+ui.tree.editor	elements visited by the search of what takes the focus, a frame after one value of the inspector changed	0
+ui.tree.editor	elements visited by the search of what takes the focus, a frame after the pointer moved	0
+ui.tree.editor	elements visited by the search of what takes the focus, a frame standing still	0
+ui.tree.editor	elements visited by the search under the pointer, a frame after one value of the inspector changed	0
+ui.tree.editor	elements visited by the search under the pointer, a frame after the pointer moved	15910
+ui.tree.editor	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.editor	items of a frame standing still	412
 ui.tree.editor	items of the first frame	412
 ui.tree.list.100k	allocations of a frame standing still	15
 ui.tree.list.100k	bytes allocated by a frame standing still	38456
 ui.tree.list.100k	elements	164
-ui.tree.list.100k	elements visited by a frame standing still	328
+ui.tree.list.100k	elements visited by drawing, a frame scrolled by 7 pixels	167
+ui.tree.list.100k	elements visited by drawing, a frame standing still	164
+ui.tree.list.100k	elements visited by gathering, a frame scrolled by 7 pixels	167
+ui.tree.list.100k	elements visited by gathering, a frame standing still	164
+ui.tree.list.100k	elements visited by layout, a frame scrolled by 7 pixels	557
+ui.tree.list.100k	elements visited by layout, a frame standing still	0
+ui.tree.list.100k	elements visited by places, a frame scrolled by 7 pixels	332
+ui.tree.list.100k	elements visited by places, a frame standing still	0
+ui.tree.list.100k	elements visited by the search of what takes the focus, a frame scrolled by 7 pixels	0
+ui.tree.list.100k	elements visited by the search of what takes the focus, a frame standing still	0
+ui.tree.list.100k	elements visited by the search under the pointer, a frame scrolled by 7 pixels	0
+ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
 ui.tree.look	allocations of a frame of the transition	90137
-ui.tree.look	allocations of the first frame at twice the size of text	678142
-ui.tree.look	allocations of the frame after the size of text changed	678054
+ui.tree.look	allocations of the first frame at twice the size of text	678137
+ui.tree.look	allocations of the frame after the size of text changed	678049
 ui.tree.look	allocations of the frame of the change	102680
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	103657
 ui.tree.look	bytes allocated by a frame of the transition	17892621
-ui.tree.look	bytes allocated by the frame after the size of text changed	66119151
+ui.tree.look	bytes allocated by the frame after the size of text changed	66082951
 ui.tree.look	bytes allocated by the frame of the change	20311139
 ui.tree.look	elements drawn by a frame of the transition	12487
 ui.tree.look	elements styled by the first frame at twice the size of text	12487

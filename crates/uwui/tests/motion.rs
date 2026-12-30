@@ -51,8 +51,7 @@ fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
 /// The fill of the first box of `list` as wide as `width` pixels.
 fn fill(list: &DisplayList, width: f32) -> Color {
     list.items()
-        .iter()
-        .find_map(|item| match &item.primitive {
+        .find_map(|item| match item.primitive {
             Primitive::Box(primitive) if primitive.rect.width == width => Some(primitive.fill),
             _ => None,
         })
@@ -265,8 +264,7 @@ fn boxes_lie_on_whole_pixels_at_any_scale() {
     let (list, _) = ui.frame(TargetId::MAIN);
     let boxes: Vec<_> = list
         .items()
-        .iter()
-        .filter_map(|item| match &item.primitive {
+        .filter_map(|item| match item.primitive {
             Primitive::Box(primitive) => Some(*primitive),
             _ => None,
         })

@@ -111,13 +111,11 @@ impl TextureFormat {
         }
     }
 
-    /// What a target of it is made to be cleared with: the color of the tests' windows, as the canvas
-    /// mixes it. The debug layer warns of a window of another color, which is cleared more slowly.
+    /// What a target of it is made to be cleared with: the color of the tests' windows, encoded as
+    /// the canvas writes it. The debug layer warns of a window of another color, which is cleared
+    /// more slowly.
     fn cleared_with(self) -> D3D12_CLEAR_VALUE {
-        let color = match self {
-            Self::Rgba16Float => GREY.to_linear(),
-            _ => GREY.to_srgb(),
-        };
+        let color = GREY.to_srgb();
         D3D12_CLEAR_VALUE {
             Format: self.drawn(),
             Anonymous: D3D12_CLEAR_VALUE_0 { Color: color },

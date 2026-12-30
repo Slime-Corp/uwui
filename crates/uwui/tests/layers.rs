@@ -259,22 +259,32 @@ fn a_layer_follows_its_anchor_as_it_moves() {
     );
     // An element built before the button pushes it down by 50: the layer comes along in the same
     // frame.
-    ui.build(root, 2, |children| {
-        children.add(
-            "space",
-            Element::container().style(|s| sized(s, 100.0, 50.0)),
-            |_| {},
-        );
-        children.add(
-            "open",
-            Element::button("").style(|s| sized(s, 100.0, 30.0)),
-            |_| {},
-        );
-    });
-    ui.frame(TargetId::MAIN);
+    let build = |ui: &mut Ui, version: u64, space: f32| {
+        ui.build(root, version, |children| {
+            children.add(
+                "space",
+                Element::container().style(|s| sized(s, 100.0, space)),
+                |_| {},
+            );
+            children.add(
+                "open",
+                Element::button("").style(|s| sized(s, 100.0, 30.0)),
+                |_| {},
+            );
+        });
+        ui.frame(TargetId::MAIN).1.visits.layout
+    };
+    build(&mut ui, 2, 50.0);
     let button_rect = ui.rect(button).expect("laid out");
     let rect = ui.rect(layer).expect("placed");
     assert_eq!(rect.y, button_rect.y + button_rect.height + 4.0);
+    // The frame counts what the layer that comes along visits: the same change, once the layer is
+    // closed, visits less.
+    let followed = build(&mut ui, 3, 60.0);
+    ui.remove(layer);
+    ui.frame(TargetId::MAIN);
+    let alone = build(&mut ui, 4, 70.0);
+    assert!(alone > 0 && alone < followed, "{alone} {followed}");
 }
 
 #[test]

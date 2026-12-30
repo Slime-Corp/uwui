@@ -483,6 +483,25 @@ fn a_draggable_element_drops_on_a_target_and_agents_drop_it_too() {
 }
 
 #[test]
+fn a_frame_counts_the_search_of_what_takes_the_focus_in_a_modal_root() {
+    let (mut ui, _) = row();
+    let modal = ui.add_root("main", settings(true), placed([100.0, 100.0]));
+    // Nothing in it takes the focus: each frame looks for it again.
+    ui.build(modal, 0, |children| {
+        children.add("wait", Element::container(), |_| {});
+    });
+    for _ in 0..2 {
+        assert_eq!(ui.frame(TargetId::MAIN).1.visits.focus, 2);
+    }
+    ui.build(modal, 1, |children| {
+        children.add("ok", button(), |_| {});
+    });
+    assert_eq!(ui.frame(TargetId::MAIN).1.visits.focus, 2);
+    // A button of it has the focus.
+    assert_eq!(ui.frame(TargetId::MAIN).1.visits.focus, 0);
+}
+
+#[test]
 fn a_modal_root_takes_the_pointer_and_the_focus_and_gives_the_focus_back_when_it_closes() {
     let (mut ui, buttons) = row();
     ui.set_focus(Some(buttons[1]));
