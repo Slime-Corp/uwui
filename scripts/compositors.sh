@@ -318,6 +318,14 @@ run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest 
     2>"$report/application-clipboard.log" | tee "$work/application-clipboard.txt" ||
     { cat "$report/application-clipboard.log"; exit 1; }
 observe "Clipboard" "$(sed -n 's/^clipboard: //p' "$work/application-clipboard.txt")"
+# The desktop's preferences, on a bus and from a portal of the test's own: each change on the
+# example's screen, the bar's buttons where the desktop places them, the last ones kept.
+run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+    the_desktops_preferences_reach_the_window_and_the_next_start \
+    2>"$report/application-preferences.log" | tee "$work/application-preferences.txt" ||
+    { cat "$report/application-preferences.log"; exit 1; }
+observe "Preferences" \
+    "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}preferences: //p' "$work/application-preferences.txt")"
 if [ "$name" != x11 ]; then
     # uwui's frame, its shadow forced on lavapipe: its margins, geometry, input and
     # opaque regions and its image's alpha, read in its protocol.

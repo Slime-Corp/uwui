@@ -27,10 +27,10 @@ ADRs that the page cites rule, not the page;** a milestone that touches one chec
 - Drafts, which their author did not finish:
   [agent-protocol](agent-protocol.md),
   [agent-rights](agent-rights.md), [clipboard](clipboard.md),
-  [desktop](desktop.md), [fields](fields.md), [frame-bar](frame-bar.md),
+  [desktop](desktop.md), [fields](fields.md),
   [frames](frames.md), [host-api](host-api.md), [input-methods](input-methods.md), [input](input.md),
   [linux](linux.md), [macos](macos.md), [measures](measures.md), [motion](motion.md),
-  [offer](offer.md), [parts](parts.md), [platforms](platforms.md), [preferences](preferences.md),
+  [offer](offer.md), [parts](parts.md), [platforms](platforms.md),
   [reload](reload.md), [resume](resume.md), [scope](scope.md), [screens](screens.md), [stages](stages.md),
   [start](start.md), [targets](targets.md), [text](text.md),
   [themes](themes.md), [windows-bar](windows-bar.md), [windows-input](windows-input.md),

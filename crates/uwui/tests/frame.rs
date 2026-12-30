@@ -34,7 +34,7 @@ use uwui::tree::{
     Along, Element, ElementAction, ElementId, Layer, LayoutDirection, Notification,
     NotificationKind, Place, RootSettings, Side, Ui,
 };
-use uwui::window::{Edge, Margins, PointKind, Tiled, WindowButton};
+use uwui::window::{Edge, Margins, PointKind, Tiled, WindowButton, WindowButtons};
 
 const MAIN: TargetId = TargetId::MAIN;
 /// The window's size, in logical pixels, at scale 1.
@@ -213,6 +213,30 @@ fn the_buttons_follow_what_the_platform_allows() {
     assert!(ui.element_by_path("window-frame/bar/minimize").is_none());
     assert!(ui.element_by_path("window-frame/bar/maximize").is_none());
     assert!(ui.element_by_path("window-frame/bar/close").is_some());
+}
+
+/// A desktop's own order: the close button alone at the start, minimize at the end, and none to maximize. Given again
+/// otherwise, the bar follows.
+#[test]
+fn the_buttons_lie_where_the_host_places_them() {
+    let mut frame = solid("t");
+    frame.buttons = WindowButtons::new([WindowButton::Close], [WindowButton::Minimize]);
+    let (mut ui, _) = framed(frame.clone());
+    let close = middle(&ui, "window-frame/bar/close");
+    let minimize = middle(&ui, "window-frame/bar/minimize");
+    assert!(close[0] < 50.0, "{close:?}");
+    assert!(minimize[0] > WIDTH - 50.0, "{minimize:?}");
+    assert!(ui.element_by_path("window-frame/bar/maximize").is_none());
+    assert_eq!(
+        ui.point_kind(MAIN, close[0], close[1]),
+        PointKind::Button(WindowButton::Close)
+    );
+    frame.buttons = WindowButtons::default();
+    ui.set_window_frame(MAIN, Some(frame));
+    ui.frame(MAIN);
+    let close = middle(&ui, "window-frame/bar/close");
+    assert!(close[0] > WIDTH - 50.0, "{close:?}");
+    assert!(ui.element_by_path("window-frame/bar/maximize").is_some());
 }
 
 /// They draw a glyph of the icons' font, in no font of their text.

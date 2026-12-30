@@ -37,9 +37,9 @@
 //! Places in a field's text are counted in the unit that the host names ([`TextUnit`]): uwui holds
 //! text in UTF-8 and converts.
 //!
-//! The system's preferences that the interface reads, the size of text and less motion, come
-//! through [`Ui::set_preferences`](crate::tree::Ui::set_preferences), a host's and a program's
-//! door alike ([`crate::preferences`]). The system's resume after a suspend comes through
+//! The preferences that the interface reads, what the person chose in the program completed by what
+//! the system says ([`crate::preferences::Preferences::or`]), come through
+//! [`Ui::set_preferences`](crate::tree::Ui::set_preferences), the host's door. The system's resume after a suspend comes through
 //! [`Ui::resumed`](crate::tree::Ui::resumed), which only a host calls, and reaches the program as
 //! an action
 //! (`docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md`).
@@ -60,7 +60,7 @@ use crate::Rect;
 use crate::color::Color;
 use crate::theme::{Fallback, Length, Token, Tokens};
 use crate::time::EventTime;
-use crate::window::{Edge, Margins, Tiled};
+use crate::window::{Edge, Margins, Tiled, WindowButtons};
 
 /// A target of roots, named by the host: a window, a region of its image, a texture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -564,6 +564,9 @@ pub struct WindowFrame {
     /// Whether the platform maximizes the window; else the bar shows no button to, and a double
     /// click on it does nothing.
     pub maximize: bool,
+    /// The bar's buttons and their places, of which the bar shows those that the platform allows: the desktop's own order
+    /// where the host reads one, uwui's otherwise.
+    pub buttons: WindowButtons,
     /// Whether the platform shows a menu of the window's at a point; else a secondary click on the
     /// bar does nothing.
     pub menu: bool,
@@ -594,6 +597,7 @@ impl WindowFrame {
             active: true,
             minimize: true,
             maximize: true,
+            buttons: WindowButtons::default(),
             menu: true,
             solid: false,
             platform_frame: false,

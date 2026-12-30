@@ -76,8 +76,8 @@ use crate::readers::Readers;
 use crate::wait::Waits;
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening, WindowHappened,
-    WindowId, running,
+    Activation, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening, Watched,
+    WindowHappened, WindowId, running,
 };
 
 use clipboard::Clipboard;
@@ -729,9 +729,13 @@ impl Platform {
     }
 
     /// Waits until the server sent something that tells the host something, the loop is woken,
-    /// `deadline` passes, or a read of the clipboard ends. The clipboard's text moves within the
-    /// wait, without ending it.
-    fn wait_for(&mut self, deadline: Option<Instant>) -> Result<(), Error> {
+    /// `deadline` passes, the host's socket `watched` is ready, or a read of the clipboard ends. The
+    /// clipboard's text moves within the wait, without ending it.
+    fn wait_for(
+        &mut self,
+        deadline: Option<Instant>,
+        watched: Option<Watched<'_>>,
+    ) -> Result<(), Error> {
         // Events that tell the host nothing, as another client's property of the root window,
         // leave the loop waiting, without a turn of the host: only a wake, the deadline, the
         // kernel's notice of a resume or a clock set, or an event that tells it something end the
@@ -742,9 +746,10 @@ impl Platform {
             }
             // At each step: the clipboard's own moves with its text.
             let deadline = deadline.into_iter().chain(self.clipboard.deadline()).min();
+            let server = self.connection.as_fd();
             let readable = self
                 .waits
-                .wait(self.connection.as_fd(), deadline, false, std::iter::empty())
+                .wait(server, deadline, false, watched, std::iter::empty())
                 .map_err(|cause| Error::new("the loop's wait", cause))?;
             if !readable || self.waits.interrupted() {
                 return Ok(());
@@ -1390,23 +1395,17 @@ impl running::Platform for Platform {
             let readers_asked = window.readers.asked();
             let (signal, presentations) = window.frames.take(now);
             let gathered = std::mem::take(&mut window.gathered);
-            if gathered.count() > 0
-                || signal.is_some()
-                || !presentations.is_empty()
-                || readers_asked
-            {
-                windows.push((
-                    window.id,
-                    WindowHappened {
-                        configured: gathered.configured,
-                        drawn: gathered.drawn,
-                        close_asked: gathered.close,
-                        signal,
-                        presentations,
-                        exposed: gathered.exposed,
-                        readers_asked,
-                    },
-                ));
+            let happened = WindowHappened {
+                configured: gathered.configured,
+                drawn: gathered.drawn,
+                close_asked: gathered.close,
+                signal,
+                presentations,
+                exposed: gathered.exposed,
+                readers_asked,
+            };
+            if happened.is_any() {
+                windows.push((window.id, happened));
             }
         }
         // Before the host gives the tree, which is read with it.
@@ -1419,6 +1418,7 @@ impl running::Platform for Platform {
             resumed,
             reopened: false,
             more: false,
+            watched: self.waits.watched(),
             clipboard: self.clipboard.take_answers(),
         })
     }
@@ -1426,18 +1426,14 @@ impl running::Platform for Platform {
     fn wait(
         &mut self,
         deadline: Option<Instant>,
-        _: &mut dyn running::Turn,
+        host: &mut dyn running::Turn,
     ) -> Result<running::Waited, Error> {
         let signals = self
             .windows
             .iter()
-            .filter_map(|window| window.frames.deadline())
-            .min();
-        let deadline = match (deadline, signals) {
-            (Some(deadline), Some(signal)) => Some(deadline.min(signal)),
-            (deadline, signal) => deadline.or(signal),
-        };
-        self.wait_for(deadline)?;
+            .filter_map(|window| window.frames.deadline());
+        let deadline = signals.chain(deadline).min();
+        self.wait_for(deadline, host.watched())?;
         Ok(running::Waited::Ready)
     }
 
@@ -1459,7 +1455,7 @@ impl running::Platform for Platform {
         self.clipboard.hand_over(&self.connection, &self.atoms);
         while let Some(until) = self.clipboard.end_waits(ending, clock::now()) {
             let waited = self
-                .wait_for(Some(until))
+                .wait_for(Some(until), None)
                 .and_then(|()| running::Platform::happened(self).map(drop));
             if let Err(error) = waited {
                 tracing::debug!(%error, "the program ends without handing its copy over");

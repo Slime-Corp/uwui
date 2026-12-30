@@ -11,7 +11,7 @@ another. From the bottom up:
 
 - **What everything shares, depending on nothing:** `uwui-types`, a colour, a person's input and preferences, the host's times
   and a window's frame; `uwui-kdl`, the reader of KDL, the notation of uwui's documents; `uwui-xml`, the reader of XML, which nothing
-  of uwui's programs uses yet and Yuna does; `uwui-dbus`, the client of D-Bus on Linux, and `uwui-x11`, X11's messages and its
+  of uwui's programs uses yet and Yuna does; `uwui-dbus`, the client of D-Bus on Linux; `uwui-x11`, X11's messages and its
   connection, which nothing uses yet either; `uwui-x11-generator`, a tool, writes those messages from the protocol's descriptions; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a
   program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
@@ -21,6 +21,8 @@ another. From the bottom up:
   browser's WebGPU, each a feature.
 - **Reading and driving:** `uwui-accesskit`, the interface's meaning given to the system's screen readers, which alone names AccessKit; `uwui-agent-channel`, the sockets and pipes by
   which an agent's tool attaches to a program; `uwui-mcp`, the tools of an MCP server.
+- **What the system says:** `uwui-system-preferences`, a person's preferences read from the system and followed, on `uwui-types` and
+  `uwui-dbus` alone, for any host.
 - **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
   the GPU; `uwui-desktop`, the host on it, for an application on uwui alone.
 
@@ -31,6 +33,7 @@ A part depends on those above it in that list, never on those below, and there i
 
 - No crate depends on SlimeEngine, nor on wgpu.
 - The core depends on neither the libraries of windows nor those of the GPU, its tests included.
+- `uwui-system-preferences` knows of uwui's crates `uwui-types` and `uwui-dbus` alone, so that SlimeEngine's host reads it too.
 - `uwui-windowing` knows neither `uwui` nor the GPU, and `uwui-desktop` alone is built on it.
 - `uwui-desktop` speaks to a system through its layer only, but for the GPU, each graphics interface within one module of `src/gpu/`.
 - A program holds no compiler of shaders where its shaders are kept compiled, no MCP server, and nothing that serves agents unless it asks
@@ -45,6 +48,8 @@ A part depends on those above it in that list, never on those below, and there i
   becomes an *action*, which the program reads from a queue at its next turn, and which changes its state.
 - **A style.** Style sheets and themes are read from KDL, checked, then resolved for each element: its kind's defaults, the rules that name
   it, its own style written in code, its states.
+- **A preference of the system's.** The settings portal's signal wakes the host's loop, which watches its socket; the host completes what the
+  person chose in the application with it, and gives both to the interface before the program's step.
 - **A screen reader.** After a frame, `uwui-accesskit` gives the system what changed of the interface's meaning; what a reader asks comes
   back as an input would.
 - **A test without a window.** `uwui_desktop::testing::open` starts the application on a platform that is simulated: the same session, the same

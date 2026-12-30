@@ -70,11 +70,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   give its name, never a number written in code
   (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`).
 - `preferences::Preferences` is what the user chose over every look, which a host gives with
-  `Ui::set_preferences` from the system's, and a program from its user's choice, which comes
-  first (`docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md`): the size of text, a curve (`preferences::TextSize`), scales every text's
+  `Ui::set_preferences`: the user's choice in the application first, then the system's: the size of text, a curve (`preferences::TextSize`), scales every text's
   size but icons', whoever wrote it, and a list's rows, whole in pixels of the screen; less motion
-  ends transitions at once. Density and more contrast are not preferences: they choose the look's
-  themes, which reach what code writes by the themes' names only, so that a length or a color that
+  ends transitions at once. It holds light or dark and contrast too, which only a program reads yet:
+  with density, they choose the look's themes, which reach what code writes by the themes' names only, so that a length or a color that
   code writes as a number stays the author's
   (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`).
 - A style's `transition` moves a change of it over time: every color that the style holds, as

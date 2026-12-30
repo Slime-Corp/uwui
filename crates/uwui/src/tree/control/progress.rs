@@ -49,10 +49,11 @@ impl Ui {
         // Scrolled out of sight, it moves nothing: the scroll that brings it back draws it again, as
         // its box moves.
         let in_sight = !node.clip.is_some_and(|clip| track_drawn.hidden_by(clip));
+        let still = self.preferences.reduced_motion == Some(true);
         let mut primitives = vec![track_drawn];
         let (from, length) = match share {
             Some(share) => (0.0, share.clamp(0.0, 1.0)),
-            None if self.preferences.reduced_motion || !in_sight || !self.shown(id) => (0.35, 0.3),
+            None if still || !in_sight || !self.shown(id) => (0.35, 0.3),
             None => {
                 let at = self.frame_time(self.target_of(id).unwrap_or(TargetId::MAIN));
                 let turn = (at.as_nanos() % PERIOD) as f32 / PERIOD as f32;

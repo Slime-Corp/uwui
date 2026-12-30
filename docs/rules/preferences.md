@@ -1,121 +1,86 @@
 # The user's layer: what a person chose over every look
 
-Concerns: `crates/uwui-types/src/preferences.rs`
-
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
+Concerns: `crates/uwui-types/src/preferences.rs`, `crates/uwui-system-preferences`, `crates/uwui-desktop/src/preferences.rs`
 
 What a person may set that changes any interface of uwui, whatever its look and its code: the size of text, motion, transparency,
 contrast, colours, density. What each one reaches, and who gives it. The type is `uwui::preferences::Preferences`.
 
 ## How they are given
 
-- **One value, `Preferences`,** holds the size of text, less motion and less transparency. It goes through one door,
-  `Ui::set_preferences`, for a host that gives the system's as for a program that gives its user's choice.
-  ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md),
-  [ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
-  [ADR-0328](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md))
-- **No host reads the system's yet:** the program sets them, and the last value given holds.
-  ([ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
-  [ADR-0328](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md))
+- **One value, `Preferences`,** holds light or dark, contrast, the size of text, less motion and less transparency, each said or not. It goes
+  through one door, `Ui::set_preferences`: a setter for each would grow the API with each, and be called several times at one change.
+- **What the person sets in the application comes before the system's,** each setting on its own: one that they left to the system follows it.
+  `Preferences` stays what the person chose; the host completes it with what the system says (`Preferences::or`), then gives the interface both.
+  So a program under uwui's desktop host says what the person chose by `Windows::set_preferences`; the interface's own door is the host's there.
+- **Where nothing is said:** no preference of light or dark, normal contrast, full motion and transparency, text at the look's sizes.
+
+## The system's preferences
+
+- **One crate reads them, `uwui-system-preferences`,** with a part for each system. uwui's hosts and SlimeEngine's platform layer call it; an
+  application never names it.
+- **The first frame waits for none of them.** A desktop may hold an answer back 100 ms, all the budget of the start. It is drawn in the last values known,
+  which the host keeps for each application in a file of its own, and changes if the answer differs. Without a bus,
+  a portal or settings in it, they are forgotten; a bus too busy or a portal that fails to answer leaves them.
+- **Nothing runs while nothing changes.** The system tells each change; the host's loop is woken by it, without a thread on Linux. A bus too busy
+  to connect is tried again a few times, then left alone.
+- **On Linux, the desktop's settings portal is read,** through [uwui's client of D-Bus](dbus.md). Its namespace that all desktops share comes first; GNOME's own
+  settings, through the same portal, stand in for what an older one lacks. Less motion holds where any of its three settings asks for it: GNOME keeps an older
+  switch, which turns animations off, beside the newer one.
+- **Only GNOME's factor gives the size of text on Linux, and no desktop gives less transparency:** both are left unsaid elsewhere, never guessed from a font
+  nor a theme.
+- **Any program of the session may write to this one,** so the bus alone is believed about who holds the portal's name, and that holder alone about the
+  settings. What does not read is as not said. A portal that comes back is asked again: an update of the desktop may have changed what it says.
+- **Tests never touch the person's session:** they start a bus and a portal of their own.
 
 ## The size of text
 
 - **It reaches every text, whoever wrote its size,** a rule or code, as [the last step of its style](styles.md#which-source-wins).
   Icons alone keep theirs, so that they stay in their boxes: a text is an icon when its first font is its style's font of icons
-  (`icons.font`). ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
+  (`icons.font`).
 - **It is a curve,** from the size that the style gives to the size drawn, and not a factor alone: some systems enlarge large text
-  less. ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
-  [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
+  less.
 - **A list's rows grow with it,** by its ratio at the list's own size of text, to a height whole in pixels of the screen. All code
   reads a row's height in one place (`Ui::row_pixels`), so that rows never overlap.
-  ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
-- **No other length grows.** Give a box that holds a text a least size, not a fixed one, or the text overflows. A test at 200 %
-  finds no text of the `widgets` example cut.
-  ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
+- **No other length grows.** Give a box that holds a text a least size, not a fixed one, or the text overflows.
 
 ## Density and more contrast
 
 - **They reach a style by the themes' names alone.** A theme gives other values under the same names; the rules and the
-  [tokens](themes.md) that name them follow. No factor is applied, not even to a token that the density's theme lacks.
-  ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md),
-  [ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md))
-- **A length or a colour that code writes as a number stays the author's,** exact.
-  ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
+  [tokens](themes.md) that name them follow. No factor is applied, not even to a token that the density's theme lacks: one missed a compact theme
+  on 52 of its 128 uses.
+- **A length or a colour that code writes as a number stays the author's,** exact, as every toolkit read keeps it: a colour replaced alone parts a text
+  from its background.
 - **A program whose own tokens should follow** gives its own themes for each density and for high contrast, or gives them the
   look's values by name in its theme: `mixer_knob_gap $space_m`.
-  ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md),
-  [ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md))
 - **Durations and plain numbers never change with density.**
-  ([ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md))
-- **The program chooses the look's themes itself,** of colours, high contrast among them, and of density: `Preferences` holds none
-  of these. ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
+- **The program chooses the look's themes itself,** of colours, high contrast among them, and of density: nothing reads light or dark nor contrast in
+  `Preferences` but the program, until the look is a value.
 
 ## Less motion, less transparency
 
 - **Less motion ends every transition at once,** those under way too, and a bar of progress that shows no share stands still.
-  ([ADR-0149](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0149-the-looks-foundations.md),
-  [ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
 - **Less transparency makes [the frame that uwui draws around a window](frame-bar.md) solid,** at once.
-  ([ADR-0328](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md))
 
 ## Not built yet
 
 They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
 
-### The system's preferences
-
-- **One crate reads them, `uwui-system-preferences`,** with a part for each platform, chosen as it is compiled. uwui's hosts and
-  [the engine's platform layer](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/engine-host.md) call it; an application never names it.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
-  [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
-- **What the person sets in the application comes before the system's,** each setting on its own. `Preferences` stays what the
-  person chose; the reader combines the two.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
-  [ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md),
-  [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
-- **A look follows each of them, and its changes.** Forced colours join `Preferences` with the first code that reads them; light
-  or dark and more contrast, with the reader; the look chooses its values by them once it is [a value](themes.md).
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
-  [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
-- **Where a platform says nothing:** no preference of light or dark, normal contrast, no forced colours, full motion and
-  transparency, text at the look's sizes, not saving power.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
-- **On Linux, the desktop's settings portal is read;** GNOME's own settings where the portal is older than its reduced motion
-  (1.21.0). ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
-- **The first frame waits for no preference:** the portal may hold it 100 ms by not answering, all the budget of the start. It starts on the
-  last values known, and changes if the answer differs. On Linux the reader speaks through [uwui's client of D-Bus](independence.md);
-  the crate `windows` is put to the owner when it is built.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
-
-### What each one changes
-
-- **Light or dark, more contrast:** the interface chooses the look's set of values itself. Without a preference of light or dark,
-  it takes the one that the look's author chose. The system's accent is not followed.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
-  [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md))
-- **Forced colours,** Windows' contrast themes and the web's `forced-colors`, come [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left): the system gives a few colours by role, for text and
+- **Windows' preferences are read by the same crate.** By which calls is put to the owner: until then, nothing is said there.
+- **Light or dark, more contrast:** the interface chooses the look's set of values itself, once the look is [a value](themes.md). Without a preference of
+  light or dark, it takes the one that the look's author chose. The system's accent is not followed.
+- **Forced colours,** Windows' contrast themes and the web's `forced-colors`, come [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left), and join `Preferences`
+  with the first code that reads them: the system gives a few colours by role, for text and
   its background, selected text and its background, disabled text, links, a button's face and its text.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
-  [ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md),
-  [ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md),
-  [ADR-0356](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md))
   - Any look keeps its shapes and takes these colours. Every colour that names no role gives way, a sheet's as code's; one written
     in code, to the role that pairs with its property, never to nothing.
   - An element whose colour is its content, a swatch, an image, a game's view, may opt out, and what lies below it then does too.
 - **Less motion:** a move, a scale, a shape or a blur changes at once; an opacity or a colour keeps a brief fade. A motion that
   lasts stops, and shows a still state that its part gives.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
 - **Less transparency:** glass and backdrops are drawn opaque. A look gives a set of values for it, reached by their names as for
-  contrast. ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md),
-  [ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md))
-- **The size of text** follows the system's setting by a curve.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
+  contrast.
 - **Saving power,** on battery or in the system's saving mode: effects [lighten](motion.md).
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
 - **The *couch* density,** for a screen across the room, enlarges a whole root, numbers written in code included, by a factor over
   its target's scale, with a theme for the named values. It is built with its first reader.
-  ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md),
-  [ADR-0268](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0268-each-target-its-size-from-its-host-a-root-fills-it-stacked-roots-take-where-they-act.md))
 
 ## See also
 

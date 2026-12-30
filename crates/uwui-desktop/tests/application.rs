@@ -82,6 +82,13 @@ fn f11_fills_the_display_and_leaves_it() {
     assert_eq!(app.windows()[0].size, [720, 480]);
 }
 
+/// No system says anything to a program that a test runs.
+#[test]
+fn the_line_of_the_preferences_says_that_none_is_known() {
+    let app = open();
+    app.shows("light or dark unsaid, contrast unsaid, text size unsaid, motion unsaid, transparency unsaid");
+}
+
 #[test]
 fn at_rest_it_asks_for_no_frame() {
     let mut app = open();

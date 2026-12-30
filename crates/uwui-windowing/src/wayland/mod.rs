@@ -72,7 +72,7 @@ use crate::readers::Readers;
 use crate::wake::{self, Asks};
 use crate::{
     Activation, Allows, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening,
-    ReaderSpace, Shape, TextField, TextStart, WindowHappened, WindowId, running,
+    ReaderSpace, Shape, TextField, TextStart, Watched, WindowHappened, WindowId, running,
 };
 
 use crate::wait::Waits;
@@ -690,9 +690,14 @@ impl Platform {
     }
 
     /// Waits until the compositor sent something, which it reads, the loop is woken, `deadline`
-    /// passes, a key held repeats, or a read of the clipboard ends. The clipboard's text moves
-    /// through its pipes within the wait, which a pipe ready alone does not end.
-    fn wait_for(&mut self, deadline: Option<Instant>) -> Result<(), Error> {
+    /// passes, the host's socket `watched` is ready, a key held repeats, or a read of the clipboard
+    /// ends. The clipboard's text moves through its pipes within the wait, which a pipe ready alone
+    /// does not end.
+    fn wait_for(
+        &mut self,
+        deadline: Option<Instant>,
+        watched: Option<Watched<'_>>,
+    ) -> Result<(), Error> {
         let deadline = deadline
             .into_iter()
             .chain(self.told.keys.repeat.deadline())
@@ -721,6 +726,7 @@ impl Platform {
                     guard.connection_fd(),
                     deadline.into_iter().chain(transfers.deadline()).min(),
                     full,
+                    watched,
                     transfers.pipes(),
                 )
                 .map_err(|cause| Error::new("the loop's wait", cause))?;
@@ -847,23 +853,7 @@ impl running::Platform for Platform {
         let mut windows = Vec::new();
         for at in 0..self.windows.len() {
             let happened = self.window_happened(at);
-            let WindowHappened {
-                configured,
-                drawn,
-                close_asked,
-                signal,
-                presentations,
-                exposed,
-                readers_asked,
-            } = &happened;
-            if configured.is_some()
-                || drawn.is_some()
-                || *close_asked
-                || signal.is_some()
-                || !presentations.is_empty()
-                || *exposed
-                || *readers_asked
-            {
+            if happened.is_any() {
                 windows.push((self.windows[at].id, happened));
             }
         }
@@ -875,18 +865,19 @@ impl running::Platform for Platform {
             resumed,
             reopened: false,
             more: false,
+            watched: self.waits.watched(),
             clipboard: self.told.clipboard.transfers.take_answers(),
         })
     }
 
-    /// Waits for the compositor, a wake, `deadline` or the next repeat of a key held, then reads
-    /// what the compositor sent ([`Platform::wait_for`]).
+    /// Waits for the compositor, a wake, `deadline`, the host's socket or the next repeat of a key
+    /// held, then reads what the compositor sent ([`Platform::wait_for`]).
     fn wait(
         &mut self,
         deadline: Option<Instant>,
-        _: &mut dyn running::Turn,
+        host: &mut dyn running::Turn,
     ) -> Result<running::Waited, Error> {
-        self.wait_for(deadline)?;
+        self.wait_for(deadline, host.watched())?;
         Ok(running::Waited::Ready)
     }
 
@@ -929,7 +920,7 @@ impl running::Platform for Platform {
         let ending = clock::now();
         while let Some(until) = self.told.clipboard.end_waits(ending, clock::now()) {
             let waited = self
-                .wait_for(Some(until))
+                .wait_for(Some(until), None)
                 .and_then(|()| self.happened().map(drop));
             if let Err(error) = waited {
                 tracing::debug!(%error, "the program ends without handing its copy over");

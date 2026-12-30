@@ -79,6 +79,10 @@
 //! shown, the example rests; a click on the mark's *Detach* ends the connection. It writes `agents:
 //! allowed, attached, detached`, or why it did not run.
 //!
+//! Where another is given a desktop of the test's own, a bus and a settings portal (`desktop`), it shows the desktop's
+//! preferences and each change of them, rests, and starts again on the last ones known though the portal answers
+//! nothing. Where uwui draws the bar, its buttons lie where the desktop places them. It writes `preferences: followed`.
+//!
 //! A last test runs the blank window, `examples/blank.rs`, which `scripts/host-cost.py` measures
 //! the host above: it presents its first image, writes it in its trace, and ends on SIGTERM with
 //! status 0.
@@ -121,6 +125,12 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 mod common;
+#[path = "../../uwui-system-preferences/src/linux/tests/desktop.rs"]
+#[allow(
+    dead_code,
+    reason = "shared with the reader's own tests, which use all of it"
+)]
+mod desktop;
 
 use common::input_method::Method;
 use common::{ADD, example, traced};
@@ -564,7 +574,10 @@ impl Example {
         let log = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(log);
         let log_file = std::fs::File::create(&log).expect("the example's log");
         let mut command = Command::new(example("application"));
-        command.args(arguments).envs(environment.iter().copied());
+        command
+            .args(arguments)
+            .env("DBUS_SESSION_BUS_ADDRESS", NO_BUS)
+            .envs(environment.iter().copied());
         if commands {
             command.arg("--commands").stdin(Stdio::piped());
         }
@@ -573,7 +586,6 @@ impl Example {
             .env("WAYLAND_DEBUG", "client")
             .env("XDG_ACTIVATION_TOKEN", token)
             .env("XDG_STATE_HOME", state)
-            .env("DBUS_SESSION_BUS_ADDRESS", NO_BUS)
             .stdout(Stdio::piped())
             .stderr(log_file)
             .spawn()
@@ -2032,6 +2044,141 @@ fn yuna(arguments: &[&str]) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// What a test asks of its portal, on the portal's thread.
+type Ask = Box<dyn FnOnce(&mut desktop::Portal) + Send>;
+
+/// A desktop of the test's own, whose portal answers on a thread of its own.
+struct Desktop {
+    bus: desktop::Bus,
+    asks: mpsc::Sender<Ask>,
+}
+
+impl Desktop {
+    /// One that is dark, asks for more contrast, and puts the button that closes a window at the bar's start.
+    fn start(name: &str) -> Self {
+        let bus = desktop::Bus::start(name);
+        let mut portal = desktop::Portal::start(&bus)
+            .with(
+                desktop::APPEARANCE,
+                "color-scheme",
+                uwui_dbus::Variant::new(1_u32),
+            )
+            .with(
+                desktop::APPEARANCE,
+                "contrast",
+                uwui_dbus::Variant::new(1_u32),
+            )
+            .with(
+                desktop::GNOME_WINDOWS,
+                "button-layout",
+                uwui_dbus::Variant::new("close:maximize"),
+            );
+        let (asks, asked) = mpsc::channel::<Ask>();
+        std::thread::spawn(move || {
+            loop {
+                match asked.recv_timeout(Duration::from_millis(5)) {
+                    Ok(ask) => ask(&mut portal),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                }
+                portal.serve();
+            }
+        });
+        Self { bus, asks }
+    }
+
+    fn ask(&self, ask: impl FnOnce(&mut desktop::Portal) + Send + 'static) {
+        self.asks.send(Box::new(ask)).expect("the portal runs");
+    }
+
+    fn change(&self, namespace: &'static str, key: &'static str, value: uwui_dbus::Variant) {
+        self.ask(move |portal| portal.change(namespace, key, value));
+    }
+}
+
+#[test]
+fn the_desktops_preferences_reach_the_window_and_the_next_start() {
+    let log = "preferences.log";
+    let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("state-{log}"));
+    let _ = std::fs::remove_dir_all(&state);
+    let desktop = Desktop::start("rest");
+    let address = desktop.bus.address.to_string();
+    let environment = [("DBUS_SESSION_BUS_ADDRESS", address.as_str())];
+    let start = || Example::spawn_with(log, "", true, &state, &[], &environment).started();
+    let says = |example: &mut Example, line: &str| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let said = example.asked("preferences");
+            if said == line {
+                return;
+            }
+            assert!(Instant::now() < deadline, "it says {said:?}, not {line:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+
+    let mut example = start();
+    says(
+        &mut example,
+        "dark, more contrast, text size unsaid, motion unsaid, transparency unsaid",
+    );
+    if let Err(woke) = at_rest(&example) {
+        panic!("{woke}");
+    }
+    let (images, _) = example.presented();
+    desktop.change(
+        desktop::APPEARANCE,
+        "color-scheme",
+        uwui_dbus::Variant::new(2_u32),
+    );
+    // Nothing else wakes it: the change alone draws.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while example.presented().0 == images {
+        assert!(Instant::now() < deadline, "the change drew nothing");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    desktop.change(
+        desktop::GNOME,
+        "text-scaling-factor",
+        uwui_dbus::Variant::new(1.25_f64),
+    );
+    desktop.change(
+        desktop::APPEARANCE,
+        "reduced-motion",
+        uwui_dbus::Variant::new(1_u32),
+    );
+    let last = "light, more contrast, text at 125 %, less motion, transparency unsaid";
+    says(&mut example, last);
+    // On X11, the window manager draws the bar.
+    let bar = example.display == Display::Wayland && host_bar(&example.read_log()) > 0.0;
+    if bar {
+        let place = |example: &mut Example, button: &str| {
+            example.asked(&format!("where window-frame/bar/{button}"))
+        };
+        let x = |place: &str| place.split(' ').nth(1).and_then(|x| x.parse::<f64>().ok());
+        let close = x(&place(&mut example, "close")).expect("a button that closes");
+        let maximize = x(&place(&mut example, "maximize")).expect("a button that maximizes");
+        assert!(
+            close < 100.0 && maximize > WIDTH / 2.0,
+            "{close} {maximize}"
+        );
+        assert_eq!(place(&mut example, "minimize"), "nowhere");
+    }
+    example.end_on_sigterm();
+
+    // The portal answers nothing: what the last run knew is all that the next one has.
+    desktop.ask(|portal| portal.answers = desktop::Answers::Never);
+    let mut example = start();
+    assert_eq!(example.asked("preferences"), last);
+    example.end_on_sigterm();
+    let buttons = if bar {
+        ", the bar's buttons placed"
+    } else {
+        ""
+    };
+    println!("preferences: followed{buttons}");
 }
 
 #[test]

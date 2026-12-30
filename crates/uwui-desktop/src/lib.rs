@@ -44,7 +44,7 @@
 //! Above it, its *core* knows no platform and is tested without a window, on every platform: the
 //! pacing of frames and the rest, the clock given to it (`pacing`), the budgets within which it
 //! makes a lost device and a lost surface again (`recovery`), and the application's run
-//! (`session`), when Windows' images showed (`statistics`), what `uwui-accesskit` tells screen readers
+//! (`session`), when Windows' images showed (`statistics`), the person's preferences (`preferences`), what `uwui-accesskit` tells screen readers
 //! of each window (`readers`), and what it keeps of the runs that did not end well (`crash`); `host` drives them
 //! at each turn, `gpu` draws each frame into its window's image, one device drawing every window,
 //! and `trace` writes the frames and each input to present where [`TRACE_ENV_VAR`] asks.
@@ -62,6 +62,7 @@ mod crash;
 mod gpu;
 mod host;
 mod pacing;
+mod preferences;
 mod readers;
 mod recovery;
 mod session;
@@ -70,6 +71,7 @@ mod statistics;
 pub mod testing;
 mod text_input;
 mod trace;
+mod window_frame;
 
 pub use app::{App, Asked, Close, Look, Window, WindowSettings, Windows};
 pub use trace::TRACE_ENV_VAR;
@@ -127,8 +129,13 @@ pub const EXIT_TERMINATED: i32 = uwui_windowing::EXIT_TERMINATED;
 /// - The file `hours` counts the seconds that the runs lasted, the runs and the crashes, which the
 ///   quality bar's hours without a crash read.
 ///
-/// Beside `crashes`, with the feature `agents`, `agent-grants.kdl` keeps the grants that the person
-/// gave to agents.
+/// Beside `crashes`, `system-preferences` keeps what the system last said of the person's preferences,
+/// which the next run's first frame is drawn in; and with the feature `agents`, `agent-grants.kdl`
+/// the grants that the person gave to agents.
+///
+/// The interface follows the person's preferences ([`Ui::preferences`](uwui::tree::Ui::preferences)): those that they
+/// chose in the application ([`Windows::set_preferences`]), then the system's, each setting on its own, and each change
+/// as it comes. On Linux, the desktop's settings portal says them, and where its windows' buttons lie.
 ///
 /// A run ended by a panic or by a second termination signal leaves its marker: the next start
 /// counts it as a crash. What fails in the crash directory is told on the standard error, and the

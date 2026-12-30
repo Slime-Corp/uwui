@@ -30,8 +30,9 @@ that the core alone reads belongs to the core.
     composed, then the text committed. `CursorShape`: the pointer's shapes, which the interface asks
     for and the window shows.
   - `TextCause`: what changed a field of text, the input method or something else.
-- `preferences`: `Preferences`, what a person chose over every look: `TextSize`, less motion, less
-  transparency (`docs/rules/preferences.md`).
+- `preferences`: `Preferences`, what a person prefers over every look, each left unsaid or not: a
+  `ColorScheme`, light or dark, a `Contrast`, a `TextSize`, less motion, less transparency; and
+  what a person chose completed by what the system says (`docs/rules/preferences.md`).
 - `time`: the host's clock, when each event came and each frame shows, and each root's clock
   (`docs/adr/0227-the-time-that-motion-reads.md`).
   - `Instant`, a time of the host's clock, and `RootTime`, of a root's clock, in whole nanoseconds,
@@ -45,6 +46,7 @@ that the core alone reads belongs to the core.
     its shadow takes.
   - `PointKind`: what a point of the window is, its bar, an `Edge` that resizes it, a `WindowButton`
     or the interface.
+  - `WindowButtons`: the bar's buttons and their places, as a desktop orders them.
 
 The macros `for_each_key_code!` and `for_each_named_key!` list the names of the key codes and of the
 named keys, once: the enumerations are declared from them, and a platform layer translates its

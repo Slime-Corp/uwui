@@ -206,7 +206,7 @@ impl Ui {
         first: bool,
         by_person: bool,
     ) {
-        let reduced = self.preferences.reduced_motion;
+        let reduced = self.preferences.reduced_motion == Some(true);
         let Some(node) = self.node(id) else {
             return;
         };
@@ -242,7 +242,7 @@ impl Ui {
     /// transition, from the height that it was laid out at; nothing where its style does not move
     /// or it was never laid out.
     pub(crate) fn reveal(&mut self, id: ElementId, opening: bool) {
-        let reduced = self.preferences.reduced_motion;
+        let reduced = self.preferences.reduced_motion == Some(true);
         let clock = self.root_clock_of(id);
         let Some(node) = self.node_mut(id) else {
             return;
