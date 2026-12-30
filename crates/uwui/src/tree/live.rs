@@ -304,15 +304,12 @@ impl Ui {
         let graph = Rc::clone(&self.lives.graph);
         // An effect or a handler may call for it, which goes apart from what gives the element.
         let (giver, caller) = (self.giver(parent), graph.around());
-        let mut run = None;
-        if once || giver != Id::NONE || caller != Id::NONE {
-            let caller = if caller == giver { Id::NONE } else { caller };
-            run = Some(graph.scope([giver, caller]));
-            let held = self.hold(parent);
-            (held.once, held.run) = (once, run);
-        }
-        // Held before the call, which may itself give the element another view.
-        let held = run.is_some();
+        let caller = if caller == giver { Id::NONE } else { caller };
+        // Held before the call, which may itself give the element another view; made though nothing is around
+        // yet, since what gives the element again may be.
+        let mut run = Some(graph.scope([giver, caller]));
+        let held = self.hold(parent);
+        (held.once, held.run) = (once, run);
         self.built += 1;
         // One that runs again as its revision moves may move it by the very signals that it reads.
         let reader = if once { Reader::Once } else { Reader::None };
@@ -321,9 +318,6 @@ impl Ui {
             build(&mut children);
             children.finish();
         });
-        if !held && run.is_some() {
-            self.hold(parent).run = run;
-        }
         self.node_mut(parent).expect("built above").rebuild = false;
         self.asked.retain(|&asked| asked != parent);
     }

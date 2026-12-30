@@ -1982,8 +1982,8 @@ impl Drawn {
 /// The signals that a tree of any shape reads, and what its builders and its effects read last.
 struct Watched {
     signals: Vec<Signal<u64>>,
-    /// By the path of each: the signal, and its value.
-    read: RefCell<HashMap<String, (usize, u64)>>,
+    /// By the path of each: the signal, and its value; none once what read it went, what it gave staying.
+    read: RefCell<HashMap<String, (usize, Option<u64>)>>,
 }
 
 impl Watched {
@@ -1991,7 +1991,7 @@ impl Watched {
     fn read(&self, path: &str, one: usize) -> u64 {
         let read = self.read.borrow();
         for (at, _) in path.match_indices('/').skip(1) {
-            if let Some(&(around, value)) = read.get(&path[..at]) {
+            if let Some(&(around, Some(value))) = read.get(&path[..at]) {
                 let now = self.signals[around].get_untracked();
                 assert_eq!(value, now, "{path} runs before what is around it");
             }
@@ -1999,9 +1999,12 @@ impl Watched {
         self.signals[one].get()
     }
 
-    fn builds(&self, path: &str, one: usize) {
+    fn builds(&self, path: &str, one: usize) -> u64 {
         let now = self.read(path, one);
-        self.read.borrow_mut().insert(path.to_owned(), (one, now));
+        self.read
+            .borrow_mut()
+            .insert(path.to_owned(), (one, Some(now)));
+        now
     }
 }
 
@@ -2148,8 +2151,268 @@ fn an_entry_that_an_effect_takes_out_is_read_no_more_though_its_panel_ran_again(
     }
 }
 
-/// Gives labels, live children, and slots that effects view, made at each run or kept by `once`, one within
-/// another, as `seed` draws them, and more or fewer as `more` says.
+/// Notes, as `rows` changes, whether the last row of the list at `path` is there.
+fn finds_last_row(rows: Signal<u64>, path: &'static str, found: &Rc<Cell<Option<bool>>>) {
+    let found = Rc::clone(found);
+    effect(move |ui| {
+        let last = format!("main/{path}/#{}", rows.get() - 1);
+        found.set(Some(ui.element_by_path(&last).is_some()));
+    });
+}
+
+fn rows_live(children: &mut Children<'_>, rows: Signal<u64>) {
+    children.live("list", Element::container(), move |children| {
+        for row in 0..rows.get() {
+            children.add(row, Element::button(format!("row {row}")), |_| {});
+        }
+    });
+}
+
+/// A button opens a page in the place of the one that it is in.
+#[test]
+fn an_effect_finds_the_row_of_a_page_that_a_button_gone_since_opened() {
+    let mut app = App::empty();
+    let rows = app.ui.in_scope(|| Signal::new(1_u64));
+    let found = Rc::new(Cell::new(None));
+    app.ui.view(app.root, |children| {
+        let slot = children.add_slot("page", Element::container());
+        finds_last_row(rows, "page/list", &found);
+        effect(move |ui| {
+            ui.view(slot, move |children| {
+                let open = Element::button("Open").on_press(move |ui| {
+                    ui.view(slot, move |children| rows_live(children, rows));
+                });
+                children.add("open", open, |_| {});
+            });
+        });
+    });
+    app.frame();
+    app.press("page/open");
+    app.frame();
+    rows.set(2);
+    app.frame();
+    assert_eq!(found.get(), Some(true), "the last row");
+}
+
+/// The effect that viewed a slot went for good.
+#[test]
+fn an_effect_finds_the_row_of_a_page_whose_effect_went() {
+    let mut app = App::empty();
+    let (rows, opens) = app.ui.in_scope(|| (Signal::new(1_u64), Signal::new(true)));
+    let found = Rc::new(Cell::new(None));
+    app.ui.view(app.root, |children| {
+        let slot = children.add_slot("page", Element::container());
+        finds_last_row(rows, "page/list", &found);
+        children.live("side", Element::container(), move |_| {
+            if opens.get() {
+                effect(move |ui| ui.view(slot, move |children| rows_live(children, rows)));
+            }
+        });
+    });
+    app.frame();
+    opens.set(false);
+    app.frame();
+    rows.set(2);
+    app.frame();
+    assert_eq!(found.get(), Some(true), "the last row");
+}
+
+/// A memo of a part about to go, which an effect there reads. `label`: whether that effect views a label.
+fn memo_of_a_part_about_to_go(label: bool) {
+    let mut app = App::empty();
+    let (entry, other) = app.ui.in_scope(|| (Signal::new(Some(1)), Signal::new(0)));
+    app.ui.view(app.root, |children| {
+        children.live("panel", Element::container(), move |children| {
+            let there = entry.with(Option::is_some);
+            let slot = children.add_slot("slot", Element::container());
+            effect(move |ui| {
+                ui.view(slot, move |children| {
+                    if !there {
+                        return;
+                    }
+                    let double = Memo::new(move || 2 * entry.get().expect("an entry"));
+                    let inner = children.add_slot("inner", Element::container());
+                    effect(move |ui| {
+                        double.get();
+                        ui.view(inner, move |children| {
+                            if label {
+                                let text = Element::label(move || other.get().to_string());
+                                children.add("text", text, |_| {});
+                            }
+                        });
+                    });
+                });
+            });
+        });
+    });
+    app.frame();
+    other.set(1);
+    entry.set(None);
+    app.frame();
+}
+
+#[test]
+fn a_memo_of_a_part_about_to_go_is_not_worked_out() {
+    memo_of_a_part_about_to_go(true);
+    memo_of_a_part_about_to_go(false);
+}
+
+/// A builder shares a memo by a signal, and takes it back as it runs again.
+#[test]
+fn a_memo_that_a_builder_takes_back_is_not_worked_out_before_it() {
+    let mut app = App::empty();
+    let (entry, other, shared) = app.ui.in_scope(|| {
+        (
+            Signal::new(Some(1)),
+            Signal::new(0),
+            Signal::new(None::<Memo<i32>>),
+        )
+    });
+    app.ui.view(app.root, |children| {
+        children.live("panel", Element::container(), move |_| {
+            let there = entry.with(Option::is_some);
+            shared.update(|shared| {
+                *shared = there.then(|| Memo::new(move || 2 * entry.get().expect("an entry")));
+            });
+        });
+        let slot = children.add_slot("slot", Element::container());
+        effect(move |ui| {
+            let double = shared.get().map(|double| double.get());
+            ui.view(slot, move |children| {
+                let text = Element::label(move || format!("{double:?} {}", other.get()));
+                children.add("text", text, |_| {});
+            });
+        });
+    });
+    app.frame();
+    other.set(1);
+    entry.set(None);
+    app.frame();
+    assert_eq!(app.text("slot/text"), "None 1");
+}
+
+/// An effect clears the choice as the entry goes, which builds the outer panel again.
+#[test]
+fn a_label_about_to_go_waits_though_two_effects_around_went() {
+    let mut app = App::empty();
+    let (entry, chosen) = app
+        .ui
+        .in_scope(|| (Signal::new(Some(1)), Signal::new(true)));
+    app.ui.view(app.root, |children| {
+        effect(move |_| {
+            if entry.with(Option::is_none) {
+                chosen.set(false);
+            }
+        });
+        children.live("outer", Element::container(), move |children| {
+            chosen.get();
+            let slot = children.add_slot("slot", Element::container());
+            effect(move |ui| {
+                ui.view(slot, move |children| {
+                    children.live("panel", Element::container(), move |children| {
+                        let there = entry.with(Option::is_some);
+                        let slot = children.add_slot("slot", Element::container());
+                        effect(move |ui| {
+                            ui.view(slot, move |children| {
+                                if there {
+                                    let text = move || entry.get().expect("an entry").to_string();
+                                    children.add("name", Element::label(text), |_| {});
+                                }
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    });
+    app.frame();
+    entry.set(None);
+    app.frame();
+}
+
+/// A slot that the host built, given again by an effect's view.
+#[test]
+fn what_the_host_built_waits_for_the_effect_that_gives_its_slot_again() {
+    let mut app = App::empty();
+    let entry = app.ui.in_scope(|| Signal::new(Some(1)));
+    let root = app.root;
+    app.ui.build(root, 1, |children| {
+        children.add_slot("slot", Element::container());
+    });
+    let slot = app.id("slot");
+    app.ui.build(slot, 1, |children| {
+        let text = move || entry.get().expect("an entry").to_string();
+        children.add("name", Element::label(text), |_| {});
+    });
+    app.ui.in_scope(|| {
+        effect(move |ui| {
+            let there = entry.with(Option::is_some);
+            ui.view(root, |children| {
+                if there {
+                    children.add_slot("slot", Element::container());
+                }
+            });
+        });
+    });
+    app.frame();
+    entry.set(None);
+    app.frame();
+}
+
+/// A button given first by the outer builder, then by the view of the element that it is in.
+#[test]
+fn what_a_handler_made_waits_for_the_view_that_gives_its_button_now() {
+    let mut app = App::empty();
+    let (entry, other, viewed) = app
+        .ui
+        .in_scope(|| (Signal::new(Some(1)), Signal::new(0), Signal::new(false)));
+    fn button(children: &mut Children<'_>, entry: Signal<Option<i32>>) {
+        let go = Element::button("Go").on_press(move |_| {
+            effect(move |_| {
+                entry.get().expect("an entry");
+            });
+        });
+        children.add("go", go, |_| {});
+    }
+    app.ui.view(app.root, |children| {
+        children.live("outer", Element::container(), move |children| {
+            if viewed.get() {
+                effect(move |_| {
+                    // Leaves its place among the entry's readers to the last of them.
+                    if other.get() == 0 {
+                        entry.with(Option::is_some);
+                    }
+                });
+                let part = children.add_slot("part", Element::container());
+                effect(move |ui| {
+                    let there = entry.with(Option::is_some);
+                    ui.view(part, |children| {
+                        if there {
+                            button(children, entry);
+                        }
+                    });
+                });
+            } else {
+                children.add("part", Element::container(), |children| {
+                    button(children, entry)
+                });
+            }
+        });
+    });
+    app.frame();
+    viewed.set(true);
+    app.frame();
+    app.press("outer/part/go");
+    app.frame();
+    other.set(1);
+    app.frame();
+    entry.set(None);
+    app.frame();
+}
+
+/// Gives a part of a tree, as `seed` draws it, with more or fewer children as `more` says: labels that read a
+/// signal or a memo, live children, and slots that effects view, made at each run, only at some, or kept by
+/// `once`; and buttons that open a page in their own place.
 fn drawn_part(
     children: &mut Children<'_>,
     seed: u64,
@@ -2165,42 +2428,75 @@ fn drawn_part(
         let one = usize::try_from(drawn.below(watched.signals.len() as u64)).expect("a few");
         let path = format!("{path}/{key}");
         let watched = Rc::clone(watched);
-        match if deep == 0 { 0 } else { drawn.below(5) } {
+        // What an effect gives the slot of `path`.
+        let page = {
+            let (watched, path) = (Rc::clone(&watched), path.clone());
+            move |ui: &mut Ui, slot| {
+                let now = watched.builds(&path, one);
+                ui.view(slot, |children| {
+                    drawn_part(children, next, deep - 1, &path, now, &watched);
+                });
+            }
+        };
+        match if deep == 0 {
+            drawn.below(3)
+        } else {
+            drawn.below(9)
+        } {
             0 | 1 => {
                 let text = move || format!("{one}:{}", watched.read(&path, one));
                 children.add(key, Element::label(text), |_| {});
             }
             2 => {
+                let value = Memo::new(move || watched.read(&path, one));
+                let text = move || format!("{one}:{}", value.get());
+                children.add(key, Element::label(text), |_| {});
+            }
+            3 | 4 => {
                 children.live(key, Element::container(), move |children| {
-                    watched.builds(&path, one);
-                    let now = watched.signals[one].get();
+                    let now = watched.builds(&path, one);
                     if next % 3 == 1 {
+                        // Has what it makes take other places in the graph than at its last run.
                         let _ = Signal::new(0);
                     }
                     drawn_part(children, next, deep - 1, &path, now, &watched);
                 });
             }
-            3 => {
+            5 | 6 => {
                 let slot = children.add_slot(key, Element::container());
-                effect(move |ui| {
-                    watched.builds(&path, one);
-                    let now = watched.signals[one].get();
-                    ui.view(slot, |children| {
-                        drawn_part(children, next, deep - 1, &path, now, &watched)
-                    });
+                if drawn.below(2) == 0 {
+                    effect(move |ui| page(ui, slot));
+                    continue;
+                }
+                // Its effect goes at times, and what it viewed stays.
+                let side = format!("side {key}");
+                children.live(side, Element::container(), move |_| {
+                    if watched.signals[(one + 1) % 4].get() % 3 == 0 {
+                        watched.read.borrow_mut().insert(path.clone(), (one, None));
+                    } else {
+                        let page = page.clone();
+                        effect(move |ui| page(ui, slot));
+                    }
+                });
+            }
+            7 => {
+                children.add(key, Element::container(), move |children| {
+                    let slot = children.add_slot("slot", Element::container());
+                    children.once("kept", move || effect(move |ui| page(ui, slot)));
                 });
             }
             _ => {
-                children.add(key, Element::container(), move |children| {
-                    let slot = children.add_slot("slot", Element::container());
-                    children.once("kept", move || {
-                        effect(move |ui| {
-                            watched.builds(&path, one);
-                            let now = watched.signals[one].get();
+                let slot = children.add_slot(key, Element::container());
+                watched.read.borrow_mut().remove(&path);
+                effect(move |ui| {
+                    let (watched, path) = (Rc::clone(&watched), path.clone());
+                    ui.view(slot, move |children| {
+                        let open = Element::button("Open").on_press(move |ui| {
                             ui.view(slot, |children| {
-                                drawn_part(children, next, deep - 1, &path, now, &watched)
+                                drawn_part(children, next, deep - 1, &path, 1, &watched);
                             });
                         });
+                        children.add("open", open, |_| {});
                     });
                 });
             }
@@ -2239,10 +2535,20 @@ fn shown_labels(
     }
 }
 
+/// Presses the buttons that lie below `id`.
+fn press_all(ui: &mut Ui, id: ElementId) {
+    for child in ui.children(id).to_vec() {
+        press_all(ui, child);
+    }
+    if let Kind::Button { .. } = ui.element(id).expect("there").kind {
+        ui.act(Action::new(Some(id), ActionKind::Press, Origin::Person));
+    }
+}
+
 #[test]
 fn in_a_tree_of_any_shape_nothing_runs_before_what_is_around_it_and_all_is_up_to_date() {
     let looked = Rc::new(Cell::new(0));
-    for seed in 1..=150_u64 {
+    for seed in 1..=200_u64 {
         let mut app = App::empty();
         let signals = app.ui.in_scope(|| (0..4).map(|_| Signal::new(0)).collect());
         let watched = Rc::new(Watched {
@@ -2253,28 +2559,27 @@ fn in_a_tree_of_any_shape_nothing_runs_before_what_is_around_it_and_all_is_up_to
         let root = app.root;
         app.ui.view(root, move |children| {
             let seen = Rc::clone(&given);
-            let before = RefCell::new(vec![0; 4]);
-            // An effect that nothing else is around finds each element up to date, but where what is around
-            // the element read what changed: another effect, which comes later, may give it again.
-            effect(move |ui| {
-                let now: Vec<u64> = seen.signals.iter().map(|signal| signal.get()).collect();
-                let before = before.replace(now.clone());
-                let read = seen.read.borrow();
-                let changed =
-                    |path: &str| (read.get(path)).is_some_and(|&(one, _)| now[one] != before[one]);
-                let mut labels = Vec::new();
-                shown_labels(ui, (root, String::new()), &changed, &mut labels);
-                looked.set(looked.get() + labels.len());
-                for (one, shown) in labels {
-                    assert_eq!(shown, now[one].to_string(), "seed {seed}, for an effect");
-                }
-            });
+            if seed % 3 == 0 {
+                // Changes a signal as the others settle.
+                effect(move |_| {
+                    let one = seen.signals[0].get();
+                    if one % 2 == 1 {
+                        seen.signals[1].set(one);
+                    }
+                });
+            } else {
+                effect(finds_all_up_to_date(root, seen, looked));
+            }
             let seed = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
             drawn_part(children, seed, 4, "", 1, &given);
         });
         app.ui.settle();
         let mut drawn = Drawn(seed);
-        for _ in 0..12 {
+        for step in 0..12 {
+            if step % 4 == 3 {
+                press_all(&mut app.ui, root);
+                app.ui.settle();
+            }
             for signal in &watched.signals {
                 if drawn.below(2) == 0 {
                     signal.set(drawn.below(6));
@@ -2291,4 +2596,33 @@ fn in_a_tree_of_any_shape_nothing_runs_before_what_is_around_it_and_all_is_up_to
         at_rest(&mut app);
     }
     assert!(looked.get() > 1000, "{}", looked.get());
+}
+
+/// An effect of the view of `root`, which finds each element up to date, but where what is around the element
+/// read what changed: another effect, which comes later, may give it again.
+fn finds_all_up_to_date(
+    root: ElementId,
+    watched: Rc<Watched>,
+    looked: Rc<Cell<usize>>,
+) -> impl Fn(&mut Ui) {
+    let before = RefCell::new(vec![0; 4]);
+    move |ui| {
+        let now: Vec<u64> = watched.signals.iter().map(|signal| signal.get()).collect();
+        let before = before.replace(now.clone());
+        let read = watched.read.borrow();
+        let changed = |path: &str| {
+            (read.get(path)).is_some_and(|&(one, _)| {
+                // The second one says whether there is an effect.
+                [one, (one + 1) % 4]
+                    .into_iter()
+                    .any(|one| now[one] != before[one])
+            })
+        };
+        let mut labels = Vec::new();
+        shown_labels(ui, (root, String::new()), &changed, &mut labels);
+        looked.set(looked.get() + labels.len());
+        for (one, shown) in labels {
+            assert_eq!(shown, now[one].to_string(), "for an effect");
+        }
+    }
 }

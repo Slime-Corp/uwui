@@ -12,6 +12,7 @@
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::panic::Location;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -121,6 +122,8 @@ pub(crate) struct Graph {
     settling: Cell<u32>,
     /// What went and may still be read, by a handler of what went with it, until all is still.
     left: RefCell<Vec<Id>>,
+    /// The builders and the effects that went since all was last still: others may take their places.
+    went: RefCell<HashSet<Id>>,
     /// The scopes of what was made by what had gone as it still ran: they go once all is still.
     strays: RefCell<Vec<Id>>,
     read_once: RefCell<Vec<ReadOnce>>,
@@ -217,6 +220,7 @@ impl Graph {
             queue: RefCell::default(),
             settling: Cell::new(0),
             left: RefCell::default(),
+            went: RefCell::default(),
             read_once: RefCell::default(),
             strays: RefCell::default(),
             replay: RefCell::default(),
@@ -862,6 +866,9 @@ impl Graph {
                 ..
             }) = gone
             {
+                if observer.rank != Rank::Value {
+                    self.went.borrow_mut().insert(id);
+                }
                 leaving.append(&mut observer.owned);
             }
         }
@@ -870,6 +877,7 @@ impl Graph {
     /// Drops what [left](Self::leave): what stays and read it is marked, as for a change.
     pub(crate) fn clear_left(&self) {
         self.leave_all(self.strays.take());
+        self.went.borrow_mut().clear();
         let mut widowed = Vec::new();
         loop {
             let left = self.left.take();

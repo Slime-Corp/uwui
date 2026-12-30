@@ -27,9 +27,9 @@ ui.signals	closures run by the frame after one label changed	1
 ui.signals	elements drawn by the frame after one label changed	1
 ui.signals	elements of the screen	162
 ui.signals	times that the view ran	1
-ui.tree.editor	allocations of a frame after one value of the inspector changed	31989
+ui.tree.editor	allocations of a frame after one value of the inspector changed	31993
 ui.tree.editor	allocations of a frame standing still	23
-ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2454692
+ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2454788
 ui.tree.editor	bytes allocated by a frame standing still	248328
 ui.tree.editor	elements	12487
 ui.tree.editor	elements visited by drawing, a frame after one value of the inspector changed	12487
