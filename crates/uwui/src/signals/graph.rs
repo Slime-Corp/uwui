@@ -106,9 +106,9 @@ impl Drop for Running<'_> {
     }
 }
 
-/// How many effects run around an observer, whether it is one, then how many others run around it: what is
-/// lower runs first, so that an effect finds the elements built, but those that it has built itself.
-type Rank = (u16, bool, u16);
+/// Whether an observer is an effect, how many effects run around it, then how many others do: what is
+/// lower runs first, so that an effect finds the elements built.
+type Rank = (bool, u16, u16);
 
 /// The graph of one interface.
 pub(crate) struct Graph {
@@ -122,9 +122,11 @@ pub(crate) struct Graph {
     /// The observers to look at: those of the elements before the effects, the outermost first, then in
     /// the order that they were marked.
     queue: RefCell<BinaryHeap<Reverse<(Rank, u64, Id)>>>,
+    /// Those that an effect around, which waits itself, may have go: they wait for it.
+    held_back: RefCell<Vec<Reverse<(Rank, u64, Id)>>>,
     marked: Cell<u64>,
-    /// The number of the settling under way, or of the last.
-    settling: Cell<u64>,
+    /// The number of the settling under way, or of the last; past the last number, the first again.
+    settling: Cell<u32>,
     /// What went and may still be read, by a handler of what went with it, until all is still.
     left: RefCell<Vec<Id>>,
     /// The scopes of what was made by what had gone as it still ran: they go once all is still.
@@ -221,6 +223,7 @@ impl Graph {
                 depth: Depth::default(),
             }),
             queue: RefCell::default(),
+            held_back: RefCell::default(),
             marked: Cell::new(0),
             settling: Cell::new(0),
             left: RefCell::default(),
@@ -298,7 +301,7 @@ impl Graph {
     pub(crate) fn depth_in(&self, scope: Id) -> Option<Depth> {
         match &node(&self.slots.borrow(), scope)?.kind {
             Kind::Scope { depth, .. } => Some(*depth),
-            Kind::Observer(observer) => Some(observer.inside()),
+            Kind::Observer(observer) => Some(observer.inside(scope)),
             _ => Some(self.within.get().depth),
         }
     }
@@ -313,7 +316,7 @@ impl Graph {
                 unreachable!("an observer")
             };
             held.state = State::Clean;
-            (std::mem::take(&mut held.owned), held.inside())
+            (std::mem::take(&mut held.owned), held.inside(observer))
         };
         self.leave_all(owned);
         self.unfollow(observer);
@@ -788,7 +791,7 @@ impl Graph {
 
     /// A new settling starts, which counts how many times each observer runs in it.
     pub(crate) fn settle(&self) {
-        self.settling.set(self.settling.get() + 1);
+        self.settling.set(self.settling.get().wrapping_add(1));
     }
 
     /// The next observer that is to run, and what it runs; none once nothing waits.
@@ -798,7 +801,15 @@ impl Graph {
     /// If the observer ran [`MOST_RUNS`] times since the settling started.
     pub(crate) fn next(self: &Rc<Self>) -> Option<(Id, Work)> {
         loop {
-            let Reverse((_, _, observer)) = self.queue.borrow_mut().pop()?;
+            let waits @ Reverse(((is_effect, ..), _, observer)) = self.queue.borrow_mut().pop()?;
+            // It goes after that effect, which may have it go.
+            if self.effect_around_waits(observer) {
+                self.held_back.borrow_mut().push(waits);
+                continue;
+            }
+            if is_effect {
+                self.queue.borrow_mut().extend(self.held_back.take());
+            }
             if !self.must_run(observer) {
                 continue;
             }
@@ -823,6 +834,31 @@ impl Graph {
             if let Some(work) = held.work.clone() {
                 return Some((observer, work));
             }
+        }
+    }
+
+    /// Whether one of the effects around `observer` waits to run.
+    fn effect_around_waits(&self, observer: Id) -> bool {
+        let slots = self.slots.borrow();
+        let Some(Kind::Observer(inner)) = node(&slots, observer).map(|node| &node.kind) else {
+            return false;
+        };
+        let mut inner = inner.depth;
+        loop {
+            let slot = slots.get(inner.effect as usize);
+            let Some(Kind::Observer(effect)) =
+                slot.and_then(|slot| Some(&slot.node.as_ref()?.kind))
+            else {
+                return false;
+            };
+            // Another took the place of an effect that went: only one further out is around.
+            if !effect.is_effect() || effect.depth.effects >= inner.effects {
+                return false;
+            }
+            if effect.state != State::Clean {
+                return true;
+            }
+            inner = effect.depth;
         }
     }
 

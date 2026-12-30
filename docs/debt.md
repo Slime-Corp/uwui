@@ -383,7 +383,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   An element's own style takes no closure for one of its values: a class that a closure turns on does it, by the look. A choice's options and an element's shortcuts take none either: a child made again gives them.
   An element is disabled by an effect that calls `Ui::set_state`.
   The entries of a `SignalList` that went run nothing again, unlike a signal that went: what stays and read one alone keeps its last value.
-  A live child that a deeper effect or builder gives again, as it was, keeps the depth of the first: it may run before what is now around it.
+  A live child that a deeper effect or builder gives again, as it was, keeps the depth of the first: it may run before what is now around it. Where an effect views a slot that lies in another effect's view, what it makes waits for one of the two alone.
+  An action that a handler does may come, in the program's queue, before one whose handler went at the same time.
   A program that catches a panic of its own closure can only drop its `Ui`, as the desktop host does: what that closure had made may stay, and a memo that writes what it reads keeps the readers that wait for it. Followed at [1.10](plan/1.10-kit-of-tests.md).
   A program asks its windows of its host in its step: a handler that wants one closed leaves it in a signal that the step reads, as the example `application` does.
   Opening a screen of 40 rows takes 13,310 allocations, 82 for each element, 6 for each closure or handler: most are the own styles' and the texts', whatever gives the values ([`benches/counters.txt`](../benches/counters.txt)).

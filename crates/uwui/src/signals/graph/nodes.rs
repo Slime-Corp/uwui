@@ -83,22 +83,22 @@ pub(super) struct Observer {
     pub(super) owned: Vec<Id>,
     /// How many times it ran in the settling `settling`.
     pub(super) runs: u32,
-    pub(super) settling: u64,
+    pub(super) settling: u32,
 }
 
 impl Observer {
-    fn is_effect(&self) -> bool {
+    pub(super) fn is_effect(&self) -> bool {
         matches!(self.work, Some(Work::Effect(_)))
     }
 
     pub(super) fn rank(&self) -> Rank {
-        (self.depth.effects, self.is_effect(), self.depth.others)
+        (self.is_effect(), self.depth.effects, self.depth.others)
     }
 
-    /// The depth of what it makes.
-    pub(super) fn inside(&self) -> Depth {
+    /// The depth of what it, `id`, makes.
+    pub(super) fn inside(&self, id: Id) -> Depth {
         if self.is_effect() {
-            self.depth.in_effect()
+            self.depth.in_effect(id)
         } else {
             self.depth.in_element()
         }

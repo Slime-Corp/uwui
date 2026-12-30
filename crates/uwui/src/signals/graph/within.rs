@@ -13,22 +13,35 @@ pub(super) struct Within {
     pub(super) depth: Depth,
 }
 
-/// What runs around something: it runs after all of it. One that an effect made is deeper than anything
-/// that this effect did not.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+/// What runs around something, which runs after all of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Depth {
     /// How many effects.
     pub(super) effects: u16,
     /// How many other observers, within the innermost effect.
     pub(super) others: u16,
+    /// The place of the innermost of these effects, that of `Id::UNMADE` where there is none; without its
+    /// generation, which would make every signal larger. Another node may have taken it since.
+    pub(super) effect: u32,
+}
+
+impl Default for Depth {
+    fn default() -> Self {
+        Self {
+            effects: 0,
+            others: 0,
+            effect: Id::UNMADE.index,
+        }
+    }
 }
 
 impl Depth {
-    /// Within an effect of this depth.
-    pub(super) fn in_effect(self) -> Self {
+    /// Within `effect`, of this depth.
+    pub(super) fn in_effect(self, effect: Id) -> Self {
         Self {
             effects: self.effects.saturating_add(1),
             others: 0,
+            effect: effect.index,
         }
     }
 

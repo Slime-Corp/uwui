@@ -9,7 +9,7 @@ How an application's state changes its interface. The code is `uwui::signals`.
 - **State changes the interface through signals.** A *signal* is a value that knows what reads it. A program's view, `Ui::view`, runs once. A closure given where a value would be, a text, a class, a number,
   changes that part of its element alone when a signal that it read changes. Where the elements themselves depend on a signal, the program adds [a child made again](tree.md), `Children::live`. Checked by
   `one_label_changed_draws_one_element_and_the_view_runs_once`.
-- **Each runs once for all that changed,** what is around before what is inside, so that nothing runs for a part about to go; effects come last, once the elements are there, but for what an effect made itself, which runs after it. It runs before the next frame, `Ui::settle`, and asks for one only
+- **Each runs once for all that changed,** what is around before what is inside, so that nothing runs for a part about to go; effects come last, once the elements are there; what an effect made itself waits for it, where both are to run. It runs before the next frame, `Ui::settle`, and asks for one only
   where what it gives is another value. `set` tells nothing for an equal value; `update` always tells.
 - **Each signal, memo, effect and closure belongs to a *scope*,** what made it: the view, a child made again, an element. `Children::once` makes one time what lasts as long as its element, `Ui::in_scope` what lasts as long as the interface. Nothing is
   to be cleaned by hand. A scope that goes stops its closures at once; its values can still be read by the handlers of what went with it, until all is still. What a handler makes lasts as long as its element:

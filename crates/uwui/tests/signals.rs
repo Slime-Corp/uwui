@@ -1823,3 +1823,113 @@ fn an_action_whose_handler_went_before_its_turn_keeps_its_place_for_the_program(
     let elements: Vec<_> = actions.iter().map(|action| action.element).collect();
     assert_eq!(elements, ids);
 }
+
+#[test]
+fn an_effect_finds_up_to_date_what_another_effect_viewed() {
+    let mut app = App::empty();
+    let root = app.root;
+    let count = app.ui.in_scope(|| Signal::new(1));
+    let seen: Rc<RefCell<Vec<String>>> = Rc::default();
+    let sees = Rc::clone(&seen);
+    app.ui.in_scope(|| {
+        let shown = Cell::new(false);
+        effect(move |ui| {
+            count.get();
+            if !shown.replace(true) {
+                ui.view(root, |children| {
+                    let text = move || count.get().to_string();
+                    children.add("count", Element::label(text), |_| {});
+                });
+            }
+        });
+        effect(move |ui| {
+            count.get();
+            let id = ui.element_by_path("main/count").expect("the count");
+            let Kind::Label(text) = &ui.element(id).expect("there").kind else {
+                panic!("a label")
+            };
+            sees.borrow_mut().push(text.clone());
+        });
+    });
+    app.frame();
+    count.set(2);
+    app.frame();
+    assert_eq!(*seen.borrow(), ["1", "2"]);
+}
+
+#[test]
+fn an_effect_runs_once_for_a_change_told_through_a_live_child_of_another_effects_view() {
+    let mut app = App::empty();
+    let root = app.root;
+    let (source, told) = app.ui.in_scope(|| (Signal::new(1), Signal::new(0)));
+    let runs = Runs::default();
+    let ran = runs.clone();
+    app.ui.in_scope(|| {
+        effect(move |ui| {
+            ui.view(root, |children| {
+                children.live("live", Element::container(), move |_| {
+                    told.set(source.get())
+                });
+            });
+        });
+        effect(move |_| {
+            source.get();
+            told.get();
+            ran.ran();
+        });
+    });
+    app.frame();
+    runs.take();
+    source.set(2);
+    app.frame();
+    assert_eq!(runs.take(), 1);
+}
+
+#[test]
+fn nested_effects_go_from_the_outside_in_whatever_the_order_of_the_readers() {
+    let mut app = App::empty();
+    let root = app.root;
+    let (entry, other) = app
+        .ui
+        .in_scope(|| (Signal::new(Some(1)), Signal::new(true)));
+    app.ui.in_scope(|| {
+        effect(move |ui| {
+            let there = entry.with(Option::is_some);
+            other.get();
+            ui.view(root, |children| {
+                if !there {
+                    return;
+                }
+                children.live("a", Element::container(), move |children| {
+                    entry.get().expect("a");
+                    children.live("b", Element::container(), move |children| {
+                        entry.get().expect("b");
+                        let slot = children.add_slot("c", Element::container());
+                        effect(move |ui| {
+                            entry.get().expect("c");
+                            ui.view(slot, |children| {
+                                let text = move || entry.get().expect("d").to_string();
+                                children.add("d", Element::label(text), |_| {});
+                                effect(move |_| {
+                                    entry.get().expect("e");
+                                });
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    });
+    app.frame();
+    assert_eq!(app.text("a/b/c/d"), "1");
+    entry.set(Some(2));
+    app.frame();
+    assert_eq!(app.text("a/b/c/d"), "2");
+    other.set(false);
+    app.frame();
+    entry.set(None);
+    app.frame();
+    entry.set(Some(3));
+    app.frame();
+    assert_eq!(app.text("a/b/c/d"), "3");
+}
