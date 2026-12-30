@@ -169,20 +169,33 @@ fn what_came_before_the_end_is_given_after_a_failed_write() {
     ));
 }
 
-/// A bus that takes no more, while its socket stays open, is told as gone at once: nothing else would wake its owner.
-/// What it sent before is still given.
+/// A bus that takes no more, while its socket stays open, is told as gone with the last of what it sent before, or at
+/// once: nothing else would wake its owner.
 #[test]
 fn a_bus_that_reads_no_more_is_told() {
     let ping = Message::method_call(BUS_NAME, BUS_PATH, BUS_INTERFACE, "GetId", Body::empty());
-    for sent in [0, 1] {
+    let mut long = Message::signal("/a", "a.b", "c", Body::empty());
+    long.path = Some(format!("/{}", "a".repeat(63 << 10)));
+    let long = long.encode(5).unwrap();
+    // Two long headers use up what one read takes.
+    for (signal, sent) in [
+        (&long, 0),
+        (&signal_bytes(5, 10), 1),
+        (&long, 2),
+        (&long, 3),
+    ] {
         let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
-        bus.write(&signal_bytes(5, 10).repeat(sent));
+        bus.write(&signal.repeat(sent));
         bus.stream.shutdown(std::net::Shutdown::Read).unwrap();
         connection.send(&ping).unwrap();
-        assert_eq!(connection.flush().is_ok(), sent == 1);
-        if sent == 1 {
-            assert_eq!(connection.read().expect("what it sent").len(), 1);
+        assert_eq!(connection.flush().is_ok(), sent > 0);
+        let mut given = 0;
+        while connection.failure().is_none() {
+            let messages = connection.read().expect("what it sent");
+            assert!(!messages.is_empty(), "the end is not told");
+            given += messages.len();
         }
+        assert_eq!(given, sent);
         assert!(matches!(
             connection.failure(),
             Some(ConnectionError::Closed)

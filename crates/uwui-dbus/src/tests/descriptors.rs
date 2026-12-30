@@ -7,6 +7,7 @@ use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg}
 
 use super::streams::beginning_of_a_long_signal;
 use super::*;
+use crate::connection::CHUNK;
 use crate::descriptors::{MAX_DESCRIPTORS, MAX_PASSED};
 use crate::wire::{self, Field};
 use crate::{ConnectionError, Descriptor};
@@ -180,16 +181,15 @@ fn a_message_too_long_lets_go_of_its_descriptors() {
     let late = Pipe::new().send(&bus, &[b'x'; 100], 1);
     assert!(connection.read().expect("a read").is_empty());
     assert!(becomes_closed(&late));
-    let writer = std::thread::spawn(move || {
-        bus.write(&vec![b'x'; SIZE - 300]);
-        // The last piece and the next message in one, which is that message's.
-        let both = [&[b'x'; 100][..], &naming(3, 1)].concat();
-        Pipe::new().send(&bus, &both, 1);
-        bus.write(&naming(4, 1));
-        bus
-    });
+    for piece in vec![b'x'; SIZE - 300].chunks(CHUNK) {
+        bus.write(piece);
+        assert!(connection.read().expect("a read").is_empty());
+    }
+    // The last piece and the next message in one, which one read takes: they are that message's.
+    let both = [&[b'x'; 100][..], &naming(3, 1)].concat();
+    Pipe::new().send(&bus, &both, 1);
+    bus.write(&naming(4, 1));
     assert_eq!(given(&mut connection, 2), [(3, 1), (4, 0)]);
-    drop(writer.join().expect("the writer"));
 }
 
 /// Nor does one that comes beside a line of the authentication reach a message.
@@ -203,6 +203,16 @@ fn a_descriptor_beside_the_authentication_is_closed() {
     bus.write(&naming(2, 1));
     assert_eq!(given(&mut connection, 1), [(2, 0)]);
     assert!(becomes_closed(&other));
+
+    // A line that does not end holds no more of them than a message.
+    let (mut connection, bus) = FakeBus::pair(Descriptors::Accepted);
+    for _ in 0..2 {
+        Pipe::new().send(&bus, b"O", 200);
+    }
+    assert!(matches!(
+        failure(&mut connection),
+        ConnectionError::Message(_)
+    ));
 }
 
 /// Descriptors that their message does not announce, those of a message that is refused, and those of one that brings

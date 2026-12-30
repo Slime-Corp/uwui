@@ -253,8 +253,8 @@ impl Connection {
     }
 
     /// Reads what came, and gives the messages that are whole, in order; the answer to `Hello` is kept. It reads some 1
-    /// MiB at most, and less when it brings many messages or many file descriptors: the socket stays ready for reading
-    /// when more waits.
+    /// MiB at most, and less when it brings many messages, long headers or many file descriptors: the socket stays ready
+    /// for reading when more waits.
     ///
     /// A malformed message is left out, and logged. One that is given without what it should hold tells whoever waits
     /// for a reply that it came: one longer than [`MAX_MESSAGE`](crate::MAX_MESSAGE), whose arguments are an error to
@@ -273,11 +273,13 @@ impl Connection {
         while budget > 0 {
             let cost = match self.receive() {
                 Ok((0, _)) => Err(ConnectionError::Closed),
-                Ok((length, descriptors)) => self
-                    .take_all(&mut messages)
-                    .map(|taken| length + taken + descriptors * DESCRIPTOR_COST),
-                // All that a bus sent before it hung up was given.
-                Err(Errno::AGAIN) if self.hung_up => Err(ConnectionError::Closed),
+                Ok((length, descriptors)) => match self.take_all(&mut messages) {
+                    Ok(_) if self.arrived.overflows() => Err(MessageError::malformed(
+                        "more file descriptors than one message may bring",
+                    )
+                    .into()),
+                    taken => taken.map(|cost| length + cost + descriptors * DESCRIPTOR_COST),
+                },
                 Err(Errno::AGAIN) => break,
                 Err(Errno::INTR) => Ok(0),
                 Err(Errno::CONNRESET) => Err(ConnectionError::Closed),
@@ -290,6 +292,10 @@ impl Connection {
                     break;
                 }
             }
+        }
+        // All that a bus sent before it hung up was given: were this left to the next call, nothing would bring it.
+        if self.hung_up && self.failure().is_none() && !self.has_more_to_read() {
+            self.fail(ConnectionError::Closed);
         }
         if self.unread.is_empty() && self.unread.capacity() > CHUNK {
             self.unread = Vec::new();
@@ -379,12 +385,6 @@ impl Connection {
         };
         // What is left begins one message, of which no more is awaited than what is held of it.
         self.let_go(start);
-        if result.is_ok() && self.arrived.overflows() {
-            return Err(MessageError::malformed(
-                "more file descriptors than one message may bring",
-            )
-            .into());
-        }
         result
     }
 
