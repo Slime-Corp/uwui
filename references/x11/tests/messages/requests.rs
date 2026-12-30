@@ -1,0 +1,93 @@
+//! What a client writes.
+
+use uwui_x11::protocol::EXTENSIONS;
+use uwui_x11::wire::{Extensions, Numbers, Write, write_request};
+use x11rb_protocol::x11_utils::{BigRequests, Request, Serialize, parse_request_header};
+
+use crate::common::source::with_source;
+use crate::pairs::Same;
+use crate::random::{CASES, Random};
+use crate::{ours, theirs};
+
+/// The major opcode of every extension.
+const MAJOR: u8 = 200;
+
+fn extensions() -> Extensions {
+    let mut extensions = Extensions::default();
+    for extension in EXTENSIONS {
+        let numbers = Numbers {
+            major_opcode: MAJOR,
+            first_event: 64,
+            first_error: 128,
+        };
+        extensions.set(extension, Some(numbers));
+    }
+    extensions
+}
+
+#[test]
+fn every_request_writes_the_bytes_that_x11rb_reads_and_writes() {
+    let extensions = extensions();
+    macro_rules! judge {
+        ($($module:ident::$name:ident,)*) => {
+            with_source(|from| {$(
+                let name = concat!(stringify!($module), "::", stringify!($name));
+                for _ in 0..CASES {
+                    let request = ours::$module::$name::random(from);
+                    let mut bytes = Vec::new();
+                    write_request(&request, &extensions, &mut bytes).unwrap();
+                    let (header, body) = parse_request_header(&bytes, BigRequests::NotEnabled).unwrap();
+                    assert_eq!(header.remaining_length as usize * 4, body.len(), "{request:?}");
+                    let theirs = theirs::$module::$name::try_parse_request(header, body)
+                        .unwrap_or_else(|error| panic!("{name}: {error}: {request:?}"));
+                    assert!(request.same(&theirs), "{name}: {request:?} is not {theirs:?}");
+                    assert_eq!(bytes, Request::serialize(theirs, MAJOR).0, "{request:?}");
+                }
+            )*});
+        };
+    }
+    every_request!(judge);
+}
+
+#[test]
+fn a_request_too_long_for_the_usual_length_has_the_longer_one() {
+    let data = vec![7; 300_000];
+    let request = ours::xproto::ChangeProperty {
+        mode: ours::xproto::PropMode::REPLACE,
+        window: 1,
+        property: 2,
+        type_: 3,
+        format: 8,
+        data_len: 300_000,
+        data: &data,
+    };
+    let mut bytes = Vec::new();
+    write_request(&request, &extensions(), &mut bytes).unwrap();
+    let (header, body) = parse_request_header(&bytes, BigRequests::Enabled).unwrap();
+    assert_eq!(header.remaining_length as usize * 4, body.len());
+    let theirs = theirs::xproto::ChangeProperty::try_parse_request(header, body).unwrap();
+    assert!(request.same(&theirs));
+    // x11rb's connection adds the length, which its request leaves at 0.
+    let (without, _) = Request::serialize(theirs, 0);
+    assert_eq!(bytes[..4], without[..4]);
+    assert_eq!(bytes[8..], without[4..]);
+}
+
+#[test]
+fn the_first_message_of_a_connection_is_x11rbs() {
+    with_source(|from| {
+        for _ in 0..CASES {
+            let request = ours::xproto::SetupRequest::random(from);
+            let mut bytes = Vec::new();
+            request.write(&mut bytes).unwrap();
+            let theirs = theirs::xproto::SetupRequest {
+                byte_order: request.byte_order,
+                protocol_major_version: request.protocol_major_version,
+                protocol_minor_version: request.protocol_minor_version,
+                authorization_protocol_name: request.authorization_protocol_name.to_vec(),
+                authorization_protocol_data: request.authorization_protocol_data.to_vec(),
+            };
+            assert_eq!(bytes, theirs.serialize(), "{request:?}");
+        }
+    });
+}

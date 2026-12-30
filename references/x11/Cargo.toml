@@ -1,0 +1,25 @@
+# The judge of uwui-x11: its messages beside those of x11rb, on random values. A workspace of its own, with
+# its own lock, so that x11rb's version is the one Yuna runs, and that uwui's crates never see it.
+[workspace]
+
+[package]
+name = "uwui-x11-judge"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dev-dependencies]
+uwui-x11 = { path = "../../crates/uwui-x11" }
+x11rb-protocol = { version = "0.14.0", default-features = false, features = [
+    "std",
+    "composite",
+    "extra-traits",
+    "request-parsing",
+    "res",
+    "sync",
+    "xfixes",
+] }
+
+[lints.rust]
+unsafe_code = "deny"
