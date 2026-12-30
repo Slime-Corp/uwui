@@ -91,8 +91,7 @@ fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
 /// The red of the first box 100 pixels wide: the button's fill, 0 at black and 1 at white.
 fn red(list: &DisplayList) -> f32 {
     list.items()
-        .iter()
-        .find_map(|item| match &item.primitive {
+        .find_map(|item| match item.primitive {
             Primitive::Box(primitive) if primitive.rect.width == 100.0 => Some(primitive.fill),
             _ => None,
         })
@@ -273,8 +272,7 @@ fn the_waiting_bar_keeps_its_place_after_a_month_of_the_hosts_clock() {
     let track = ui.rect(bar).expect("laid out");
     let moving = list
         .items()
-        .iter()
-        .find_map(|item| match &item.primitive {
+        .find_map(|item| match item.primitive {
             Primitive::Box(primitive) if (primitive.rect.width - 60.0).abs() < 0.5 => {
                 Some(primitive.rect)
             }

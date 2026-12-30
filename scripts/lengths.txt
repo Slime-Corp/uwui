@@ -13,8 +13,8 @@
 376 crates/uwui-desktop/src/host.rs turn_of
 337 crates/uwui-macros/src/lib.rs expand
 109 crates/uwui-macros/src/lib.rs shape
-1053 crates/uwui-render/src/canvas.rs
-157 crates/uwui-render/src/display_list.rs new
+1044 crates/uwui-render/src/canvas.rs
+150 crates/uwui-render/src/display_list.rs new
 105 crates/uwui-render/src/vulkan.rs draw_after
 1156 crates/uwui-windowing/src/wayland/mod.rs
 1513 crates/uwui-windowing/src/wayland/protocol.rs
@@ -34,14 +34,14 @@
 110 crates/uwui/src/agents/consent.rs show
 1095 crates/uwui/src/dock.rs
 142 crates/uwui/src/dock.rs build_node
-174 crates/uwui/src/layout.rs compute_child_layout
-145 crates/uwui/src/layout.rs convert
-123 crates/uwui/src/layout.rs place
-155 crates/uwui/src/paint.rs primitives
+136 crates/uwui/src/layout.rs convert
+111 crates/uwui/src/layout.rs place
+157 crates/uwui/src/layout/taffy_tree.rs compute_child_layout
+154 crates/uwui/src/paint.rs primitives
 113 crates/uwui/src/theme.rs read_by
 133 crates/uwui/src/theme/values.rs read
 109 crates/uwui/src/theme/values.rs resolve
-3355 crates/uwui/src/tree.rs
+3327 crates/uwui/src/tree.rs
 113 crates/uwui/src/tree.rs frame
 121 crates/uwui/src/tree.rs place
 116 crates/uwui/src/tree.rs restyle
@@ -52,7 +52,7 @@
 140 crates/uwui/src/tree/field.rs field_key
 102 crates/uwui/src/tree/field.rs field_primitives
 102 crates/uwui/src/tree/field.rs text_runs
-2491 crates/uwui/src/tree/interact.rs
+2455 crates/uwui/src/tree/interact.rs
 218 crates/uwui/src/tree/interact.rs pointer_button_input
 127 crates/uwui/src/tree/interact.rs press_key
 1180 crates/uwui/src/tree/meaning.rs

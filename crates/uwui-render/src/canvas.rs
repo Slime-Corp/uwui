@@ -32,11 +32,15 @@
 ))]
 pub(crate) mod slots;
 
+mod encoding;
+
 use std::fmt::Debug;
 use std::ops::Range;
 use std::time::Duration;
 
 use uwui::color::Color;
+
+use encoding::{encoded, straight};
 
 /// The bytes of a word of the store, four 32-bit values: a texel of the store's texture.
 pub(crate) const WORD_SIZE: u64 = 16;
@@ -44,7 +48,8 @@ pub(crate) const WORD_SIZE: u64 = 16;
 /// The bytes of an item as the shader reads it: nine words.
 const ITEM_SIZE: u64 = 9 * WORD_SIZE;
 /// The bytes of the frame's values that the shader reads (`canvas.wgsl`'s `Frame`): the target's
-/// size, whether colors are encoded, where the transforms start, and the window's edges and radii.
+/// size, whether it holds numbers from 0 to 1 alone, where the transforms start, and the window's
+/// edges and radii.
 pub(crate) const FRAME_SIZE: u64 = 48;
 
 /// The transforms of the plane that items name, after the items in the store, two words each:
@@ -127,9 +132,8 @@ pub struct CanvasBox {
 }
 
 /// A box filled with a gradient: a rectangle with rounded corners, its corners' colors mixed across
-/// it, each point's the mix of the four by its place, as the target mixes colors: on their sRGB
-/// encoding into an sRGB target or one of 8 bits a channel, as CSS mixes a gradient, linear into
-/// one of floats (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`). It has no border.
+/// it, each point's the mix of the four by its place, on their sRGB encoding, as CSS mixes a gradient
+/// and as the canvas mixes every color. It has no border.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CanvasGradient {
     /// Where it lies.
@@ -264,8 +268,8 @@ struct Item {
     quad: [f32; 4],
     shape: [f32; 4],
     radii: [f32; 4],
-    /// The fill, or the shadow's or the quad's color, straight: not multiplied by its alpha, which
-    /// [`store_bytes`] does, as the target mixes colors.
+    /// The fill, or the shadow's or the quad's color, straight and linear: [`store_bytes`]
+    /// encodes it, and multiplies it by its alpha.
     color: [f32; 4],
     /// A box's border's color, straight; a shadow's exponents (`canvas.wgsl`).
     border: [f32; 4],
@@ -674,22 +678,26 @@ impl Drawn<'_> {
         self.count() > 0 || self.clear.is_some()
     }
 
-    /// The color that the target is cleared with first, as the target mixes colors; none where it
-    /// keeps what it holds.
-    pub(crate) fn clear(&self, encode: bool) -> Option<[f32; 4]> {
-        self.clear.map(|color| mixed(straight(color), encode))
+    /// The color that the target is cleared with first, as the shader writes it ([`encoded`]); none
+    /// where it keeps what it holds.
+    pub(crate) fn clear(&self, bounded: bool) -> Option<[f32; 4]> {
+        self.clear.map(|color| encoded(straight(color), bounded))
     }
 
     /// The bytes of the store, as the shader reads them ([`store_bytes`]).
-    pub(crate) fn store(&self, encode: bool) -> Vec<u8> {
-        store_bytes(self.items, encode)
+    pub(crate) fn store(&self, bounded: bool) -> Vec<u8> {
+        store_bytes(self.items, bounded)
     }
 
-    /// The frame's values, `canvas.wgsl`'s `Frame`, for a target of `size` pixels.
-    pub(crate) fn frame(&self, size: [u32; 2], encode: bool) -> Vec<u8> {
+    /// The frame's values, `canvas.wgsl`'s `Frame`, for a target of `size` pixels, which
+    /// holds numbers from 0 to 1 alone if `bounded`.
+    pub(crate) fn frame(&self, size: [u32; 2], bounded: bool) -> Vec<u8> {
         let mut frame = Vec::with_capacity(FRAME_SIZE as usize);
         let [width, height] = size.map(|side| side as f32);
-        push_f32s(&mut frame, &[width, height, if encode { 1.0 } else { 0.0 }]);
+        push_f32s(
+            &mut frame,
+            &[width, height, if bounded { 1.0 } else { 0.0 }],
+        );
         let transforms = u32::try_from(self.items.len() as u64 * ITEM_SIZE / WORD_SIZE)
             .expect("within MAX_CANVAS_ITEMS");
         frame.extend_from_slice(&transforms.to_le_bytes());
@@ -742,24 +750,6 @@ pub(crate) fn items_within(words: u64) -> usize {
 /// grows little by little makes it grow seldom, and 64 items at least.
 pub(crate) fn grown_size(length: u64) -> u64 {
     length.next_power_of_two().max(ITEM_SIZE * 64)
-}
-
-/// `color`, its components made no less than 0 and its alpha no more than 1.
-fn straight(color: Color) -> [f32; 4] {
-    let [r, g, b, alpha] = color.to_linear();
-    [r.max(0.0), g.max(0.0), b.max(0.0), alpha.clamp(0.0, 1.0)]
-}
-
-/// `color`, straight, as the shader lays it over the target: multiplied by its alpha, and
-/// sRGB-encoded first, each component no more than 1, if `encode`.
-fn mixed(color: [f32; 4], encode: bool) -> [f32; 4] {
-    let [r, g, b, alpha] = color;
-    let [r, g, b, _] = if encode {
-        Color::linear(r.min(1.0), g.min(1.0), b.min(1.0)).to_srgb()
-    } else {
-        color
-    };
-    [r * alpha, g * alpha, b * alpha, alpha]
 }
 
 /// `radii`, each made no larger than half the shorter side of `rect`, and not negative: 0 where it
@@ -942,20 +932,21 @@ fn erf(x: f32) -> f32 {
 }
 
 /// A format of the targets that the canvas draws into, on the paths that call a graphics interface
-/// themselves: each names its own formats so.
+/// themselves: each names its own formats so. Into each of them, colors are written encoded as sRGB,
+/// and mix so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TargetFormat {
-    /// Red, green, blue and alpha, of 8 bits each: colors are written encoded as sRGB.
+    /// Red, green, blue and alpha, of 8 bits each.
     Rgba8Unorm,
-    /// The same, encoded as sRGB by the GPU: drawn into without its encoding, the colors encoded
-    /// first, so that they mix as sRGB values.
+    /// The same, encoded as sRGB by the GPU: drawn into without its encoding, since the canvas
+    /// encodes its colors itself.
     Rgba8UnormSrgb,
     /// Blue, green, red and alpha, as [`TargetFormat::Rgba8Unorm`].
     Bgra8Unorm,
     /// Blue, green, red and alpha, as [`TargetFormat::Rgba8UnormSrgb`].
     Bgra8UnormSrgb,
-    /// Floats of 16 bits: colors mix linearly.
+    /// Floats of 16 bits, which hold what lies beyond 0 and 1 too, along sRGB's curve.
     Rgba16Float,
 }
 
@@ -966,8 +957,8 @@ pub enum TargetFormat {
     all(feature = "webgpu", target_family = "wasm")
 ))]
 impl TargetFormat {
-    /// Whether the canvas encodes its colors as sRGB before they mix.
-    pub(crate) fn encodes(self) -> bool {
+    /// Whether it holds numbers from 0 to 1 alone.
+    pub(crate) fn bounded(self) -> bool {
         self != Self::Rgba16Float
     }
 }
@@ -993,28 +984,28 @@ pub struct CanvasStats {
     pub gpu_time: Option<Duration>,
 }
 
-/// The store's bytes, as the shader reads them, little-endian: `items`, their colors mixed as the
-/// target mixes them ([`mixed`]), sRGB-encoded if `encode`, then the transforms.
-fn store_bytes(items: &[Item], encode: bool) -> Vec<u8> {
+/// The store's bytes, as the shader reads them, little-endian: `items`, their colors encoded
+/// ([`encoded`]) for a target that is `bounded` or not, then the transforms.
+fn store_bytes(items: &[Item], bounded: bool) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(items.len() * ITEM_SIZE as usize + TRANSFORMS_SIZE as usize);
-    // Items in a row often share their colors, as the glyphs of a text do: each is mixed once.
+    // Items in a row often share their colors, as the glyphs of a text do: each is encoded once.
     let mut last = [([f32::NAN; 4], [0.0; 4]); 2];
-    let mut mix = |color: [f32; 4], slot: usize| {
+    let mut encode = |color: [f32; 4], slot: usize| {
         if color != last[slot].0 {
-            last[slot] = (color, mixed(color, encode));
+            last[slot] = (color, encoded(color, bounded));
         }
         last[slot].1
     };
     for item in items {
         let gradient = item.kind[0] == GRADIENT;
         let border = match item.kind[0] {
-            BOX => mix(item.border, 1),
-            GRADIENT => mixed(item.border, encode),
+            BOX => encode(item.border, 1),
+            GRADIENT => encoded(item.border, bounded),
             _ => item.border,
         };
-        // A gradient's corners are colors, mixed as the target mixes them.
+        // A gradient's corners are colors too.
         let (uv, widths) = if gradient {
-            (mixed(item.uv, encode), mixed(item.widths, encode))
+            (encoded(item.uv, bounded), encoded(item.widths, bounded))
         } else {
             (item.uv, item.widths)
         };
@@ -1025,7 +1016,7 @@ fn store_bytes(items: &[Item], encode: bool) -> Vec<u8> {
             item.quad,
             item.shape,
             item.radii,
-            mix(item.color, 0),
+            encode(item.color, 0),
             border,
             uv,
             item.clip,

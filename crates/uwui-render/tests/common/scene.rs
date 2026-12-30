@@ -12,6 +12,18 @@ pub const BLUE: Color = Color::linear(0.0, 0.0, 1.0);
 pub const RED: Color = Color::linear(1.0, 0.0, 0.0);
 pub const GREY: Color = Color::linear(0.5, 0.5, 0.5);
 
+/// `color`, opaque, as a target of floats holds it: encoded as sRGB, each component the nearest that
+/// 16 bits hold, eleven significant bits.
+pub fn held(color: Color) -> [f32; 4] {
+    color.to_srgb().map(|component| {
+        if component == 0.0 {
+            return 0.0;
+        }
+        let step = 2f32.powi(component.abs().log2().floor() as i32 - 10);
+        (component / step).round() * step
+    })
+}
+
 /// A canvas of every kind of item, `count` small boxes among them, some clipped, laid over
 /// `SIZE` × `SIZE` pixels: its images are a texture of coverage and one of colors.
 pub fn every_kind(count: usize, images: [ImageId; 2]) -> Canvas {

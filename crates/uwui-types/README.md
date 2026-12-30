@@ -11,11 +11,13 @@ platform layer, as the engine's `slime-platform`. `uwui` gives its modules again
 **It holds the types that the core shares with a crate built without it, and nothing else.** A type
 that the core alone reads belongs to the core.
 
-- `color`: uwui's one color (`docs/rules/colour.md`).
+- `color`: uwui's one color, and what an image's numbers mean (`docs/rules/colour.md`).
   - `Color`, its fields private: made from linear or sRGB-encoded numbers, in 8 bits or in floats,
     and read as either, each function naming which.
   - `Oklch`: a color's lightness, chroma and hue in Oklab, where equal steps look equal, and a color
     brought back into sRGB's gamut by lowering its chroma alone: themes compute in it.
+  - `ColorDescription`: what the numbers of an image or a surface mean, its `Primaries`, its
+    `Transfer`, its `Luminances` and its `Mastering`; sRGB's unless told otherwise.
 - `input`: a person's input, without a windowing library
   (`docs/adr/0142-input-and-focus.md`, `docs/adr/0145-text-edited.md`).
   - `KeyEvent` is a key going down or up: its position, `KeyCode`, what it means, `Key`, which names

@@ -6,78 +6,94 @@
 //! rows lays nothing else out again.
 
 use taffy::prelude::{
-    AvailableSpace, Dimension as TaffyDimension, Layout, LengthPercentage, LengthPercentageAuto,
-    NodeId, Size,
+    AvailableSpace, Dimension as TaffyDimension, LengthPercentage, LengthPercentageAuto, Size,
 };
-use taffy::{
-    CacheTree, LayoutInput, LayoutOutput, Overflow, Point, RoundTree, RunMode, TraversePartialTree,
-    TraverseTree, compute_cached_layout, compute_flexbox_layout, compute_grid_layout,
-    compute_hidden_layout, compute_leaf_layout, compute_root_layout, round_layout,
-};
+use taffy::{Overflow, Point};
 
 use crate::Rect;
 use crate::style::{
     Align, Dimension, Display, FlexDirection, GridPlace, Justify, LayoutStyle, Sides, Track,
 };
 use crate::text::TextBounds;
-use crate::tree::{ElementId, Key, Kind, LayoutDirection, RootBox, Ui};
+use crate::tree::{ElementId, Key, Kind, LayoutDirection, RootBox, Ui, Visits};
+
+mod taffy_tree;
+
+use taffy_tree::Tree;
 
 /// Lays out `root` and what lies below it: their styles converted where they changed, taffy run
-/// from the root, the rows of its lists laid out, then every element placed.
-pub(crate) fn lay_out(ui: &mut Ui, root: ElementId) {
+/// from the root, the rows of its lists laid out, then every element placed. Gives its lists, and
+/// adds what it visits to `visits`.
+pub(crate) fn lay_out(ui: &mut Ui, root: ElementId, visits: &mut Visits) -> Vec<ElementId> {
     let Some(settings) = ui.root_box(root) else {
-        return;
+        return Vec::new();
     };
     let scale = settings.scale;
-    convert(ui, root, None, settings);
+    visits.layout += convert(ui, root, None, settings);
     let available = Size {
         width: AvailableSpace::Definite(settings.size[0] * scale),
         height: AvailableSpace::Definite(settings.size[1] * scale),
     };
-    let root_node = NodeId::from(root.index());
-    let mut tree = Tree { ui, scale };
-    compute_root_layout(&mut tree, root_node, available);
-    round_layout(&mut tree, root_node);
+    visits.layout += Tree::lay_out(ui, scale, [root], available);
     // A section that starts to open was laid out open, to measure the height that it grows to:
     // laid out again at the height that it starts from.
     if ui.measure_reveals(root) {
-        convert(ui, root, None, settings);
-        let mut tree = Tree { ui, scale };
-        compute_root_layout(&mut tree, root_node, available);
-        round_layout(&mut tree, root_node);
+        visits.layout += convert(ui, root, None, settings);
+        visits.layout += Tree::lay_out(ui, scale, [root], available);
     }
-    for list in ui.lists(root) {
-        lay_out_rows(ui, list, settings);
+    let lists = lists(ui, root, visits);
+    for &list in &lists {
+        lay_out_rows(ui, list, settings, visits);
     }
     // A layer is placed once its content is laid out, beside what it stands beside.
     let settings = ui.place_layer(root).unwrap_or(settings);
     let origin = settings.origin.map(|at| at * scale);
-    place(ui, (root, origin[0], origin[1], None), settings);
+    visits.places += place(ui, (root, origin[0], origin[1], None), settings);
+    lists
 }
 
 /// Lays out the rows of the list `list` again, with the rows of the lists that they hold, and
-/// places them: they changed, and nothing else did. Gives those lists, `list` first.
-pub(crate) fn lay_out_list(ui: &mut Ui, list: ElementId) -> Vec<ElementId> {
+/// places them: they changed, and nothing else did. Gives those lists, `list` first, and adds what
+/// it visits to `visits`.
+pub(crate) fn lay_out_list(ui: &mut Ui, list: ElementId, visits: &mut Visits) -> Vec<ElementId> {
     let Some(settings) = ui.root_box(list) else {
         return Vec::new();
     };
     let row_pixels = ui.row_pixels(list);
     for row in ui.children(list).to_vec() {
-        convert(ui, row, row_pixels, settings);
+        visits.layout += convert(ui, row, row_pixels, settings);
     }
     // Each list after the one that holds it, whose rows give it its box.
-    let lists = ui.lists(list);
+    let lists = lists(ui, list, visits);
     for &list in &lists {
-        lay_out_rows(ui, list, settings);
+        lay_out_rows(ui, list, settings, visits);
     }
-    place_below(ui, list);
+    place_below(ui, list, visits);
+    lists
+}
+
+/// The lists below `id`, itself included.
+fn lists(ui: &Ui, id: ElementId, visits: &mut Visits) -> Vec<ElementId> {
+    let mut lists = Vec::new();
+    let mut stack = vec![id];
+    while let Some(at) = stack.pop() {
+        let Some(node) = ui.node(at) else {
+            continue;
+        };
+        visits.layout += 1;
+        if matches!(node.element.kind, Kind::List { .. }) {
+            lists.push(at);
+        }
+        stack.extend(node.children.iter().copied());
+    }
     lists
 }
 
 /// Converts the styles of `start` and the elements below it that changed into taffy's, `start`
-/// being a row of `row_pixels` pixels of the screen when given.
-fn convert(ui: &mut Ui, start: ElementId, row_pixels: Option<f32>, settings: RootBox) {
+/// being a row of `row_pixels` pixels of the screen when given. Gives how many elements it visited.
+fn convert(ui: &mut Ui, start: ElementId, row_pixels: Option<f32>, settings: RootBox) -> usize {
     let scale = settings.scale;
+    let mut visited = 0;
     let mut stack = vec![(start, row_pixels, false)];
     while let Some((id, row_pixels, forced)) = stack.pop() {
         let header = section_header(ui, id, scale);
@@ -90,6 +106,7 @@ fn convert(ui: &mut Ui, start: ElementId, row_pixels: Option<f32>, settings: Roo
         let Some(node) = ui.node_mut(id) else {
             continue;
         };
+        visited += 1;
         if forced {
             node.cache.clear();
         }
@@ -154,21 +171,9 @@ fn convert(ui: &mut Ui, start: ElementId, row_pixels: Option<f32>, settings: Roo
                 style.padding.left = LengthPercentage::length(left + start);
                 style.padding.right = LengthPercentage::length(right + end);
             }
-            // Two panels and a handle: the panels in a row or a column, the handle the gap
-            // between them; the first takes its share, the second the rest, the others nothing.
             if let Kind::Split { side_by_side, .. } = node.element.kind {
-                style.display = taffy::Display::Flex;
-                style.flex_direction = if side_by_side {
-                    taffy::FlexDirection::Row
-                } else {
-                    taffy::FlexDirection::Column
-                };
-                style.align_items = taffy::AlignItems::STRETCH;
-                let handle = LengthPercentage::length(node.style.control.size * scale / 2.0);
-                style.gap = Size {
-                    width: handle,
-                    height: handle,
-                };
+                let handle = node.style.control.size * scale / 2.0;
+                set_panels(&mut style, side_by_side, handle);
             }
             match panel {
                 Some(Panel::First(share)) => {
@@ -220,6 +225,25 @@ fn convert(ui: &mut Ui, start: ElementId, row_pixels: Option<f32>, settings: Roo
             stack.push((child, rows, forced || held));
         }
     }
+    visited
+}
+
+/// Makes `style` that of two panels and a handle: the panels in a row, or in a column, the handle
+/// the gap of `handle` pixels between them; the first takes its share, the second the rest, the
+/// others nothing.
+fn set_panels(style: &mut taffy::Style, side_by_side: bool, handle: f32) {
+    style.display = taffy::Display::Flex;
+    style.flex_direction = if side_by_side {
+        taffy::FlexDirection::Row
+    } else {
+        taffy::FlexDirection::Column
+    };
+    style.align_items = taffy::AlignItems::STRETCH;
+    let handle = LengthPercentage::length(handle);
+    style.gap = Size {
+        width: handle,
+        height: handle,
+    };
 }
 
 /// What a panel of two panels and a handle takes.
@@ -322,7 +346,7 @@ fn field_room(ui: &mut Ui, id: ElementId, scale: f32) -> Option<[f32; 2]> {
 }
 
 /// Lays out each row of the list `list` alone, at the list's width and the height of a row.
-fn lay_out_rows(ui: &mut Ui, list: ElementId, settings: RootBox) {
+fn lay_out_rows(ui: &mut Ui, list: ElementId, settings: RootBox, visits: &mut Visits) {
     let Some(row_pixels) = ui.row_pixels(list) else {
         return;
     };
@@ -331,25 +355,16 @@ fn lay_out_rows(ui: &mut Ui, list: ElementId, settings: RootBox) {
     };
     let width = node.layout.content_box_width();
     let rows = node.children.clone();
-    let scale = settings.scale;
-    let mut tree = Tree { ui, scale };
-    for row in rows {
-        let row_node = NodeId::from(row.index());
-        compute_root_layout(
-            &mut tree,
-            row_node,
-            Size {
-                width: AvailableSpace::Definite(width),
-                height: AvailableSpace::Definite(row_pixels),
-            },
-        );
-        round_layout(&mut tree, row_node);
-    }
+    let available = Size {
+        width: AvailableSpace::Definite(width),
+        height: AvailableSpace::Definite(row_pixels),
+    };
+    visits.layout += Tree::lay_out(ui, settings.scale, rows, available);
 }
 
 /// Places `id` and the elements below it again, without laying them out: its content scrolled,
-/// or its rows laid out again.
-pub(crate) fn place_below(ui: &mut Ui, id: ElementId) {
+/// or its rows laid out again. Adds what it visits to `visits`.
+pub(crate) fn place_below(ui: &mut Ui, id: ElementId, visits: &mut Visits) {
     let Some(settings) = ui.root_box(id) else {
         return;
     };
@@ -368,7 +383,7 @@ pub(crate) fn place_below(ui: &mut Ui, id: ElementId) {
         node.rect.y - node.layout.location.y,
         node.clip,
     );
-    place(ui, start, settings);
+    visits.places += place(ui, start, settings);
 }
 
 /// The line across which the root of `id`, of `settings`, mirrors what it lays out from right to
@@ -389,8 +404,9 @@ fn mirror(ui: &Ui, id: ElementId, settings: RootBox) -> f32 {
 /// those of its ancestors, the content of a box that scrolls and of a list moved by its scroll,
 /// kept within the content; the whole mirrored for a root that lays its lines out from right to
 /// left; and the rectangle each is cut to, by the boxes that scroll above it. An element whose
-/// box or cut moves is drawn again.
-fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: RootBox) {
+/// box or cut moves is drawn again. Gives how many elements it visited.
+fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: RootBox) -> usize {
+    let mut visited = 0;
     let (scale, direction) = (settings.scale, settings.direction);
     let across = mirror(ui, start.0, settings);
     let mut stack = vec![start];
@@ -402,6 +418,7 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
         let Some(node) = ui.node_mut(id) else {
             continue;
         };
+        visited += 1;
         node.changed.layout = false;
         let layout = node.layout;
         let (left, top) = (x + layout.location.x, y + layout.location.y);
@@ -483,23 +500,8 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
                 }
             }
         }
-        // Each row of a list at its place, from its number.
-        if let Some(row_pixels) = ui.row_pixels(id)
-            && let Some(node) = ui.node(id)
-        {
-            for child in node.children.clone() {
-                let Some(row) = ui.node_mut(child) else {
-                    continue;
-                };
-                let number = match row.key {
-                    Key::Index(number) => number as f32,
-                    Key::Name(_) => 0.0,
-                };
-                let margin = row.layout.margin;
-                row.layout.location.x = layout.padding.left + margin.left;
-                row.layout.location.y =
-                    layout.padding.top + margin.top + number * row_pixels - scroll[1];
-            }
+        if let Some(row_pixels) = ui.row_pixels(id) {
+            place_rows(ui, id, row_pixels, scroll[1]);
         }
     }
     for (id, root) in moved {
@@ -511,6 +513,28 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
     }
     for section in titled {
         ui.mark_paint(section);
+    }
+    visited
+}
+
+/// Puts each row of the list `list` at its place in it, from its number: rows of `row_pixels`
+/// pixels, scrolled by `scroll` pixels.
+fn place_rows(ui: &mut Ui, list: ElementId, row_pixels: f32, scroll: f32) {
+    let Some(node) = ui.node(list) else {
+        return;
+    };
+    let padding = node.layout.padding;
+    for child in node.children.clone() {
+        let Some(row) = ui.node_mut(child) else {
+            continue;
+        };
+        let number = match row.key {
+            Key::Index(number) => number as f32,
+            Key::Name(_) => 0.0,
+        };
+        let margin = row.layout.margin;
+        row.layout.location.x = padding.left + margin.left;
+        row.layout.location.y = padding.top + margin.top + number * row_pixels - scroll;
     }
 }
 
@@ -649,344 +673,5 @@ fn taffy_style(style: &LayoutStyle, scale: f32) -> taffy::Style {
         grid_column: place(style.column),
         grid_row: place(style.row),
         ..taffy::Style::default()
-    }
-}
-
-/// The tree as taffy walks it, at the scale of the root it lays out.
-struct Tree<'a> {
-    ui: &'a mut Ui,
-    scale: f32,
-}
-
-/// The children that taffy lays out: none for a list, whose rows are laid out apart.
-pub(crate) struct Children<'a> {
-    ids: std::slice::Iter<'a, ElementId>,
-}
-
-impl Iterator for Children<'_> {
-    type Item = NodeId;
-
-    fn next(&mut self) -> Option<NodeId> {
-        self.ids.next().map(|&id| NodeId::from(id.index()))
-    }
-}
-
-impl Tree<'_> {
-    fn laid_out_children(&self, node: NodeId) -> &[ElementId] {
-        let node = self.ui.node_at(usize::from(node));
-        match node.element.kind {
-            Kind::List { .. } => &[],
-            _ => &node.children,
-        }
-    }
-}
-
-impl TraversePartialTree for Tree<'_> {
-    type ChildIter<'b>
-        = Children<'b>
-    where
-        Self: 'b;
-
-    fn child_ids(&self, node: NodeId) -> Self::ChildIter<'_> {
-        Children {
-            ids: self.laid_out_children(node).iter(),
-        }
-    }
-
-    fn child_count(&self, node: NodeId) -> usize {
-        self.laid_out_children(node).len()
-    }
-
-    fn get_child_id(&self, node: NodeId, index: usize) -> NodeId {
-        NodeId::from(self.laid_out_children(node)[index].index())
-    }
-}
-
-impl TraverseTree for Tree<'_> {}
-
-impl taffy::LayoutPartialTree for Tree<'_> {
-    type CustomIdent = String;
-
-    type CoreContainerStyle<'b>
-        = &'b taffy::Style
-    where
-        Self: 'b;
-
-    fn get_core_container_style(&self, node: NodeId) -> Self::CoreContainerStyle<'_> {
-        &self.ui.node_at(usize::from(node)).taffy
-    }
-
-    fn set_unrounded_layout(&mut self, node: NodeId, layout: &Layout) {
-        self.ui.node_at_mut(usize::from(node)).unrounded = *layout;
-    }
-
-    fn compute_child_layout(&mut self, node: NodeId, inputs: LayoutInput) -> LayoutOutput {
-        // Below an element whose display is none, nothing takes space.
-        if inputs.run_mode == RunMode::PerformHiddenLayout {
-            return compute_hidden_layout(self, node);
-        }
-        compute_cached_layout(self, node, inputs, |tree, node, inputs| {
-            let at = tree.ui.node_at(usize::from(node));
-            let display = at.taffy.display;
-            if display == taffy::Display::None {
-                return compute_hidden_layout(tree, node);
-            }
-            // What a control lays out besides its text: a check box's box and the gap after it,
-            // as wide as half of it; a slider is eight thumbs wide, a thumb tall; an item of a
-            // menu, its mark and its chevron, each with its gap, whether it shows them or not, so
-            // that a menu's labels line up, and its shortcut, two marks after its label, unless a
-            // bar of menus holds it; a list to choose from, its mark and the gap before it; a bar
-            // of progress, eight marks wide, half a mark tall; a tab, its count's box.
-            let control = at.style.control.size * tree.scale;
-            // An item of a bar of menus lays out its label alone.
-            let in_bar = at
-                .parent
-                .and_then(|parent| tree.ui.node(parent))
-                .is_some_and(|parent| matches!(parent.element.kind, Kind::MenuBar));
-            let (mut beside, least) = match at.element.kind {
-                Kind::CheckBox { .. } => (control * 1.5, control),
-                Kind::Slider { .. } => (control * 8.0, control),
-                Kind::MenuItem { .. } if in_bar => (0.0, 0.0),
-                Kind::MenuItem { .. } => (control * 3.0, control),
-                Kind::Choice { .. } => (control * 1.5, control),
-                Kind::Progress { .. } => (control * 8.0, control / 2.0),
-                Kind::ColorWell { .. } => (control * 2.5, control),
-                _ => (0.0, 0.0),
-            };
-            if let Kind::MenuItem { shortcut, .. } = &at.element.kind
-                && !shortcut.is_empty()
-                && !in_bar
-            {
-                let (shortcut, text_style, scale) =
-                    (shortcut.clone(), at.style.text.style.clone(), tree.scale);
-                let ui = &mut *tree.ui;
-                let width = ui
-                    .texts
-                    .get(
-                        &mut ui.fonts,
-                        &shortcut,
-                        &text_style,
-                        scale,
-                        TextBounds::default(),
-                    )
-                    .width();
-                beside += control * 2.0 + width.ceil();
-            }
-            // A tab's count, after its title, in a box half a mark wider than its digits.
-            let at = tree.ui.node_at(usize::from(node));
-            if let Kind::Tab {
-                count: Some(count), ..
-            } = at.element.kind
-            {
-                let (text_style, scale) = (at.style.text.style.clone(), tree.scale);
-                let ui = &mut *tree.ui;
-                let width = ui
-                    .texts
-                    .get(
-                        &mut ui.fonts,
-                        &count.to_string(),
-                        &text_style,
-                        scale,
-                        TextBounds::default(),
-                    )
-                    .width();
-                beside += width.ceil() + control;
-            }
-            // A list to choose from is as wide as its widest option.
-            let at = tree.ui.node_at(usize::from(node));
-            let widest = match &at.element.kind {
-                Kind::Choice { options, .. } => {
-                    let (options, text_style, scale) =
-                        (options.clone(), at.style.text.style.clone(), tree.scale);
-                    let ui = &mut *tree.ui;
-                    let mut widest = (0.0, String::new());
-                    for option in options.into_iter().map(|option| option.label) {
-                        let width = ui
-                            .texts
-                            .get(
-                                &mut ui.fonts,
-                                &option,
-                                &text_style,
-                                scale,
-                                TextBounds::default(),
-                            )
-                            .width();
-                        if width > widest.0 {
-                            widest = (width, option);
-                        }
-                    }
-                    Some(widest.1)
-                }
-                _ => None,
-            };
-            let at = tree.ui.node_at(usize::from(node));
-            let text = match &at.element.kind {
-                Kind::Choice { .. } => widest,
-                Kind::Label(text) => Some(text.clone()),
-                Kind::Button { label, .. }
-                | Kind::CheckBox { label, .. }
-                | Kind::Tab { title: label, .. }
-                | Kind::MenuItem { label, .. }
-                | Kind::ToggleButton { label, .. }
-                | Kind::Segment { title: label } => Some(label.clone()),
-                // A field as tall as a line of its text, even empty.
-                Kind::TextField { .. } | Kind::NumberField { .. } => {
-                    at.field.as_ref().map(|field| match field.shown().as_ref() {
-                        "" => " ".to_owned(),
-                        text => text.to_owned(),
-                    })
-                }
-                _ => None,
-            };
-            // A field of one line does not break its text: it scrolls it; nor does an item of a
-            // menu, nor a list to choose from.
-            let breaks = !matches!(
-                at.element.kind,
-                Kind::TextField {
-                    multiline: false,
-                    ..
-                } | Kind::NumberField { .. }
-                    | Kind::MenuItem { .. }
-                    | Kind::Choice { .. }
-            );
-            if !tree.laid_out_children(node).is_empty() {
-                return match display {
-                    taffy::Display::Grid => compute_grid_layout(tree, node, inputs),
-                    _ => compute_flexbox_layout(tree, node, inputs),
-                };
-            }
-            let style = at.taffy.clone();
-            let text_style = at.style.text.style.clone();
-            let scale = tree.scale;
-            compute_leaf_layout(
-                inputs,
-                &style,
-                |_, _| 0.0,
-                |known, available| {
-                    let Some(text) = text else {
-                        return Size {
-                            width: beside,
-                            height: least,
-                        };
-                    };
-                    let width = known
-                        .width
-                        .or(match available.width {
-                            AvailableSpace::Definite(width) => Some(width),
-                            AvailableSpace::MinContent => Some(0.0),
-                            AvailableSpace::MaxContent => None,
-                        })
-                        .map(|width| (width - beside).max(0.0));
-                    let bounds = width
-                        .filter(|_| breaks)
-                        .map_or(TextBounds::default(), |width| {
-                            TextBounds::width(width / scale)
-                        });
-                    let ui = &mut *tree.ui;
-                    let layout = ui
-                        .texts
-                        .get(&mut ui.fonts, &text, &text_style, scale, bounds);
-                    Size {
-                        width: layout.width().ceil() + beside,
-                        height: layout.height().ceil().max(least),
-                    }
-                },
-            )
-        })
-    }
-}
-
-impl taffy::LayoutContainingBlock for Tree<'_> {
-    type OofItemStyle<'b>
-        = &'b taffy::Style
-    where
-        Self: 'b;
-
-    fn get_oof_item_style(&self, node: NodeId) -> Self::OofItemStyle<'_> {
-        &self.ui.node_at(usize::from(node)).taffy
-    }
-
-    // No element is placed out of its parent's flow: none is hoisted.
-    fn clear_hoisted_children(&mut self, _node: NodeId) {}
-
-    fn add_hoisted_children(&mut self, _node: NodeId, _hoisted: &[NodeId]) {}
-}
-
-impl CacheTree for Tree<'_> {
-    fn cache_get(&mut self, node: NodeId, inputs: &LayoutInput) -> Option<LayoutOutput> {
-        self.ui.node_at_mut(usize::from(node)).cache.get(inputs)
-    }
-
-    fn cache_store(&mut self, node: NodeId, inputs: &LayoutInput, output: LayoutOutput) {
-        self.ui
-            .node_at_mut(usize::from(node))
-            .cache
-            .store(inputs, output);
-    }
-
-    fn cache_clear(&mut self, node: NodeId) {
-        self.ui.node_at_mut(usize::from(node)).cache.clear();
-    }
-}
-
-impl taffy::LayoutFlexboxContainer for Tree<'_> {
-    type FlexboxContainerStyle<'b>
-        = &'b taffy::Style
-    where
-        Self: 'b;
-
-    type FlexboxItemStyle<'b>
-        = &'b taffy::Style
-    where
-        Self: 'b;
-
-    fn get_flexbox_container_style(&self, node: NodeId) -> Self::FlexboxContainerStyle<'_> {
-        &self.ui.node_at(usize::from(node)).taffy
-    }
-
-    fn get_flexbox_child_style(&self, child: NodeId) -> Self::FlexboxItemStyle<'_> {
-        &self.ui.node_at(usize::from(child)).taffy
-    }
-}
-
-impl taffy::LayoutGridContainer for Tree<'_> {
-    type GridContainerStyle<'b>
-        = &'b taffy::Style
-    where
-        Self: 'b;
-
-    type GridItemStyle<'b>
-        = &'b taffy::Style
-    where
-        Self: 'b;
-
-    fn get_grid_container_style(&self, node: NodeId) -> Self::GridContainerStyle<'_> {
-        &self.ui.node_at(usize::from(node)).taffy
-    }
-
-    fn get_grid_child_style(&self, child: NodeId) -> Self::GridItemStyle<'_> {
-        &self.ui.node_at(usize::from(child)).taffy
-    }
-}
-
-impl RoundTree for Tree<'_> {
-    fn get_unrounded_layout(&self, node: NodeId) -> Layout {
-        self.ui.node_at(usize::from(node)).unrounded
-    }
-
-    fn set_final_layout(&mut self, node: NodeId, layout: &Layout) {
-        self.ui.node_at_mut(usize::from(node)).layout = *layout;
-    }
-
-    fn is_out_of_flow(&self, _node: NodeId) -> bool {
-        false
-    }
-
-    fn hoisted_child_count(&self, _node: NodeId) -> usize {
-        0
-    }
-
-    fn get_hoisted_child_id(&self, _node: NodeId, _index: usize) -> NodeId {
-        unreachable!("no element is hoisted")
     }
 }

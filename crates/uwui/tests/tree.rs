@@ -4,11 +4,13 @@
 use uwui::Rect;
 use uwui::color::Color;
 use uwui::display::Primitive;
-use uwui::host::{TargetId, TargetSize, TargetSizeError};
+use uwui::host::{Person, TargetId, TargetSize, TargetSizeError};
 use uwui::style::{Align, Dimension, Display, FlexDirection, Shadow, StyleBuilder, Track};
 use uwui::text::{Fonts, TextStyle};
 use uwui::theme::{StyleSheet, Theme};
-use uwui::tree::{Element, ElementId, ElementState, Key, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{
+    Element, ElementId, ElementState, FrameStats, Key, LayoutDirection, RootSettings, Ui, Visits,
+};
 
 /// An interface whose texts are laid out with the Latin test font.
 fn ui() -> Ui {
@@ -213,8 +215,7 @@ fn a_label_is_as_large_as_its_text_and_breaks_its_lines_in_a_narrow_box() {
     // Each label draws its text at its box's corner, the narrow one broken in its box.
     let texts: Vec<_> = list
         .items()
-        .iter()
-        .filter_map(|item| match &item.primitive {
+        .filter_map(|item| match item.primitive {
             Primitive::Text(text) => Some(text),
             _ => None,
         })
@@ -294,14 +295,52 @@ fn a_frame_counts_the_elements_that_its_walks_visit() {
             children.add("inside", Element::container(), |_| {});
         });
     });
-    ui.frame(TargetId::MAIN);
+    let (_, first) = ui.frame(TargetId::MAIN);
+    // The styles converted, the boxes rounded and the lists looked for: thrice each element at
+    // least, beside what taffy measures.
+    assert!(first.visits.layout > 3 * 5, "{first:?}");
+    assert_eq!((first.visits.places, first.visits.drawing), (5, 5));
     // Nothing changed: every element walked to find what to draw again, and those shown, with
     // the hidden one but not what it holds, walked again to gather the display list.
+    let still = |stats: FrameStats, pointer: usize| {
+        let mut expected = Visits::default();
+        (expected.drawing, expected.gathering, expected.pointer) = (5, 4, pointer);
+        assert_eq!((stats.painted, stats.visits), (0, expected));
+    };
     let (_, stats) = ui.frame(TargetId::MAIN);
-    assert_eq!(
-        (stats.elements, stats.painted, stats.visited),
-        (5, 0, 5 + 4)
-    );
+    assert_eq!(stats.elements, 5);
+    still(stats, 0);
+    // The pointer comes where no element but the root's own box holds it: each one is asked, but
+    // what the hidden one holds.
+    ui.pointer_moved(200.0, 299.0);
+    let (_, stats) = ui.frame(TargetId::MAIN);
+    still(stats, 4);
+    // Counted in one frame, not again in the next.
+    let (_, stats) = ui.frame(TargetId::MAIN);
+    still(stats, 0);
+}
+
+#[test]
+fn a_frame_visits_the_rows_that_a_list_places_again_and_lays_out_nothing_else() {
+    let mut ui = ui();
+    give_size(&mut ui, 400.0, 300.0, 1.0);
+    let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+    let mut list = None;
+    ui.build(root, 0, |children| {
+        let rows = Element::list(100, 20.0).style(|s| s.grow(1.0));
+        list = Some(children.add("list", rows, |rows| {
+            for row in 0..15_usize {
+                rows.add(row, Element::container(), |_| {});
+            }
+        }));
+        children.add("beside", Element::container(), |_| {});
+    });
+    ui.frame(TargetId::MAIN);
+    ui.frame(TargetId::MAIN);
+    ui.scroll_to(list.expect("built"), [0.0, 5.0]);
+    let (_, stats) = ui.frame(TargetId::MAIN);
+    // The list and its fifteen rows.
+    assert_eq!((stats.visits.layout, stats.visits.places), (0, 16));
 }
 
 #[test]
@@ -414,7 +453,7 @@ fn a_list_of_100_000_rows_builds_lays_out_and_draws_only_the_rows_that_show() {
     // The rows, cut to the list, then its scroll bar's track and thumb over them.
     assert_eq!(display.len(), 18);
     let cut = Some(Rect::new(0.0, 0.0, 400.0, 300.0));
-    assert!(display.items()[..16].iter().all(|item| item.clip == cut));
+    assert!(display.items().take(16).all(|item| item.clip == cut));
     // Standing still, it costs nothing.
     build(&mut ui, 0);
     let (_, stats) = ui.frame(TargetId::MAIN);
@@ -469,8 +508,8 @@ fn a_box_that_scrolls_moves_its_content_cut_to_its_edges_without_laying_it_out()
     assert_eq!(ui.rect(items[0]), Some(Rect::new(0.0, -30.0, 200.0, 40.0)));
     // Its items cut to it, then its scroll bar's track and thumb over them.
     let cut = Some(Rect::new(0.0, 0.0, 200.0, 100.0));
-    let content = &display.items()[..display.len() - 2];
-    assert!(content.iter().all(|item| item.clip == cut));
+    let mut content = display.items().take(display.len() - 2);
+    assert!(content.all(|item| item.clip == cut));
     // Within its content: 5 items of 40 pixels in a box of 100.
     ui.scroll_to(scroll, [50.0, 500.0]);
     assert_eq!(ui.scroll(scroll), Some([0.0, 100.0]));
@@ -517,7 +556,7 @@ fn what_a_box_that_scrolls_hides_whole_is_not_in_the_display_list() {
         let (list, _) = ui.frame(TargetId::MAIN);
         let (mut boxes, mut shadows, mut texts) = (0, 0, Vec::new());
         for item in list.items() {
-            match &item.primitive {
+            match item.primitive {
                 Primitive::Box(shape) if shape.rect.width == 180.0 => boxes += 1,
                 Primitive::Shadow(_) => shadows += 1,
                 Primitive::Text(text) => texts.push(text.layout.text().to_owned()),
@@ -592,7 +631,7 @@ fn the_display_list_draws_each_element_before_its_children_as_its_state_and_dire
         drawn.push(button.unwrap());
     }
     let (display, _) = ui.frame(TargetId::MAIN);
-    let items: Vec<_> = display.items().iter().map(|item| &item.primitive).collect();
+    let items: Vec<_> = display.items().map(|item| item.primitive).collect();
     // Per root: its box, the panel's shadow and box, the button's box and text.
     assert_eq!(items.len(), 10);
     for (root, items) in items.chunks(5).enumerate() {
@@ -818,7 +857,7 @@ fn a_root_turned_to_the_other_direction_draws_every_element_again_mirrored() {
     ui.set_root(root, settings.direction(LayoutDirection::RightToLeft));
     let (list, stats) = ui.frame(TargetId::MAIN);
     assert_eq!((stats.layouts, stats.painted), (1, 2));
-    let Primitive::Box(bar) = &list.items()[0].primitive else {
+    let Primitive::Box(bar) = list.items().next().expect("an item").primitive else {
         panic!("the bar's box");
     };
     assert_eq!(bar.rect, Rect::new(0.0, 0.0, 400.0, 50.0));
@@ -883,13 +922,7 @@ fn a_box_that_scrolls_from_right_to_left_scrolls_from_its_start_and_cuts_inside_
     assert_eq!(ui.rect(items[0]), Some(Rect::new(170.0, 0.0, 60.0, 50.0)));
     let inside = Some(Rect::new(102.0, 2.0, 96.0, 46.0));
     // Its box, its three items cut inside its border, then its scroll bar over them.
-    let cut: Vec<_> = list
-        .items()
-        .iter()
-        .skip(1)
-        .take(3)
-        .map(|item| item.clip)
-        .collect();
+    let cut: Vec<_> = list.items().skip(1).take(3).map(|item| item.clip).collect();
     assert_eq!(cut, [inside; 3]);
     assert_eq!(list.len(), 6);
     // Within its content: three items of 60 pixels in a box of 100.

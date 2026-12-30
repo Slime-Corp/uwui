@@ -126,13 +126,10 @@ fn primitives(
             }
         }
         // A surface's image fills its box, where the pointer's places are counted from.
-        Kind::Surface { image } => primitives.push((
+        Kind::Surface { image, description } => primitives.push((
             Primitive::Image(ImagePrimitive {
-                rect,
-                image: *image,
-                part: Rect::new(0.0, 0.0, 1.0, 1.0),
-                kind: crate::display::ImageKind::Color,
-                color: crate::color::Color::WHITE,
+                description: description.clone(),
+                ..ImagePrimitive::new(rect, *image)
             }),
             None,
         )),
@@ -141,6 +138,7 @@ fn primitives(
             part,
             kind,
             color,
+            description,
         } => primitives.push((
             Primitive::Image(ImagePrimitive {
                 rect: content,
@@ -148,6 +146,7 @@ fn primitives(
                 part: *part,
                 kind: *kind,
                 color: *color,
+                description: description.clone(),
             }),
             None,
         )),

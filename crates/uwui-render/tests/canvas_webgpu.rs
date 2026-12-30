@@ -27,7 +27,7 @@ mod stand_in;
 
 use canvas::{FORMAT, Setup, drawn_bytes, pixel, shape};
 use interface::{Bare, Renderer, Texture, TextureFormat, TextureView, view};
-use scene::{BLUE, GREY, RED, SIZE, every_kind};
+use scene::{BLUE, GREY, RED, SIZE, every_kind, held};
 use stand_in::StandIn;
 use uwui::color::Color;
 use uwui_render::Error;
@@ -77,7 +77,7 @@ fn images(gpu: &Bare) -> [TextureView; 2] {
 /// Whether the middle of `target` holds `color`.
 async fn holds(gpu: &Bare, target: &Texture, color: Color) -> bool {
     let image = gpu.read_floats(target).await;
-    pixel(&image, (32, 32))[..3] == color.to_linear()[..3]
+    pixel(&image, (32, 32))[..3] == held(color)[..3]
 }
 
 /// Without this, an error that no one hears would pass for a browser that has nothing to say.
@@ -161,7 +161,7 @@ async fn draws_into_one_target_lie_over_each_other_in_one_encoder_or_several() {
     let image = gpu.read_floats(&target).await;
     for (x, color) in [(8, RED), (24, BLUE), (40, GREY), (56, Color::WHITE)] {
         let [r, g, b, _] = pixel(&image, (x, 32));
-        assert_eq!([r, g, b], color.to_linear()[..3], "{x}");
+        assert_eq!([r, g, b], held(color)[..3], "{x}");
     }
 }
 
@@ -180,9 +180,9 @@ async fn a_fresh_target_is_cleared_by_the_pass_that_draws() {
         bounds: WHOLE,
     });
     let black = [0.0, 0.0, 0.0, 1.0];
-    let grey = GREY.to_linear();
+    let grey = held(GREY);
     for (canvas, left, right) in [
-        (&half, BLUE.to_linear(), black),
+        (&half, held(BLUE), black),
         (&Canvas::new(), black, black),
         (&window, grey, grey),
     ] {
@@ -292,7 +292,7 @@ async fn a_renderer_dropped_gives_its_memory_back_once_the_gpu_has_read_it() {
     assert_eq!(made.live(), kept);
     let image = gpu.read_floats(&target).await;
     assert_eq!(pixel(&image, (20, 20)), [0.0, 0.0, 1.0, 1.0]);
-    assert_eq!(pixel(&image, (50, 50)), [0.5, 0.5, 0.5, 1.0]);
+    assert_eq!(pixel(&image, (50, 50)), held(GREY));
 }
 
 /// Renderers made, drawn with and dropped while their device lives, as a host makes one for each

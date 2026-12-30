@@ -41,7 +41,7 @@ pub const FRAME_SIZE: u64 = canvas::FRAME_SIZE;
 #[derive(Debug)]
 pub struct Canvases<F> {
     format: F,
-    encode: bool,
+    bounded: bool,
     max_items: usize,
     warned_of_items: bool,
 }
@@ -54,8 +54,8 @@ pub struct Pass {
     pub items: usize,
     /// How many items were left out, past what the store holds.
     pub left_out: usize,
-    /// The color that the target is cleared with first, as the target mixes colors; none where it
-    /// keeps what it holds.
+    /// The color that the target is cleared with first, encoded as sRGB as every color is; none
+    /// where it keeps what it holds.
     pub clear: Option<[f32; 4]>,
     /// The frame's values, [`FRAME_SIZE`] bytes.
     pub frame: Vec<u8>,
@@ -78,12 +78,14 @@ pub struct Draw {
 }
 
 impl<F: Copy + PartialEq + Debug> Canvases<F> {
-    /// Canvases drawn into targets of `format`, their colors encoded as sRGB before they mix if
-    /// `encode`, from a store that holds at most `store` bytes; one too small for an item draws none.
-    pub fn new(format: F, encode: bool, store: u64) -> Self {
+    /// Canvases drawn into targets of `format`, their colors encoded as sRGB before they mix, from a
+    /// store that holds at most `store` bytes; one too small for an item draws none. `bounded` says
+    /// whether the format holds numbers from 0 to 1 alone, as every one of 8 bits a channel; one of
+    /// floats goes on along the curve.
+    pub fn new(format: F, bounded: bool, store: u64) -> Self {
         Self {
             format,
-            encode,
+            bounded,
             max_items: items_within(store / WORD_SIZE),
             warned_of_items: false,
         }
@@ -115,9 +117,9 @@ impl<F: Copy + PartialEq + Debug> Canvases<F> {
         Pass {
             items: drawn.count(),
             left_out: drawn.left_out,
-            clear: drawn.clear(self.encode),
-            frame: drawn.frame(size, self.encode),
-            store: drawn.store(self.encode),
+            clear: drawn.clear(self.bounded),
+            frame: drawn.frame(size, self.bounded),
+            store: drawn.store(self.bounded),
             draws: drawn
                 .batches
                 .into_iter()

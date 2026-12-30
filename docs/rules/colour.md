@@ -1,6 +1,6 @@
 # uwui's colour, blending and HDR
 
-Concerns: `crates/uwui`, `crates/uwui-render`, `crates/uwui-types/src/color.rs`
+Concerns: `crates/uwui`, `crates/uwui-render`, `crates/uwui-types/src/color.rs`, `crates/uwui-types/src/color`
 
 How uwui names a colour, how colours mix on the screen, and what is decided for displays and images that show more than sRGB,
 the usual range: *wide gamuts*, colours more saturated, and *HDR*, light brighter than white. The crates are `uwui` and
@@ -23,13 +23,26 @@ A colour's numbers have two meanings: *encoded* by sRGB's curve, as design tools
   which the tests of `crates/uwui-types/src/color.rs` hold. What it stores is no promise: its documentation gives neither its
   layout nor its size, so that a later version stores more, for a wide gamut, without breaking a program.
   ([ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
-- **The interface blends encoded colours** into a target of 8 bits a channel, as design tools and browsers do: text has the
-  same weight on a light and on a dark background, and an opacity looks as it does in the designer's tool. The canvas,
-  which draws the interface, encodes a colour, then multiplies it by its opacity, before it mixes; it cuts numbers below 0,
-  and above 1 where it encodes. Into a target of floats, which tests alone use, it still blends linear colours.
+- **There is one way to blend: encoded colours, on every target,** as design tools and browsers do: text has the same weight on
+  a light and on a dark background, an opacity looks as it does in the designer's tool, and a theme looks the same on SDR and
+  HDR outputs. The canvas, which draws the interface, encodes a colour, then multiplies it by its opacity, before it mixes. A
+  target of 8 bits a channel shows a number beyond 0 to 1 as the nearest; one of floats, which tests alone use today, keeps it,
+  along the curve. An image's infinite number shows as the brightest; a negative one, as the brightest or the darkest, as
+  the sampler makes it.
+  Refused: to blend light on floats, closer to physics, but one theme with two looks. Checked by the tests of
+  `crates/uwui-render/tests/canvas/mod.rs`.
   ([ADR-0137](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0137-the-canvas.md),
-  [ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
-- **Transitions mix linear numbers.** Neither they nor the canvas change how they mix before Stage 1, below.
+  [ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md))
+- **Every image and surface has a `ColorDescription`,** sRGB's unless told otherwise: its primaries, its transfer function, its
+  luminances with the reference white, the display that the content was mastered on, on the model of Wayland's protocol. Its
+  fields are private, so that it says more later, an ICC profile among them, without breaking a program. What changes at each
+  frame (HDR10+, Dolby Vision) will stay with the [plane](outside.md) that carries it.
+  ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md),
+  [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
+- **An image that is not sRGB's is drawn as if it were, and never in silence:** `UiStats::images_taken_for_srgb` counts it, and a
+  warning says so once. It shows right with wide gamuts and HDR images, below.
+- **Transitions mix linear numbers,** unlike all else: half way from black to white shows a light grey, 188 of 255. Whether they
+  mix encoded ones waits for the owner ([open decisions](../debt.md#decisions-left-open)).
   ([ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
 - **The colour well's fields of red, green and blue are linear:** 0.5 typed for a light is kept as 0.5. Its hue, its
   saturation, its value and its hexadecimal code are those of the encoded colour, as in every picker.
@@ -40,18 +53,6 @@ A colour's numbers have two meanings: *encoded* by sRGB's curve, as design tools
 
 ### At uwui's Stage 1
 
-They come before the core is frozen, so that no later screen breaks its API ([the stages](stages.md)).
-
-- **One way to blend:** encoded colours on every target, floats too, values beyond 0 to 1 continuing the curve, so that a theme
-  looks the same on SDR and HDR outputs and on every [tier of hardware](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/tiers.md). How transitions mix is checked
-  against it in the same milestone.
-  ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md),
-  [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
-- **The types that describe colours,** for every surface, image and [plane](outside.md): the primaries, the transfer function,
-  the luminances with the reference white, the display that the content was mastered on. They can be extended, on the model of
-  Wayland's protocol. What changes at each frame (HDR10+, Dolby Vision) stays with the plane that carries it.
-  ([ADR-0234](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0234-uwuis-colour-model-before-its-api-is-stable.md),
-  [ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
 - **What the colour well's fields show to an application** is decided as the colour picker comes back, [before the engine's
   editor](../ROADMAP.md#beside-pluto-what-stage-1-left).
   ([ADR-0392](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0392-uwuis-own-colour-closed-each-number-named-as-the-screens-or-lights.md))
