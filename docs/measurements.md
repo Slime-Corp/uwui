@@ -3124,3 +3124,34 @@ What they say:
 - x11rb's times hold a call to the system at each reading, `futex`, to wake its other threads: one for each question asked alone and each property, one for 64 messages elsewhere. It is probably much of the 439 ns; it was not measured apart.
 - x11rb does more for it: it may be called from several threads, passes file descriptors, and keeps an answer until someone asks for it, which `uwui-x11` leaves to its caller.
 - What Yuna would gain as a whole was not measured.
+
+## The bench of agents, its first run (2026-12-30)
+
+[The bench](../benches/agents/README.md) at `1d5b0a639b`, before Stage 1 changes how a program is written: `scripts/agent-bench.py run --agent <agent> --model <model> --effort high --runs 3 --jobs 2 --out <directory>`, once for each model, on an AMD Ryzen 7
+7800X3D, Linux 7.4.0. The agents: Claude Code 2.1.358 with Claude Opus 5.6, Codex 0.180.0 with GPT-6.3 Astra, and OpenCode 2.6.7 with DeepSeek V4.1 Flash, the cheaper model.
+
+**Stopped at 111 runs of 180,** by the owner's choice, once Codex had spent its five hours' allowance: DeepSeek made its three runs of each task, Claude Code between one and two, Codex one, and a second of `actions_menu`. A
+figure for each run is the median of the runs.
+
+| | DeepSeek V4.1 Flash | Claude Opus 5.6 | GPT-6.3 Astra |
+|---|---|---|---|
+| Tasks passed | 58 of 60 | 30 of 30 | 21 of 21 |
+| Screens / widgets | 18 of 18 / 11 of 12 | 9 of 9 / 6 of 6 | 6 of 6 / 5 of 5 |
+| Features / bugs | 14 of 15 / 15 of 15 | 7 of 7 / 8 of 8 | 5 of 5 / 5 of 5 |
+| Runs that met an error of the compiler's or uwui's | 31 of 60 | 15 of 30 | 6 of 21 |
+| Errors met, for each run, on average | 0.87 | 0.70 | 0.29 |
+| Tokens written, for each run | 12,000 | 11,500 | 4,200 |
+| Tokens read, new / cached, for each run | 84,000 / 1,325,000 | 102,000 / 788,000 | 43,000 / 523,000 |
+| Time, for each run | 1.1 min | 2.1 min | 1.9 min |
+| Price, for all the runs | $1.44 | $36.64 at the public price, on a subscription | not told; a subscription's five hours |
+
+The five tasks that DeepSeek does again after 1.10, 1.18 and 1.25, `contacts`, `task_board`, `tag_field`, `sort_songs` and `full_order`, from the same runs: 14 of 15 passed, 10 of 15 met an error, 18 errors in all, 17,800 tokens
+written for each run at the median, $0.43 in all.
+
+- **The two runs that failed.** `tag_field`: the field emptied by its build alone kept the comma typed, a trap that [the debt](debt.md) holds. `confirm_delete`: a dialog named `Photo.png?` where the brief says `Delete Photo.png?`.
+- **What the agents met most,** rows of the report that tell one thing put together: a text that the test looks for and that nothing shows, 22 runs; a name that uwui does not have, or not there (E0599 and E0432), 14, among them `uwui_testing`, which the project does not name, in 3,
+  and `Dimension::Percent`; an element that `find` does not find, 8; mismatched types, 6; a text still there that should have gone, 5.
+- **A hidden test was wrong,** and is mended at `21d17efc49`: it failed a right `undo` of Claude Code's, whose button is greyed by its action. That run counts here as passed, judged again. So were the other programs of the nine tasks whose tests
+  changed, with the same verdicts, but 12 of several files, of which one alone was kept; those had passed.
+- **What it does not say.** The three runs of a task tell large differences alone, and Claude Code's and Codex's are fewer. The times were taken while the three benches shared the machine. Codex asked for a host besides its model's service, `ab.chatgpt.com`,
+  in each of its runs, and was refused it: whether it does otherwise with it is not known.

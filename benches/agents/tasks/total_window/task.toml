@@ -1,0 +1,14 @@
+kind = "feature"
+holds_at_start = ["the_fruits_count_as_before"]
+
+[faults]
+"the second window is built as it opens alone" = [
+    "closed_it_opens_again",
+    "one_such_window_at_most",
+    "reset_reaches_both_windows",
+    "the_total_follows_the_first_window",
+]
+"the program forgets that the window closed" = ["closed_it_opens_again"]
+"each press opens a window" = ["one_such_window_at_most"]
+"the second window outlives the first" = ["the_first_window_closed_ends_the_program"]
+"the second window has the first one's size" = ["the_total_opens_in_a_window_of_its_own"]

@@ -1,6 +1,6 @@
 # uwui's crates, and its benchmarks. Which crate may depend on which: docs/ARCHITECTURE.md.
 [workspace]
-members = ["benches", "crates/*"]
+members = ["benches", "benches/agents", "crates/*"]
 # The "Hello, World!" programs of other frameworks and the judges of tests, each a package or a workspace of its own.
 exclude = ["references"]
 resolver = "3"

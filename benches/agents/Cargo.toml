@@ -1,0 +1,22 @@
+[package]
+name = "uwui-agent-bench"
+description = "The bench of the agents that write with uwui: its tasks, and the hidden tests that judge what they wrote."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+uwui.workspace = true
+uwui-desktop = { path = "../../crates/uwui-desktop", features = ["testing"] }
+
+# Each task's answer, judged by its hidden tests. Run by `scripts/agent-bench.py check` alone, which has
+# each answer go wrong in turn: most of what it runs is there to fail.
+[[test]]
+name = "tasks"
+path = "tasks/main.rs"
+test = false

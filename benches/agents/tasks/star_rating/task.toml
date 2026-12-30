@@ -1,0 +1,21 @@
+kind = "widget"
+# What shows at first, which only a program that shows nothing fails.
+first_screen = ["nothing_is_rated_at_first"]
+
+[faults]
+"the stars are never told checked" = ["a_star_pressed_is_the_only_one_checked", "each_rating_is_its_own"]
+"the state is given at the first build alone" = [
+    "a_star_pressed_is_the_only_one_checked",
+    "each_rating_is_its_own",
+]
+"the two ratings share their value" = ["each_rating_is_its_own"]
+"the star chosen stays so" = [
+    "the_keys_do_as_the_pointer",
+    "the_star_chosen_pressed_again_takes_the_rating_away",
+]
+"the stars take no focus" = [
+    "a_star_pressed_is_the_only_one_checked",
+    "each_rating_is_its_own",
+    "the_keys_do_as_the_pointer",
+    "the_star_chosen_pressed_again_takes_the_rating_away",
+]

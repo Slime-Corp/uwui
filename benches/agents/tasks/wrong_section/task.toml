@@ -1,0 +1,5 @@
+kind = "bug"
+holds_at_start = ["a_question_opens_and_closes_as_before", "the_first_goes_as_before"]
+
+[faults]
+"every section is made again" = ["it_holds_as_several_go", "what_was_open_stays_open"]

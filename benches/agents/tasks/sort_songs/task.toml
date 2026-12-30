@@ -1,0 +1,20 @@
+kind = "feature"
+holds_at_start = ["a_song_plays_as_before"]
+
+[faults]
+"the song that plays is a place in the list" = ["the_song_that_plays_goes_on"]
+"the list stays where it was scrolled" = ["a_new_order_shows_its_top"]
+"the buttons keep their own state" = [
+    "the_other_button_takes_over_from_its_first_way",
+    "three_presses_go_round",
+]
+"the titles are sorted by their numbers" = ["a_new_order_shows_its_top", "three_presses_go_round"]
+"the longest come in the other order too" = ["songs_of_one_length_stay_in_their_order"]
+"a button goes on from where it was left" = ["the_other_button_takes_over_from_its_first_way"]
+"the first order asked for alone shows its top" = ["a_new_order_shows_its_top"]
+"the songs start sorted" = [
+    "a_new_order_shows_its_top",
+    "it_starts_in_the_first_order",
+    "the_song_that_plays_goes_on",
+    "three_presses_go_round",
+]

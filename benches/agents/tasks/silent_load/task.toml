@@ -1,0 +1,10 @@
+kind = "bug"
+holds_at_start = ["it_says_that_it_loads_at_once"]
+
+[faults]
+"the songs are read while the window waits" = ["it_says_that_it_loads_at_once", "they_come_each_time"]
+"the thread wakes the interface before it gives the songs" = [
+    "the_songs_come_by_themselves",
+    "they_come_each_time",
+]
+"the first load alone wakes the interface" = ["they_come_each_time"]
