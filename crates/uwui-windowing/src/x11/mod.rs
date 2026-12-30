@@ -695,37 +695,37 @@ impl Platform {
     /// Sends every request, and reads every event, until none is left: whether any told the host
     /// something. Events come to libxcb's queue, unseen on the socket, while it waits for a reply
     /// or for a full socket to empty, and an event read may ask of the server: the socket tells
-    /// all that comes only once a pass reads nothing.
+    /// all that comes only once a pass reads nothing and asks nothing.
     fn settle(&mut self) -> Result<bool, Error> {
         loop {
             self.connection
                 .flush()
                 .map_err(|cause| Error::new("the connection to the X server", cause))?;
             let read = self.read_events()?;
-            self.tell_places();
-            if read.told || !read.any {
+            let asked = self.tell_places();
+            if read.told || !(read.any || asked) {
                 return Ok(read.told);
             }
         }
     }
 
     /// Tells the screen readers where each window that they read lies on the screen, where it may
-    /// have moved: the server is asked nothing of a window that none reads.
-    fn tell_places(&mut self) {
+    /// have moved: whether the server was asked, which it is not of a window that none reads.
+    fn tell_places(&mut self) -> bool {
         let (connection, root) = (&self.connection, self.root);
+        let mut asked = false;
         for window in &mut self.windows {
             if !window.readers.reads() || !std::mem::take(&mut window.place_stale) {
                 continue;
             }
+            asked = true;
             match place(connection, root, window.window) {
                 Ok(at) => window.readers.place(at, window.size),
-                Err(error) => {
-                    // Asked again at the next event: a window that lies still tells no other.
-                    window.place_stale = true;
-                    tracing::warn!(%error, "where the window lies could not be read");
-                }
+                // Not asked again: the server refuses only for a window that is no more.
+                Err(error) => tracing::warn!(%error, "where the window lies could not be read"),
             }
         }
+        asked
     }
 
     /// Waits until the server sent something that tells the host something, the loop is woken,
