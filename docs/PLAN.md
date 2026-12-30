@@ -6,6 +6,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 ## In progress
 
 - [1.4](plan/1.04-bench-of-agents.md), the bench of agents: taken on 2026-12-30.
+- [X11's wire](plan/1-beside-x11-wire.md), beside: branch `beside-x11-wire`, since 2026-12-30; its first step, the messages, is done, the connection is next.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
@@ -14,7 +15,8 @@ A session that takes a milestone writes it here, with its branch; one that stops
 [Writing an application](ROADMAP.md#stage-1-writing-an-application), validated by the owner on 2026-12-29: 33 milestones, one after another since each changes the core, and 4 beside. Then
 [Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). It waited for
 [the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
-Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors. Beside it may start what needs nothing below.
+Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; beside,
+[uwui's own interface over screen readers](rules/accessibility.md). Beside it may start what needs nothing below.
 
 - *Foundations.* [1.4](plan/1.04-bench-of-agents.md) the bench of agents.
 - *State.* [1.5](plan/1.05-signals.md) signals; [1.6](plan/1.06-tasks-channels-live-values.md) tasks, timers, channels, live values; [1.7](plan/1.07-who-caused-it.md) who caused it.
@@ -24,7 +26,7 @@ Done: 1.1, the core's public types may grow; 1.2, the display list closed, and e
 - *Components.* [1.21](plan/1.21-simple-controls.md) the simple controls; [1.22](plan/1.22-tabs-and-splits.md) tabs and splits; [1.23](plan/1.23-docks-and-the-bar.md) docks, floating panels, the window's bar; [1.24](plan/1.24-palette-notices-prompt.md) the palette, notices, shortcuts, the agents' prompt; [1.25](plan/1.25-the-old-way-closes.md) the old way closes.
 - *What a frame costs.* [1.26](plan/1.26-visit-what-changed.md) a frame visits what changed; [1.27](plan/1.27-fades-and-scroll-apart.md) fades and scrolling apart; [1.28](plan/1.28-items-kept.md) the list of items kept and corrected; [1.29](plan/1.29-canvas-keeps-its-items.md) the canvas keeps its items.
 - *The end.* [1.30](plan/1.30-uwuis-look.md) uwui's one look; [1.31](plan/1.31-facade.md) an application started in one call; [1.32](plan/1.32-reference-for-agents.md) the reference for agents, and the bench again; [1.33](plan/1.33-stage-ends.md) Stage 1's end.
-- *Beside.* [uwui's client of D-Bus](plan/1-beside-d-bus.md); [uwui's own interface over screen readers](plan/1-beside-screen-readers.md); [the system's preferences read](plan/1-beside-system-preferences.md), after the client of D-Bus; [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
+- *Beside.* [uwui's client of D-Bus](plan/1-beside-d-bus.md); [the system's preferences read](plan/1-beside-system-preferences.md), after the client of D-Bus; [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
 
 **How each is held.** It starts from its share of the 293 tests of the contract's prototype, uwui's branch `e1c-prototype` at `68d774d`, in `crates/uwui-e1-widgets/tests`, failing first, and lists the old tests that a
 decision changes; of the prototype's files, `moved` is for 1.8, its check box, and 1.19, its choice; `group`,
@@ -51,6 +53,7 @@ Each in a session of its own.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
   waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of the trial; on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.
+- **X. [X11's wire](plan/1-beside-x11-wire.md),** in a crate apart, which Yuna needs first: a trial of two steps, then what is left.
 - **N1. The new machine calibrated,** then Slatty, "Hello, World!" and their rivals measured again on it, [Rune](https://github.com/anomalyco/rune) among them since 2026-12-28, on "Hello, World!" at least: the owner is asked before
   it is cloned and built. `scripts/measure.py` leaves sway for Yuna, through `yuna msg call`. Their sections are added to [`measurements.md`](measurements.md), each beside a
   [blank window](rules/measures.md#not-built-yet) to write first, which only clears and presents by the system's own calls. It waits for the owner, who gave the go and says when the machine is at rest. *Done when*

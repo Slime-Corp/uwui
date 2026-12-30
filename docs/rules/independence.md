@@ -1,6 +1,6 @@
 # What uwui writes itself, and what proves it
 
-Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`, `crates/uwui-xml`
+Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`, `crates/uwui-xml`, `crates/uwui-x11`, `references/x11`
 
 Which parts of an interface uwui writes, which it takes from others for good, and what a part of its own must prove before it takes a library's place. The owner's choice of 2026-12-28:
 independence, with the highest bar. The order and the sizes are in [the roadmap](../ROADMAP.md#uwuis-own-parts). SlimeEngine and Yuna may take these rules up; each decides for itself.
@@ -10,6 +10,7 @@ A *part* is what one library does today: text's layout, the bridge to a system's
 - **A library stays until uwui's part has proved itself, whatever the date.** Nothing below forbids a library in use today, nor its new versions. A new one that does what uwui is to write is
   put to the owner as any dependency is, and stays behind an interface of uwui's. Pluto is not delayed for a replacement (owner).
 - **One reader of XML, `uwui-xml`, for all that uwui and Yuna read in it (owner).** It knows no format. Refused: one that also knows Wayland's protocols, no use for X11, Vulkan or SVG.
+- **A generator writes X11's messages from xcb-proto's descriptions,** kept in the repository, never as a crate is built.
 
 ## Not built yet
 
@@ -30,8 +31,8 @@ A *part* is what one library does today: text's layout, the bridge to a system's
   - *what enters no shipped program*: tools of compilation (`syn`, `quote`, `proc-macro2`, naga), references of tests, and what `uwui-mcp` alone uses, rmcp and tokio.
 - **One rule for every system (owner).** Text, boxes, images and JSON are written once. Each system has its bridge to screen readers, its names and its way to find fonts. iOS and televisions
   follow when they come.
-- **No type of a library to be replaced crosses an interface of uwui's,** so that a replacement breaks no program. It holds for the core today; AccessKit's types still cross
-  `uwui-accesskit`, which SlimeEngine uses, until an interface of uwui's takes their place, before the engine's port.
+- **No type of a library to be replaced crosses an interface of uwui's,** so that a replacement breaks no program. It holds for the core, and for
+  AccessKit, which [`uwui-accesskit` keeps to itself](accessibility.md).
 - **The names of functions come from a generator of uwui's,** which reads the official descriptions of Vulkan, Wayland, X11 and Windows; Apple's are written by hand. Tests compare each size and
   offset with those of the crates used until then. Refused: copying them all by hand, where one wrong offset corrupts memory.
 - **Images are read in safe Rust alone,** within bounds of size, memory and time, and fuzzed: they come from the Internet.

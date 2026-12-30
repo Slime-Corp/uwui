@@ -150,6 +150,7 @@ impl Running {
                 min_size: None,
                 fullscreen: false,
                 bar: 0,
+                readers: None,
             };
             uwui_windowing::run(opening, program).1.expect("the run");
         });

@@ -255,6 +255,7 @@ fn main() {
         min_size: None,
         fullscreen,
         bar: 0,
+        readers: None,
     };
     let blank = Blank {
         gpu: None,

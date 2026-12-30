@@ -183,6 +183,10 @@ if runs lint; then
     # features that it lacks.
     lint -p uwui-desktop --lib
 
+    step "The judge of X11's messages, a workspace of its own"
+    cargo fmt --manifest-path references/x11/Cargo.toml --check
+    lint --manifest-path references/x11/Cargo.toml --all-targets
+
     step "Clippy for Windows (compiles the Windows code paths without a Windows machine)"
     lint --workspace --all-targets --target $windows
     lint --workspace --all-targets --features uwui-desktop/agents,uwui-desktop/testing --target $windows
@@ -214,7 +218,17 @@ if runs lint; then
     step "The core shows no type of another crate but uwui-types"
     # rustdoc's JSON is no promise of stable Rust, which this variable has it write all the same.
     RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui --lib -- -Zunstable-options --output-format json
-    python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui.json"
+    python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/doc/uwui.json" uwui_types
+
+    step "The bridge to screen readers shows no type of AccessKit's"
+    # Here, then on Windows and macOS, whose adapters differ, with what the documentation hides, which a
+    # program may use too. The core's types that it shows are written where they are defined,
+    # `uwui-types`' among them.
+    for target in "" $windows $mac; do
+        RUSTC_BOOTSTRAP=1 cargo rustdoc --locked -p uwui-accesskit --lib ${target:+--target "$target"} -- \
+            -Zunstable-options --output-format json --document-hidden-items
+        python3 -I scripts/shown.py "${CARGO_TARGET_DIR:-target}/${target:+$target/}doc/uwui_accesskit.json" uwui uwui_types
+    done
 
     step "What breaks the programs that use the core, since main: a report, which refuses nothing yet"
     # Each milestone of Stage 1 breaks the core's API on purpose, until the old way closes
@@ -238,6 +252,7 @@ if runs lint; then
 
     step "Dependencies (licences, advisories, sources)"
     cargo deny --locked check
+    cargo deny --locked --manifest-path references/x11/Cargo.toml --config deny.toml check
 
     step "No kept copy of a family's version changed"
     # A family's kept copy, `families/<family>.<version>.txt`, holds what its version held when it was
@@ -336,6 +351,14 @@ if runs lint || [ "$part" = --fast ]; then
         echo "uwui-types depends on the crates above"
         exit 1
     fi
+    # Those of X11 neither, and no crate of uwui's holds them yet but the generator's tool, which reads XML.
+    messages=$(tree -p uwui-x11 "${whole[@]}")
+    if grep -v '^uwui-x11 ' <<< "$messages" | grep -E '^[a-z]'; then
+        echo "uwui-x11 depends on the crates above"
+        exit 1
+    fi
+    refuse "a crate of uwui's depends on uwui-x11 or its generator, which no program uses yet" 'uwui-x11(-generator)?' \
+        --workspace --exclude uwui-x11 --exclude uwui-x11-generator "${whole[@]}"
     # The core for agents, and its channel, are linked by a tool without uwui's text and layout.
     refuse "uwui-agent depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|agent-channel|desktop|kdl|macros|mcp|render|types|windowing)' \
@@ -352,12 +375,18 @@ if runs lint || [ "$part" = --fast ]; then
         --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}"
     refuse "uwui-testing reaches the GPU by the crates above: its host gives it the pictures" \
         'uwui-render|naga|ash|objc2-metal' -p uwui-testing "${whole[@]}"
+    # AccessKit is named in one crate, so that uwui's own bridges to screen readers take its place there
+    # alone. The same tree with that crate names it, or the check would pass on any.
+    refuse "a crate but uwui-accesskit names AccessKit, whose crates are above" 'accesskit(_[a-z]+)?' \
+        --workspace --exclude uwui-accesskit --depth 1 "${whole[@]}"
+    grep -q '^accesskit_unix ' <<< "$(tree -p uwui-accesskit --depth 1 "${whole[@]}")" ||
+        { echo "uwui-accesskit names no adapter of AccessKit's: the check above would pass on any"; exit 1; }
     # The host speaks no platform itself: its layer does. It calls the GPU's interfaces alone, each
     # within one module of its own: Vulkan by `ash`, Direct3D 12 by `windows`, whose features say which
     # interfaces it names, the GPU's and the events that a wait for it sleeps on, and Metal by Apple's
     # bindings, of the window's view and its layer too.
     host_direct=$(tree -p uwui-desktop -e normal --depth 1)
-    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-core|windows-sys|objc2|objc2-[a-z-]+|accesskit_[a-z]+) ' \
+    if grep -E '^(wayland-client|wayland-backend|wayland-protocols|wayland-sys|xkbcommon-dl|rustix|ctrlc|x11rb|windows-core|windows-sys|objc2|objc2-[a-z-]+) ' \
         <<< "$host_direct" \
         | grep -v -E '^objc2(-app-kit|-core-foundation|-core-graphics|-foundation|-metal|-quartz-core)? '; then
         echo "uwui-desktop speaks a platform through the crates above: only its layer may"
@@ -435,6 +464,9 @@ if runs headless; then
     VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
         cargo test --locked -p uwui-render --features vulkan
     cargo test --locked -p uwui-render --features metal --test shader_metal
+
+    step "X11's messages beside x11rb's"
+    cargo test --locked --manifest-path references/x11/Cargo.toml
 
     # A clock set is the one way short of a suspend to make the kernel cancel the notice of a resume,
     # and it needs root: CI's throwaway runners alone run it, never a person's machine. It fails unless

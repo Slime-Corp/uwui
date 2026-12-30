@@ -200,7 +200,7 @@ impl Window {
             presentations: _,
             exposed,
             // No screen reader reads the window yet.
-            reader: _,
+            readers_asked: _,
         } = &told;
         let something =
             configured.is_some() || drawn.is_some() || *close_asked || signal.is_some() || *exposed;

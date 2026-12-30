@@ -520,19 +520,20 @@ names again first, since one of them may have settled it. Once answered, it goes
   A text that its builder names gives screen readers its name, not its words.
   A caret at the end of a line that breaks within the text is placed at the start of the next, its side lost.
   Screen readers scroll by an item or by what shows, not to an offset.
-  A host that gives `uwui-accesskit`'s tree another interface leaves the window's reader in the one it left, which keeps it until it goes, of 64 at most ([ADR-0262](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0262-uwui-accesskits-api-one-tree-per-window-the-hosts-node-made-when-needed.md)).
+  A host that gives `uwui-accesskit` another interface leaves the window's reader in the one it left, which keeps it until it goes, of 64 at most ([ADR-0262](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0262-uwui-accesskits-api-one-tree-per-window-the-hosts-node-made-when-needed.md)).
   `deny.toml` ignores three advisories of unmaintained crates that the adapter on Linux brings through zbus 5, zvariant, zbus_names and zvariant_derive, which zbus 6 holds: they go once AccessKit's adapter moves to zbus 6.
   Of AccessKit's adapters, in uwui's desktop host, each to be looked at again at AccessKit's next release:
   AT-SPI turned off then on within a few milliseconds is seen as one change: the program comes back on the bus without its windows, until it is turned off again.
   AT-SPI hears neither that a section opens or folds nor what a list to choose from holds ([its issue 824](https://github.com/AccessKit/accesskit/issues/824)); on Linux, a program is named after its executable's file; one object stays on the bus for each window closed while it is read.
+  AT-SPI cuts a window's box to whole pixels rather than rounding it: at a fractional scale on Wayland, one a pixel too narrow or too short may be told, as 199 for 200 at 1.3 (calculated, not seen). It would be rounded in the readers' own pixels.
   Its queue to AT-SPI has no bound; its thread ends with the bus, and nothing is read again until the program restarts; the text of a field is compared whole at each change.
-  Where Windows refuses an event, AccessKit panics ([912](https://github.com/AccessKit/accesskit/issues/912), corrected since, for its next release): uwui's layer catches it, and the change is not announced, the panic's backtrace captured each time at a cost not measured.
+  Where Windows refuses an event, AccessKit panics ([912](https://github.com/AccessKit/accesskit/issues/912), corrected since, for its next release): uwui's bridge catches it, and the change is not announced, the panic's backtrace captured each time at a cost not measured.
   A client of UI Automation that asks an element's box as its window is destroyed can end the program.
   Once a window was read there, a worker of Windows' own thread pool runs for some 30 µs now and then, though the program rests: the test lets it.
   On uwui's desktop host, the end of a motion longer than some 200 ms, in a hidden window, is told at the next ask; while a window's surface is given up, what changes waits.
   A press that a screen reader makes within the first half second of a guarded element, the agents' question or mark, is left out without a word, as a person's click is, though the mark's buttons are told enabled.
   The agents' question and mark are read by a check on Windows alone; no test holds that a reader's answer is taken before what an agent asks at the same turn.
-  macOS' layer serves no screen reader yet: VoiceOver comes with [M6d.7d3](plan/m6d.7d3.md), after the 1.0.
+  macOS' bridge serves no screen reader yet: VoiceOver comes with [M6d.7d3](plan/m6d.7d3.md), after the 1.0.
   Followed at AccessKit's next release for the above; a target's tree grafted into another's, with its first reader, a target drawn in another's image.
 - **uwui's reader of KDL** ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
   Random inputs test it in `cargo test`, from a seed; no fuzzer guided by coverage runs on it: `cargo-fuzz` needs a nightly compiler, and `bolero` cannot join the workspace; followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), in its CI.

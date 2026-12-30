@@ -25,7 +25,7 @@ ADRs that the page cites rule, not the page;** a milestone that touches one chec
 
 - Written, not reread by another agent: [dock](dock.md), [time](time.md).
 - Drafts, which their author did not finish:
-  [accessibility](accessibility.md), [agent-protocol](agent-protocol.md),
+  [agent-protocol](agent-protocol.md),
   [agent-rights](agent-rights.md), [clipboard](clipboard.md),
   [desktop](desktop.md), [fields](fields.md), [frame-bar](frame-bar.md),
   [frames](frames.md), [host-api](host-api.md), [input-methods](input-methods.md), [input](input.md),

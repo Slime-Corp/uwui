@@ -11,14 +11,15 @@ another. From the bottom up:
 
 - **What everything shares, depending on nothing:** `uwui-types`, a colour, a person's input and preferences, the host's times
   and a window's frame; `uwui-kdl`, the reader of KDL, the notation of uwui's documents; `uwui-xml`, the reader of XML, which nothing
-  of uwui's uses yet and Yuna does; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a
+  of uwui's programs uses yet and Yuna does; `uwui-x11`, X11's messages, which nothing uses yet either, and which
+  `uwui-x11-generator`, a tool, writes from the protocol's descriptions; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a
   program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
   shows, and draws nothing. With its feature `unstable-agents`, it answers an agent about the interface.
 - **Testing:** `uwui-testing`, which drives a program without a window, as a person would, and reads it. A host opens its programs for it.
 - **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the
   browser's WebGPU, each a feature.
-- **Reading and driving:** `uwui-accesskit`, the interface's meaning for screen readers; `uwui-agent-channel`, the sockets and pipes by
+- **Reading and driving:** `uwui-accesskit`, the interface's meaning given to the system's screen readers, which alone names AccessKit; `uwui-agent-channel`, the sockets and pipes by
   which an agent's tool attaches to a program; `uwui-mcp`, the tools of an MCP server.
 - **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
   the GPU; `uwui-desktop`, the host on it, for an application on uwui alone.

@@ -2210,6 +2210,8 @@ version = "0.6.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
+ "accesskit_unix",
+ "accesskit_windows",
  "tracing",
  "uwui",
 ]
@@ -2340,9 +2342,6 @@ version = "0.6.0"
 name = "uwui-windowing"
 version = "0.6.0"
 dependencies = [
- "accesskit",
- "accesskit_unix",
- "accesskit_windows",
  "ctrlc",
  "libc",
  "objc2",
@@ -2362,6 +2361,17 @@ dependencies = [
  "windows-sys 0.61.2",
  "x11rb",
  "xkbcommon-dl",
+]
+
+[[package]]
+name = "uwui-x11"
+version = "0.6.0"
+
+[[package]]
+name = "uwui-x11-generator"
+version = "0.6.0"
+dependencies = [
+ "uwui-xml",
 ]
 
 [[package]]
