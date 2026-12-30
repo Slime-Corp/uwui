@@ -9,7 +9,8 @@ use std::process::Command;
 
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    HWND_BROADCAST, SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE, WM_SETTINGCHANGE,
+    HWND_BROADCAST, SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE, SWP_NOMOVE,
+    WM_SETTINGCHANGE,
 };
 
 use super::screen_readers::{Client, Element};
@@ -132,6 +133,16 @@ impl Drop for Settings {
     }
 }
 
+/// Keeps `window` above the others until it closes. The runner's own Terminal comes above it a moment after the theme was
+/// told to the programs, and may hide it whole. Where the frame of the next change then takes more than a quarter of a
+/// second, the window is held as covered, and looked at every two seconds: it does not rest.
+fn keep_above(window: HWND) {
+    let kept = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+    // SAFETY: a window's handle, which Windows checks, and constants: only its place among the others changes.
+    let placed = unsafe { SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, kept) };
+    assert!(placed != 0, "the window is not kept above");
+}
+
 /// How many times the example's log tells what Windows says.
 fn heard(example: &Example) -> usize {
     let log = example.read_log();
@@ -165,6 +176,7 @@ fn the_persons_settings_reach_the_window_as_they_change() {
     assert!(set_theme("AppsUseLightTheme", true));
     assert!(set_theme("EnableTransparency", true));
     let mut example = Example::start("preferences", &["--commands"]);
+    keep_above(window_of(example.pid()));
     let mut first = String::new();
     let known = within(Duration::from_secs(10), || {
         first = example.asked("preferences");

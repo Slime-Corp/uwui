@@ -20,11 +20,11 @@ of generator, 450 of wire and 1,800 of tests, for 3,200 written by the generator
 
 ## 2. The connection
 
-Done on 2026-12-30, but for the measures below: what holds is in the READMEs of `crates/uwui-x11` and `references/x11`. Its interface was read by a session of Yuna's, not yet the one of its M2.17,
+Done on 2026-12-30: what holds is in the READMEs of `crates/uwui-x11` and `references/x11`, and what a message costs beside x11rb's in
+[`measurements.md`](../measurements.md#a-message-of-x11s-beside-x11rbs-2026-12-30). Its interface was read by a session of Yuna's, not yet the one of its M2.17,
 which found nothing that stops it. True cost: one milestone, as estimated, of one session; some 1,400 lines of connection with its unit tests, 1,450 of tests against a server that they play, and
 1,250 to hold it beside x11rb's on real Xwaylands.
 
 ## What is left
 
-**The instructions and the memory of a message beside x11rb's,** measured with the owner's go, on a machine at rest. *Done when* both figures stand beside x11rb's in [`measurements.md`](../measurements.md),
-and the owner, who has the trial's true cost, has said whether Yuna moves onto the crate.
+**The owner's word,** who has the trial's true cost and its figures: whether Yuna moves onto the crate, in its M2.17. Then this file goes.
