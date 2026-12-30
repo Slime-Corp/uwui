@@ -26,8 +26,10 @@ fn goes_and_comes<T: ToBus + FromBus + Clone + PartialEq + std::fmt::Debug>(
     assert_eq!(variant.signature(), format!("a{signature}"));
     let variant = received(Body::new((1_u8, variant)).unwrap());
     let (_, variant) = variant.body::<(u8, Variant)>().unwrap();
-    assert_eq!(variant.get::<Vec<T>>(), Some(list));
+    assert_eq!(variant.get::<Vec<T>>(), Some(list.clone()));
+    assert_eq!(variant.clone().into_inner::<Vec<T>>(), Some(list));
     assert_eq!(variant.get::<Vec<Vec<T>>>(), None);
+    assert_eq!(variant.clone().into_inner::<Vec<Vec<T>>>(), None);
 }
 
 #[test]

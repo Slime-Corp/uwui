@@ -368,12 +368,19 @@ impl Variant {
         &self.signature
     }
 
-    /// Its value, when it is of the type `T`.
+    /// A copy of its value, when it is of the type `T`.
     pub fn get<T: FromBus>(&self) -> Option<T> {
-        if *self.signature != *signature_of::<T>() {
-            return None;
-        }
-        T::from_value(self.value.clone())
+        self.is_of::<T>()
+            .then(|| T::from_value(self.value.clone()))?
+    }
+
+    /// Its value, when it is of the type `T`, without a copy: for a long text or a picture.
+    pub fn into_inner<T: FromBus>(self) -> Option<T> {
+        self.is_of::<T>().then(|| T::from_value(self.value))?
+    }
+
+    fn is_of<T: FromBus>(&self) -> bool {
+        *self.signature == *signature_of::<T>()
     }
 }
 
