@@ -95,7 +95,7 @@ fn five_at_most_until_one_is_removed() {
         app.find(Role::TextInput, "New tag")
             .meaning()
             .state
-            .disabled
+            .shows_disabled()
     );
     app.find(Role::Button, "Remove b").press();
     app.shows("Tags: rust, ui, a, c");
@@ -104,7 +104,7 @@ fn five_at_most_until_one_is_removed() {
         !app.find(Role::TextInput, "New tag")
             .meaning()
             .state
-            .disabled
+            .shows_disabled()
     );
     give(&mut app, "d");
     app.shows("Tags: rust, ui, a, c, d");

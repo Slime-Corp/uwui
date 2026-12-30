@@ -19,7 +19,10 @@ fn go(app: &mut App, page: u32) {
 }
 
 fn disabled(app: &mut App, button: &str) -> bool {
-    app.find(Role::Button, button).meaning().state.disabled
+    app.find(Role::Button, button)
+        .meaning()
+        .state
+        .shows_disabled()
 }
 
 #[test]

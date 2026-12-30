@@ -80,13 +80,23 @@ fn a_document_locked_is_neither_renamed_nor_deleted() {
             .state
             .checked
     );
-    assert!(app.find(Role::MenuItem, "Rename").meaning().state.disabled);
-    assert!(app.find(Role::MenuItem, "Delete").meaning().state.disabled);
+    assert!(
+        app.find(Role::MenuItem, "Rename")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
+    assert!(
+        app.find(Role::MenuItem, "Delete")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
     assert!(
         !app.find(Role::MenuItem, "Duplicate")
             .meaning()
             .state
-            .disabled
+            .shows_disabled()
     );
     app.find(Role::MenuItemCheckBox, "Lock").press();
     app.shows("Unlocked");
@@ -104,5 +114,10 @@ fn a_document_deleted_has_no_more_actions() {
     app.shows("Deleted");
     app.shows("No document");
     app.hides("Report");
-    assert!(app.find(Role::Button, "Actions").meaning().state.disabled);
+    assert!(
+        app.find(Role::Button, "Actions")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
 }

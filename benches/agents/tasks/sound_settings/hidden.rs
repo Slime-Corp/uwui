@@ -64,11 +64,21 @@ fn muted_the_volume_waits() {
     app.find(Role::CheckBox, "Mute").press();
     app.shows("Muted");
     app.hides("Volume: 50 %");
-    assert!(app.find(Role::Slider, "Volume").meaning().state.disabled);
+    assert!(
+        app.find(Role::Slider, "Volume")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
     app.shows("2 changes");
     app.find(Role::CheckBox, "Mute").press();
     app.shows("Volume: 50 %");
-    assert!(!app.find(Role::Slider, "Volume").meaning().state.disabled);
+    assert!(
+        !app.find(Role::Slider, "Volume")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
 }
 
 #[test]
@@ -79,7 +89,12 @@ fn a_muted_slider_stays_so_when_its_tab_comes_back() {
     app.find(Role::Tab, "Sound").press();
     app.shows("Muted");
     assert!(app.find(Role::CheckBox, "Mute").meaning().state.checked);
-    assert!(app.find(Role::Slider, "Volume").meaning().state.disabled);
+    assert!(
+        app.find(Role::Slider, "Volume")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
 }
 
 #[test]
@@ -115,14 +130,29 @@ fn a_value_given_back_is_no_change() {
 #[test]
 fn reset_gives_both_tabs_their_defaults() {
     let mut app = open();
-    assert!(app.find(Role::Button, "Reset").meaning().state.disabled);
+    assert!(
+        app.find(Role::Button, "Reset")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
     change_all(&mut app);
     app.find(Role::Button, "Reset").press();
     app.shows("No change");
     app.shows("Volume: 40 %");
     assert!(!app.find(Role::CheckBox, "Mute").meaning().state.checked);
-    assert!(!app.find(Role::Slider, "Volume").meaning().state.disabled);
-    assert!(app.find(Role::Button, "Reset").meaning().state.disabled);
+    assert!(
+        !app.find(Role::Slider, "Volume")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
+    assert!(
+        app.find(Role::Button, "Reset")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
     app.find(Role::Tab, "General").press();
     let language = app.find(Role::ComboBox, "Language");
     assert_eq!(language.meaning().value.as_deref(), Some("English"));

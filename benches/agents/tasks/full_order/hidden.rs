@@ -56,7 +56,12 @@ fn it_is_refused_each_time() {
 #[test]
 fn the_refused_box_can_be_pressed_still() {
     let mut app = refused();
-    assert!(!app.find(Role::CheckBox, "Peppers").meaning().state.disabled);
+    assert!(
+        !app.find(Role::CheckBox, "Peppers")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
     press(&mut app, "Olives");
     press(&mut app, "Peppers");
     assert!(checked(&mut app, "Peppers"));

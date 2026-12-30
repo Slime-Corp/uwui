@@ -23,7 +23,7 @@ fn an_empty_list_says_so() {
         app.find(Role::Button, "Remove checked")
             .meaning()
             .state
-            .disabled
+            .shows_disabled()
     );
 }
 
@@ -99,7 +99,7 @@ fn those_checked_go_together() {
         app.find(Role::Button, "Remove checked")
             .meaning()
             .state
-            .disabled
+            .shows_disabled()
     );
 }
 

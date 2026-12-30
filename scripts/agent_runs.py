@@ -515,10 +515,12 @@ class Bench:
                 raise Refused(f"{agent} was cut at the limit without its model's service on {name}: {transcript}")
             if not late and (code or not spent):
                 raise Refused(f"{agent} did not run to its end on {name} (code {code}): {transcript}")
-            written = transcript.with_suffix(".rs")
+            # Kept to be judged again, should a hidden test prove wrong.
+            written = transcript.with_suffix(".src")
+            shutil.rmtree(written, ignore_errors=True)
             with contextlib.suppress(OSError):
                 # A link stays one: what it names is not the agent's.
-                shutil.copyfile(project / "src/program.rs", written, follow_symlinks=False)
+                shutil.copytree(project / "src", written, symlinks=True)
             tests, builds = self.judged(project, name, clean)
         return {
             "task": name, "agent": agent, "model": model, "effort": effort, "commit": self.commit,

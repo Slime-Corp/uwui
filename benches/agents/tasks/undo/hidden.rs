@@ -20,7 +20,10 @@ fn undo(app: &mut App) {
 }
 
 fn can_undo(app: &mut App) -> bool {
-    !app.find(Role::Button, "Undo").meaning().state.disabled
+    !app.find(Role::Button, "Undo")
+        .meaning()
+        .state
+        .shows_disabled()
 }
 
 #[test]

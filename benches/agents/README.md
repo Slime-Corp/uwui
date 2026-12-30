@@ -52,8 +52,8 @@ renews it. The copy lies in memory for the time of the run, where the agent can 
 
 Then the files that it was to leave as they are come back, the hidden tests are laid beside its program, and they run in the
 sandbox without a network. A run succeeds where all of them pass. Its figures say besides what it spent, how long it
-took, and the traps that it met: what the compiler and uwui's own errors told it. The transcripts stay with the figures, in
-`<directory>`, out of the repository.
+took, and the traps that it met: what the compiler and uwui's own errors told it. The transcripts and the programs stay with
+the figures, in `<directory>`, out of the repository.
 
 A run cut at 30 minutes counts as it stands, and is told apart. One whose model's service refused it, no longer
 answered at the end, or fell silent for the last ten minutes, counts for nothing and stops the bench: the same command, given

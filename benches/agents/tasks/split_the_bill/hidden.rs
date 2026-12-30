@@ -61,13 +61,28 @@ fn the_people_stay_between_one_and_twelve() {
     let mut app = open();
     app.find(Role::Button, "Fewer").press();
     app.shows("1 person");
-    assert!(app.find(Role::Button, "Fewer").meaning().state.disabled);
+    assert!(
+        app.find(Role::Button, "Fewer")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
     for _ in 0..11 {
         app.find(Role::Button, "More").press();
     }
     app.shows("12 people");
-    assert!(app.find(Role::Button, "More").meaning().state.disabled);
+    assert!(
+        app.find(Role::Button, "More")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
     app.find(Role::Button, "Fewer").press();
     app.shows("11 people");
-    assert!(!app.find(Role::Button, "More").meaning().state.disabled);
+    assert!(
+        !app.find(Role::Button, "More")
+            .meaning()
+            .state
+            .shows_disabled()
+    );
 }

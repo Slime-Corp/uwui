@@ -17,7 +17,7 @@ fn ready(app: &mut App) -> bool {
     !app.find(Role::Button, "Create account")
         .meaning()
         .state
-        .disabled
+        .shows_disabled()
 }
 
 #[test]
