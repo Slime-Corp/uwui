@@ -25,7 +25,8 @@ What uwui's client of D-Bus may hold, take and show. Why it is a crate alone, an
   alone, and takes a reply from that holder, or an error from the bus itself, which answers for who is gone. A comparison with the well-known name would refuse every good reply but the bus's.
 - **No test touches the person's buses:** each starts a `dbus-daemon` of its own, in a folder of its own, under the policy that dbus installs: a stricter one hid that replies
   can be forged.
-- **What a fuzzer finds joins `fuzz/seeds`,** which `cargo test` runs, with the fix. `fuzz` is a project apart, on a nightly compiler, so that nothing of it enters uwui.
+- **What a fuzzer finds joins `fuzz/seeds`,** which `cargo test` runs, with the fix. `fuzz` is a project apart, on a nightly compiler (owner), with
+  `libfuzzer-sys`, for D-Bus and for [X11](../../crates/uwui-x11/README.md) alike, so that nothing of it enters uwui.
 
 ## Not built yet
 

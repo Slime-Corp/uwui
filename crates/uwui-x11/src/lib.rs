@@ -1,10 +1,11 @@
-//! X11's messages, a client's side: written as bytes and read back within limits, by a crate that depends on
-//! nothing and does no input or output.
+//! X11, a client's side: its messages, written as bytes and read back within limits, and the connection that gives
+//! them an order, by a crate that depends on nothing and does no input or output.
 //!
 //! [`protocol`] holds each message as a type, by the description of the protocol that says it; [`wire`] says
-//! how any of them is laid out. Three things are left to the caller: carrying the bytes, cutting what the
-//! server sends into packets, each an answer, an error or an event by its first byte, and knowing which answer is
-//! which request's.
+//! how any of them is laid out; [`connection`] opens a connection, cuts what the server sends into messages and
+//! knows which answer is which request's. The caller carries the bytes, over any stream.
+//!
+//! A message can be written and read without a connection:
 //!
 //! ```
 //! use uwui_x11::protocol::xproto;
@@ -34,5 +35,6 @@
 
 #![warn(clippy::exhaustive_enums)]
 
+pub mod connection;
 pub mod protocol;
 pub mod wire;

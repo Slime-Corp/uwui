@@ -32,6 +32,7 @@ impl wire::Request for QueryVersion {
 }
 
 impl wire::Question for QueryVersion {
+    type Lasting = QueryVersion;
     type Reply<'b> = QueryVersionReply;
 }
 /// The answer to a [`QueryVersion`].
@@ -78,3 +79,4 @@ impl wire::Request for RedirectSubwindows {
         Ok(())
     }
 }
+impl wire::Order for RedirectSubwindows {}

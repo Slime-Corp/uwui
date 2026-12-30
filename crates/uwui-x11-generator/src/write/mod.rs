@@ -222,10 +222,12 @@ impl<'l> Code<'l> {
             }
         }
         self.every.requests.insert(path(of, &rust)?);
-        match reply {
-            Some(_) => self.every.questions.insert(path(of, &rust)?),
-            None => self.every.orders.insert(path(of, &rust)?),
-        };
+        if reply.is_some() {
+            self.every.questions.insert(path(of, &rust)?);
+        } else {
+            self.every.orders.insert(path(of, &rust)?);
+            put!(code, "impl wire::Order for {rust}{} {{}}", unnamed(life));
+        }
         self.add(of, Part::Requests, &rust, code)?;
 
         let Some(members) = reply else { return Ok(()) };
@@ -234,9 +236,10 @@ impl<'l> Code<'l> {
         let reply_life = borrow(&slots);
         self.every.read.insert(path(of, &answer)?);
         let mut code = String::new();
+        let lasting = if life.is_empty() { "" } else { "<'static>" };
         put!(
             code,
-            "impl wire::Question for {rust}{} {{ type Reply<'b> = {answer}{reply_life}; }}",
+            "impl wire::Question for {rust}{} {{ type Lasting = {rust}{lasting}; type Reply<'b> = {answer}{reply_life}; }}",
             unnamed(life)
         );
         put!(code, "/// The answer to a [`{rust}`].");

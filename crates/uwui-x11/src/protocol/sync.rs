@@ -128,6 +128,7 @@ impl CreateAlarmValues {
         Ok(())
     }
 }
+impl wire::Order for CreateAlarm {}
 
 /// `DestroyAlarm`, request 11 of SYNC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +144,7 @@ impl wire::Request for DestroyAlarm {
         Ok(())
     }
 }
+impl wire::Order for DestroyAlarm {}
 
 /// `Initialize`, request 0 of SYNC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,6 +164,7 @@ impl wire::Request for Initialize {
 }
 
 impl wire::Question for Initialize {
+    type Lasting = Initialize;
     type Reply<'b> = InitializeReply;
 }
 /// The answer to a [`Initialize`].
@@ -220,6 +223,7 @@ impl wire::Request for SetCounter {
         Ok(())
     }
 }
+impl wire::Order for SetCounter {}
 
 /// The meanings of a number, `TESTTYPE`. Another number may come.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
