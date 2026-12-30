@@ -1,7 +1,7 @@
 # The system's preferences read
 
 - **Goal.** A program knows light or dark, contrast, less motion and the rest, as the person sets them on the system.
-- **After.** D-Bus.
+- **After.** Nothing: [the client of D-Bus](../rules/dbus.md) is there.
 - **Holds.**
   - The crate `uwui-system-preferences`, on Linux and Windows: [the rules](../rules/preferences.md). The crate `windows` that it needs is put to the owner first.
   - The first frame waits for nothing: it starts on the last values known, and changes if the portal answers otherwise.
