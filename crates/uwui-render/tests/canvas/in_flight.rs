@@ -21,7 +21,7 @@ use crate::MAX_DRAWS_IN_FLIGHT;
 use crate::canvas::{FORMAT, Setup, drawn_bytes, pixel, shape};
 use crate::images::now;
 use crate::interface::{Bare, Renderer, Texture, TextureFormat, TextureView, view};
-use crate::scene::{BLUE, GREY, RED, SIZE, every_kind};
+use crate::scene::{BLUE, GREY, RED, SIZE, every_kind, held};
 
 pub const WHOLE: PixelRect = PixelRect::new(0.0, 0.0, SIZE as f32, SIZE as f32);
 
@@ -71,9 +71,9 @@ pub fn frames_keep_their_own_content(gpu: Bare) {
     for frame in frames {
         gpu.submit(frame);
     }
-    for (color, target) in colors.iter().zip(&targets) {
+    for (&color, target) in colors.iter().zip(&targets) {
         let image = gpu.read_floats(target);
-        assert_eq!(pixel(&image, (32, 32))[..3], color.to_linear()[..3]);
+        assert_eq!(pixel(&image, (32, 32))[..3], held(color)[..3]);
     }
 }
 
@@ -114,9 +114,9 @@ pub fn a_fresh_target_is_cleared(gpu: Bare) {
         bounds: WHOLE,
     });
     let black = [0.0, 0.0, 0.0, 1.0];
-    let grey = GREY.to_linear();
+    let grey = held(GREY);
     for (canvas, left, right) in [
-        (&half, BLUE.to_linear(), black),
+        (&half, held(BLUE), black),
         (&Canvas::new(), black, black),
         (&window, grey, grey),
     ] {
@@ -322,7 +322,7 @@ fn a_frame_recorded_after_one_never_submitted_draws_without_it() {
     gpu.submit(third);
     for (target, color) in targets[1..].iter().zip([BLUE, GREY]) {
         let image = gpu.read_floats(target);
-        assert_eq!(pixel(&image, (32, 32))[..3], color.to_linear()[..3]);
+        assert_eq!(pixel(&image, (32, 32))[..3], held(color)[..3]);
     }
 }
 

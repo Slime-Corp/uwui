@@ -297,7 +297,7 @@ impl CanvasRenderer {
     /// color ([`ImageKind::Coverage`]); of colors, drawn as they are ([`ImageKind::Color`]), not
     /// multiplied by their alpha, decoded first if the texture is sRGB. Texels are filtered before
     /// they are multiplied by their alpha: a transparent texel beside an opaque one should hold its
-    /// color, or the edge between them darkens. [`TargetFormat`] says how colors mix in each format.
+    /// color, or the edge between them darkens. Colors mix encoded as sRGB, whatever the target's format.
     ///
     /// Returns what it drew.
     ///
@@ -390,12 +390,12 @@ impl CanvasRenderer {
         if stats.passes == 0 {
             return Ok(stats);
         }
-        let encode = self.format.encodes();
+        let bounded = self.format.bounded();
         if drawn.replaces() && self.replacing.is_none() {
             let made = self.shader.pipeline(self.device.own(), format, true)?;
             self.replacing = Some(made);
         }
-        let store = drawn.store(encode);
+        let store = drawn.store(bounded);
         let (texels, length) = (store.len() as u64, store.len() as u64 + uploads.size());
         let slot = self.slots.free(
             length,
@@ -408,7 +408,7 @@ impl CanvasRenderer {
         unsafe { slot.held.fill(parts) };
         let size = [texture.width() as u32, texture.height() as u32];
         let view = Texture::seen(texture, format)?;
-        let pass = pass(&view, drawn.clear(encode));
+        let pass = pass(&view, drawn.clear(bounded));
         // Taken before anything is encoded: copies whose pass is then refused read the slot, and
         // write their pages, as long as the frame is in flight.
         slot.take(frame, view);
@@ -419,7 +419,7 @@ impl CanvasRenderer {
             .renderCommandEncoderWithDescriptor(&pass)
             .ok_or_else(|| no_encoder("canvas"))?;
         let read = Read {
-            values: &drawn.frame(size, encode),
+            values: &drawn.frame(size, bounded),
             store: &slot.held,
             images,
             blank: &self.blank,

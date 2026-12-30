@@ -237,12 +237,11 @@ fn a_logarithmic_slider_multiplies_its_value_by_as_much_along_its_track() {
         let (list, _) = ui.frame(TargetId::MAIN);
         let thumb = list
             .items()
-            .iter()
-            .rev()
-            .find_map(|item| match &item.primitive {
+            .filter_map(|item| match item.primitive {
                 Primitive::Box(each) => Some(each.rect),
                 _ => None,
             })
+            .last()
             .expect("a thumb");
         thumb.x + thumb.width / 2.0
     };
@@ -572,7 +571,7 @@ fn a_box_whose_content_does_not_fit_shows_a_scroll_bar_that_scrolls_it() {
     let (list, _) = ui.frame(TargetId::MAIN);
     let scroll = scroll.expect("built");
     // 90 pixels of content in 40: a bar along its end, 8 pixels thick, drawn over its content.
-    let before = list.items().len();
+    let before = list.len();
     assert!(before > 3, "the buttons, then the bar's track and thumb");
     // The thumb, at the bar's top, dragged halfway down its room: the content scrolls halfway.
     ui.pointer_moved(96.0, 2.0);
@@ -707,7 +706,7 @@ fn a_check_box_s_label_and_a_section_s_title_lie_beside_their_box_from_either_si
             let mut boxed = None;
             let mut text = None;
             for item in list.items() {
-                match &item.primitive {
+                match item.primitive {
                     Primitive::Box(primitive) if primitive.rect.width == 16.0 => {
                         boxed.get_or_insert(primitive.rect);
                     }
@@ -746,7 +745,7 @@ fn a_slider_whose_bounds_are_no_numbers_keeps_its_value_and_draws() {
     assert_eq!(ui.slider_value(slider), Some(7.25));
     let (list, _) = ui.frame(TargetId::MAIN);
     for item in list.items() {
-        if let Primitive::Box(primitive) = &item.primitive {
+        if let Primitive::Box(primitive) = item.primitive {
             assert!(primitive.rect.x.is_finite(), "{primitive:?}");
         }
     }

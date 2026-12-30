@@ -790,8 +790,7 @@ fn the_programs_roots_layers_and_notifications_lie_within_the_window() {
     assert_eq!(drawn.rect, window);
     let backdrops: Vec<Rect> = list
         .items()
-        .iter()
-        .filter_map(|item| match &item.primitive {
+        .filter_map(|item| match item.primitive {
             Primitive::Box(shape) if shape.fill == Color::linear(0.0, 0.0, 0.0).with_alpha(0.5) => {
                 Some(shape.rect)
             }

@@ -521,8 +521,7 @@ fn a_shadow_is_covered_by_its_box_where_its_fill_and_its_border_are_opaque() {
         });
         let (list, _) = ui.frame(TargetId::MAIN);
         list.items()
-            .iter()
-            .find_map(|item| match &item.primitive {
+            .find_map(|item| match item.primitive {
                 Primitive::Shadow(shadow) => Some(shadow.covered),
                 _ => None,
             })

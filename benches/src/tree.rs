@@ -4,7 +4,7 @@
 use std::hint::black_box;
 
 use uwui::display::DisplayList;
-use uwui::host::TargetId;
+use uwui::host::{Person, TargetId};
 use uwui::style::{Justify, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
@@ -65,21 +65,36 @@ fn theme(light: bool) -> Theme {
 }
 
 /// The counters of the frame of an interface standing still that `frame` runs, after frames that
-/// left nothing to do: its elements, those that it visited, the items of its display list, and the
-/// allocations of the calling thread and the bytes that they took
+/// left nothing to do: its elements, those that each of its walks visited, the items of its display
+/// list, and the allocations of the calling thread and the bytes that they took
 /// (`docs/adr/0186-counters-and-ratios-in-ci.md`).
 fn still_counters(frame: impl FnOnce() -> (DisplayList, FrameStats)) -> Vec<Row> {
     let ((list, stats), allocations) = counted(frame);
-    vec![
+    let mut rows = vec![
         Row::count("elements", stats.elements),
-        Row::count("elements visited by a frame standing still", stats.visited),
         Row::count("items of a frame standing still", list.len()),
         Row::count("allocations of a frame standing still", allocations.calls),
         Row::count(
             "bytes allocated by a frame standing still",
             allocations.taken,
         ),
+    ];
+    rows.extend(visits("a frame standing still", stats));
+    rows
+}
+
+/// The counters of the elements that each walk of `frame`, whose figures are `stats`, visited.
+fn visits(frame: &str, stats: FrameStats) -> [Row; 6] {
+    let visits = stats.visits;
+    [
+        ("layout", visits.layout),
+        ("places", visits.places),
+        ("drawing", visits.drawing),
+        ("gathering", visits.gathering),
+        ("the search under the pointer", visits.pointer),
+        ("the search of what takes the focus", visits.focus),
     ]
+    .map(|(walk, visited)| Row::count(format!("elements visited by {walk}, {frame}"), visited))
 }
 
 /// The editor, its labels and buttons in the tree's text, styled by [`EDITOR_STYLE`]'s four rules.
@@ -108,11 +123,20 @@ pub fn editor(context: &Context) -> Result<Vec<Row>, String> {
         editor.ui.frame(TargetId::MAIN)
     });
     // The frame after one value of the inspector changed, which builds the inspector again.
-    let (_, rebuilt) = counted(|| {
+    let ((_, changed), rebuilt) = counted(|| {
         editor.value = 1;
         editor.build(1);
         editor.ui.frame(TargetId::MAIN)
     });
+    let mut counters = counters;
+    counters.extend(visits(
+        "a frame after one value of the inspector changed",
+        changed,
+    ));
+    // The pointer comes over the middle of the screen, where the interface finds what lies.
+    editor.ui.pointer_moved(960.0, 540.0);
+    let (_, pointed) = editor.ui.frame(TargetId::MAIN);
+    counters.extend(visits("a frame after the pointer moved", pointed));
     let mut revision = 1;
     let changed = times(runs, || {
         revision += 1;
@@ -199,7 +223,12 @@ pub fn list(context: &Context) -> Result<Vec<Row>, String> {
         build(&mut ui);
         ui.frame(TargetId::MAIN)
     });
-    let mut offset = 0.0;
+    let mut counters = counters;
+    let mut offset = 7.0;
+    ui.scroll_to(list, [0.0, offset]);
+    build(&mut ui);
+    let (_, scrolled) = ui.frame(TargetId::MAIN);
+    counters.extend(visits("a frame scrolled by 7 pixels", scrolled));
     let scrolled = times(runs, || {
         offset += 7.0;
         ui.scroll_to(list, [0.0, offset]);
