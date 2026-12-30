@@ -15,6 +15,17 @@ use windows::Win32::System::Com::{
 };
 use windows::core::Result;
 
+/// A reader, once it read Windows' settings.
+fn read() -> Reader {
+    let mut reader = Reader::start(None);
+    let end = Instant::now() + Duration::from_secs(20);
+    while !reader.read() {
+        assert!(Instant::now() < end, "Windows does not give its settings");
+        thread::sleep(Duration::from_millis(1));
+    }
+    reader
+}
+
 /// Whether this thread, which never asked for an apartment, is in the multithreaded one: it is as long as the program has it.
 fn apartment() -> Result<()> {
     let (mut kind, mut qualifier) = (APTTYPE::default(), APTTYPEQUALIFIER::default());
@@ -28,17 +39,13 @@ fn the_settings_apartment_stays_once_the_thread_that_held_it_left() {
         apartment().is_err(),
         "an apartment before any was asked for"
     );
-    let mut reader = thread::spawn(|| {
-        // SAFETY: the thread is new, and leaves the apartment below, holding no object of it.
+    let first = thread::spawn(|| {
+        // SAFETY: the thread is new, and leaves the apartment below. It makes no object of its own there; the reader answers for
+        // the reader's, which is what the test asks.
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
             .ok()
             .expect("the apartment");
-        let mut reader = Reader::start(None);
-        let end = Instant::now() + Duration::from_secs(20);
-        while !reader.read() {
-            assert!(Instant::now() < end, "Windows does not give its settings");
-            thread::sleep(Duration::from_millis(1));
-        }
+        let reader = read();
         // SAFETY: once for the call above, on its thread.
         unsafe { CoUninitialize() };
         reader
@@ -46,5 +53,7 @@ fn the_settings_apartment_stays_once_the_thread_that_held_it_left() {
     .join()
     .expect("the thread that holds the apartment");
     apartment().expect("the apartment that the settings live in");
-    assert!(!reader.read(), "nothing changed");
+    // Every setting is read again, by what the first reader left loaded.
+    let second = read();
+    assert_eq!(second.known(), first.known());
 }
