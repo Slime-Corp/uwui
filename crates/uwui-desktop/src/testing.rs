@@ -81,6 +81,7 @@ pub use uwui_testing::{Found, Picture, REPORT_ENV_VAR, Role, Tested, Window};
 
 use crate::app::{App, Asked, Look, WindowSettings, Windows};
 use crate::gpu;
+use crate::preferences::Followed;
 use crate::session::{Session, StartError, Unwound};
 
 /// The size of the display that a window fills where the application asks it.
@@ -110,6 +111,8 @@ pub fn open<A: App>(look: Look, window: WindowSettings, app: A) -> Tested<Window
 /// An application running without a window ([`open`]).
 pub struct Windowless<A: App> {
     session: Unwound<Session<A>>,
+    /// What the application says that the person chose: no system says more.
+    preferences: Followed,
     /// Each window open, in their order.
     shown: Vec<Shown>,
     woken: Arc<Woken>,
@@ -178,6 +181,7 @@ impl<A: App> Windowless<A> {
         let session = Session::new(look, Windows::new(window), app, waker, START)?;
         let mut program = Self {
             session: Unwound::new(session),
+            preferences: Followed::default(),
             shown: Vec::new(),
             woken,
             reads: Vec::new(),
@@ -185,7 +189,7 @@ impl<A: App> Windowless<A> {
             ended: false,
         };
         program.show(TargetId::MAIN, START);
-        program.session.start()?;
+        program.session.start(&mut program.preferences)?;
         Ok(program)
     }
 
@@ -252,7 +256,9 @@ impl<A: App> Windowless<A> {
         let (clipboard, reads) = (&mut self.clipboard, &mut self.reads);
         let closed = self
             .session
-            .close_windows(|ui, target| Self::serve(ui, target, clipboard, reads));
+            .close_windows(&mut self.preferences, |ui, target| {
+                Self::serve(ui, target, clipboard, reads)
+            });
         self.shown.retain(|shown| !closed.contains(&shown.target));
         if self.session.ending() {
             return;
@@ -351,7 +357,7 @@ impl<A: App> Program for Windowless<A> {
         }
         // What the person's input asked, before the step: a cut is on the clipboard then.
         self.serve_all();
-        self.session.step();
+        self.session.step(&mut self.preferences);
         self.serve_all();
         if self.end_if_asked() {
             return;
@@ -393,10 +399,13 @@ impl<A: App> Program for Windowless<A> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::error::Error;
+    use std::rc::Rc;
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::thread::JoinHandle;
 
+    use uwui::preferences::{ColorScheme, Preferences};
     use uwui::text::Fonts;
     use uwui::tree::{Element, ElementId, RootSettings};
 
@@ -438,6 +447,14 @@ mod tests {
         }
     }
 
+    fn look() -> Look {
+        Look {
+            fonts: Fonts::with_system_fonts(),
+            sheets: Vec::new(),
+            themes: Vec::new(),
+        }
+    }
+
     type Thread = Arc<Mutex<Option<JoinHandle<()>>>>;
 
     fn reader() -> (Tested<Windowless<Reader>>, Sender<()>, Thread) {
@@ -450,13 +467,8 @@ mod tests {
             root: None,
             shows: 0,
         };
-        let look = Look {
-            fonts: Fonts::with_system_fonts(),
-            sheets: Vec::new(),
-            themes: Vec::new(),
-        };
         let window = WindowSettings::new("Reader", "org.example.Reader");
-        (open(look, window, reader), told, thread)
+        (open(look(), window, reader), told, thread)
     }
 
     #[test]
@@ -474,5 +486,53 @@ mod tests {
         app.wait(Duration::ZERO);
         app.shows("what was read");
         app.wait_to_show("what was read");
+    }
+
+    /// A page of settings whose choice of colours the application follows in its step, from the interface's preferences.
+    struct Themed {
+        /// What it last read there.
+        read: Rc<Cell<Option<ColorScheme>>>,
+        chooses_in_step: bool,
+    }
+
+    impl Themed {
+        fn choose(windows: &mut Windows) {
+            windows.set_preferences(Preferences::default().color_scheme(ColorScheme::Dark));
+        }
+    }
+
+    impl App for Themed {
+        fn start(&mut self, _: &mut Ui, windows: &mut Windows) -> Result<(), Box<dyn Error>> {
+            windows.open(WindowSettings::new("Settings", "org.example.Test"));
+            Ok(())
+        }
+
+        fn step(&mut self, ui: &mut Ui, windows: &mut Windows) {
+            self.read.set(ui.preferences().color_scheme);
+            if self.chooses_in_step {
+                Self::choose(windows);
+            }
+        }
+
+        fn window_closed(&mut self, _: &mut Ui, windows: &mut Windows, _: TargetId) {
+            Self::choose(windows);
+        }
+    }
+
+    #[test]
+    fn preferences_chosen_after_the_step_read_them_are_read_by_another() {
+        for chooses_in_step in [true, false] {
+            let read = Rc::new(Cell::new(None));
+            let themed = Themed {
+                read: Rc::clone(&read),
+                chooses_in_step,
+            };
+            let window = WindowSettings::new("Main", "org.example.Test");
+            let mut app = open(look(), window, themed);
+            if !chooses_in_step {
+                app.close();
+            }
+            assert_eq!(read.get(), Some(ColorScheme::Dark), "{chooses_in_step}");
+        }
     }
 }

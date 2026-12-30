@@ -18,7 +18,7 @@ use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
 use crate::paint;
-use crate::preferences::Preferences;
+use crate::preferences::{Preferences, TextSize};
 use crate::problem::{Cause, Problems};
 use crate::style::{
     Display, OWN_STATES, OwnStyle, Same, Style, StyleBuilder, StyleDeclaration,
@@ -1754,30 +1754,30 @@ impl Ui {
         Ok(())
     }
 
-    /// Applies what the user chose over every look
-    /// (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`).
+    /// Applies what the user chose over every look.
     ///
     /// - The size of text scales every text's size, whether a rule or the element's own style gave
     ///   it, after the own states, the fourth step of the mask order ([`Ui::set_style`]). A text
     ///   whose first font is its style's font of icons (`icons.font`) keeps its size, so that icons
     ///   stay in their boxes; a control's marks take its control's size. A list's rows grow by
     ///   the curve's ratio at the list's own size of text, each whole in pixels of the screen.
-    ///   Other lengths stay: a box of fixed size that holds a text should take a least size
-    ///   instead. A change of it styles every element again at the next [`Ui::frame`], and lays out
-    ///   what it changed.
-    /// - Less motion ends every transition at once, those under way included, as
-    ///   `prefers-reduced-motion` asks of a web page.
+    ///   Other lengths stay: a box of fixed size that holds a text should take a least size instead.
+    ///   A change of it styles every element again at the next [`Ui::frame`].
+    /// - Less motion ends every transition at once, those under way too, as `prefers-reduced-motion`.
     /// - Less transparency makes every window's frame solid, without margins, shadow or rounded
     ///   corners ([`Ui::window_shape`]), as `prefers-reduced-transparency` asks of a web page.
     pub fn set_preferences(&mut self, preferences: Preferences) {
-        let text_changed = preferences.text_size != self.preferences.text_size;
+        // Text at 100 % is drawn as where nothing is said.
+        let unsaid = TextSize::factor(1.0).ok();
+        let drawn = |given: &Preferences| given.text_size.clone().or(unsaid.clone());
+        let text_changed = drawn(&preferences) != drawn(&self.preferences);
         let transparency_changed =
             preferences.reduced_transparency != self.preferences.reduced_transparency;
         self.preferences = preferences;
         if transparency_changed {
             self.reshape_frames();
         }
-        if self.preferences.reduced_motion {
+        if self.preferences.reduced_motion == Some(true) {
             for id in std::mem::take(&mut self.moving) {
                 self.finish_motion(id);
             }
@@ -2532,13 +2532,13 @@ impl Ui {
     /// What the user's size of text multiplies the text of `style` by: 1 for an icon, a text whose
     /// first font is the style's font of icons, which stays in its box.
     fn text_ratio(&self, style: &Style) -> f32 {
-        let text_size = &self.preferences.text_size;
         let icons = &style.icons.font;
         let icon = !icons.is_empty() && style.text.style.fonts.first() == Some(icons);
-        if icon || text_size.is_identity() {
-            1.0
-        } else {
-            text_size.ratio(style.text.style.size)
+        match &self.preferences.text_size {
+            Some(text_size) if !icon && !text_size.is_identity() => {
+                text_size.ratio(style.text.style.size)
+            }
+            _ => 1.0,
         }
     }
 

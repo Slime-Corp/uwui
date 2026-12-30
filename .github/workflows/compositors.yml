@@ -18,6 +18,8 @@ on:
     paths:
       - "crates/uwui-desktop/**"
       - "crates/uwui-windowing/**"
+      - "crates/uwui-system-preferences/**"
+      - "crates/uwui-dbus/**"
       - "crates/uwui-types/**"
       - "flake.nix"
       - "flake.lock"

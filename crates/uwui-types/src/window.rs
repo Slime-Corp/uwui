@@ -69,6 +69,58 @@ pub enum WindowButton {
     Close,
 }
 
+/// The buttons of a window's bar and their places: those at the start of its line, the left where the interface reads from left
+/// to right, then those at its end, each side in its order along the line. A button that neither side holds is not shown. The
+/// default is uwui's own order: minimize, maximize, then close, at the end.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct WindowButtons {
+    start: Vec<WindowButton>,
+    end: Vec<WindowButton>,
+}
+
+impl WindowButtons {
+    /// `start` at the bar's start and `end` at its end. A button given twice keeps its first place.
+    pub fn new(
+        start: impl IntoIterator<Item = WindowButton>,
+        end: impl IntoIterator<Item = WindowButton>,
+    ) -> Self {
+        let mut buttons = Self {
+            start: Vec::new(),
+            end: Vec::new(),
+        };
+        for button in start {
+            if !buttons.start.contains(&button) {
+                buttons.start.push(button);
+            }
+        }
+        for button in end {
+            if !buttons.start.contains(&button) && !buttons.end.contains(&button) {
+                buttons.end.push(button);
+            }
+        }
+        buttons
+    }
+
+    /// Those at the start of the bar's line.
+    #[must_use]
+    pub fn start(&self) -> &[WindowButton] {
+        &self.start
+    }
+
+    /// Those at its end.
+    #[must_use]
+    pub fn end(&self) -> &[WindowButton] {
+        &self.end
+    }
+}
+
+impl Default for WindowButtons {
+    fn default() -> Self {
+        use WindowButton::{Close, Maximize, Minimize};
+        Self::new([], [Minimize, Maximize, Close])
+    }
+}
+
 /// What a point of a window is, for the platform: the interface's, which a press there reaches, or
 /// a part of the window's frame, which the platform acts on, or neither, which the host lets through
 /// (`uwui::tree::Ui::point_kind`).
@@ -88,4 +140,17 @@ pub enum PointKind {
     Button(WindowButton),
     /// An edge of the frame, which resizes the window.
     Edge(Edge),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WindowButton::{Close, Maximize, Minimize};
+    use super::WindowButtons;
+
+    #[test]
+    fn a_button_has_one_place_its_first() {
+        let buttons = WindowButtons::new([Close, Close], [Minimize, Close, Minimize, Maximize]);
+        assert_eq!(buttons.start(), [Close]);
+        assert_eq!(buttons.end(), [Minimize, Maximize]);
+    }
 }

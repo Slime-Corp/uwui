@@ -376,6 +376,10 @@ if runs lint || [ "$part" = --fast ]; then
         echo "the lines above of uwui-dbus name what encodes its messages: only wire.rs may"
         exit 1
     fi
+    # SlimeEngine's host reads the system's preferences without uwui's interface nor its window.
+    refuse "uwui-system-preferences depends on the crates of uwui's above" \
+        'uwui|uwui-(accesskit|agent|agent-channel|desktop|kdl|macros|mcp|render|testing|windowing|xml|x11)' \
+        -p uwui-system-preferences "${whole[@]}"
     # The desktop host's platform layer knows neither the interface nor the GPU, and the host alone is
     # built on it.
     refuse "uwui-windowing depends on uwui's interface or the GPU above: only the host above it may" \

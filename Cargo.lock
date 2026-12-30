@@ -2281,7 +2281,9 @@ dependencies = [
  "uwui-accesskit",
  "uwui-agent",
  "uwui-agent-channel",
+ "uwui-dbus",
  "uwui-render",
+ "uwui-system-preferences",
  "uwui-testing",
  "uwui-windowing",
  "windows",
@@ -2335,6 +2337,16 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-test",
  "windows",
+]
+
+[[package]]
+name = "uwui-system-preferences"
+version = "0.6.0"
+dependencies = [
+ "rustix",
+ "tracing",
+ "uwui-dbus",
+ "uwui-types",
 ]
 
 [[package]]

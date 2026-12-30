@@ -1,6 +1,6 @@
 //! The loop's wait on Linux, which Wayland's and X11's layers share: one `poll` on the display's
-//! socket, an eventfd that other threads write to wake it, a timerfd on `CLOCK_BOOTTIME`, the
-//! host's clock, for its deadline, and the kernel's notice of a resume. A deadline armed before a
+//! socket, the one that the host watches, an eventfd that other threads write to wake it, a timerfd
+//! on `CLOCK_BOOTTIME`, the host's clock, for its deadline, and the kernel's notice of a resume. A deadline armed before a
 //! suspend ends on time after it, which the timer's clock counts.
 //!
 //! The notice is a timerfd on `CLOCK_REALTIME` that never ends, armed with
@@ -25,6 +25,8 @@ use rustix::time::{
 };
 use uwui_types::time::Instant;
 
+use crate::Watched;
+
 /// The eventfd that wakes the loop, its timer, and the kernel's notice of a resume.
 pub(crate) struct Waits {
     wake: Arc<OwnedFd>,
@@ -33,9 +35,11 @@ pub(crate) struct Waits {
     clock_set: OwnedFd,
     /// The deadline that the timer holds, if it is armed.
     armed: Option<Instant>,
-    /// Whether the last wait ended for a wake, the deadline or the kernel's notice, beside the
-    /// display, if at all.
+    /// Whether the last wait ended for a wake, the deadline, the kernel's notice or the host's
+    /// socket, beside the display, if at all.
     interrupted: bool,
+    /// Whether the host's socket was ready as the last wait ended.
+    watched: bool,
 }
 
 impl Waits {
@@ -54,6 +58,7 @@ impl Waits {
             clock_set,
             armed: None,
             interrupted: false,
+            watched: false,
         })
     }
 
@@ -68,13 +73,14 @@ impl Waits {
 
     /// Waits until `display` can be read, the loop is woken, `deadline` passes, none for no
     /// deadline, or the kernel tells a resume or a clock set; and, when `write`, until `display`
-    /// can be written to, its socket full before; or until one of `others` is ready. Answers whether
-    /// `display` can be read, or ended.
+    /// can be written to, its socket full before; or until the host's socket, `watched`, or one of
+    /// `others` is ready. Answers whether `display` can be read, or ended.
     pub(crate) fn wait<'a>(
         &mut self,
         display: BorrowedFd<'_>,
         deadline: Option<Instant>,
         write: bool,
+        watched: Option<Watched<'_>>,
         others: impl Iterator<Item = PollFd<'a>>,
     ) -> io::Result<bool> {
         if deadline != self.armed {
@@ -87,19 +93,23 @@ impl Waits {
             arm(&self.timer, TimerfdTimerFlags::empty(), value)?;
             self.armed = deadline;
         }
+        let flags = |write| {
+            if write {
+                PollFlags::IN | PollFlags::OUT
+            } else {
+                PollFlags::IN
+            }
+        };
         let mut fds = vec![
-            PollFd::new(
-                &display,
-                if write {
-                    PollFlags::IN | PollFlags::OUT
-                } else {
-                    PollFlags::IN
-                },
-            ),
+            PollFd::new(&display, flags(write)),
             PollFd::new(&*self.wake, PollFlags::IN),
             PollFd::new(&self.timer, PollFlags::IN),
             PollFd::new(&self.clock_set, PollFlags::IN),
         ];
+        let own = fds.len();
+        if let Some((socket, write)) = watched {
+            fds.push(PollFd::from_borrowed_fd(socket, flags(write)));
+        }
         for other in others {
             fds.push(other);
         }
@@ -112,6 +122,8 @@ impl Waits {
             }
         }
         let [display, wake, timer, clock_set] = [0, 1, 2, 3].map(|at: usize| fds[at].revents());
+        // Its end is told too: the host reads it, and watches it no more.
+        self.watched = watched.is_some() && !fds[own].revents().is_empty();
         drop(fds);
         let mut count = [0_u8; 8];
         if wake.contains(PollFlags::IN) {
@@ -130,15 +142,21 @@ impl Waits {
         }
         self.interrupted = wake.contains(PollFlags::IN)
             || timer.contains(PollFlags::IN)
-            || clock_set.contains(PollFlags::IN);
+            || clock_set.contains(PollFlags::IN)
+            || self.watched;
         Ok(display.intersects(PollFlags::IN | PollFlags::ERR | PollFlags::HUP))
     }
 
     /// Whether the last wait ended for a wake from another thread or a termination signal, for its
-    /// deadline, or for a resume or a clock set, whether or not the display could be read too: the
+    /// deadline, for a resume or a clock set, or for the host's socket, whether or not the display could be read too: the
     /// loop must turn, even where what it read from the display tells nothing.
     pub(crate) fn interrupted(&self) -> bool {
         self.interrupted
+    }
+
+    /// Whether the host's socket was ready as the last wait ended.
+    pub(crate) fn watched(&self) -> bool {
+        self.watched
     }
 }
 
@@ -202,7 +220,7 @@ mod tests {
         write(&display);
         assert!(
             waits
-                .wait(display.as_fd(), None, false, std::iter::empty())
+                .wait(display.as_fd(), None, false, None, std::iter::empty())
                 .expect("waited")
         );
         assert!(!waits.interrupted());
@@ -212,7 +230,7 @@ mod tests {
         waits.notifier()();
         assert!(
             !waits
-                .wait(display.as_fd(), None, false, std::iter::empty())
+                .wait(display.as_fd(), None, false, None, std::iter::empty())
                 .expect("waited")
         );
         assert!(waits.interrupted());
@@ -220,7 +238,7 @@ mod tests {
         let past = Instant::from_nanos(1);
         assert!(
             !waits
-                .wait(display.as_fd(), Some(past), false, std::iter::empty())
+                .wait(display.as_fd(), Some(past), false, None, std::iter::empty())
                 .expect("waited")
         );
         assert!(waits.interrupted());
@@ -229,7 +247,7 @@ mod tests {
         let others = [PollFd::new(&other, PollFlags::IN)];
         assert!(
             !waits
-                .wait(display.as_fd(), None, false, others.into_iter())
+                .wait(display.as_fd(), None, false, None, others.into_iter())
                 .expect("waited")
         );
         assert!(!waits.interrupted());
@@ -238,10 +256,43 @@ mod tests {
         waits.notifier()();
         assert!(
             waits
-                .wait(display.as_fd(), None, false, std::iter::empty())
+                .wait(display.as_fd(), None, false, None, std::iter::empty())
                 .expect("waited")
         );
         assert!(waits.interrupted());
+    }
+
+    #[test]
+    fn the_socket_that_the_host_watches_ends_a_wait() {
+        let mut waits = Waits::new().expect("the waits");
+        let (display, socket) = (display(), display());
+        let mut wait = |watched: Watched<'_>| {
+            let soon = crate::clock::now() + std::time::Duration::from_millis(20);
+            let readable = waits
+                .wait(
+                    display.as_fd(),
+                    Some(soon),
+                    false,
+                    Some(watched),
+                    std::iter::empty(),
+                )
+                .expect("waited");
+            assert!(!readable && waits.interrupted());
+            waits.watched()
+        };
+        assert!(
+            !wait((socket.as_fd(), false)),
+            "nothing came: the deadline passed"
+        );
+        assert!(wait((socket.as_fd(), true)), "it takes more");
+        write(&socket);
+        assert!(wait((socket.as_fd(), false)), "something came");
+        // Told of one wait alone.
+        waits.notifier()();
+        waits
+            .wait(display.as_fd(), None, false, None, std::iter::empty())
+            .expect("waited");
+        assert!(!waits.watched());
     }
 
     /// What the kernel tells of a timerfd, `/proc/self/fdinfo`'s lines.
@@ -281,7 +332,13 @@ mod tests {
         let deadline = start + std::time::Duration::from_secs(2);
         assert!(
             !waits
-                .wait(display.as_fd(), Some(deadline), false, std::iter::empty())
+                .wait(
+                    display.as_fd(),
+                    Some(deadline),
+                    false,
+                    None,
+                    std::iter::empty()
+                )
                 .expect("waited")
         );
         assert!(waits.interrupted());
@@ -323,7 +380,13 @@ mod tests {
             });
             let deadline = start + std::time::Duration::from_secs(10);
             let readable = waits
-                .wait(display.as_fd(), Some(deadline), false, std::iter::empty())
+                .wait(
+                    display.as_fd(),
+                    Some(deadline),
+                    false,
+                    None,
+                    std::iter::empty(),
+                )
                 .expect("waited");
             setter.join().expect("the clock set");
             assert!(!readable);

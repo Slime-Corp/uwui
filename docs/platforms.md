@@ -36,9 +36,10 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | Text copied and pasted | Available | Available | Available | Planned |
 | Input methods, for Chinese, Japanese or Korean | Available (6) | — (7) | Available | Planned |
 | Screen readers | Available (8) | Available (8) | Available (8) | Planned |
+| The system's preferences: light or dark, contrast, less motion | Available (9) | Available (9) | Planned | Planned |
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
-| A report left by a crash | Available | Not checked | Available | Experimental (9) |
+| A report left by a crash | Available | Not checked | Available | Experimental (10) |
 | A program tested without a window | Available | Available | Available | Available |
 | Drawing without Vulkan or Direct3D 12 | Planned | Planned | Planned | — |
 
@@ -53,10 +54,14 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
    ([ADR-0380](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
 8. A test reads the window and acts in it as a screen reader does, through the system's own service: AT-SPI
    on Linux, UI Automation on Windows. No test runs Orca, Narrator or another screen reader itself.
-9. A test checks how the program ends after a panic, not the report that it leaves.
+9. Read from the desktop's settings portal; the tests answer in its place, and no desktop's own portal was tried. The
+   size of text comes from GNOME alone, less transparency from none. The interface follows the size of text, less motion and
+   less transparency; light or dark and contrast reach the program, which chooses its look by them.
+10. A test checks how the program ends after a panic, not the report that it leaves.
 
 ## What is planned
 
+- **The system's preferences on Windows**: [in Stage 1](rules/preferences.md#not-built-yet).
 - **Gestures**: [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **The rest of macOS**, its screen readers among it, and **drawing without Vulkan or Direct3D 12**, on the
   processor by uwui's own means: [after the 1.0](ROADMAP.md#after-the-10).
@@ -112,6 +117,8 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
 - **Screen readers**
   - Linux: `scripts/screen-reader-check.sh`, no test of those files
   - Windows: `a_screen_reader_reads_the_application_and_acts_in_it`
+- **The system's preferences: light or dark, contrast, less motion**
+  - Linux: `the_desktops_preferences_reach_the_window_and_the_next_start`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
   - macOS: `it_draws_again_after_its_device_and_its_surface_are_lost`
@@ -159,6 +166,7 @@ elsewhere.
 | Losses | drawn again | drawn again | drawn again | drawn again | drawn again |
 | Windows | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one |
 | Clipboard | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, kept after its program's end | copied and pasted, lost after its program's end |
+| Preferences | followed | followed | followed | followed, the bar's buttons placed | followed |
 | Input method | kept when left; at rest; never ends; composed, written | kept when left; at rest; ends, another comes; composed, written, deleted, told | kept when left; at rest; never ends; composed, written, deleted, told | — GNOME Shell's alone, checked by hand | — not served |
 | Screen readers | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 24 and 22 | read and used, right on the screen, the window moved |
 
@@ -205,6 +213,9 @@ The rows:
 - **Clipboard**: two examples: a text copied by the keys in one's field and pasted by them, a long one copied by
   one program and read by the other, then whether the copy is still there once its program ended, which is the
   compositor's choice, or on X11 the clipboard manager's, none running under Xvfb.
+- **Preferences**: the desktop's settings, given by a portal that the test plays on a bus of its own: those of the start, then
+  each change, written on the example's screen, at rest between them; where uwui draws the bar, its buttons at the ends that the
+  desktop gives them, and none that it leaves out; then a second run whose portal never answers, which starts on the last ones.
 - **Input method**: the example's fields written in through the compositor's input method, `zwp_text_input_v3`,
   which the test drives: what it composes, commits and deletes around the caret, the text and the caret's place
   told back to it; a composition kept as its field, or its window, is left, or ended by the program's own text,

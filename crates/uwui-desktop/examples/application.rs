@@ -19,7 +19,7 @@
 //! window <n> asked` when asked to close the window of the target numbered `n`, `window <n> closed`
 //! as a window closes while another stays, `stopped` as it ends and `dropped` as its value goes,
 //! which `crates/uwui-desktop/tests/rest.rs` reads; and `resumed after <seconds> s` when the system
-//! resumes from a suspend.
+//! resumes from a suspend. Below the list, a line says the person's preferences, as the system gives them, and follows them.
 //!
 //! Built with the feature `agents`, its bar holds one button more, *Agents*, which has the program
 //! listen for the agents that the person allows (`Windows::listen_for_agents`): it writes
@@ -74,6 +74,8 @@
 //!   <text>`, its line breaks written `\n`. `write <text>` gives the bar's field another text as a
 //!   program does: `writing`. `set <path> <text>` gives the element at a path a value, as a screen
 //!   reader does (`Ui::set_value`): `setting`, or `nowhere`.
+//! - `preferences` writes the line that says the person's preferences: `dark, more contrast, text at
+//!   125 %, less motion, transparency unsaid`.
 //! - `stay` has the program stay open without a window from now on, on macOS alone
 //!   (`App::stays_open`): `staying open`. Opened again from the Dock, it writes `reopened` and opens
 //!   another window, as `window` does.
@@ -104,6 +106,8 @@ use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
 
 #[path = "application/look.rs"]
 pub mod look;
+#[path = "application/preferences.rs"]
+mod preferences;
 #[path = "application/told.rs"]
 mod told;
 
@@ -157,6 +161,8 @@ pub struct Application {
     rows: Vec<String>,
     name: String,
     added: usize,
+    /// The line of the person's preferences, as it shows.
+    preferences: String,
     /// Changed at each change of what the main root shows, which builds it again.
     revision: u64,
     buttons: Buttons,
@@ -388,6 +394,7 @@ impl App for Application {
                         &command["notify ".len()..],
                     ));
                 }
+                "preferences" => println!("{}", preferences::said(ui.preferences())),
                 "slow" => {
                     println!("slowing");
                     self.slow = true;
@@ -489,14 +496,7 @@ impl App for Application {
         self.tell_window(window);
         #[cfg(feature = "agents")]
         if agents_pressed {
-            let listen = !windows.listens_for_agents();
-            windows.listen_for_agents(listen);
-            let told = if listen {
-                "listening for agents"
-            } else {
-                "no longer listening for agents"
-            };
-            println!("{told}");
+            toggle_agents(windows);
         }
         for target in closing {
             if let Some(window) = windows.get_mut(target) {
@@ -570,6 +570,19 @@ fn pasted(text: Option<&str>) -> String {
     };
     let shown: String = text.chars().take(SHOWN).collect();
     format!("pasted {} {}", text.len(), shown.replace('\n', "\\n"))
+}
+
+/// Has the program listen for agents, or no longer.
+#[cfg(feature = "agents")]
+fn toggle_agents(windows: &mut Windows) {
+    let listen = !windows.listens_for_agents();
+    windows.listen_for_agents(listen);
+    let told = if listen {
+        "listening for agents"
+    } else {
+        "no longer listening for agents"
+    };
+    println!("{told}");
 }
 
 /// Asks of `window` what `command` names: the line that tells it.
@@ -660,6 +673,11 @@ impl Application {
     /// Builds the other windows' roots and the main root where what they show changed, and the
     /// list's rows that show.
     fn build(&mut self, ui: &mut Ui) {
+        let said = preferences::said(ui.preferences());
+        if said != self.preferences {
+            self.preferences = said;
+            self.revision += 1;
+        }
         let shows = self.shows();
         for &(target, root, _) in &self.others {
             ui.build(root, self.revision, |children| {
@@ -671,9 +689,16 @@ impl Application {
         };
         let (mut buttons, mut list) = (Buttons::default(), None);
         let count = self.rows.len();
-        let name = self.name.as_str();
+        let (name, said) = (self.name.as_str(), self.preferences.as_str());
         ui.build(root, self.revision, |children| {
-            build(children, name, count, shows, &mut buttons, &mut list);
+            build(
+                children,
+                (name, said),
+                count,
+                shows,
+                &mut buttons,
+                &mut list,
+            );
         });
         if buttons.add.is_some() {
             self.buttons = buttons;
@@ -783,10 +808,11 @@ fn build_other(children: &mut Children<'_>, target: TargetId, shows: Shows) -> E
     close.expect("the panel's children are added at once")
 }
 
-/// The main root's elements: its bar and its list.
+/// The main root's elements: its bar, with its field's `name`, its list, and the line `said` of the
+/// person's preferences.
 fn build(
     children: &mut Children<'_>,
-    name: &str,
+    (name, said): (&str, &str),
     count: usize,
     shows: Shows,
     buttons: &mut Buttons,
@@ -845,6 +871,12 @@ fn build(
         children.add("panel", panel, |children| {
             let element = Element::list(count, ROW).style(|s| s.grow(1.0));
             *list = Some(children.add_slot("list", element));
+        });
+        let line = Element::container()
+            .style(|s| s.padding(Sides::symmetric(12.0, 6.0)))
+            .class("bar");
+        children.add("preferences", line, |children| {
+            children.add("said", Element::label(said), |_| {});
         });
     });
 }

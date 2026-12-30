@@ -1,0 +1,25 @@
+[package]
+name = "uwui-system-preferences"
+description = "What the system says of a person's preferences, light or dark, contrast, the size of text, less motion, and their changes, for uwui's hosts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# What could not be read or kept, and why.
+tracing.workspace = true
+# The preferences, and the buttons of a window's bar.
+uwui-types.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The desktop's settings portal.
+uwui-dbus.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The tests wait for the bus's sockets, and fill the queue of one.
+rustix = { workspace = true, features = ["event", "net"] }

@@ -54,7 +54,7 @@ terms it is public, what its crates are called, and what waits for its *public l
 - **Four crates are born in Stage 1 under these names** (owner): `uwui-components`; `uwui-testing`, which tests a program without a window;
   `uwui-dbus`, which Yuna uses too; `uwui-dev`, the tool that shows a theme's change at once. `uwui-testing` is there since 1.3. Refused: a name without `uwui` for the
   client of D-Bus, an exception to the rule above for a crate that needs no other of uwui's. Their names are not held on crates.io yet.
-- **`uwui-system-preferences` reads the system's preferences,** from the first stage on. uwui's hosts and `slime-platform` name it, never
+- **`uwui-system-preferences` reads the system's preferences;** it is there, on Linux. uwui's hosts and `slime-platform` name it, never
   an application. `uwui::preferences` stays [what the person chose](preferences.md), which comes before the system's.
 - **The 1.0 freezes `uwui` and `uwui-types`,** which reach it together; the renderer, the hosts and the components keep versions of
   their own. Before it, what `uwui` shows of `uwui-agent` leaves for a crate above the core, and `cargo-semver-checks` refuses

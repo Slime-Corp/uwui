@@ -181,7 +181,6 @@ names again first, since one of them may have settled it. Once answered, it goes
   Windows 10's top, without DWM's visible border, is unchecked: CI's runner is Windows Server 2025, whose shell is Windows 11's.
   A maximized window's buttons stop short of the display's corner, by the bar's padding: a press in the corner itself falls on the caption, where Windows' own buttons reach it.
   CI does not check an auto-hidden taskbar under a maximized window, a scale changed while maximized, the pen on the bar's caption, a menu closed by a press on the caption through the layer, or Narrator reading one bar: by hand ([`checks-by-hand.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/checks-by-hand.md)).
-  The buttons are fixed, minimize, maximize and close: the desktop's own layout, GNOME's `button-layout` read through the portal, waits for [the system's preferences](plan/1-beside-system-preferences.md) ([ADR-0380](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0380-m6d8-cut-by-subject-in-five-the-middle-buttons-paste-with-the-desktops-settings.md)).
   Weston gives no window's menu, which a secondary click on the bar then does not show, and no cursor's shape over the edges.
   The bar's height is a constant of uwui's, `BAR_HEIGHT`, not a token of its themes: the host adds it to a window's size before the interface is styled.
   The bar's direction is the window's root's as the frame is first given; a root that changes its direction later leaves the buttons where they were.
@@ -416,11 +415,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   They go on only while the host gives the interface its frames' times (`Ui::set_frame_shown`); a section that opens is laid out twice in the frame that starts it.
   An opacity multiplies each primitive's alpha, rather than drawing the element apart and blending it whole: overlapping parts of a translucent element show through each other, until groups are drawn apart ([ADR-0171](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0171-effects-of-the-interface.md)), at [Stage 2](ROADMAP.md#stage-2-a-games-interface).
   A shadow is not placed on whole pixels.
-  uwui's desktop host reads none of the system's preferences yet, dark or light, the size of text, less motion; `Ui::set_preferences` waits for the reader of [the system's preferences](plan/1-beside-system-preferences.md) ([ADR-0264](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md)).
-  Followed by that reader, which SlimeEngine's platform layer is to call too ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)); its dependencies are put to the owner when it is built.
 - **No test here looks for a text cut at 200 %, and `Preferences` chooses no set of a look** ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md)).
   SlimeEngine's test of its `widgets` example finds none: it reads labels, buttons, toggles, segments, tabs without a count and check boxes, not a field's text, a menu item's, a section's or a floating panel's title, a tab's count nor a list to choose from: menus, the palette of commands and the colour picker are not checked.
-  Light or dark and more contrast choose a look's themes by hand, not from `Preferences`.
+  Light or dark and more contrast, which `Preferences` holds and the system's change moves, choose a look's themes only where the program does it by hand.
   Followed at [1.30](plan/1.30-uwuis-look.md), where the look becomes a value whose sets the interface chooses from `Preferences`, and CI looks for a text cut at 200 %. SlimeEngine's debt holds its own look and its editor.
 - **A motion asks for every frame while it moves, and an event's source is not kept** ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md), [ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md)).
   An event carries its time ([ADR-0253](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0253-input-as-the-hosts-events-each-targets-outputs-m6d5c-cut-in-three.md)), of which uwui keeps the time, not its source.
@@ -743,6 +740,17 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Its tests run in CI on SwiftShader (`crates/uwui-render/tests/canvas_webgpu.rs`, `drawing_webgpu.rs`); none runs in Firefox, in Safari, on a phone or on a graphics card, and what a browser refuses is imitated, but for a pipeline that it really refuses.
   Its times on a graphics card are not measured, nor what a page of the atlas copied while frames are in flight costs there.
   Followed at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).
+- **The system's preferences are read on Linux alone, and from no desktop's real portal in a test** (`crates/uwui-system-preferences`).
+  The tests answer in the portal's place, as the sources of GNOME's, KDE's and GTK's portals say that these do: none of the three was run.
+  On Windows and macOS nothing is read, and a program shows what the person chose in it alone. Windows' waits for the owner's choice of its calls: [the plan](plan/1-beside-system-preferences.md).
+  Nothing reads the system's saving of power, its accent, nor whether the middle button pastes, which [the clipboard's rules](rules/clipboard.md) ask for.
+  A program that calls `Ui::set_preferences` itself under the desktop host loses what it gave at the next change: a line of the log says so, no type refuses it.
+- **Two sandboxes of one application may write their files over each other** (`crates/uwui-desktop/src/crash.rs`, `crates/uwui-agent-channel/src/grants.rs`).
+  The hours of use and the person's grants to agents are written beside their file, under a name that holds the program's number, then renamed; two programs of the same number, each in a sandbox of its own as Flatpak's, share that name, and one may put the other's half-written file in place. Read, not tried; the system's preferences add the time to theirs.
+- **The clipboard's test between two programs may fail on a machine loaded far beyond its processors** (`a_text_is_copied_and_pasted_between_programs`).
+  It waits half a second between two pastes, and wants the program's end within five: at a load of some 45 on the owner's machine, on 2026-12-30, 2 runs of 12 failed. It passes in CI.
+- **A test of the canvas on Metal fails now and then** (`each_call_refused_as_a_canvas_is_drawn_comes_out_as_an_error_and_the_next_draw_is_whole`).
+  In CI on 2026-12-30, under Apple's validation, it found a library of shaders still held once its renderer was dropped, on a change that touched nothing of the renderer; the run before had passed. Whether the library leaks or is let go of late was not looked for.
 - **uwui's client of D-Bus is tested in CI against `dbus-daemon` alone, and fuzzed by hand, as X11's connection is.**
   Some systems run another bus, `dbus-broker`, which refuses more: the tests of `crates/uwui-dbus/src/tests/bus.rs` were run against one, version 37, by hand, on 2026-12-30, all but the one that ends its bus.
   It starts through systemd's activation and asks a bus of systemd's for its own launcher, so that a test needs more than a program and a folder to have one.

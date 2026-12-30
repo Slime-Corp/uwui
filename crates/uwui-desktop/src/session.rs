@@ -12,6 +12,7 @@ use uwui::time::{FrameShown, FrameSource, Instant};
 use uwui::tree::Ui;
 
 use crate::app::{App, Asked, Close, Look, Windows};
+use crate::preferences::Followed;
 
 /// Why an application did not start.
 #[derive(Debug, thiserror::Error)]
@@ -120,8 +121,10 @@ impl<A: App> Session<A> {
         })
     }
 
-    /// Starts the application: its first call.
-    pub(crate) fn start(&mut self) -> Result<(), StartError> {
+    /// Starts the application: its first call, the interface in the person's `preferences` as they are known.
+    pub(crate) fn start(&mut self, preferences: &mut Followed) -> Result<(), StartError> {
+        preferences.read();
+        preferences.tell(&mut self.ui, &mut self.windows);
         let started = self
             .app
             .start(&mut self.ui, &mut self.windows)
@@ -137,10 +140,21 @@ impl<A: App> Session<A> {
         self.ui.resumed(suspended);
     }
 
-    /// The application's step, after the events that came and before the frames.
-    pub(crate) fn step(&mut self) {
+    /// The application's step, after the events that came and before the frames: it reads the person's `preferences` as
+    /// they are now, and those that it says they chose reach the interface at once, then a step of its own.
+    pub(crate) fn step(&mut self, preferences: &mut Followed) {
+        preferences.tell(&mut self.ui, &mut self.windows);
         self.app.step(&mut self.ui, &mut self.windows);
+        self.tell_after_the_step(preferences);
         self.settle_ending();
+    }
+
+    /// Gives the interface the `preferences` that the application chose in its step or since, and asks for another step
+    /// where they are others: the application reads them there, for its themes.
+    fn tell_after_the_step(&mut self, preferences: &mut Followed) {
+        if preferences.tell(&mut self.ui, &mut self.windows) {
+            self.ui.waker().wake_by_ref();
+        }
     }
 
     /// The person or the system asked `asked` to close: the application chooses. A window that
@@ -202,12 +216,13 @@ impl<A: App> Session<A> {
 
     /// Closes the windows that close after this step, while one stays or the application does
     /// without any: each taken from the windows, told to the application
-    /// ([`App::window_closed`]), its outputs served by `serve`, then its target removed from the
-    /// interface. The targets closed, which the host closes on the
-    /// platform, in their order. Nothing goes as the run ends: the platform closes every window,
+    /// ([`App::window_closed`]), which may choose the person's `preferences` then, its outputs
+    /// served by `serve`, then its target removed from the interface. The targets closed, which the
+    /// host closes on the platform, in their order. Nothing goes as the run ends: the platform closes every window,
     /// and [`stop`](Self::stop) then finds the interface whole, every window's target and roots.
     pub(crate) fn close_windows(
         &mut self,
+        preferences: &mut Followed,
         mut serve: impl FnMut(&mut Ui, TargetId),
     ) -> Vec<TargetId> {
         let mut closed = Vec::new();
@@ -222,6 +237,7 @@ impl<A: App> Session<A> {
             self.windows.remove(target);
             self.app
                 .window_closed(&mut self.ui, &mut self.windows, target);
+            self.tell_after_the_step(preferences);
             serve(&mut self.ui, target);
             self.ui.remove_target(target);
             closed.push(target);
@@ -236,6 +252,7 @@ impl<A: App> Session<A> {
 
 #[cfg(test)]
 mod tests {
+    use uwui::preferences::{ColorScheme, Preferences};
     use uwui::text::Fonts;
     use uwui::theme::StyleSheet;
     use uwui::tree::RootSettings;
@@ -256,6 +273,8 @@ mod tests {
         second_root: Option<uwui::tree::ElementId>,
         /// Stays open without a window.
         stays: bool,
+        /// Chooses the dark as a window closes, as a page of settings of its own does.
+        chooses_dark: bool,
     }
 
     impl App for &mut Told {
@@ -293,6 +312,9 @@ mod tests {
         }
 
         fn window_closed(&mut self, ui: &mut Ui, windows: &mut Windows, target: TargetId) {
+            if self.chooses_dark {
+                windows.set_preferences(Preferences::default().color_scheme(ColorScheme::Dark));
+            }
             let whole = self
                 .second_root
                 .and_then(|root| ui.root_settings(root))
@@ -339,7 +361,7 @@ mod tests {
             Waker::noop().clone(),
             Instant::from_nanos(7),
         )?;
-        session.start()?;
+        session.start(&mut Followed::default())?;
         Ok(session)
     }
 
@@ -406,7 +428,7 @@ mod tests {
         session.close_requested(Asked::Window(TargetId::MAIN));
         session.close_requested(Asked::Application);
         assert!(!session.ending());
-        session.step();
+        session.step(&mut Followed::default());
         session.stop();
         assert_eq!(
             app.calls,
@@ -425,7 +447,11 @@ mod tests {
         assert!(session.ending(), "its last window closes");
         // Asked again as it ends, the application is not asked twice.
         session.close_requested(Asked::Application);
-        assert!(session.close_windows(|_, _| {}).is_empty());
+        assert!(
+            session
+                .close_windows(&mut Followed::default(), |_, _| {})
+                .is_empty()
+        );
         session.stop();
         assert_eq!(
             app.calls,
@@ -440,7 +466,7 @@ mod tests {
             ..Told::default()
         };
         let mut session = start(&mut app).expect("it starts");
-        session.step();
+        session.step(&mut Followed::default());
         assert!(session.ending());
         session.close_requested(Asked::Application);
         session.stop();
@@ -463,7 +489,8 @@ mod tests {
         session.close_requested(Asked::Window(second));
         assert!(!session.ending(), "the first window stays");
         let mut served = Vec::new();
-        let closed = session.close_windows(|_, target| served.push(target));
+        let closed =
+            session.close_windows(&mut Followed::default(), |_, target| served.push(target));
         assert_eq!(closed, [second]);
         assert_eq!(served, [second]);
         assert!(session.windows.get(second).is_none());
@@ -474,7 +501,11 @@ mod tests {
         // The whole program: asked once, then every window closes whole.
         session.close_requested(Asked::Application);
         assert!(session.ending());
-        assert!(session.close_windows(|_, _| {}).is_empty());
+        assert!(
+            session
+                .close_windows(&mut Followed::default(), |_, _| {})
+                .is_empty()
+        );
         session.stop();
         assert_eq!(
             app.calls,
@@ -502,13 +533,13 @@ mod tests {
             session.may_stay = may_stay;
             session.close_requested(Asked::Window(TargetId::MAIN));
             assert_eq!(session.ending(), !may_stay);
-            let closed = session.close_windows(|_, _| {});
+            let closed = session.close_windows(&mut Followed::default(), |_, _| {});
             if !may_stay {
                 assert!(closed.is_empty(), "the run ends whole");
                 continue;
             }
             assert_eq!(closed, [TargetId::MAIN]);
-            session.step();
+            session.step(&mut Followed::default());
             assert!(!session.ending(), "it runs without a window");
             session.reopened();
             assert_eq!(session.windows.take_opening(), [TargetId(1)]);
@@ -540,12 +571,31 @@ mod tests {
         let mut session = start(&mut app).expect("it starts");
         session.may_stay = true;
         session.close_requested(Asked::Window(TargetId::MAIN));
-        assert_eq!(session.close_windows(|_, _| {}), [TargetId::MAIN]);
-        session.step();
+        assert_eq!(
+            session.close_windows(&mut Followed::default(), |_, _| {}),
+            [TargetId::MAIN]
+        );
+        session.step(&mut Followed::default());
         assert!(!session.ending(), "it stays open");
         session.app.stays = false;
-        session.step();
+        session.step(&mut Followed::default());
         assert!(session.ending(), "it stays open no longer");
+    }
+
+    #[test]
+    fn preferences_chosen_as_a_window_closes_reach_the_interface_before_its_next_frame() {
+        let mut app = Told {
+            opens_second: true,
+            chooses_dark: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        let mut preferences = Followed::default();
+        session.close_requested(Asked::Window(TargetId(1)));
+        let closed = session.close_windows(&mut preferences, |_, _| {});
+        assert_eq!(closed, [TargetId(1)]);
+        let given = session.ui.preferences().color_scheme;
+        assert_eq!(given, Some(ColorScheme::Dark));
     }
 
     #[test]
@@ -556,7 +606,10 @@ mod tests {
         };
         let mut session = start(&mut app).expect("it starts");
         session.window_failed(TargetId(1));
-        assert_eq!(session.close_windows(|_, _| {}), [TargetId(1)]);
+        assert_eq!(
+            session.close_windows(&mut Followed::default(), |_, _| {}),
+            [TargetId(1)]
+        );
         assert!(!session.ending());
         session.window_failed(TargetId::MAIN);
         assert!(session.ending(), "no window stays");
@@ -643,11 +696,11 @@ mod tests {
             Instant::from_nanos(7),
         )
         .expect("made");
-        session.start().expect("it starts");
-        session.step();
+        session.start(&mut Followed::default()).expect("it starts");
+        session.step(&mut Followed::default());
         session.resumed(std::time::Duration::from_secs(90));
-        session.step();
-        session.step();
+        session.step(&mut Followed::default());
+        session.step(&mut Followed::default());
         drop(session);
         assert_eq!(app.0, [std::time::Duration::from_secs(90)]);
     }

@@ -72,6 +72,13 @@ Wayland, X11, Windows and macOS.
     told and their targets removed, the run's end with the last, or its going on without one on
     macOS, where the application stays open
     ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)).
+  - `preferences`: what the person chose in the program (`Windows::set_preferences`), completed with
+    what the system says, which `uwui-system-preferences` reads, and given to the interface before
+    the frame that shows it; the last values that the system told, kept in the file
+    `system-preferences` of the application's state directory, on which the next run starts
+    ([the rules](../../docs/rules/preferences.md)).
+  - `window_frame`: what the interface draws around each window, from what the platform says of it
+    and where the desktop places the bar's buttons.
   - `crash`: what it keeps of the runs that did not end well, in the application's crash
     directory under the user's state directory
     ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md)):
@@ -299,14 +306,16 @@ output of scale 2 and back to one of 1, whose scale then becomes 1.5, drawn at e
 outputs `UWUI_TEST_SETS_SCALE=1` lets the test change; and the validation layer found listening to the
 example, where `VK_ADD_LAYER_PATH` names its folder. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Those runs reach no
-session bus. `scripts/screen-reader-check.sh` gives the example one of its own, with AT-SPI,
+session bus. One more gives the example a bus of its own and a settings portal that the test plays: the
+desktop's preferences on its screen, each change drawn, at rest between them, the bar's buttons where
+the desktop places them, and the last values kept for a second run whose portal never answers. `scripts/screen-reader-check.sh` gives the example one of its own, with AT-SPI,
 and reads and uses it as a screen reader does; its header says what it holds. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
 Yuna, whose seat's virtual pointer and keyboard click and type as a person, and
-`scripts/compositors.sh` the first three, the losses' during a resize, the two of several windows and the
-clipboard's in Yuna, sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
+`scripts/compositors.sh` the first three, the losses' during a resize, the two of several windows, the
+clipboard's and the preferences' in Yuna, sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
 which run where uwui draws them, under Mutter alone (ADR-0326, ADR-0337); and the first two, the losses'
-during a resize, the two of several windows and the clipboard's under Xvfb, where the window's images' presentations are not told
+during a resize, the two of several windows, the clipboard's and the preferences' under Xvfb, where the window's images' presentations are not told
 ([`compositors.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate, that no other crate of the workspace depends
 on it, that `uwui` pulls no windowing library nor the GPU's, and that its platform layer pulls neither
