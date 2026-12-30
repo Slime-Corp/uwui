@@ -30,6 +30,8 @@ DECIDES = (
     "crates", "Cargo.toml", "Cargo.lock", "benches/agents", "scripts/agent_runs.py", "scripts/agent_sandbox.py",
     "flake.nix", "flake.lock", "rust-toolchain.toml",
 )
+# What stops a bench.
+SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 TEST = re.compile(r"^test (\S+) \.\.\. (ok|FAILED)$", re.MULTILINE)
 HIDDEN = re.compile(r"#\[test\]\s+fn (\w+)")
 # What the compiler, then uwui, tell of a mistake, at the start of a line: in what a command printed, not in a
@@ -189,7 +191,8 @@ class OpenCode:
 
     @staticmethod
     def home(directory, model):
-        told = subprocess.run(["opencode", "auth", "export"], capture_output=True, text=True)
+        # A stop waits for it.
+        told = subprocess.run(["opencode", "auth", "export"], capture_output=True, text=True, timeout=30)
         if told.returncode:
             raise Refused("opencode gives no sign-in: use `opencode auth login` first")
         provider = OpenCode.provider(model)
@@ -311,6 +314,10 @@ def keep(source, written):
     if source.is_dir() and not source.is_symlink():
         source.chmod(0o700)
         try:
+            for directory, inside, files in os.walk(source):
+                for each in (Path(directory, name) for name in (*inside, *files)):
+                    if not each.is_symlink():
+                        each.chmod(each.stat().st_mode | (0o700 if each.is_dir() else 0o600))
             shutil.copytree(source, written, symlinks=True)
         except (OSError, shutil.Error) as why:
             print(f"{written}: not kept whole: {why}", flush=True)
@@ -395,17 +402,23 @@ class Bench:
         self.projects = Homes(work)
 
     def stop(self, number, _):
-        """On a signal: nothing is left of the runs, their sign-ins first; the sandboxes end with this process."""
+        """On a signal: deletes what the runs hold, their sign-ins first; the sandboxes end with this process.
+
+        A run that was beginning may leave an empty home or a project, which the next bench deletes: never a sign-in.
+        """
+        for each in SIGNALS:
+            signal.signal(each, signal.SIG_IGN)
         # First: a run whose project goes as it is judged is not to be written down as one that does not build.
         self.stopping = True
-        # A run that signs in ends doing so, in a home that is then seen here; none does after. One that hangs is not
-        # waited for.
-        self.signing.acquire(timeout=10)
+        # A run that signs in ends doing so, in a home that is then seen here; none does after.
+        self.signing.acquire()
         # The homes again at the end, for an agent that wrote in its own as it went.
         for directory in [*self.homes.open, *self.projects.open, *self.homes.open]:
-            # One that resists is not to keep the others.
-            with contextlib.suppress(OSError):
+            # It ends at the first file that an agent, which still runs, writes behind it.
+            with contextlib.suppress(Exception):
                 cleared(directory)
+            # What is left, then, and what is written meanwhile keeps nothing else.
+            shutil.rmtree(directory, ignore_errors=True)
         os._exit(128 + number)
 
     def git(self, *arguments):
@@ -515,6 +528,8 @@ class Bench:
             project = directory / "program"
             self.copied(project, name)
             with self.signing:
+                if self.stopping:
+                    raise Refused("stopped")
                 kind.home(home, model)
             relay = Relay(clean / "relay.sock", kind.hosts[kind.provider(model)])
             late, code = False, None
@@ -557,7 +572,7 @@ def run_all(bench, agent, model, effort, tasks, runs, jobs, out):
     others = {json.loads(path.read_text())["commit"] for path in out.glob("*.json")} - {bench.commit}
     if others:
         raise Refused(f"{out} holds the figures of {', '.join(sorted(others))}, not of {bench.commit}: give another directory")
-    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    for number in SIGNALS:
         # One ignored already stays so: `nohup` has the bench outlive its terminal.
         if signal.getsignal(number) != signal.SIG_IGN:
             signal.signal(number, bench.stop)

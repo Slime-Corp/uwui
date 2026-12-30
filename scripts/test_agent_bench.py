@@ -1,6 +1,9 @@
 """Tests of scripts/agent-bench.py and of what it runs agents with, that need neither an agent nor a sandbox."""
 
+import contextlib
 import importlib.util
+import io
+import os
 import socket
 import sys
 import tempfile
@@ -12,8 +15,8 @@ from unittest import mock
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 from agent_runs import (  # noqa: E402
-    SILENT_SECONDS, Bench, Claude, Codex, Homes, OpenCode, cleared, keep, lost_its_service, mistakes, read_events,
-    run_all, secret, verdicts,
+    SILENT_SECONDS, Bench, Claude, Codex, Homes, OpenCode, Refused, cleared, keep, lost_its_service, mistakes,
+    read_events, run_all, secret, verdicts,
 )
 from agent_sandbox import Relay, index_file  # noqa: E402
 
@@ -156,52 +159,117 @@ class Directories(unittest.TestCase):
             self.assertEqual([each.name for each in root.iterdir()], ["kept"])
             self.assertTrue((root / "kept/file").exists())
 
-
     def test_a_program_is_kept_and_no_link_is_followed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "machine").mkdir()
-            (root / "machine/private").touch()
-            (root / "src").mkdir()
-            (root / "src/program.rs").write_text("new")
-            (root / "src/link").symlink_to(root / "machine")
+            (root / "machine/private").touch(mode=0o400)
+            source = root / "program/src"
+            (source / "closed").mkdir(parents=True)
+            (source / "closed/part.rs").touch(mode=0)
+            (source / "program.rs").write_text("new")
+            (source / "link").symlink_to(root / "machine")
             # Of an earlier run, cut.
             (root / "kept/closed").mkdir(parents=True)
             (root / "kept/closed/old.rs").touch()
             (root / "kept/closed").chmod(0o500)
-            (root / "src").chmod(0)
-            keep(root / "src", root / "kept")
-            self.assertEqual(sorted(each.name for each in (root / "kept").iterdir()), ["link", "program.rs"])
+            for each in (source / "closed", source, source.parent):
+                each.chmod(0)
+            keep(source, root / "kept")
+            kept = sorted(str(each.relative_to(root / "kept")) for each in (root / "kept").rglob("*"))
+            self.assertEqual(kept, ["closed", "closed/part.rs", "link", "program.rs"])
             self.assertTrue((root / "kept/link").is_symlink())
+            self.assertEqual((root / "machine/private").stat().st_mode & 0o777, 0o400)
+            os.mkfifo(source / "pipe")
+            with contextlib.redirect_stdout(io.StringIO()) as told:
+                keep(source, root / "kept")
+            self.assertIn("not kept whole", told.getvalue())
             (root / "linked").symlink_to(root / "machine")
             keep(root / "linked", root / "kept")
             self.assertFalse((root / "kept").exists())
 
-    def test_a_stop_leaves_no_sign_in_in_a_directory_that_the_agent_closed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            homes = Homes(Path(directory))
-            with homes.one() as home, mock.patch("os._exit") as left:
-                secret(home / ".claude/.credentials.json", {})
-                (home / ".claude").chmod(0o500)
-                bench = mock.Mock(homes=homes, projects=mock.Mock(open=set()), signing=threading.Lock())
-                Bench.stop(bench, 15, None)
-                self.assertFalse(home.exists())
-                left.assert_called_once_with(143)
-                self.assertTrue(bench.signing.locked(), "a run could sign in after")
+
+class Signing(unittest.TestCase):
+    """A run signs in, and a bench stops, with no sign-in left behind."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.homes = Homes(self.root / "homes")
+        self.homes.root.mkdir()
+
+    def stop(self, signing):
+        """Stops a bench whose runs sign in under the lock `signing`."""
+        bench = mock.Mock(homes=self.homes, projects=mock.Mock(open=set()), signing=signing)
+        with mock.patch("os._exit") as left, mock.patch("signal.signal"):
+            Bench.stop(bench, 15, None)
+        left.assert_called_once_with(143)
+
+    def signed_in(self):
+        return list(self.homes.root.rglob("sign-in.json"))
+
+    def test_a_stop_opens_what_the_agent_closed(self):
+        with self.homes.one() as home:
+            secret(home / "closed/sign-in.json", {})
+            (home / "closed").chmod(0o500)
+            signing = threading.Lock()
+            self.stop(signing)
+            self.assertEqual(self.signed_in(), [])
+            self.assertTrue(signing.locked(), "a run could sign in after")
+
+    def test_a_stop_goes_on_where_an_agent_still_writes(self):
+        with self.homes.one() as home:
+            secret(home / "sign-in.json", {})
+            with mock.patch("agent_runs.cleared", side_effect=OSError("Directory not empty")):
+                self.stop(threading.Lock())
+            self.assertEqual(self.signed_in(), [])
 
     def test_a_stop_waits_for_a_run_that_signs_in(self):
-        with tempfile.TemporaryDirectory() as directory:
-            homes = Homes(Path(directory))
-            bench = mock.Mock(homes=homes, projects=mock.Mock(open=set()), signing=threading.Lock())
-            with homes.one() as home, mock.patch("os._exit"):
-                bench.signing.acquire()
-                stop = threading.Thread(target=Bench.stop, args=(bench, 15, None))
-                stop.start()
-                secret(home / ".claude/.credentials.json", {})
-                self.assertTrue(home.exists())
-                bench.signing.release()
-                stop.join()
-                self.assertFalse(home.exists())
+        with contextlib.ExitStack() as runs:
+            # What such a run does until it lets go of the lock.
+            signing = mock.Mock()
+            signing.acquire.side_effect = lambda: secret(runs.enter_context(self.homes.one()) / "sign-in.json", {})
+            self.stop(signing)
+            signing.acquire.assert_called_once()
+            self.assertEqual(self.signed_in(), [])
+
+    def run_one(self, stopping):
+        """Whether a run held the lock as it signed in, and what it kept of its program."""
+        work = self.root / "work"
+        (work / "undo").mkdir(parents=True)
+        for brief in (work / "brief.md", work / "undo/brief.md"):
+            brief.touch()
+        bench = mock.Mock(
+            homes=self.homes, projects=Homes(work), project=work, tasks=work, signing=threading.Lock(), stopping=stopping,
+            commit="c",
+        )
+        held = []
+
+        def copied(project, _):
+            (project / "src").mkdir(parents=True)
+            (project / "src/program.rs").touch()
+
+        def agent(*_, stdout, **__):
+            stdout.write('{"type": "end"}')
+            return mock.Mock(returncode=0)
+
+        bench.copied.side_effect, bench.sandbox.run.side_effect = copied, agent
+        bench.judged.return_value = {"a": True}, True
+        kind = mock.Mock(program="sh", hosts={"p": set()}, environment={})
+        kind.provider.return_value, kind.command.return_value, kind.printed.return_value = "p", ([], None), []
+        kind.spent.return_value = {"output": 1}
+        kind.home.side_effect = lambda *_: held.append(bench.signing.locked())
+        with mock.patch.dict("agent_runs.AGENTS", {"agent": kind}):
+            Bench.run(bench, "agent", "m", None, "undo", self.root / "undo.jsonl")
+        return held, [each.name for each in (self.root / "undo.src").iterdir()]
+
+    def test_a_run_signs_in_under_the_lock_and_its_program_is_kept(self):
+        self.assertEqual(self.run_one(stopping=False), ([True], ["program.rs"]))
+
+    def test_a_run_does_not_sign_in_once_the_bench_stops(self):
+        with self.assertRaisesRegex(Refused, "stopped"):
+            self.run_one(stopping=True)
 
 
 class Sandboxes(unittest.TestCase):
@@ -225,17 +293,17 @@ class Figures(unittest.TestCase):
     def test_the_report_counts_whole_tasks_and_what_was_met(self):
         run = {"task": "undo", "model": "m", "effort": "high", "seconds": 60, "mistakes": ["E0308: a | b"], "late": False, "refused_hosts": ["web.example"]}
         spent = {"input": 1000, "cached": 0, "output": 2000, "dollars": None}
-        other = ["E0308: c", 'fix: name one that is there: Button "Add"']
+        other = ["E0308: c", "E0308: d", 'fix: name one that is there: Button "Add"']
         runs = [
             run | {"tests": {"a": True, "b": passed}, "spent": spent, "mistakes": met}
-            for passed, met in ((True, run["mistakes"]), (False, other))
+            for passed, met in ((True, run["mistakes"]), (False, other), (True, []))
         ]
         told = load().figures(runs, {"undo": "feature"})
-        self.assertIn("| m, high | 1 of 2 | — | — | 1 of 2 | — | 75 % | 2.0 | 1 | 0 | — | 1.0 | 2 of 2 | 1.50 | 0 |", told)
+        self.assertIn("| m, high | 2 of 3 | — | — | 2 of 3 | — | 83 % | 2.0 | 1 | 0 | — | 1.0 | 2 of 3 | 1.33 | 0 |", told)
         self.assertIn("| 1 | undo | `b` |", told)
         self.assertIn("refused: web.example.", told)
         # Two runs met the same sort of mistake, told of other names; one met uwui's.
-        self.assertIn("| 2 | E0308 | E0308: a \\| b<br>E0308: c |", told)
+        self.assertIn("| 2 | E0308 | E0308: a \\| b<br>E0308: c<br>E0308: d |", told)
         self.assertIn("| 1 | fix: name one that is there | fix: name one that is there: Button \"Add\" |", told)
 
 

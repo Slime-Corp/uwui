@@ -163,7 +163,10 @@ def table(head, rows):
 
 
 def sort_of(mistake):
-    """What `mistake` has in common with those that name other things: the compiler's code, or how uwui's fix begins."""
+    """What `mistake` has in common with those that name other things.
+
+    It is the compiler's code, `error` for all those without one, or uwui's fix up to its first colon.
+    """
     if mistake.startswith("fix: "):
         return "fix: " + mistake.removeprefix("fix: ").partition(": ")[0]
     return mistake.partition(": ")[0]
@@ -206,8 +209,9 @@ def figures(runs, kinds):
     if failed:
         rows = [[count, task, f"`{test}`"] for (task, test), count in failed.most_common(25)]
         parts.append(table(["Runs that fail it", "Task", "Hidden test"], rows))
-    met = Counter(sort for run in runs for sort in set(map(sort_of, run["mistakes"])))
-    said = Counter(mistake for run in runs for mistake in set(run["mistakes"]))
+    # Not sets, whose order would have the same runs give another report.
+    met = Counter(sort for run in runs for sort in dict.fromkeys(map(sort_of, run["mistakes"])))
+    said = Counter(mistake for run in runs for mistake in dict.fromkeys(run["mistakes"]))
     if met:
         rows = []
         for sort, count in met.most_common():
