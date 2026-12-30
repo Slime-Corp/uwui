@@ -24,11 +24,13 @@ mod nodes;
 #[cfg(test)]
 mod tests;
 mod thread;
+mod within;
 
 pub(crate) use nodes::Id;
 use nodes::{Kind, Link, Memo, Node, Observer, Slot, State, dirty, node, node_mut};
 pub(crate) use thread::current;
-use thread::{numbered, register, replace_current, unregister};
+use thread::{numbered, register, unregister};
+use within::{Made, Within};
 
 /// A place in a program's code.
 pub(crate) type At = &'static Location<'static>;
@@ -48,14 +50,6 @@ pub(crate) enum Work {
 /// How many times one observer runs before an interface is still, past which it never will be: it
 /// writes what it reads.
 const MOST_RUNS: u32 = 100;
-
-/// What runs within the graph, and what it makes belongs to.
-#[derive(Clone, Copy)]
-struct Within {
-    scope: Id,
-    reader: Reader,
-    depth: u32,
-}
 
 /// What reads the signals that are read now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,25 +132,6 @@ pub(crate) struct Graph {
     replay: RefCell<Option<Replay>>,
     /// How many times an observer ran, or a memo was worked out, since last asked.
     runs: Cell<usize>,
-}
-
-/// Puts back, as it goes, what ran before a call: by a panic too.
-struct Entered {
-    graph: Rc<Graph>,
-    before: Within,
-    outer: Option<Rc<Graph>>,
-    /// Whether the scope that the call made has no one to hold it, until the call has returned.
-    unheld: bool,
-}
-
-impl Drop for Entered {
-    fn drop(&mut self) {
-        let made = self.graph.within.replace(self.before).scope;
-        if self.unheld && made != Id::UNMADE {
-            self.graph.strays.borrow_mut().push(made);
-        }
-        drop(replace_current(self.outer.take()));
-    }
 }
 
 /// A signal, a memo or a list of signals, as its handle names it.
@@ -259,16 +234,6 @@ impl Graph {
 
     // What runs within it.
 
-    fn enter(self: &Rc<Self>, within: Within) -> Entered {
-        let outer = replace_current(Some(Rc::clone(self)));
-        Entered {
-            graph: Rc::clone(self),
-            before: self.within.replace(within),
-            outer,
-            unheld: false,
-        }
-    }
-
     /// Runs `run`, what it makes the scope's `scope`, which is made then if there was none; what it
     /// reads, read by `reader`. A scope made now has `depth` observers around it.
     pub(crate) fn within_scope<R>(
@@ -285,9 +250,12 @@ impl Graph {
             reader,
             depth,
         });
-        entered.unheld = before == Id::UNMADE;
+        if before == Id::UNMADE {
+            // Until the call returns: it may panic.
+            entered.made = Made::NoOne;
+        }
         let given = run();
-        entered.unheld = false;
+        entered.made = Made::Caller;
         let made = self.within.get().scope;
         *scope = (made != Id::UNMADE).then_some(made);
         drop(entered);
@@ -301,20 +269,23 @@ impl Graph {
 
     /// Runs `read`, which nothing follows; what it makes belongs to what runs now.
     pub(crate) fn untracked<R>(self: &Rc<Self>, read: impl FnOnce() -> R) -> R {
-        let within = self.within.get();
-        let entered = self.enter(Within {
+        let mut entered = self.enter(Within {
             reader: Reader::None,
-            ..within
+            ..self.within.get()
         });
-        let given = read();
-        // The scope that a first signal made there made is that of what runs now.
-        let made = self.within.get().scope;
-        drop(entered);
-        self.within.set(Within {
-            scope: made,
-            ..within
-        });
-        given
+        entered.made = Made::Outer;
+        read()
+    }
+
+    /// A scope that nothing holds yet, with `depth` observers around it.
+    pub(crate) fn scope(&self, depth: u32) -> Id {
+        self.insert(Node {
+            made: Location::caller(),
+            kind: Kind::Scope {
+                owned: Vec::new(),
+                depth,
+            },
+        })
     }
 
     /// How many observers run around what runs now.
@@ -382,13 +353,7 @@ impl Graph {
         let mut within = self.within.get();
         if !self.is_there(within.scope) {
             let stray = within.scope != Id::UNMADE;
-            within.scope = self.insert(Node {
-                made: Location::caller(),
-                kind: Kind::Scope {
-                    owned: Vec::new(),
-                    depth: within.depth,
-                },
-            });
+            within.scope = self.scope(within.depth);
             self.within.set(within);
             if stray {
                 self.strays.borrow_mut().push(within.scope);

@@ -181,7 +181,7 @@ impl<'a> Children<'a> {
     /// that one, or the id of none.
     fn compare(&mut self, key: &Key, element: Element) -> ElementId {
         let id = self.before.remove(key).unwrap_or(ElementId::NOWHERE);
-        let element = element.settled();
+        let mut element = element.settled();
         let there = self.ui.node(id).map(|node| &node.element);
         let as_there = there.is_some_and(|there| describes(&element, there));
         // The path from the builder's own element.
@@ -189,6 +189,8 @@ impl<'a> Children<'a> {
         let from = self.ui.path(self.owner).map_or(0, |path| path.len());
         let path = path.drain(from.min(path.len())..).chain([key.clone()]);
         let path: Vec<String> = path.map(|key| key.to_string()).collect();
+        // Their order means nothing, and two builders tried are compared whole.
+        element.classes.sort_unstable();
         let trial = &mut self.ui.lives.trial;
         trial.as_there &= as_there;
         trial.given.push((path.join("/"), Some(element)));

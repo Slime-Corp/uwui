@@ -2196,7 +2196,7 @@ impl Ui {
             return 0..0;
         }
         let scale = self.scale_of(id);
-        let top = node.scroll[1] * scale - node.layout.padding.top;
+        let top = layout::within(self, id, node.scroll)[1] * scale - node.layout.padding.top;
         let bottom = top + node.layout.size.height;
         let first = ((top / pixels).floor().max(0.0) as usize).min(rows);
         let last = ((bottom / pixels).ceil().max(0.0) as usize).min(rows);

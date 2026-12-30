@@ -1373,7 +1373,7 @@ fn a_row_more_or_less_lays_out_its_list_alone() {
 }
 
 #[test]
-fn what_a_handler_that_panicked_had_made_goes() {
+fn what_a_handler_that_panicked_had_made_goes_with_its_element() {
     struct Tells(Runs);
     impl Drop for Tells {
         fn drop(&mut self) {
@@ -1394,5 +1394,370 @@ fn what_a_handler_that_panicked_had_made_goes() {
     app.press("go");
     assert_eq!(panics(|| app.ui.settle()), "meant");
     app.ui.settle();
+    assert_eq!(gone.take(), 0, "it lasts as long as the button");
+    app.ui.remove(app.id("go"));
+    app.ui.settle();
     assert_eq!(gone.take(), 1);
+}
+
+#[test]
+fn handlers_that_double_what_they_do_are_told_before_the_memory_ends() {
+    let mut app = App::empty();
+    app.ui.view(app.root, |children| {
+        let button = Element::button("Go")
+            .on_press(|_| {})
+            .on_action(|ui, action| {
+                for _ in 0..2 {
+                    ui.act(action.clone());
+                }
+            });
+        children.add("go", button, |_| {});
+    });
+    app.frame();
+    app.press("go");
+    let told = panics(|| app.ui.settle());
+    assert!(told.contains("without an end\n  fix: "), "{told}");
+    let places = told.matches("signals.rs:").count();
+    assert_eq!(places, 2, "each handler that takes it: {told}");
+}
+
+#[test]
+fn a_handler_may_take_the_programs_actions_and_the_others_keep_their_turn() {
+    let mut app = App::empty();
+    let order = Rc::new(RefCell::new(Vec::new()));
+    let count = app.ui.in_scope(|| Signal::new(0));
+    let (told, seen) = (Rc::clone(&order), Rc::clone(&order));
+    app.ui.view(app.root, |children| {
+        children.add("plain", Element::button("Plain"), |_| {});
+        for name in ["a", "b"] {
+            let told = Rc::clone(&told);
+            let button = Element::button(name).on_press(move |ui| {
+                told.borrow_mut()
+                    .push(format!("{name} {}", ui.take_actions().len()));
+                count.update(|count| *count += 1);
+            });
+            children.add(name, button, |_| {});
+        }
+        effect(move |_| {
+            count.get();
+            seen.borrow_mut().push("effect".to_owned());
+        });
+    });
+    app.frame();
+    order.borrow_mut().clear();
+    for path in ["plain", "a", "b"] {
+        app.press(path);
+    }
+    app.ui.settle();
+    assert_eq!(*order.borrow(), ["a 1", "b 0", "effect"]);
+}
+
+/// The rows that a list shows, each a label of its number.
+fn numbers(children: &mut Children<'_>) {
+    for row in children.rows() {
+        children.add(row, Element::label(row.to_string()), |_| {});
+    }
+}
+
+/// Draws until nothing asks for a frame.
+fn at_rest(app: &mut App) {
+    for _ in 0..20 {
+        if !app.ui.needs_frame(MAIN) {
+            return;
+        }
+        app.frame();
+    }
+    panic!("frames without an end");
+}
+
+#[test]
+fn a_list_that_scrolled_as_another_builder_takes_its_rows_asks_for_no_frame_without_an_end() {
+    let mut app = App::empty();
+    let live = app.ui.in_scope(|| Signal::new(true));
+    app.ui.view(app.root, |children| {
+        children.live("page", Element::container(), move |children| {
+            let list = Element::list(1000, 20.0).style(list_style);
+            if live.get() {
+                children.live("list", list, numbers);
+            } else {
+                children.add("list", list, numbers);
+            }
+        });
+    });
+    app.frame();
+    at_rest(&mut app);
+    app.ui.scroll_to(app.id("page/list"), [0.0, 400.0]);
+    live.set(false);
+    at_rest(&mut app);
+    assert_eq!(app.text("page/list/#22"), "22");
+}
+
+#[test]
+fn what_a_build_gave_is_forgotten_once_another_builder_gives_the_children() {
+    let mut app = App::empty();
+    let slot = app.ui.in_scope(|| Signal::new(true));
+    app.ui.view(app.root, |children| {
+        children.live("page", Element::container(), move |children| {
+            let list = Element::list(1000, 20.0).style(list_style);
+            if slot.get() {
+                children.add_slot("part", Element::container());
+                children.add_slot("list", list);
+            } else {
+                children.add("part", Element::container(), |children| {
+                    children.add("other", Element::label("other"), |_| {});
+                });
+                children.add("list", list, numbers);
+            }
+        });
+    });
+    app.frame();
+    let (part, list) = (app.id("page/part"), app.id("page/list"));
+    let build = |app: &mut App| {
+        app.ui.settle();
+        app.ui.build(part, 1, |children| {
+            children.add("own", Element::label("own"), |_| {});
+        });
+        app.ui.build(list, 1, numbers);
+        app.frame();
+    };
+    build(&mut app);
+    build(&mut app);
+    slot.set(false);
+    app.frame();
+    app.ui.scroll_to(list, [0.0, 400.0]);
+    at_rest(&mut app);
+    assert_eq!(app.text("page/part/other"), "other");
+    assert_eq!(app.text("page/list/#22"), "22");
+    // A slot again, its revision the same.
+    slot.set(true);
+    build(&mut app);
+    assert_eq!(app.text("page/part/own"), "own");
+}
+
+#[test]
+fn what_an_effect_views_runs_after_it_and_so_does_a_slot_viewed_there_later() {
+    let mut app = App::empty();
+    let (entry, other) = app
+        .ui
+        .in_scope(|| (Signal::new(Some(1)), Signal::new(true)));
+    let expects = move |_: &mut Ui| {
+        entry.get().expect("an entry");
+    };
+    app.ui.view(app.root, |children| {
+        // Leaves the entry's readers first, which changes their order.
+        let read = move || {
+            if other.get() {
+                format!("{:?}", entry.get())
+            } else {
+                String::new()
+            }
+        };
+        children.add("read", Element::label(read), |_| {});
+        let slot = children.add_slot("slot", Element::container());
+        effect(move |ui| {
+            let there = entry.with(Option::is_some);
+            ui.view(slot, |children| {
+                if there {
+                    children.add_slot("inner", Element::container());
+                    effect(expects);
+                }
+            });
+        });
+    });
+    app.frame();
+    let inner = app.id("slot/inner");
+    app.ui.view(inner, |_| {
+        effect(expects);
+    });
+    app.frame();
+    other.set(false);
+    app.frame();
+    entry.set(None);
+    app.frame();
+    assert!(app.ui.element(inner).is_none());
+}
+
+#[test]
+fn what_a_handler_has_its_element_keep_goes_with_it_though_the_handler_made_something_first() {
+    let mut app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(0));
+    let runs = Runs::default();
+    let ran = runs.clone();
+    app.ui.view(app.root, |children| {
+        let part = Element::button("Part").on_action(move |ui, action| {
+            let ran = ran.clone();
+            let _ = Signal::new(0);
+            ui.view(action.element.expect("the part"), move |children| {
+                children.once("kept", || {
+                    effect(move |_| {
+                        count.get();
+                        ran.ran();
+                    });
+                });
+            });
+        });
+        children.add("part", part, |_| {});
+    });
+    app.frame();
+    app.press("part");
+    app.frame();
+    assert_eq!(runs.take(), 1);
+    app.ui.remove(app.id("part"));
+    app.frame();
+    count.set(1);
+    app.frame();
+    assert_eq!(runs.take(), 0);
+}
+
+#[test]
+fn what_was_made_untracked_in_a_view_that_panics_goes() {
+    let mut app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(0));
+    let runs = Runs::default();
+    let ran = runs.clone();
+    let root = app.root;
+    let told = panics(|| {
+        app.ui.view(root, move |_| {
+            untracked(|| {
+                effect(move |_| {
+                    count.get();
+                    ran.ran();
+                });
+                panic!("meant");
+            });
+        });
+    });
+    assert_eq!(told, "meant");
+    app.ui.settle();
+    runs.take();
+    count.set(1);
+    app.ui.settle();
+    assert_eq!(runs.take(), 0);
+}
+
+#[test]
+fn a_list_made_shorter_than_it_had_scrolled_shows_its_last_rows_at_once() {
+    let mut app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(100_usize));
+    app.ui.view(app.root, |children| {
+        let list = Element::list(move || count.get(), 20.0).style(list_style);
+        children.live("list", list, numbers);
+        children.live("made", Element::container(), move |children| {
+            let list = Element::list(count.get(), 20.0).style(list_style);
+            children.live("list", list, numbers);
+        });
+    });
+    app.frame();
+    at_rest(&mut app);
+    let lists = [app.id("list"), app.id("made/list")];
+    for list in lists {
+        app.ui.scroll_to(list, [0.0, 10_000.0]);
+    }
+    at_rest(&mut app);
+    count.set(10);
+    app.frame();
+    let shown = lists.map(|list| app.ui.children(list).to_vec());
+    assert_eq!(shown.each_ref().map(Vec::len), [5, 5]);
+    let places = shown.map(|rows| {
+        rows.into_iter()
+            .map(|row| app.ui.rect(row))
+            .collect::<Vec<_>>()
+    });
+    at_rest(&mut app);
+    for (list, places) in lists.into_iter().zip(places) {
+        let rows = app.ui.children(list).iter();
+        assert_eq!(
+            rows.map(|&row| app.ui.rect(row)).collect::<Vec<_>>(),
+            places
+        );
+    }
+    assert_eq!(app.text("made/list/#9"), "9");
+}
+
+#[test]
+fn a_host_that_ends_commits_what_is_typed_and_the_field_keeps_the_focus() {
+    let mut app = App::empty();
+    let kept = app.ui.in_scope(|| Signal::new(String::new()));
+    app.ui.view(app.root, |children| {
+        let field = Element::text_field("")
+            .style(small)
+            .on_action(move |_, action| {
+                if let ActionKind::Committed(FieldValue::Text(text)) = &action.kind {
+                    kept.set(text.clone());
+                }
+            });
+        children.add("field", field, |_| {});
+    });
+    app.frame();
+    let field = app.id("field");
+    app.ui.set_focus(Some(field));
+    app.typed("words");
+    app.ui.commit_fields();
+    app.ui.settle();
+    assert_eq!(kept.get(), "words");
+    assert_eq!(app.ui.focus(), Some(field));
+}
+
+#[test]
+fn an_effect_made_by_a_handler_runs_after_those_around_its_element() {
+    let mut app = App::empty();
+    let count = app.ui.in_scope(|| Signal::new(0));
+    let order = Rc::new(RefCell::new(Vec::new()));
+    let (outer, inner) = (Rc::clone(&order), Rc::clone(&order));
+    app.ui.view(app.root, |children| {
+        children.live("part", Element::container(), move |children| {
+            let inner = Rc::clone(&inner);
+            let button = Element::button("Go").on_press(move |_| {
+                let inner = Rc::clone(&inner);
+                effect(move |_| {
+                    count.get();
+                    inner.borrow_mut().push("inner");
+                });
+            });
+            children.add("go", button, |_| {});
+        });
+    });
+    app.frame();
+    app.press("part/go");
+    app.ui.settle();
+    app.ui.in_scope(|| {
+        effect(move |_| {
+            count.get();
+            outer.borrow_mut().push("outer");
+        });
+    });
+    app.ui.settle();
+    order.borrow_mut().clear();
+    count.set(1);
+    app.ui.settle();
+    assert_eq!(*order.borrow(), ["outer", "inner"]);
+}
+
+#[test]
+fn a_later_builder_is_told_by_the_child_that_differs_whatever_the_order_of_the_classes() {
+    let mut app = App::empty();
+    let more = app.ui.in_scope(|| Signal::new(false));
+    app.ui.view(app.root, |children| {
+        children.live("page", Element::container(), move |children| {
+            let more = more.get();
+            children.live("part", Element::container(), move |children| {
+                let one = Element::label("a");
+                let one = if more {
+                    one.class("y").class("x")
+                } else {
+                    one.class("x").class("y")
+                };
+                children.add("a", one, |_| {});
+                if more {
+                    children.add("b", Element::label("b"), |_| {});
+                }
+            });
+        });
+    });
+    app.frame();
+    more.set(true);
+    app.frame();
+    let told = app.problems();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("`b`"), "{told:?}");
 }

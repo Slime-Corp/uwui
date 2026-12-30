@@ -12,12 +12,16 @@ use super::children::Changes;
 use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui, kind_name};
 use crate::action::{Action, ActionKind};
 use crate::document::Fault;
+use crate::host::TargetId;
 use crate::problem::{Cause, Problem, Silent};
 use crate::signals::graph::{At, Graph, Id, ReadOnce, Reader, Work};
 
 /// How many times over the actions that handlers do themselves are given to handlers, before a program
 /// that would never end is told.
-const MOST_ROUNDS: u32 = 100;
+const MOST_ROUNDS: usize = 100;
+/// How many actions that handlers do in answer to a handler's are given to handlers, before the same: two
+/// done for each would double them at each round.
+const MOST_ANSWERS: usize = 100_000;
 
 /// A builder that runs again.
 pub(super) type Builder = Rc<dyn Fn(&mut Children<'_>)>;
@@ -155,6 +159,8 @@ pub(crate) struct Held {
     live: Option<Live>,
     /// What its builder made at its last run, where [`Ui::build`] or [`Ui::view`] ran it.
     run: Option<Id>,
+    /// How many observers ran around that run: an effect may have asked for it.
+    depth: u32,
     /// Whether that builder runs once ([`Ui::view`]).
     once: bool,
     /// What lasts as long as the element: what [`Children::once`] and its handlers made.
@@ -297,14 +303,15 @@ impl Ui {
     ) {
         assert!(self.node(parent).is_some(), "a parent in this interface");
         self.end_builder(parent);
-        if once {
-            self.hold(parent).once = true;
+        let depth = self.lives.graph.depth().max(self.depth_around(parent));
+        if once || depth > 0 {
+            let held = self.hold(parent);
+            (held.once, held.depth) = (once, depth);
         }
         self.built += 1;
         let mut run = None;
         // One that runs again as its revision moves may move it by the very signals that it reads.
         let reader = if once { Reader::Once } else { Reader::None };
-        let depth = self.depth_around(parent);
         let graph = Rc::clone(&self.lives.graph);
         graph.within_scope(&mut run, reader, depth, || {
             let mut children = Children::new(self, parent, parent);
@@ -319,12 +326,16 @@ impl Ui {
     }
 
     /// How many observers run around the children of `id`, whoever gives them: those of the live builders
-    /// that `id` goes with.
+    /// that `id` goes with, and of the effects that asked for a view around it.
     fn depth_around(&self, id: ElementId) -> u32 {
         let mut around = Some(id);
         while let Some(id) = around {
-            if let Some(live) = self.held(id).and_then(|held| held.live.as_ref()) {
-                return self.lives.graph.depth_in(live.observer).unwrap_or(0);
+            match self.held(id) {
+                Some(Held {
+                    live: Some(live), ..
+                }) => return self.lives.graph.depth_in(live.observer).unwrap_or(0),
+                Some(held) if held.depth > 0 => return held.depth,
+                _ => {}
             }
             around = self.node(id).and_then(|node| node.owner);
         }
@@ -521,6 +532,8 @@ impl Ui {
     /// unless another does already, which stays.
     pub(super) fn make_live(&mut self, id: ElementId, made: At, sized: bool, builder: Builder) {
         if self.is_live(id) {
+            // Its element described again may show other rows.
+            self.update_rows(id);
             // One that captured nothing is the same.
             if cfg!(debug_assertions) && sized {
                 self.lives.later.retain(|(later, _, _)| *later != id);
@@ -534,7 +547,6 @@ impl Ui {
         graph.set_work(observer, Work::Element(id));
         self.end_builder(id);
         self.hold(id).live = Some(Live { observer, builder });
-        self.node_mut(id).expect("held above").built = None;
         self.run_live(id);
     }
 
@@ -567,10 +579,15 @@ impl Ui {
     /// made.
     pub(super) fn end_builder(&mut self, id: ElementId) {
         self.end_live(id);
+        if let Some(node) = self.node_mut(id) {
+            // What asked that builder to run again asked no other.
+            (node.built, node.rebuild) = (None, false);
+        }
+        self.asked.retain(|&asked| asked != id);
         let Some(held) = self.held_mut(id) else {
             return;
         };
-        held.once = false;
+        (held.once, held.depth) = (false, 0);
         if let Some(run) = held.run.take() {
             self.lives.graph.leave(run);
         }
@@ -624,13 +641,15 @@ impl Ui {
     ) -> R {
         let graph = Rc::clone(&self.lives.graph);
         let mut scope = self.held(id).and_then(|held| held.scope);
+        if scope.is_none() && self.node(id).is_some() {
+            // Held before the call, which may itself have the element keep something.
+            scope = Some(graph.scope(graph.depth().max(self.depth_around(id))));
+            self.hold(id).scope = scope;
+        }
+        let held = scope.is_some();
         let given = graph.within_scope(&mut scope, reader, graph.depth(), || run(self));
-        if let Some(scope) = scope {
-            if self.node(id).is_some() {
-                self.hold(id).scope = Some(scope);
-            } else {
-                graph.leave(scope);
-            }
+        if let (false, Some(scope)) = (held, scope) {
+            graph.leave(scope);
         }
         given
     }
@@ -693,41 +712,68 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// Where the handlers do such actions themselves, each time, [`MOST_ROUNDS`] times over.
+    /// Where the handlers do such actions themselves, each time, without an end.
     pub(super) fn run_handlers(&mut self) {
         // What the interface's own fields and parts did is its own, or their well's.
         self.drop_palette_actions();
         self.settle_picker_actions();
-        let mut from = 0;
-        // Those that came before the round, then those that their handlers did, a round each: the person may
-        // have done any number at once.
-        let (mut round, mut ends) = (0, self.interaction.actions.len());
-        while let Some(at) =
-            (self.interaction.actions.iter().skip(from)).position(|action| self.is_handled(action))
-        {
-            from += at;
-            let action = self.interaction.actions.remove(from);
-            let handlers: Vec<Handler> = self.handlers_of(&action).cloned().collect();
-            if from >= ends {
-                (round, ends) = (round + 1, self.interaction.actions.len() + 1);
-                assert!(
-                    round <= MOST_ROUNDS,
-                    "the handler given at {} did an action that it takes itself, {MOST_ROUNDS} times \
-                     without an end\n  fix: have the element follow a signal, a field `Element::text_field(move \
-                     || name.get())`, and write that signal in the handler by `update`",
-                    handlers[0].made()
-                );
-            }
-            ends -= 1;
-            let id = action.element.expect("a handler's element");
-            self.as_origin(action.origin, |ui| {
-                for handler in handlers {
-                    ui.within_lasting(id, Reader::None, |ui| match handler {
-                        Handler::Press { run, .. } => run(ui),
-                        Handler::Action { run, .. } => run(ui, &action),
-                    });
+        // A round for those that wait, then one for those that their handlers did, and so on.
+        let (mut round, mut answers) = (0, 0);
+        while self.awaits_handler() {
+            let actions = std::mem::take(&mut self.interaction.actions);
+            let (handled, others): (Vec<_>, _) = actions
+                .into_iter()
+                .partition(|action| self.is_handled(action));
+            self.interaction.actions = others;
+            for action in handled {
+                if let ActionKind::Run(call) = &action.kind
+                    && !self.may_run(call, action.origin)
+                {
+                    // A handler before it declared other actions.
+                    continue;
                 }
-            });
+                let handlers: Vec<Handler> = self.handlers_of(&action).cloned().collect();
+                let Some(id) = action.element.filter(|_| !handlers.is_empty()) else {
+                    // A handler before it had the element described again, without this one.
+                    self.interaction.actions.push(action);
+                    continue;
+                };
+                // The person, or one handler, may do any number of actions at once.
+                answers += usize::from(round > 1);
+                if round > MOST_ROUNDS || answers > MOST_ANSWERS {
+                    let made: Vec<_> = handlers
+                        .iter()
+                        .map(|each| each.made().to_string())
+                        .collect();
+                    panic!(
+                        "a handler given at {} takes an action that it does itself, or that another handler \
+                         does, without an end\n  fix: have the element follow a signal, a field \
+                         `Element::text_field(move || name.get())`, and write that signal in the handler by \
+                         `update`",
+                        made.join(" or ")
+                    );
+                }
+                self.as_origin(action.origin, |ui| {
+                    for handler in handlers {
+                        ui.within_lasting(id, Reader::None, |ui| match handler {
+                            Handler::Press { run, .. } => run(ui),
+                            Handler::Action { run, .. } => run(ui, &action),
+                        });
+                    }
+                });
+            }
+            round += 1;
+        }
+    }
+
+    /// Commits the field that holds the focus of each target, which keeps it: for a host whose run ends,
+    /// so that what was typed last reaches the program.
+    pub fn commit_fields(&mut self) {
+        let targets: Vec<TargetId> = self.interaction.targets().collect();
+        for target in targets {
+            if let Some(field) = self.focused_field(target) {
+                self.commit(field);
+            }
         }
     }
 
