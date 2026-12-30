@@ -2,6 +2,7 @@
 //! along as it goes; and what compiles and would stay silent is told.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 
@@ -1932,4 +1933,164 @@ fn nested_effects_go_from_the_outside_in_whatever_the_order_of_the_readers() {
     entry.set(Some(3));
     app.frame();
     assert_eq!(app.text("a/b/c/d"), "3");
+}
+
+#[test]
+fn what_an_effect_viewed_waits_for_the_one_that_replaces_it() {
+    let mut app = App::empty();
+    let (entry, other) = app.ui.in_scope(|| (Signal::new(Some(1)), Signal::new(0)));
+    app.ui.view(app.root, move |children| {
+        children.live("panel", Element::container(), move |children| {
+            other.get();
+            let there = entry.with(Option::is_some);
+            // Takes the place of the effect that went, at each run.
+            let _ = Signal::new(0);
+            let slot = children.add_slot("slot", Element::container());
+            effect(move |ui| {
+                ui.view(slot, move |children| {
+                    if there {
+                        let text = move || entry.get().expect("an entry").to_string();
+                        children.add("name", Element::label(text), |_| {});
+                        // The same one, which the next effect gives again.
+                        children.live("kept", Element::container(), move |_| {
+                            entry.get().expect("an entry");
+                        });
+                    }
+                });
+            });
+        });
+    });
+    app.frame();
+    other.set(1);
+    app.frame();
+    entry.set(None);
+    app.frame();
+    assert!(app.ui.element_by_path("main/panel/slot/name").is_none());
+}
+
+/// Numbers that look drawn at random, the same for one seed.
+struct Drawn(u64);
+
+impl Drawn {
+    fn below(&mut self, most: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % most
+    }
+}
+
+/// The signals that a tree of any shape reads, and what its builders and its effects read last.
+struct Watched {
+    signals: Vec<Signal<u64>>,
+    /// By the path of each: the signal, and its value.
+    read: RefCell<HashMap<String, (usize, u64)>>,
+}
+
+impl Watched {
+    /// What stands at `path` reads the signal `one`, all that is around it being up to date.
+    fn read(&self, path: &str, one: usize) -> u64 {
+        let read = self.read.borrow();
+        for (at, _) in path.match_indices('/').skip(1) {
+            if let Some(&(around, value)) = read.get(&path[..at]) {
+                let now = self.signals[around].get_untracked();
+                assert_eq!(value, now, "{path} runs before what is around it");
+            }
+        }
+        self.signals[one].get()
+    }
+
+    fn builds(&self, path: &str, one: usize) {
+        let now = self.read(path, one);
+        self.read.borrow_mut().insert(path.to_owned(), (one, now));
+    }
+}
+
+/// Gives labels, live children and slots that effects view, one within another, as `seed` draws them.
+fn drawn_part(
+    children: &mut Children<'_>,
+    seed: u64,
+    deep: u32,
+    path: &str,
+    watched: &Rc<Watched>,
+) {
+    let mut drawn = Drawn(seed | 1);
+    drawn.below(2);
+    for key in 0..=drawn.below(3) {
+        let next = drawn.below(u64::MAX);
+        let one = usize::try_from(drawn.below(watched.signals.len() as u64)).expect("a few");
+        let path = format!("{path}/{key}");
+        let watched = Rc::clone(watched);
+        match if deep == 0 { 0 } else { drawn.below(4) } {
+            0 | 1 => {
+                let text = move || format!("{one}:{}", watched.read(&path, one));
+                children.add(key, Element::label(text), |_| {});
+            }
+            2 => {
+                children.live(key, Element::container(), move |children| {
+                    watched.builds(&path, one);
+                    if next % 3 == 1 {
+                        // Has what it makes take other places in the graph than at its last run.
+                        let _ = Signal::new(0);
+                    }
+                    drawn_part(children, next, deep - 1, &path, &watched);
+                });
+            }
+            _ => {
+                let slot = children.add_slot(key, Element::container());
+                effect(move |ui| {
+                    watched.builds(&path, one);
+                    ui.view(slot, |children| {
+                        drawn_part(children, next, deep - 1, &path, &watched);
+                    });
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn in_a_tree_of_any_shape_nothing_runs_before_what_is_around_it_and_all_ends_up_to_date() {
+    let mut labels = 0;
+    for seed in 1..=150_u64 {
+        let mut app = App::empty();
+        let signals = app.ui.in_scope(|| (0..4).map(|_| Signal::new(0)).collect());
+        let watched = Rc::new(Watched {
+            signals,
+            read: RefCell::default(),
+        });
+        let given = Rc::clone(&watched);
+        app.ui.view(app.root, move |children| {
+            drawn_part(
+                children,
+                seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                5,
+                "",
+                &given,
+            );
+        });
+        app.ui.settle();
+        let mut drawn = Drawn(seed);
+        for _ in 0..12 {
+            for signal in &watched.signals {
+                if drawn.below(2) == 0 {
+                    signal.set(drawn.below(6));
+                }
+            }
+            app.ui.settle();
+            let mut left = vec![app.root];
+            while let Some(id) = left.pop() {
+                if let Kind::Label(text) = &app.ui.element(id).expect("there").kind {
+                    let (one, shown) = text.split_once(':').expect("its signal");
+                    let one: usize = one.parse().expect("a number");
+                    let now = watched.signals[one].get_untracked();
+                    assert_eq!(shown, now.to_string(), "seed {seed}");
+                    labels += 1;
+                }
+                left.extend_from_slice(app.ui.children(id));
+            }
+        }
+        at_rest(&mut app);
+    }
+    assert!(labels > 1000, "{labels}");
 }

@@ -12,8 +12,6 @@
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
 use std::panic::Location;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -21,13 +19,15 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use crate::tree::{ElementId, Ui};
 
 mod nodes;
+mod queue;
 #[cfg(test)]
 mod tests;
 mod thread;
 mod within;
 
 pub(crate) use nodes::Id;
-use nodes::{Kind, Link, Memo, Node, Observer, Slot, State, dirty, node, node_mut};
+use nodes::{Kind, Link, Memo, Node, Observer, Scope, Slot, State, dirty, node, node_mut};
+use queue::Queue;
 pub(crate) use thread::current;
 use thread::{numbered, register, unregister};
 pub(crate) use within::Depth;
@@ -119,12 +119,8 @@ pub(crate) struct Graph {
     /// The scope that lasts as long as the interface.
     root: Id,
     within: Cell<Within>,
-    /// The observers to look at: those of the elements before the effects, the outermost first, then in
-    /// the order that they were marked.
-    queue: RefCell<BinaryHeap<Reverse<(Rank, u64, Id)>>>,
-    /// Those that an effect around, which waits itself, may have go: they wait for it.
-    held_back: RefCell<Vec<Reverse<(Rank, u64, Id)>>>,
-    marked: Cell<u64>,
+    /// The observers to look at.
+    queue: RefCell<Queue>,
     /// The number of the settling under way, or of the last; past the last number, the first again.
     settling: Cell<u32>,
     /// What went and may still be read, by a handler of what went with it, until all is still.
@@ -204,10 +200,7 @@ impl Graph {
         };
         let scope = Node {
             made: Location::caller(),
-            kind: Kind::Scope {
-                owned: Vec::new(),
-                depth: Depth::default(),
-            },
+            kind: Kind::Scope(Box::default()),
         };
         let graph = Rc::new(Self {
             number,
@@ -223,8 +216,6 @@ impl Graph {
                 depth: Depth::default(),
             }),
             queue: RefCell::default(),
-            held_back: RefCell::default(),
-            marked: Cell::new(0),
             settling: Cell::new(0),
             left: RefCell::default(),
             read_once: RefCell::default(),
@@ -285,10 +276,10 @@ impl Graph {
     pub(crate) fn scope(&self, depth: Depth) -> Id {
         self.insert(Node {
             made: Location::caller(),
-            kind: Kind::Scope {
+            kind: Kind::Scope(Box::new(Scope {
                 owned: Vec::new(),
                 depth,
-            },
+            })),
         })
     }
 
@@ -300,7 +291,7 @@ impl Graph {
     /// How many observers run around what `scope` holds; none once it is gone.
     pub(crate) fn depth_in(&self, scope: Id) -> Option<Depth> {
         match &node(&self.slots.borrow(), scope)?.kind {
-            Kind::Scope { depth, .. } => Some(*depth),
+            Kind::Scope(scope) => Some(scope.depth),
             Kind::Observer(observer) => Some(observer.inside(scope)),
             _ => Some(self.within.get().depth),
         }
@@ -372,7 +363,7 @@ impl Graph {
         let id = self.insert(node);
         let mut slots = self.slots.borrow_mut();
         let owned = node_mut(&mut slots, owner).and_then(|node| match &mut node.kind {
-            Kind::Scope { owned, .. } => Some(owned),
+            Kind::Scope(scope) => Some(&mut scope.owned),
             Kind::Memo(memo) => Some(&mut memo.owned),
             Kind::Observer(observer) => Some(&mut observer.owned),
             Kind::Signal { .. } | Kind::Entry { .. } => None,
@@ -639,7 +630,7 @@ impl Graph {
         }
         drop(slots);
         for (rank, observer) in woken {
-            self.wait(rank, observer);
+            self.queue.borrow_mut().push(rank, observer);
         }
     }
 
@@ -659,13 +650,7 @@ impl Graph {
             }
             held.rank()
         };
-        self.wait(rank, observer);
-    }
-
-    fn wait(&self, rank: Rank, observer: Id) {
-        let marked = self.marked.get();
-        self.marked.set(marked + 1);
-        (self.queue.borrow_mut()).push(Reverse((rank, marked, observer)));
+        self.queue.borrow_mut().push(rank, observer);
     }
 
     /// Works the memo `id` out again where what it reads changed; nothing for another source.
@@ -801,15 +786,7 @@ impl Graph {
     /// If the observer ran [`MOST_RUNS`] times since the settling started.
     pub(crate) fn next(self: &Rc<Self>) -> Option<(Id, Work)> {
         loop {
-            let waits @ Reverse(((is_effect, ..), _, observer)) = self.queue.borrow_mut().pop()?;
-            // It goes after that effect, which may have it go.
-            if self.effect_around_waits(observer) {
-                self.held_back.borrow_mut().push(waits);
-                continue;
-            }
-            if is_effect {
-                self.queue.borrow_mut().extend(self.held_back.take());
-            }
+            let observer = self.queue.borrow_mut().pop(&self.slots.borrow())?;
             if !self.must_run(observer) {
                 continue;
             }
@@ -834,31 +811,6 @@ impl Graph {
             if let Some(work) = held.work.clone() {
                 return Some((observer, work));
             }
-        }
-    }
-
-    /// Whether one of the effects around `observer` waits to run.
-    fn effect_around_waits(&self, observer: Id) -> bool {
-        let slots = self.slots.borrow();
-        let Some(Kind::Observer(inner)) = node(&slots, observer).map(|node| &node.kind) else {
-            return false;
-        };
-        let mut inner = inner.depth;
-        loop {
-            let slot = slots.get(inner.effect as usize);
-            let Some(Kind::Observer(effect)) =
-                slot.and_then(|slot| Some(&slot.node.as_ref()?.kind))
-            else {
-                return false;
-            };
-            // Another took the place of an effect that went: only one further out is around.
-            if !effect.is_effect() || effect.depth.effects >= inner.effects {
-                return false;
-            }
-            if effect.state != State::Clean {
-                return true;
-            }
-            inner = effect.depth;
         }
     }
 
@@ -889,9 +841,9 @@ impl Graph {
             if !observer {
                 let owned = match node_mut(&mut self.slots.borrow_mut(), id) {
                     Some(Node {
-                        kind: Kind::Scope { owned, .. },
+                        kind: Kind::Scope(scope),
                         ..
-                    }) => std::mem::take(owned),
+                    }) => std::mem::take(&mut scope.owned),
                     _ => Vec::new(),
                 };
                 leaving.extend(owned);

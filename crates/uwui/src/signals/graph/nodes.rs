@@ -56,11 +56,14 @@ pub(super) enum Kind {
     Memo(Box<Memo>),
     Observer(Box<Observer>),
     /// What a call made, to go together.
-    Scope {
-        owned: Vec<Id>,
-        /// What runs around it.
-        depth: Depth,
-    },
+    Scope(Box<Scope>),
+}
+
+#[derive(Default)]
+pub(super) struct Scope {
+    pub(super) owned: Vec<Id>,
+    /// What runs around it.
+    pub(super) depth: Depth,
 }
 
 pub(super) struct Memo {
@@ -87,7 +90,7 @@ pub(super) struct Observer {
 }
 
 impl Observer {
-    pub(super) fn is_effect(&self) -> bool {
+    fn is_effect(&self) -> bool {
         matches!(self.work, Some(Work::Effect(_)))
     }
 
@@ -115,7 +118,7 @@ impl Node {
         match &self.kind {
             Kind::Signal { readers, .. } | Kind::Entry { readers } => Some(readers),
             Kind::Memo(memo) => Some(&memo.readers),
-            Kind::Observer(_) | Kind::Scope { .. } => None,
+            Kind::Observer(_) | Kind::Scope(_) => None,
         }
     }
 
@@ -123,7 +126,7 @@ impl Node {
         match &mut self.kind {
             Kind::Signal { readers, .. } | Kind::Entry { readers } => Some(readers),
             Kind::Memo(memo) => Some(&mut memo.readers),
-            Kind::Observer(_) | Kind::Scope { .. } => None,
+            Kind::Observer(_) | Kind::Scope(_) => None,
         }
     }
 

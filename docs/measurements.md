@@ -3163,7 +3163,7 @@ The benchmark [`ui.signals`](../benches/README.md), in release on an AMD Ryzen 7
 
 | What | Figure |
 |---|---|
-| Held by a signal of 8 bytes / by a memo / by an effect, these two reading one signal | 136 / 372 / 355 bytes |
+| Held by a signal of 8 bytes / by a memo / by an effect, these two reading one signal | 136 / 372 / 368 bytes |
 | A frame after one label changed, of a screen of 162 elements | 1 closure run, no builder, 1 element drawn; 34 µs at the median of 15, 160 allocations |
 | The frame that opens that screen | 1.37 ms at the median of 15, 13,310 allocations; 12,310 given values that nothing follows |
 | Still held once the screen opened and closed | 0 bytes |

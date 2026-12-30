@@ -21,7 +21,7 @@ ui.signals	bytes allocated by the frame that opens it given values that nothing 
 ui.signals	bytes allocated by the frame that opens the screen	893032
 ui.signals	bytes held by a memo that reads one signal	372
 ui.signals	bytes held by a signal of 8 bytes	136
-ui.signals	bytes held by an effect that reads one signal	355
+ui.signals	bytes held by an effect that reads one signal	368
 ui.signals	bytes still held once the screen opened and closed	0
 ui.signals	closures run by the frame after one label changed	1
 ui.signals	elements drawn by the frame after one label changed	1

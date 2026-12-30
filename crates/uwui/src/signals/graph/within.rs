@@ -20,9 +20,8 @@ pub(crate) struct Depth {
     pub(super) effects: u16,
     /// How many other observers, within the innermost effect.
     pub(super) others: u16,
-    /// The place of the innermost of these effects, that of `Id::UNMADE` where there is none; without its
-    /// generation, which would make every signal larger. Another node may have taken it since.
-    pub(super) effect: u32,
+    /// The innermost of these effects, which may have gone since; `Id::UNMADE` where there is none.
+    pub(super) effect: Id,
 }
 
 impl Default for Depth {
@@ -30,7 +29,7 @@ impl Default for Depth {
         Self {
             effects: 0,
             others: 0,
-            effect: Id::UNMADE.index,
+            effect: Id::UNMADE,
         }
     }
 }
@@ -41,7 +40,7 @@ impl Depth {
         Self {
             effects: self.effects.saturating_add(1),
             others: 0,
-            effect: effect.index,
+            effect,
         }
     }
 
