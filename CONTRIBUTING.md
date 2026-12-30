@@ -69,6 +69,7 @@ UWUI_X11_SEED=<seed> cargo test -p uwui-x11 --test hostile                     #
 cargo test -p uwui-x11 --test connection                                        # X11's connection beside a server that lies
 cargo run -p uwui-x11-generator                                                # write X11's messages again, in the Nix shell (crates/uwui-x11-generator/README.md)
 cargo test --manifest-path references/x11/Cargo.toml                           # judge them beside x11rb's (references/x11/README.md)
+nix shell --inputs-from . nixpkgs#valgrind -c nix develop -c scripts/x11-cost.sh   # what a message costs beside x11rb's: instructions, memory, times
 scripts/subset-fonts.sh <noto> <noto-cjk> <noto-emoji>    # make the fonts of the tests again (crates/uwui/tests/fonts/README.md)
 
 cargo run --release -p uwui-benches -- [<name>...]        # the benchmarks (benches/README.md)
