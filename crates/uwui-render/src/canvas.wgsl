@@ -246,8 +246,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         default: {
             let texel = textureSampleLevel(image, image_sampler, in.uv, 0.0);
             // Kept to what the target holds: numbers from 0 to 1, or what floats of 16 bits hold
-            // once encoded, as `encoding.rs` says. An infinite texel, of either sign, is no number
-            // once filtered: `min` first shows it as the brightest.
+            // once encoded, as `encoding.rs` says. An infinite texel may be no number once
+            // filtered: `min` first shows it as the brightest.
             let bounded = frame.bounded > 0.0;
             let least = select(-3.0e11, 0.0, bounded);
             let most = select(3.0e11, 1.0, bounded);

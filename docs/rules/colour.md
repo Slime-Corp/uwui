@@ -27,7 +27,8 @@ A colour's numbers have two meanings: *encoded* by sRGB's curve, as design tools
   a light and on a dark background, an opacity looks as it does in the designer's tool, and a theme looks the same on SDR and
   HDR outputs. The canvas, which draws the interface, encodes a colour, then multiplies it by its opacity, before it mixes. A
   target of 8 bits a channel shows a number beyond 0 to 1 as the nearest; one of floats, which tests alone use today, keeps it,
-  along the curve. An image's infinite number, of either sign, shows as the brightest: the sampler makes it no number.
+  along the curve. An image's infinite number shows as the brightest; a negative one, as the brightest or the darkest, as
+  the sampler makes it.
   Refused: to blend light on floats, closer to physics, but one theme with two looks. Checked by the tests of
   `crates/uwui-render/tests/canvas/mod.rs`.
   ([ADR-0137](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0137-the-canvas.md),

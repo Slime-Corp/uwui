@@ -28,7 +28,8 @@ pub struct Visits {
     /// By the searches of the element at a point, the pointer's most often, since the last frame of
     /// any target, whichever target the point was on.
     pub pointer: usize,
-    /// By the searches of what can hold the focus, since the last frame of any target: as the person
-    /// moves it by the keyboard, and at each frame while a modal root open holds nothing that has it.
+    /// By the searches of all that can hold the focus below a root, since the last frame of any
+    /// target: at each frame while a modal root open holds nothing that has it, and as a key moves
+    /// it, but not the walk through a root's panes nor the search of a submenu's first item.
     pub focus: usize,
 }
