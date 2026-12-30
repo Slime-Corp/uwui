@@ -28,21 +28,24 @@ struct Checked {
     connection: Connection,
     /// The questions that wait for their answers, by their numbers, in order.
     questions: VecDeque<(u64, Reader)>,
-    /// The number of the last message, and that of the last request made here.
+    /// The number of the last message.
     reached: u64,
+    /// How many requests the opening made, at most.
+    opened: u64,
+    /// The number of the last request made here.
     made: u64,
     /// The requests that the connection made by itself since, at most.
     its_own: u64,
 }
 
 impl Checked {
-    /// `number` is that of the last request that the server read.
-    fn new(connection: Connection, number: u64) -> Self {
+    fn new(connection: Connection, opened: u64) -> Self {
         Self {
             connection,
             questions: VecDeque::new(),
-            reached: number,
-            made: number,
+            reached: 0,
+            opened,
+            made: 0,
             its_own: 0,
         }
     }
@@ -143,7 +146,7 @@ impl Checked {
             assert!(number.value() >= self.reached, "a number that goes back");
             self.reached = number.value();
             assert!(
-                self.reached <= self.made + self.its_own,
+                self.reached <= self.made.max(self.opened) + self.its_own,
                 "a request to come"
             );
             let next = self.questions.front();
@@ -187,7 +190,10 @@ pub fn stream(bytes: &[u8]) {
         opening = match opening.advance() {
             Err(_) => return,
             Ok(Progress::Waiting(opening)) => opening,
-            Ok(Progress::Open(connection, _)) => break Checked::new(connection, 0),
+            Ok(Progress::Open(connection, _)) => {
+                // Each extension is asked for, then its version.
+                break Checked::new(connection, EXTENSIONS.len() as u64 * 2);
+            }
         };
     };
     checked.ask_all();
@@ -204,6 +210,7 @@ pub fn steps(bytes: &[u8]) {
     let ids = [server::IDS, (0x20_0000, 0b11)][usize::from(bytes.next().unwrap_or(0) % 2)];
     let (connection, server) = server::open_with(limits(), ids, "");
     let mut checked = Checked::new(connection, server.number);
+    checked.reached = server.number;
     while let Some(step) = bytes.next() {
         let mut next = || bytes.next().unwrap_or(0);
         match step % 8 {
