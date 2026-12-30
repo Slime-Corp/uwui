@@ -108,7 +108,7 @@ fn every_message_holds_what_x11rb_reads() {
 #[test]
 fn every_structure_writes_the_bytes_that_x11rb_writes() {
     macro_rules! rewrite {
-        ($($module:ident::$name:ident)*) => {
+        ($($module:ident::$name:ident,)*) => {
             with_source(|from| {$(
                 for _ in 0..CASES {
                     let bytes = shape(stringify!($name), from);
@@ -116,13 +116,10 @@ fn every_structure_writes_the_bytes_that_x11rb_writes() {
                     let (theirs, _) = theirs::$module::$name::try_parse(&bytes).unwrap();
                     let mut written = Vec::new();
                     ours.write(&mut written).unwrap();
-                    assert_eq!(written, theirs.serialize(), "{ours:?}");
+                    assert_eq!(written, theirs.serialize().to_vec(), "{ours:?}");
                 }
             )*});
         };
     }
-    rewrite! {
-        res::ClientIdSpec res::ClientIdValue sync::Int64 xproto::Depth xproto::Format xproto::Screen
-        xproto::Setup xproto::SetupAuthenticate xproto::SetupFailed xproto::SetupRequest xproto::Visualtype
-    }
+    every_written!(rewrite);
 }

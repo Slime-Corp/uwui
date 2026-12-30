@@ -1,9 +1,15 @@
 //! x11rb's types, under the names that uwui-x11 gives them.
 
+pub mod bigreq {
+    pub use x11rb_protocol::protocol::bigreq::{
+        EnableReply, EnableRequest as Enable, X11_EXTENSION_NAME, X11_XML_VERSION,
+    };
+}
+
 pub mod composite {
     pub use x11rb_protocol::protocol::composite::{
         QueryVersionReply, QueryVersionRequest as QueryVersion, Redirect,
-        RedirectSubwindowsRequest as RedirectSubwindows,
+        RedirectSubwindowsRequest as RedirectSubwindows, X11_EXTENSION_NAME, X11_XML_VERSION,
     };
 }
 
@@ -11,7 +17,7 @@ pub mod res {
     pub use x11rb_protocol::protocol::res::{
         ClientIdMask, ClientIdSpec, ClientIdValue, QueryClientIdsReply,
         QueryClientIdsRequest as QueryClientIds, QueryVersionReply,
-        QueryVersionRequest as QueryVersion,
+        QueryVersionRequest as QueryVersion, X11_EXTENSION_NAME, X11_XML_VERSION,
     };
 }
 
@@ -21,13 +27,18 @@ pub mod sync {
         CreateAlarmAux as CreateAlarmValues, CreateAlarmRequest as CreateAlarm,
         DestroyAlarmRequest as DestroyAlarm, InitializeReply, InitializeRequest as Initialize,
         Int64, SetCounterRequest as SetCounter, TESTTYPE as Testtype, VALUETYPE as Valuetype,
+        X11_EXTENSION_NAME, X11_XML_VERSION,
     };
+
+    pub mod error {
+        pub use x11rb_protocol::protocol::sync::{ALARM_ERROR as ALARM, COUNTER_ERROR as COUNTER};
+    }
 }
 
 pub mod xc_misc {
     pub use x11rb_protocol::protocol::xc_misc::{
         GetVersionReply, GetVersionRequest as GetVersion, GetXIDRangeReply as GetXidRangeReply,
-        GetXIDRangeRequest as GetXidRange,
+        GetXIDRangeRequest as GetXidRange, X11_EXTENSION_NAME, X11_XML_VERSION,
     };
 }
 
@@ -36,8 +47,13 @@ pub mod xfixes {
         ClientDisconnectFlags, QueryVersionReply, QueryVersionRequest as QueryVersion,
         SelectSelectionInputRequest as SelectSelectionInput, SelectionEvent, SelectionEventMask,
         SelectionNotifyEvent as SelectionNotify,
-        SetClientDisconnectModeRequest as SetClientDisconnectMode,
+        SetClientDisconnectModeRequest as SetClientDisconnectMode, X11_EXTENSION_NAME,
+        X11_XML_VERSION,
     };
+
+    pub mod error {
+        pub use x11rb_protocol::protocol::xfixes::BAD_REGION_ERROR as BAD_REGION;
+    }
 }
 
 pub mod xproto {
@@ -72,4 +88,15 @@ pub mod xproto {
         UnmapWindowRequest as UnmapWindow, VisualClass, Visualtype, WindowClass,
         WindowEnum as window,
     };
+
+    pub mod error {
+        pub use x11rb_protocol::protocol::xproto::{
+            ACCESS_ERROR as ACCESS, ALLOC_ERROR as ALLOC, ATOM_ERROR as ATOM,
+            COLORMAP_ERROR as COLORMAP, CURSOR_ERROR as CURSOR, DRAWABLE_ERROR as DRAWABLE,
+            FONT_ERROR as FONT, G_CONTEXT_ERROR as G_CONTEXT, ID_CHOICE_ERROR as ID_CHOICE,
+            IMPLEMENTATION_ERROR as IMPLEMENTATION, LENGTH_ERROR as LENGTH, MATCH_ERROR as MATCH,
+            NAME_ERROR as NAME, PIXMAP_ERROR as PIXMAP, REQUEST_ERROR as REQUEST,
+            VALUE_ERROR as VALUE, WINDOW_ERROR as WINDOW,
+        };
+    }
 }

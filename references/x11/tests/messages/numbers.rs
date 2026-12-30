@@ -1,7 +1,5 @@
 //! The numbers that have a name.
 
-use x11rb_protocol::protocol::{sync, xfixes, xproto};
-
 use crate::pairs::Same;
 use crate::{ours, theirs};
 
@@ -26,18 +24,26 @@ fn every_named_number_is_x11rbs() {
 
 #[test]
 fn every_error_has_x11rbs_number() {
-    macro_rules! same {
-        ($($module:ident: $($error:ident = $theirs:ident)*;)*) => {$($(
-            assert_eq!(ours::$module::error::$error, $module::$theirs);
+    macro_rules! errors {
+        ($($module:ident: $($error:ident)*,)*) => {$($(
+            assert_eq!(
+                ours::$module::error::$error,
+                theirs::$module::error::$error,
+                stringify!($module::$error)
+            );
         )*)*};
     }
-    same! {
-        sync: COUNTER = COUNTER_ERROR ALARM = ALARM_ERROR;
-        xfixes: BAD_REGION = BAD_REGION_ERROR;
-        xproto: REQUEST = REQUEST_ERROR VALUE = VALUE_ERROR WINDOW = WINDOW_ERROR PIXMAP = PIXMAP_ERROR
-            ATOM = ATOM_ERROR CURSOR = CURSOR_ERROR FONT = FONT_ERROR MATCH = MATCH_ERROR
-            DRAWABLE = DRAWABLE_ERROR ACCESS = ACCESS_ERROR ALLOC = ALLOC_ERROR COLORMAP = COLORMAP_ERROR
-            G_CONTEXT = G_CONTEXT_ERROR ID_CHOICE = ID_CHOICE_ERROR NAME = NAME_ERROR LENGTH = LENGTH_ERROR
-            IMPLEMENTATION = IMPLEMENTATION_ERROR;
+    every_error!(errors);
+}
+
+#[test]
+fn every_extension_has_x11rbs_name_and_version() {
+    macro_rules! extensions {
+        ($($module:ident,)*) => {$(
+            let ours = &ours::$module::EXTENSION;
+            assert_eq!(ours.name, theirs::$module::X11_EXTENSION_NAME);
+            assert_eq!(ours.version, theirs::$module::X11_XML_VERSION);
+        )*};
     }
+    every_extension!(extensions);
 }

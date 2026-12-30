@@ -1,8 +1,10 @@
 //! What a client writes.
 
 use uwui_x11::protocol::EXTENSIONS;
-use uwui_x11::wire::{Extensions, Numbers, Write, write_request};
-use x11rb_protocol::x11_utils::{BigRequests, Request, Serialize, parse_request_header};
+use uwui_x11::wire::{Numbers, Question, Server, Write, write_request};
+use x11rb_protocol::x11_utils::{
+    BigRequests, ReplyRequest, Request, Serialize, VoidRequest, parse_request_header,
+};
 
 use crate::common::source::with_source;
 use crate::pairs::Same;
@@ -12,22 +14,24 @@ use crate::{ours, theirs};
 /// The major opcode of every extension.
 const MAJOR: u8 = 200;
 
-fn extensions() -> Extensions {
-    let mut extensions = Extensions::default();
+/// One that has every extension, and takes requests of any length.
+fn server() -> Server {
+    let mut server = Server::default();
+    server.set_longest_request(u32::MAX);
     for extension in EXTENSIONS {
         let numbers = Numbers {
             major_opcode: MAJOR,
             first_event: 64,
             first_error: 128,
         };
-        extensions.set(extension, Some(numbers));
+        server.set_extension(extension, Some(numbers)).unwrap();
     }
-    extensions
+    server
 }
 
 #[test]
 fn every_request_writes_the_bytes_that_x11rb_reads_and_writes() {
-    let extensions = extensions();
+    let server = server();
     macro_rules! judge {
         ($($module:ident::$name:ident,)*) => {
             with_source(|from| {$(
@@ -35,7 +39,7 @@ fn every_request_writes_the_bytes_that_x11rb_reads_and_writes() {
                 for _ in 0..CASES {
                     let request = ours::$module::$name::random(from);
                     let mut bytes = Vec::new();
-                    write_request(&request, &extensions, &mut bytes).unwrap();
+                    write_request(&request, &server, &mut bytes).unwrap();
                     let (header, body) = parse_request_header(&bytes, BigRequests::NotEnabled).unwrap();
                     assert_eq!(header.remaining_length as usize * 4, body.len(), "{request:?}");
                     let theirs = theirs::$module::$name::try_parse_request(header, body)
@@ -62,7 +66,7 @@ fn a_request_too_long_for_the_usual_length_has_the_longer_one() {
         data: &data,
     };
     let mut bytes = Vec::new();
-    write_request(&request, &extensions(), &mut bytes).unwrap();
+    write_request(&request, &server(), &mut bytes).unwrap();
     let (header, body) = parse_request_header(&bytes, BigRequests::Enabled).unwrap();
     assert_eq!(header.remaining_length as usize * 4, body.len());
     let theirs = theirs::xproto::ChangeProperty::try_parse_request(header, body).unwrap();
@@ -90,4 +94,30 @@ fn the_first_message_of_a_connection_is_x11rbs() {
             assert_eq!(bytes, theirs.serialize(), "{request:?}");
         }
     });
+}
+
+/// That a request is answered, and by what x11rb reads, holds once this builds.
+#[test]
+fn every_request_has_x11rbs_answer_or_none() {
+    fn is_answered_alike<O, T>()
+    where
+        O: Question,
+        T: ReplyRequest,
+        for<'b> O::Reply<'b>: Same<T::Reply>,
+    {
+    }
+    fn is_not_answered<T: VoidRequest>() {}
+
+    macro_rules! questions {
+        ($($module:ident::$name:ident,)*) => {
+            $(is_answered_alike::<ours::$module::$name, theirs::$module::$name>();)*
+        };
+    }
+    every_question!(questions);
+    macro_rules! orders {
+        ($($module:ident::$name:ident,)*) => {
+            $(is_not_answered::<theirs::$module::$name>();)*
+        };
+    }
+    every_order!(orders);
 }

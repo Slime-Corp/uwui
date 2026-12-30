@@ -15,17 +15,8 @@
 
 ## 1. The messages
 
-The generator, `uwui-x11-generator`, and the messages as types.
-
-**Done when**
-
-1. the generator reads every file of xcb-proto whole, and refuses one that is damaged, that names what is nowhere, or that holds what it does not know, without a crash: `cargo test -p uwui-x11-generator`;
-2. the code in the repository is what the generator writes from the descriptions of the development shell: the same command;
-3. for thousands of random messages, each request writes the bytes that x11rb writes, and each reply and event reads the values that x11rb reads; where the two differ on purpose, a test says it and why:
-   `cargo test --manifest-path references/x11/Cargo.toml`;
-4. every reply, event and structure, cut at each byte, damaged and made of random bytes, gives an error or a value, never a panic, nor more memory than a small multiple of its bytes:
-   `cargo test -p uwui-x11`;
-5. `scripts/check.sh` runs all of it, and nothing of uwui's depends on the crate; both reviews are done, and the real cost stands beside the estimate.
+Done on 2026-12-30: what holds is in the READMEs of `crates/uwui-x11`, `crates/uwui-x11-generator` and `references/x11`. True cost: one milestone, as estimated, of one session; some 3,300 lines
+of generator, 450 of wire and 1,800 of tests, for 3,200 written by the generator.
 
 ## 2. The connection
 
@@ -36,7 +27,8 @@ What gives the messages an order: the opening, the numbers of requests, their re
 1. the same exchanges with a real Xwayland give the same replies, events and errors through x11rb and through `uwui-x11`: a window manager's start, windows made, mapped, configured and destroyed, properties, selections, alarms;
 2. a server that lies (a reply never asked, a number out of order, a length of 16 GiB, a setup cut short) and a client that sends a made-up `KeymapNotify` end in an error or are passed over, never in a wait, and each bound says what
    happens when it is reached;
-3. nothing blocks and nothing runs at rest: each call returns, and a full socket keeps what is left to write, within a bound;
-4. the raw bytes of a connection are fuzzed, guided by coverage, for ten minutes without a fault. The fuzzer is a new dependency, of a project apart, and waits for the owner;
-5. the instructions and the memory of a message stand beside x11rb's, measured with the owner's go;
-6. Yuna's session has read the interface for its M2.17; both reviews are done; the trial's answer, the true cost, is given to the owner.
+3. a packet is an answer, an error or an event by its first byte, looked at in one place, and an event says whether another client sent it; the longest request follows the server's word;
+4. nothing blocks and nothing runs at rest: each call returns, and a full socket keeps what is left to write, within a bound;
+5. the raw bytes of a connection are fuzzed, guided by coverage, for ten minutes without a fault. The fuzzer is a new dependency, of a project apart, and waits for the owner;
+6. the instructions and the memory of a message stand beside x11rb's, measured with the owner's go;
+7. Yuna's session has read the interface for its M2.17; both reviews are done; the trial's answer, the true cost, is given to the owner.

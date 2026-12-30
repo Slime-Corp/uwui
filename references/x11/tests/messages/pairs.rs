@@ -95,16 +95,16 @@ macro_rules! enumerations {
 every_enumeration!(enumerations);
 
 /// Says that two structures are the same when each member is; `not` names those that x11rb alone gives, which
-/// belong to the packet, and `ours` those that uwui-x11 alone gives. A member of either that is not named does
+/// belong to the packet. A member of either that is not named does
 /// not build.
 macro_rules! same {
     ($(
         $module:ident::$name:ident [$($ours:lifetime)?] [$($theirs:lifetime)?] {$($member:ident)*}
-        $(not {$($packet:ident)*})? $(ours {$($alone:ident)*})?;
+        $(not {$($packet:ident)*})?;
     )*) => {$(
         impl Same<theirs::$module::$name<$($theirs)?>> for ours::$module::$name<$($ours)?> {
             fn same(&self, theirs: &theirs::$module::$name<$($theirs)?>) -> bool {
-                let ours::$module::$name { $($member,)* $($($alone: _,)*)? } = self;
+                let ours::$module::$name { $($member,)* } = self;
                 // Under the members' names, x11rb's hide uwui-x11's.
                 let compared: &[(&str, &dyn Fn(&theirs::$module::$name<$($theirs)?>) -> bool)] =
                     &[$((stringify!($member), &|theirs| $member.same(&theirs.$member))),*];
@@ -144,6 +144,7 @@ macro_rules! written {
 }
 
 written! {
+    bigreq::Enable [] [] {};
     composite::QueryVersion [] [] { client_major_version client_minor_version };
     composite::RedirectSubwindows [] [] { window update };
     res::ClientIdSpec [] [] { client mask };
@@ -215,8 +216,9 @@ impl<'p> Random<'p> for ours::xproto::ChangeProperty<'p> {
 }
 
 same! {
+    bigreq::EnableReply [] [] { maximum_request_length } not { sequence length };
     composite::QueryVersionReply [] [] { major_version minor_version } not { sequence length };
-    res::ClientIdValue [] [] { spec value } ours { length };
+    res::ClientIdValue [] [] { spec value };
     res::QueryClientIdsReply [] [] { ids } not { sequence length };
     res::QueryVersionReply [] [] { server_major server_minor } not { sequence length };
     sync::AlarmNotify [] [] { kind alarm counter_value alarm_value timestamp state }
@@ -270,7 +272,7 @@ same! {
         bitmap_format_scanline_unit bitmap_format_scanline_pad min_keycode max_keycode vendor pixmap_formats
         roots
     };
-    xproto::SetupAuthenticate ['_] [] { status reason } ours { length };
+    xproto::SetupAuthenticate ['_] [] { status reason };
     xproto::SetupFailed ['_] [] { status protocol_major_version protocol_minor_version length reason };
     xproto::UnmapNotify [] [] { event window from_configure } not { response_type sequence };
     xproto::Visualtype [] [] {

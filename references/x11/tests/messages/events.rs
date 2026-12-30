@@ -1,7 +1,7 @@
 //! The events, by their number.
 
 use uwui_x11::protocol::{Event, sync, xfixes};
-use uwui_x11::wire::{Extensions, Numbers};
+use uwui_x11::wire::{Numbers, Server};
 use x11rb_protocol::protocol::Event as Theirs;
 use x11rb_protocol::x11_utils::{ExtInfoProvider, ExtensionInformation};
 
@@ -20,11 +20,13 @@ const XFIXES: Numbers = Numbers {
     first_error: 140,
 };
 
-fn extensions() -> Extensions {
-    let mut extensions = Extensions::default();
-    extensions.set(&sync::EXTENSION, Some(SYNC));
-    extensions.set(&xfixes::EXTENSION, Some(XFIXES));
-    extensions
+fn server() -> Server {
+    let mut server = Server::default();
+    server.set_extension(&sync::EXTENSION, Some(SYNC)).unwrap();
+    server
+        .set_extension(&xfixes::EXTENSION, Some(XFIXES))
+        .unwrap();
+    server
 }
 
 /// What x11rb asks for the same.
@@ -56,7 +58,7 @@ impl ExtInfoProvider for Known {
 }
 
 /// Compares each event that uwui-x11 knows with x11rb's of the same name, and writes those of the core
-/// protocol again. A new one does not build until it is there.
+/// protocol again. The test fails on a new one until it is there.
 macro_rules! judge {
     ($event:expr, $theirs:expr; core: $($core:ident)*; extensions: $($extension:ident)*) => {
         match ($event, $theirs) {
@@ -88,7 +90,7 @@ macro_rules! judge {
 
 #[test]
 fn every_number_is_the_event_that_x11rb_reads() {
-    let extensions = extensions();
+    let server = server();
     with_source(|from| {
         // 0 is an error and 1 a reply; 35 has more than 32 bytes, and none that uwui-x11 asks for.
         for code in (2..=127).filter(|code| *code != 35) {
@@ -96,7 +98,7 @@ fn every_number_is_the_event_that_x11rb_reads() {
                 let mut packet: [u8; 32] = from.bytes(32).try_into().unwrap();
                 // Half of them sent by another client.
                 packet[0] = code | if case % 2 == 0 { 0x80 } else { 0 };
-                let ours = Event::read(&packet, &extensions).unwrap();
+                let ours = Event::read(&packet, &server).unwrap();
                 let theirs = Theirs::parse(&packet, &Known).unwrap();
                 judge! {
                     ours, theirs;
