@@ -409,6 +409,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   Two panels are two, of no least size, and a third child is folded; [M6c.8](https://github.com/Slime-Corp/SlimeEngine/blob/75ac7667f1082859fe998850ee66ac4ac7f4e71a/docs/plan/m6c.8.md) gives panels a least size.
   Scroll bars show over the content as long as it does not fit, and have no arrows.
   Whether a section is open, which tab is chosen and where a handle stands are the interface's alone: they tell the program nothing, and an element that a builder removes forgets them.
+  A box or a button that toggles, which a person turns and the program does not, stays turned: built again with the value that the program gave before, it keeps the person's, and nothing says so. The program puts
+  it back by `Ui::set_state`. Two tasks of [the bench of agents](../benches/agents/README.md) hold it, `full_order` and `sort_songs`.
+  A test's `press` on an open section falls in its middle, on what it holds, and does not fold it, in silence: the keyboard folds it.
   Followed at [1.21](plan/1.21-simple-controls.md) and [1.22](plan/1.22-tabs-and-splits.md).
 - **The look's foundations** ([ADR-0149](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0149-the-looks-foundations.md)).
   The color functions are four, and work on whole colors, not on their lightness, chroma or hue alone.

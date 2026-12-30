@@ -1,0 +1,20 @@
+kind = "widget"
+
+[faults]
+"the elements are lost where the builder does not run" = [
+    "a_single_page_left_out_has_its_button",
+    "next_and_previous_go_one_page",
+    "the_last_page_is_the_last",
+    "the_page_shown_is_disabled_alone",
+]
+"a button disabled stays so" = [
+    "a_single_page_left_out_has_its_button",
+    "next_and_previous_go_one_page",
+    "the_last_page_is_the_last",
+    "the_page_shown_is_disabled_alone",
+]
+"a single page left out is an ellipsis" = ["a_single_page_left_out_has_its_button"]
+"the results stay those of the first page" = [
+    "next_and_previous_go_one_page",
+    "the_last_page_is_the_last",
+]

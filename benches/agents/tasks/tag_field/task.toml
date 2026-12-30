@@ -1,0 +1,17 @@
+kind = "widget"
+
+[faults]
+"the field keeps what was given" = [
+    "a_comma_does_as_enter",
+    "enter_gives_a_tag_and_empties_the_field",
+    "the_field_keeps_the_focus_for_the_next",
+]
+"a field left gives its tag" = ["a_field_left_gives_nothing_and_keeps_its_text"]
+"the comma stays in the field" = ["a_comma_does_as_enter"]
+"the tag there already is told for ever" = ["a_tag_there_already_is_told_until_the_next_letter"]
+"the field stays disabled" = ["five_at_most_until_one_is_removed"]
+"the field is made again at each tag" = [
+    "a_comma_does_as_enter",
+    "the_field_keeps_the_focus_for_the_next",
+]
+"the field is emptied by its build alone" = ["a_comma_does_as_enter"]

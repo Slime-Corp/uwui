@@ -1,0 +1,16 @@
+kind = "widget"
+
+[faults]
+"the menu closed by uwui is still held open" = [
+    "a_document_locked_is_neither_renamed_nor_deleted",
+    "a_press_outside_closes_it",
+    "escape_closes_it_and_a_press_opens_it_again",
+    "the_menu_opens_again_after_an_item",
+]
+"the menu does not close as the person leaves it" = [
+    "a_press_outside_closes_it",
+    "escape_closes_it_and_a_press_opens_it_again",
+]
+"the button opens it again at each press" = ["a_press_on_its_button_closes_it"]
+"the items are never disabled" = ["a_document_locked_is_neither_renamed_nor_deleted"]
+"the lock is not checked" = ["a_document_locked_is_neither_renamed_nor_deleted"]

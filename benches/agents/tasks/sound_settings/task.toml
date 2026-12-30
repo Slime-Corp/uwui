@@ -1,0 +1,11 @@
+kind = "screen"
+
+[faults]
+"the slider is told once let go" = [
+    "a_press_on_the_slider_is_told",
+    "muted_the_volume_waits",
+    "reset_gives_both_tabs_their_defaults",
+    "the_keys_move_the_slider_by_its_step",
+]
+"the slider is disabled as Mute changes alone" = ["a_muted_slider_stays_so_when_its_tab_comes_back"]
+"the reset forgets the other tab" = ["reset_gives_both_tabs_their_defaults"]

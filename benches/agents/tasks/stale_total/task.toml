@@ -1,0 +1,5 @@
+kind = "bug"
+holds_at_start = ["a_line_is_removed_as_before"]
+
+[faults]
+"the revision is how many things there are" = ["as_many_in_all_is_another_total"]

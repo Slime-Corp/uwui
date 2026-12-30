@@ -1,0 +1,10 @@
+kind = "screen"
+
+[faults]
+"the fields are read once left alone" = [
+    "passwords_that_differ_are_told_as_they_are_typed",
+    "the_button_follows_what_is_typed",
+]
+"the terms count for nothing" = ["the_button_waits_for_the_terms"]
+"the password's length is not read" = ["a_short_password_is_refused"]
+"the form stays" = ["an_account_is_made"]

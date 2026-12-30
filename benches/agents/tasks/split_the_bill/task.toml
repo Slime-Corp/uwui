@@ -1,0 +1,12 @@
+kind = "screen"
+
+[faults]
+"the tip moves no revision" = ["the_tip_chosen_counts_at_once"]
+"the elements are lost where the builder does not run" = [
+    "a_bill_is_shared_with_its_tip",
+    "a_bill_left_without_enter_counts",
+    "each_press_counts_one_more",
+    "the_people_stay_between_one_and_twelve",
+    "the_tip_chosen_counts_at_once",
+]
+"the buttons are never disabled" = ["the_people_stay_between_one_and_twelve"]

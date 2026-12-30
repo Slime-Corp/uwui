@@ -1,0 +1,112 @@
+"""Tests of scripts/agent-bench.py and of what it runs agents with, that need neither an agent nor a sandbox."""
+
+import importlib.util
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+from agent_runs import Claude, Codex, OpenCode, mistakes, read_events, verdicts  # noqa: E402
+from agent_sandbox import Relay, index_file  # noqa: E402
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("agent_bench", SCRIPTS / "agent-bench.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Judging(unittest.TestCase):
+    TASK = {"kind": "feature", "holds_at_start": ["kept"], "faults": {"a mistake": ["new"]}}
+    SOURCE = 'if fault("a mistake") {}'
+
+    def wrong(self, task=None, source=SOURCE, good=None, faulty=None, empty=None):
+        def run(environment):
+            if "AGENT_BENCH_FAULT" in environment:
+                return faulty or {"kept": True, "new": False}
+            if environment.get("AGENT_BENCH_PROGRAM") == "start":
+                return {"kept": True, "new": False}
+            if environment.get("AGENT_BENCH_PROGRAM") == "empty":
+                return empty or {"kept": False, "new": False}
+            return good or {"kept": True, "new": True}
+
+        return load().wrong_with("task", task or self.TASK, source, "", run)
+
+    def test_tests_that_see_what_they_are_there_for(self):
+        self.assertEqual(self.wrong(), [])
+
+    def test_a_test_that_nothing_fails_is_told(self):
+        # `kept` holds on the start, no mistake breaks it, and it passes on a program that does nothing.
+        self.assertEqual(self.wrong(empty={"kept": True, "new": False}), ["task: nothing here fails kept"])
+
+    def test_an_answer_that_fails_is_told(self):
+        self.assertIn("task: its answer fails new", self.wrong(good={"kept": True, "new": False}))
+
+    def test_a_mistake_that_nothing_sees_is_told(self):
+        unseen = self.wrong(faulty={"kept": True, "new": True})
+        self.assertTrue(any("'a mistake' fails []" in line for line in unseen), unseen)
+
+    def test_a_mistake_named_on_one_side_alone_is_told(self):
+        self.assertIn("task: the answer never makes the mistake 'a mistake'", self.wrong(source=""))
+        told = self.wrong(source=self.SOURCE + 'fault("another")')
+        self.assertIn("task: task.toml does not say what 'another' fails", told)
+
+    def test_the_harness_is_read(self):
+        output = "running 2 tests\ntest undo::hidden::a ... ok\ntest hidden::b ... FAILED\ntest result: FAILED.\n"
+        self.assertEqual(verdicts(output), {"a": True, "b": False})
+
+
+class Transcripts(unittest.TestCase):
+    def test_what_each_agent_spent(self):
+        claude = '{"type":"result","usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":5,"output_tokens":7},"total_cost_usd":0.5}'
+        self.assertEqual(Claude.spent(read_events(claude)), {"input": 5, "cached": 5, "output": 7, "dollars": 0.5})
+        codex = '{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":3}}'
+        self.assertEqual(Codex.spent(read_events(codex)), {"input": 6, "cached": 4, "output": 3, "dollars": None})
+        step = '{"type":"step_finish","part":{"cost":0.25,"tokens":{"input":1,"output":2,"reasoning":3,"cache":{"read":4,"write":5}}}}'
+        self.assertEqual(OpenCode.spent(read_events(f"{step}\n{step}")), {"input": 12, "cached": 8, "output": 10, "dollars": 0.5})
+
+    def test_a_run_cut_short_spent_nothing_known(self):
+        for agent in (Claude, Codex, OpenCode):
+            self.assertIsNone(agent.spent(read_events('not json\n[1]\n{"type":"other"}\n{"type":')))
+        self.assertIsNone(Claude.spent([{"type": "result", "is_error": True}]))
+
+    def test_the_mistakes_met(self):
+        output = "error[E0308]: mismatched types\n --> src\nerror: could not compile `program`\n  fix: name it"
+        event = {"message": [{"content": output}], "again": output}
+        self.assertEqual(mistakes([event, {"text": "an error[E0001]: quoted"}]), ["E0308: mismatched types", "fix: name it"])
+
+
+class Sandboxes(unittest.TestCase):
+    def test_where_the_index_keeps_a_crate(self):
+        self.assertEqual([index_file(name) for name in ("a", "cc", "log", "serde")], ["1/a", "2/cc", "3/l/log", "se/rd/serde"])
+
+    def test_the_relay_lets_no_other_host_through(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "relay.sock"
+            relay = Relay(path, {"model.example"})
+            for asked in ("CONNECT other.example:443 HTTP/1.1", "CONNECT model.example:22 HTTP/1.1", "GET http://model.example/ HTTP/1.1"):
+                with socket.socket(socket.AF_UNIX) as client:
+                    client.connect(str(path))
+                    client.sendall(f"{asked}\r\n\r\n".encode())
+                    self.assertTrue(client.recv(100).startswith(b"HTTP/1.1 403 "), asked)
+            relay.close()
+            self.assertEqual(relay.refused, {"other.example:443", "model.example:22", "http://model.example/"})
+
+
+class Figures(unittest.TestCase):
+    def test_the_report_counts_whole_tasks_and_what_was_met(self):
+        run = {"task": "undo", "model": "m", "effort": "high", "seconds": 60, "mistakes": ["E0308: a | b"]}
+        spent = {"input": 1000, "cached": 0, "output": 2000, "dollars": None}
+        runs = [run | {"tests": {"a": True, "b": passed}, "spent": spent} for passed in (True, False)]
+        told = load().figures(runs, {"undo": "feature"})
+        self.assertIn("| m, high | 1 of 2 | — | — | 1 of 2 | — | 75 % | 2.0 | 1 | 0 | — | 1.0 | 1 |", told)
+        self.assertIn("| 1 | undo | `b` |", told)
+        self.assertIn("| 2 | E0308: a \\| b |", told)
+
+
+if __name__ == "__main__":
+    unittest.main()

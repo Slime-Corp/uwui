@@ -1,0 +1,10 @@
+kind = "bug"
+holds_at_start = ["it_opens_silent"]
+
+[faults]
+"the elements are lost where the builder does not run" = [
+    "a_muted_radio_keeps_its_volume",
+    "each_press_counts",
+    "the_buttons_answer_after_a_press_that_changes_nothing",
+    "the_buttons_answer_after_the_pointer_wandered",
+]

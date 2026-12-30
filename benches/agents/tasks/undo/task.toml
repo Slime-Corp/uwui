@@ -1,0 +1,14 @@
+kind = "feature"
+holds_at_start = ["notes_are_added_and_removed_as_before", "in_the_field_the_keys_stay_the_fields_own"]
+
+[faults]
+"the keys undo a note from the field too" = ["in_the_field_the_keys_stay_the_fields_own"]
+"the button is never disabled" = [
+    "an_addition_is_taken_back",
+    "an_empty_addition_is_nothing_to_take_back",
+    "every_step_is_taken_back_to_the_first",
+]
+"a note comes back at the end" = ["a_note_removed_comes_back_in_its_place", "the_keys_undo_too"]
+"one step alone is kept" = ["every_step_is_taken_back_to_the_first"]
+"the keys do nothing" = ["the_keys_undo_too"]
+"an empty addition counts" = ["an_empty_addition_is_nothing_to_take_back"]

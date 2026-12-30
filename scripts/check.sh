@@ -118,7 +118,7 @@ changed_packages() {
             directory=$(dirname "$directory")
         done
         # Not those of `references/`, which are no members of the workspace.
-        case "$directory" in crates/* | benches) ;; *) continue ;; esac
+        case "$directory" in crates/* | benches | benches/agents) ;; *) continue ;; esac
         sed -n '/^\[package\]/,/^\[/s/^name = "\(.*\)"/\1/p' "$directory/Cargo.toml"
     done | sort -u
 }
@@ -174,6 +174,7 @@ if runs lint; then
     # separate command: cargo ignores `--test` when `--all-targets` is given.
     lint -p uwui-desktop --features agents --test rest
     lint -p uwui-windowing --test x11 --test x11_clipboard
+    lint -p uwui-agent-bench --test tasks
     # The renderer with each system's interface, as a program of that system builds it: elsewhere than on
     # its system, a feature brings nothing and breaks nothing.
     lint -p uwui-render --features vulkan --all-targets
@@ -298,7 +299,7 @@ if runs lint || [ "$part" = --fast ]; then
     python3 -I scripts/fields.py "$since"
 
     step "Each crate says uwui's licences and holds their texts"
-    for manifest in crates/*/Cargo.toml benches/Cargo.toml; do
+    for manifest in crates/*/Cargo.toml benches/Cargo.toml benches/agents/Cargo.toml; do
         grep -q '^license = "MIT OR Apache-2.0"$' "$manifest" || { echo "$manifest does not say MIT OR Apache-2.0"; exit 1; }
     done
     for crate in crates/*/; do
@@ -378,9 +379,10 @@ if runs lint || [ "$part" = --fast ]; then
     # built on it.
     refuse "uwui-windowing depends on uwui's interface or the GPU above: only the host above it may" \
         'uwui|uwui-render|naga|ash' -p uwui-windowing "${whole[@]}"
+    # The bench of agents holds programs, which are built on the host as any is.
     refuse "a crate but uwui-desktop depends on uwui-windowing, which is public nowhere, or on the host" \
         'uwui-windowing|uwui-desktop' \
-        --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}"
+        --workspace --exclude uwui-desktop --exclude uwui-windowing --exclude uwui-agent-bench "${whole[@]}"
     refuse "uwui-testing reaches the GPU by the crates above: its host gives it the pictures" \
         'uwui-render|naga|ash|objc2-metal' -p uwui-testing "${whole[@]}"
     # AccessKit is named in one crate, so that uwui's own bridges to screen readers take its place there
@@ -498,6 +500,9 @@ if runs headless; then
     # Each scenario that gives counters runs once: they must equal those that benches/counters.txt
     # records, and their ratios keep within their targets.
     cargo run --locked -p uwui-benches -- --counters
+
+    step "The bench of the agents: its hidden tests pass on its answers, and fail on wrong ones"
+    scripts/agent-bench.py check
 fi
 
 if runs windowed; then

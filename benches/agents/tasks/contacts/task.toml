@@ -1,0 +1,10 @@
+kind = "screen"
+
+[faults]
+"the name refused builds nothing again" = ["an_empty_name_is_refused"]
+"the choice is a place in the list" = ["a_contact_left_out_by_the_filter_stays_chosen"]
+"the list's builder waits for a change" = ["the_list_scrolls_to_its_end"]
+"the filter reads the capitals" = [
+    "a_contact_left_out_by_the_filter_stays_chosen",
+    "typing_filters_by_name_and_by_telephone",
+]

@@ -1,0 +1,12 @@
+kind = "screen"
+
+[faults]
+"the field keeps what was added" = [
+    "enter_adds_too_each_time",
+    "items_are_added_and_the_field_emptied",
+    "those_checked_go_together",
+]
+"the list grows past the window" = ["a_long_list_scrolls_below_its_field"]
+"a name's capitals tell it apart" = ["nothing_is_added_twice_nor_from_nothing"]
+"the list's builder waits for a change" = ["a_long_list_scrolls_below_its_field"]
+"a field left adds too" = ["a_field_left_adds_nothing"]

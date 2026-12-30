@@ -1,0 +1,17 @@
+kind = "screen"
+
+[faults]
+"the elements are lost where the builder does not run" = [
+    "a_card_goes_to_the_end_and_back",
+    "a_card_is_added_by_enter",
+    "a_card_moves_below_the_others",
+    "a_column_emptied_says_so",
+    "two_cards_of_one_title_are_two",
+]
+"a card goes above the others" = ["a_card_goes_to_the_end_and_back", "a_card_moves_below_the_others"]
+"the cards are known by their titles" = [
+    "a_card_goes_to_the_end_and_back",
+    "a_card_moves_below_the_others",
+    "two_cards_of_one_title_are_two",
+]
+"the field keeps what was added" = ["a_card_is_added_by_enter"]
