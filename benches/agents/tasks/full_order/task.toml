@@ -1,0 +1,15 @@
+kind = "bug"
+holds_at_start = ["three_are_taken_as_before"]
+
+[faults]
+"the refused box is given unchecked again, as it was" = [
+    "a_fourth_stays_unchecked",
+    "it_is_refused_each_time",
+    "the_refused_box_can_be_pressed_still",
+]
+"the other boxes are disabled at three" = [
+    "a_fourth_stays_unchecked",
+    "it_is_refused_each_time",
+    "the_refused_box_can_be_pressed_still",
+]
+"the first refusal alone is mended" = ["it_is_refused_each_time"]

@@ -64,6 +64,8 @@
             pkgs.mold
             # Times a program's start, for scripts/uwui-program.sh.
             pkgs.hyperfine
+            # The sandbox that scripts/agent-bench.py runs an agent in.
+            pkgs.bubblewrap
             # Compresses a build for the web as servers send it, to weigh it against the budget.
             pkgs.brotli
             # A compositor without a screen that takes virtual input, in which scripts/host-cost.py

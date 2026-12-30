@@ -70,7 +70,7 @@ fn line(meaning: &Meaning, focused: bool) -> String {
         (opens && state.expanded, "open"),
         (opens && !state.expanded, "closed"),
         (state.selected, "selected"),
-        (state.disabled, "disabled"),
+        (state.shows_disabled(), "disabled"),
         (focused, "focused"),
         (meaning.bounds.is_none(), "out of sight"),
     ];

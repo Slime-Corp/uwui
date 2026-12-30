@@ -167,7 +167,7 @@ impl<'a, P: Program> Found<'a, P> {
         if let Some(meaning) = self.tested.ui().meaning_of(self.meaning.id) {
             self.meaning = meaning;
         }
-        if self.meaning.state.disabled {
+        if self.meaning.state.shows_disabled() {
             fail(
                 format!("{} is disabled", named(&self.meaning)),
                 "do first what enables it, as a person would",

@@ -73,6 +73,7 @@ scripts/subset-fonts.sh <noto> <noto-cjk> <noto-emoji>    # make the fonts of th
 
 cargo run --release -p uwui-benches -- [<name>...]        # the benchmarks (benches/README.md)
 cargo run -p uwui-benches -- --counters                   # their counters, as CI checks them
+scripts/agent-bench.py check [<task>...]                  # the hidden tests of the bench of agents (benches/agents/README.md); after a change of the API
 scripts/uwui-program.sh [--features agents]               # what a program on uwui compiles: crates, build times, binary
 scripts/host-cost.py [--gpu] [--starts <count>] [--keep <directory>]   # what the example costs above a blank window
 scripts/measure.py --help                                 # measure any application from outside
@@ -139,6 +140,7 @@ What no test keeps is checked by hand on GitHub's `windows-2025`, by the milesto
 A change that claims a gain shows the figures before and after, from the same machine, driver and build, at rest. Figures to keep go to [`docs/measurements.md`](docs/measurements.md), with their date and machine.
 
 - **[The benchmarks](benches/README.md),** `uwui-benches`: times, read by a person, and counters, which CI compares with [`benches/counters.txt`](benches/counters.txt).
+- **[The bench of agents](benches/agents/README.md):** how well agents write programs with uwui. It spends its starter's subscriptions.
 - **[`scripts/host-cost.py`](scripts/host-cost.py)** runs a blank window, then the example `application`, in one headless sway at 240 Hz: start, memory, binary, rest, input to present and to shown. The last column is
   what the example adds; a program that other work disturbed is marked so.
 - **[`scripts/windows-host-times.ps1`](scripts/windows-host-times.ps1)** compares, on Windows with a graphics card, the frames drawn on the display's signal and just in time: two minutes, the pointer left alone. The artifact

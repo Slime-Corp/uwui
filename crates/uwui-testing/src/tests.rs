@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue};
+use uwui::declaration::{Actions, Declaration};
 use uwui::host::{TargetId, TargetSize};
 use uwui::style::{Dimension, FlexDirection};
 use uwui::text::Fonts;
@@ -27,6 +28,8 @@ struct Small {
     /// When the button "Never" changes next, and whether it is disabled then.
     turns_at: Option<(Instant, bool)>,
     turns: u32,
+    /// The declared actions, for a button "Later" that runs one of them.
+    actions: Option<Actions>,
 }
 
 impl Small {
@@ -60,6 +63,7 @@ impl Small {
             open: true,
             turns_at: None,
             turns: 0,
+            actions: None,
         };
         small.build();
         small
@@ -69,10 +73,15 @@ impl Small {
         let (given, checked, add) = (self.given.as_str(), self.checked, &mut self.add);
         let mut added = None;
         let never = &mut added;
+        let later = self.actions.as_ref();
+        let later = later.map(|actions| actions.bare_call("later").expect("a declared action"));
         self.ui.build(self.root, self.revision, |children| {
             children.add("name", Element::text_field("").named("name"), |_| {});
             *add = Some(children.add("add", Element::button("Add"), |_| {}));
             *never = Some(children.add("never", Element::button("Never"), |_| {}));
+            if let Some(later) = later {
+                children.add("later", Element::button("Later").runs(later), |_| {});
+            }
             children.add("done", Element::check_box("Done", checked), |_| {});
             children.add("given", Element::label(given), |_| {});
             let below = Element::scroll().style(|s| {
@@ -214,6 +223,34 @@ fn a_button_that_changes_before_the_press_is_pressed_as_it_is_then() {
         app.find(Role::Button, "Never").press();
     });
     assert!(told.starts_with("Button \"Never\" is disabled"), "{told}");
+}
+
+#[test]
+fn a_button_whose_action_cannot_run_is_disabled_too() {
+    let actions = Actions::new([Declaration::new("later", "Later", "tests")]);
+    let actions = actions.expect("one action");
+    let mut app = small();
+    let program = &mut app.program;
+    program.ui.set_actions(actions.clone());
+    program.actions = Some(actions);
+    program.revision += 1;
+    program.build();
+    app.find(Role::Button, "Later").press();
+
+    app.program
+        .ui
+        .set_unavailable("later", Some("not before noon"));
+    app.settle();
+    assert!(
+        app.tree().contains("Button \"Later\", disabled"),
+        "{}",
+        app.tree()
+    );
+    let press = || app.find(Role::Button, "Later").press();
+    let told = std::panic::catch_unwind(std::panic::AssertUnwindSafe(press));
+    let told = told.expect_err("a press on it fails");
+    let told = told.downcast_ref::<String>().expect("a text");
+    assert!(told.starts_with("Button \"Later\" is disabled"), "{told}");
 }
 
 #[test]

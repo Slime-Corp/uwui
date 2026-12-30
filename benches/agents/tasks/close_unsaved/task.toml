@@ -1,0 +1,25 @@
+kind = "feature"
+holds_at_start = ["it_edits_and_saves_as_before", "all_saved_it_closes_at_once"]
+
+[faults]
+"it asks though all is saved" = [
+    "all_saved_it_closes_at_once",
+    "it_edits_and_saves_as_before",
+    "once_saved_it_closes_at_once",
+]
+"what the field holds uncommitted is not seen" = [
+    "a_second_close_changes_nothing",
+    "cancel_goes_back_to_the_text",
+    "escape_does_as_cancel",
+    "once_saved_it_closes_at_once",
+    "save_and_discard_close",
+    "what_was_just_typed_is_asked_about",
+]
+"each close opens a dialog" = ["a_second_close_changes_nothing"]
+"Escape does nothing" = ["escape_does_as_cancel"]
+"the window never closes once asked" = ["save_and_discard_close"]
+"a text left alone is taken for saved" = [
+    "a_second_close_changes_nothing",
+    "a_text_left_and_not_saved_is_asked_about",
+    "cancel_goes_back_to_the_text",
+]
