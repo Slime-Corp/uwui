@@ -1,6 +1,9 @@
+use super::frame_length;
 use crate::message::{FRAME_PREFIX, MAX_HEADER};
 use crate::wire::{self, Field};
-use crate::{BUS_INTERFACE, BUS_NAME, BUS_PATH, Body, Kind, Message, MessageError, ObjectPath};
+use crate::{
+    BUS_INTERFACE, BUS_NAME, BUS_PATH, Body, Kind, MAX_MESSAGE, Message, MessageError, ObjectPath,
+};
 
 pub(super) fn call_with_children() -> Message {
     let child = |path| (":1.4", ObjectPath::new(path).unwrap());
@@ -22,7 +25,7 @@ pub(super) fn call_with_children() -> Message {
 #[test]
 fn a_message_comes_back_whole_from_its_bytes() {
     let bytes = call_with_children().encode(7).expect("written");
-    assert_eq!(Message::frame_length(&bytes), Ok(Some(bytes.len())));
+    assert_eq!(frame_length(&bytes), Ok(Some(bytes.len())));
     let call = Message::decode(&bytes).expect("read");
     assert_eq!(
         (call.kind, call.serial, call.expects_reply()),
@@ -98,7 +101,7 @@ fn a_message_that_breaks_its_frame_or_its_fixed_part_is_refused() {
         bytes[at..at + by.len()].copy_from_slice(by);
         bytes
     };
-    assert_eq!(Message::frame_length(&bytes[..FRAME_PREFIX - 1]), Ok(None));
+    assert_eq!(frame_length(&bytes[..FRAME_PREFIX - 1]), Ok(None));
     assert!(malformed(&bytes[..FRAME_PREFIX - 1]));
     assert!(malformed(&bytes[..bytes.len() - 1]));
     assert!(malformed(&[&bytes[..], &[0]].concat()));
@@ -112,7 +115,7 @@ fn a_message_that_breaks_its_frame_or_its_fixed_part_is_refused() {
     for at in [4, 12] {
         let huge = changed(at, &u32::MAX.to_le_bytes());
         assert!(
-            matches!(Message::frame_length(&huge), Err(MessageError::TooLong(_))),
+            matches!(frame_length(&huge), Err(MessageError::TooLong(_))),
             "{at}"
         );
         assert!(Message::decode(&huge).is_err());
@@ -163,7 +166,11 @@ fn a_header_s_fields_are_checked() {
         "a member's name"
     );
     let reply = |serial| (wire::REPLY_SERIAL, Field::Number(serial));
-    assert!(read(&[path, member, reply(1)]).is_ok());
+    // What is no reply answers nothing, whatever it says.
+    assert_eq!(read(&[path, member, reply(1)]).unwrap().reply_serial, None);
+    let mut signal = Message::signal("/a", "a.b", "c", Body::empty());
+    signal.reply_serial = Some(1);
+    assert!(signal.encode(1).is_err());
     assert!(read(&[path, member, reply(0)]).is_err());
     // A body without its signature, and a signature without its body.
     assert!(read(&[path, member, (wire::SIGNATURE, Field::Signature("u"))]).is_err());
@@ -187,7 +194,7 @@ fn a_string_without_its_end_is_refused() {
     let mut bytes = vec![b'l', 4, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 16, 0, 0, 0];
     bytes.extend([wire::MEMBER, 1, b's', 0, 8, 0, 0, 0]);
     bytes.extend(b"abcdefgh");
-    assert_eq!(Message::frame_length(&bytes), Ok(Some(bytes.len())));
+    assert_eq!(frame_length(&bytes), Ok(Some(bytes.len())));
     assert!(Message::decode(&bytes).is_err());
 }
 
@@ -216,4 +223,26 @@ fn a_header_longer_than_its_bound_is_refused() {
     bytes.resize(bytes.len().next_multiple_of(8), 0);
     let refused = Message::decode(&bytes).unwrap_err().to_string();
     assert!(refused.contains("64 KiB"), "{refused}");
+}
+
+/// One longer than what is held is no message to decode: a connection alone gives its header.
+#[test]
+fn a_message_longer_than_the_bound_is_refused() {
+    let mut bytes = Message::signal("/a", "a.b", "c", Body::raw("ay", vec![0; 4]))
+        .encode(1)
+        .unwrap();
+    let whole = bytes.len() + MAX_MESSAGE;
+    let (body, list) = (
+        u32::try_from(MAX_MESSAGE + 4).unwrap(),
+        u32::try_from(MAX_MESSAGE).unwrap(),
+    );
+    let list_at = bytes.len() - 4;
+    bytes[4..8].copy_from_slice(&body.to_le_bytes());
+    bytes[list_at..].copy_from_slice(&list.to_le_bytes());
+    assert_eq!(
+        Message::decode(&bytes[..list_at]).unwrap_err(),
+        MessageError::TooLong(whole)
+    );
+    bytes.resize(whole, 0);
+    assert!(Message::decode(&bytes).is_err());
 }

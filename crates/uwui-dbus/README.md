@@ -17,7 +17,7 @@ It began as Yuna's client, written by the same author, who gives it here under u
   `Message::body` write and read its arguments as types of Rust, whose signature follows from them; `Variant` holds
   a value that says its own type.
 - `Descriptors::Accepted` takes the file descriptors that a message brings, as logind's do, each with its own
-  message. It sends none.
+  message; `Descriptors::Refused` has the system close them. It sends none.
 
 The crate's rustdoc holds each item's contract, with an example, and the bounds: what comes from a bus is not
 trusted. The rules that a change must respect are on [their page](../../docs/rules/dbus.md).
@@ -32,7 +32,7 @@ trusted. The rules that a change must respect are on [their page](../../docs/rul
 
 - Depend on another crate of uwui's, or show a type of `zbus` or `serde`.
 - Wait, start a thread, or wake a program for nothing.
-- Know what a service of the desktop means, or find or start a bus: its users do.
+- Know what a service of the desktop means, or start a bus: its users do. It only reads the address where one listens.
 
 ## Tests
 

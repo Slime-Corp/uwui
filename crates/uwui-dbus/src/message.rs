@@ -16,9 +16,13 @@ use crate::names::{self, LOCAL_INTERFACE, LOCAL_PATH, MAX_NAME};
 use crate::value::{Arguments, FromBus, ToBus, Value, signature_of_arguments};
 use crate::wire::{self, Field, Fixed, Order};
 
-/// The longest message sent or received, its header and its body: 4 MiB, far under the 128 MiB of the specification,
-/// so that one message never holds a program's memory nor its loop.
+/// The longest message sent, or held as it comes, its header and its body: 4 MiB, far under the 128 MiB of the
+/// specification, so that one message never holds a program's memory nor its loop. The arguments of a longer one are let
+/// go as they come.
 pub const MAX_MESSAGE: usize = 4 << 20;
+
+/// The longest message of the specification: past it, a length is no length, and the stream cannot be followed.
+const LONGEST: usize = 128 << 20;
 
 /// The longest header sent or received: 64 KiB. Its names take 255 bytes each and its path a few hundred, but a hostile
 /// one, read as soon as it comes, would take a program's loop for a tenth of a second at 4 MiB.
@@ -79,7 +83,7 @@ impl Kind {
 #[non_exhaustive]
 pub enum MessageError {
     /// Longer than [`MAX_MESSAGE`]: how many bytes.
-    #[error("a message of {0} bytes, over the {MAX_MESSAGE} of the longest")]
+    #[error("a message of {0} bytes, over the {MAX_MESSAGE} that are held")]
     TooLong(usize),
     /// What breaks the specification, or a bound of this client.
     #[error("a malformed message: {0}")]
@@ -117,16 +121,16 @@ impl MessageError {
 const LONG_HEADER: &str = "a header longer than 64 KiB";
 
 /// What a message's first [`FRAME_PREFIX`] bytes say of the others.
-struct Frame {
+pub(crate) struct Frame {
     order: Order,
     /// Where the body starts, after the header and its padding.
     body_start: usize,
-    length: usize,
+    pub(crate) length: usize,
 }
 
 impl Frame {
-    /// None while `prefix` is shorter than [`FRAME_PREFIX`].
-    fn read(prefix: &[u8]) -> Result<Option<Frame>, MessageError> {
+    /// None while `prefix` is shorter than [`FRAME_PREFIX`]. What is refused here leaves the stream impossible to follow.
+    pub(crate) fn read(prefix: &[u8]) -> Result<Option<Frame>, MessageError> {
         let Some(fixed) = prefix.get(..FRAME_PREFIX) else {
             return Ok(None);
         };
@@ -144,7 +148,7 @@ impl Frame {
         let body_start = (FRAME_PREFIX as u64 + fields).next_multiple_of(8);
         let whole = |length| usize::try_from(length).unwrap_or(usize::MAX);
         let (body_start, length) = (whole(body_start), whole(body_start + body));
-        if length > MAX_MESSAGE {
+        if length > LONGEST {
             return Err(MessageError::TooLong(length));
         }
         Ok(Some(Frame {
@@ -152,6 +156,18 @@ impl Frame {
             body_start,
             length,
         }))
+    }
+
+    /// How many of the message's first bytes are held to read it: all, or its header alone when it is too long, or less
+    /// when its header is.
+    pub(crate) fn held(&self) -> usize {
+        if self.length <= MAX_MESSAGE {
+            self.length
+        } else if self.body_start <= MAX_HEADER {
+            self.body_start
+        } else {
+            FRAME_PREFIX
+        }
     }
 }
 
@@ -233,8 +249,9 @@ pub struct Message {
     pub member: Option<String>,
     /// The error's name.
     pub error_name: Option<String>,
-    /// The serial of the call that it answers. Any program of the bus may name any number, so that a reply is one only
-    /// if its [`sender`](Message::sender) is who was called.
+    /// The serial of the call that it answers, in a [`Kind::MethodReturn`] or a [`Kind::Error`] alone: one that comes in
+    /// another kind is left out, since any program may write it there. A bus lets a reply through only from the program
+    /// that was called, so that this serial tells to which call it answers.
     pub reply_serial: Option<u32>,
     /// Whom it is for: a bus name.
     pub destination: Option<String>,
@@ -242,6 +259,8 @@ pub struct Message {
     /// included, over whatever its sender wrote.
     pub sender: Option<String>,
     body: Body,
+    /// The length of the message, when its body was let go because it was too long.
+    too_long: Option<usize>,
     descriptors: Vec<OwnedFd>,
 }
 
@@ -259,6 +278,7 @@ impl Message {
             destination: None,
             sender: None,
             body,
+            too_long: None,
             descriptors: Vec::new(),
         }
     }
@@ -320,14 +340,21 @@ impl Message {
         self.kind == Kind::MethodCall && self.flags & NO_REPLY_EXPECTED == 0
     }
 
+    fn is_reply(&self) -> bool {
+        matches!(self.kind, Kind::MethodReturn | Kind::Error)
+    }
+
     /// Its arguments, a tuple: `message.body::<(String, u32)>()`.
     ///
     /// # Errors
     ///
-    /// When its signature is not that of `T`, or when its bytes are not what its signature says: only the header was
+    /// When the message was longer than [`MAX_MESSAGE`], when its signature is not that of `T`, or when its bytes are not what its signature says: only the header was
     /// read when the message came. More than 262,144 values are refused: containers count, and each letter of a variant's
     /// signature; bytes (`Vec<u8>`) count for one.
     pub fn body<T: Arguments + FromBus>(&self) -> Result<T, MessageError> {
+        if let Some(length) = self.too_long {
+            return Err(MessageError::TooLong(length));
+        }
         let asked = signature_of_arguments::<T>();
         if self.body.signature != asked {
             return Err(MessageError::OtherSignature {
@@ -349,11 +376,6 @@ impl Message {
     /// names them. Those of a message that is dropped are closed.
     pub fn into_descriptors(self) -> Vec<OwnedFd> {
         self.descriptors
-    }
-
-    /// How many file descriptors came with it.
-    pub(crate) fn descriptor_count(&self) -> usize {
-        self.descriptors.len()
     }
 
     pub(crate) fn give_descriptors(&mut self, descriptors: Vec<OwnedFd>) {
@@ -385,6 +407,14 @@ impl Message {
         }
         if !self.descriptors.is_empty() {
             return Err(MessageError::malformed("file descriptors are never sent"));
+        }
+        if let Some(length) = self.too_long {
+            return Err(MessageError::TooLong(length));
+        }
+        if self.reply_serial.is_some() && !self.is_reply() {
+            return Err(MessageError::malformed(
+                "a reply serial in a message that is no reply",
+            ));
         }
         self.check_header()?;
         let mut fields = Vec::new();
@@ -436,12 +466,6 @@ impl Message {
         Ok(bytes)
     }
 
-    /// The length of the whole message that `prefix`, its first [`FRAME_PREFIX`] bytes or more, begins: none while fewer
-    /// have come. What is refused here leaves the stream impossible to follow.
-    pub(crate) fn frame_length(prefix: &[u8]) -> Result<Option<usize>, MessageError> {
-        Ok(Frame::read(prefix)?.map(|frame| frame.length))
-    }
-
     /// Reads `bytes`, one whole message as a connection sends it, without the file descriptors that it may name. For the
     /// tests of a program that answers messages without a bus, with [`Message::encode`].
     ///
@@ -449,12 +473,15 @@ impl Message {
     ///
     /// When the bytes are not one message, or when its header breaks the specification.
     pub fn decode(bytes: &[u8]) -> Result<Message, MessageError> {
-        Message::decode_announced(bytes).map(|(message, _)| message)
+        let (message, _) = Message::decode_held(bytes)?;
+        message
+            .too_long
+            .map_or(Ok(message), |length| Err(MessageError::TooLong(length)))
     }
 
-    /// Reads one whole message, and says how many file descriptors it announces.
-    pub(crate) fn decode_announced(bytes: &[u8]) -> Result<(Message, u32), MessageError> {
-        let Some(frame) = Frame::read(bytes)?.filter(|frame| frame.length == bytes.len()) else {
+    /// Reads what [`Frame::held`] says to hold of a message, and says how many file descriptors it announces.
+    pub(crate) fn decode_held(bytes: &[u8]) -> Result<(Message, u32), MessageError> {
+        let Some(frame) = Frame::read(bytes)?.filter(|frame| frame.held() == bytes.len()) else {
             return Err(MessageError::malformed(format_args!(
                 "{} bytes that are not one whole message",
                 bytes.len()
@@ -487,7 +514,7 @@ impl Message {
         let signature = fields.signature.unwrap_or_default();
         wire::check_signature(&signature)?;
         // Every type takes a byte at least: a body and a signature come together or not at all.
-        if signature.is_empty() != body.is_empty() {
+        if signature.is_empty() != (frame.length == frame.body_start) {
             return Err(MessageError::malformed(
                 "a body and a signature that do not match",
             ));
@@ -497,7 +524,7 @@ impl Message {
             bytes: body.to_vec(),
             order,
         };
-        let message = Message {
+        let mut message = Message {
             flags: fixed.flags,
             serial: fixed.serial,
             path: fields.path,
@@ -507,9 +534,13 @@ impl Message {
             reply_serial: fields.reply_serial,
             destination: fields.destination,
             sender: fields.sender,
+            too_long: (frame.length > MAX_MESSAGE).then_some(frame.length),
             ..Message::new(kind, body)
         };
         message.check_header()?;
+        if !message.is_reply() {
+            message.reply_serial = None;
+        }
         Ok((message, fields.descriptors.unwrap_or(0)))
     }
 

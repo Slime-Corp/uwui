@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
-use crate::message::FRAME_PREFIX;
+use crate::message::{FRAME_PREFIX, Frame};
 use crate::{Body, Connection, ConnectionError, Descriptors, Message};
 
 mod addresses;
@@ -66,12 +66,9 @@ impl FakeBus {
         let line = self.read_line(connection);
         assert!(line.starts_with("\0AUTH EXTERNAL "), "{line:?}");
         self.write(b"OK 0123456789abcdef0123456789abcdef\r\n");
-        let mut line = self.read_line(connection);
-        if line == "NEGOTIATE_UNIX_FD\r\n" {
-            self.write(b"AGREE_UNIX_FD\r\n");
-            line = self.read_line(connection);
-        }
-        assert_eq!(line, "BEGIN\r\n");
+        assert_eq!(self.read_line(connection), "NEGOTIATE_UNIX_FD\r\n");
+        self.write(b"AGREE_UNIX_FD\r\n");
+        assert_eq!(self.read_line(connection), "BEGIN\r\n");
         let hello = self.take_message(connection);
         assert_eq!(hello.member.as_deref(), Some("Hello"));
         let reply = Message::method_return(&hello, Body::new((":1.7",)).unwrap());
@@ -83,10 +80,15 @@ impl FakeBus {
     /// The next whole message that the connection sends.
     fn take_message(&mut self, connection: &mut Connection) -> Message {
         let mut bytes = self.read_bytes(connection, FRAME_PREFIX);
-        let length = Message::frame_length(&bytes).unwrap().unwrap();
+        let length = frame_length(&bytes).unwrap().unwrap();
         bytes.extend(self.read_bytes(connection, length - FRAME_PREFIX));
         Message::decode(&bytes).expect("a message of the connection's")
     }
+}
+
+/// The length of the whole message that `prefix` begins, once enough of it came.
+fn frame_length(prefix: &[u8]) -> Result<Option<usize>, crate::MessageError> {
+    Ok(Frame::read(prefix)?.map(|frame| frame.length))
 }
 
 /// A signal numbered `serial`, whose body is a text of `size` bytes.

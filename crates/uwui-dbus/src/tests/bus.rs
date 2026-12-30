@@ -12,6 +12,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use super::descriptors::{naming, send_with};
 use super::names::{valid_bus_names, valid_interfaces, valid_members};
 use super::*;
+use crate::wire::{self, Field};
 use crate::{
     Address, BUS_INTERFACE, BUS_NAME, BUS_PATH, ConnectionError, Descriptor, Kind,
     NO_REPLY_EXPECTED,
@@ -226,8 +227,8 @@ fn two_programs_call_answer_and_signal_through_a_real_bus() {
     assert_eq!(pid.body::<(u32,)>(), Ok((std::process::id(),)));
 }
 
-/// A descriptor goes through a real bus to whoever accepts them, as logind's would; whoever refuses them never sees the
-/// message.
+/// A descriptor goes through a real bus to whoever accepts them, as logind's would; whoever refuses them gets the message
+/// without it.
 #[test]
 fn a_descriptor_comes_through_a_real_bus() {
     let daemon = Daemon::start("descriptor");
@@ -253,10 +254,8 @@ fn a_descriptor_comes_through_a_real_bus() {
         let last = |index| came.contains_key(&(index, "Changed".to_owned()));
         (last(0) && last(1)).then_some(())
     });
-    assert!(
-        !came.contains_key(&(1, "Given".to_owned())),
-        "the bus kept it"
-    );
+    let without = &came[&(1, "Given".to_owned())];
+    assert!(without.body::<(Descriptor,)>().is_err());
     let given = came
         .remove(&(0, "Given".to_owned()))
         .expect("the descriptor's message");
@@ -269,6 +268,66 @@ fn a_descriptor_comes_through_a_real_bus() {
     let mut text = String::new();
     read.read_to_string(&mut text).expect("read to its end");
     assert_eq!(text, "through");
+}
+
+/// A program that was not called cannot answer in the place of the one that was: a real bus drops its reply, and what is
+/// no reply loses the serial that it names. So the serial alone tells a reply.
+#[test]
+fn a_reply_comes_only_from_who_was_called() {
+    let daemon = Daemon::start("forged");
+    let mut server = daemon.connect(Descriptors::Refused);
+    let mut client = daemon.connect(Descriptors::Refused);
+    let mut hostile = daemon.connect(Descriptors::Refused);
+    for one in [&mut server, &mut client, &mut hostile] {
+        call_bus(one, "GetId", Body::empty());
+    }
+    let to = name_of(&client);
+    let call = Message::method_call(&name_of(&server), "/a", "a.b", "Ask", Body::empty());
+    let serial = client.send(&call).unwrap();
+    client.flush().unwrap();
+    // The call is there before the reply that nobody asked for.
+    let asked = exchange(&mut [&mut server], |_, message, _| Some(message));
+    let mut forged = Message::method_return(&asked, Body::new(("forged",)).unwrap());
+    forged.destination = Some(to.clone());
+    hostile.send(&forged).unwrap();
+    let signal = Message::signal("/a", "a.b", "c", Body::new(("forged",)).unwrap());
+    let fields = [
+        (wire::PATH, Field::Path("/a")),
+        (wire::INTERFACE, Field::Text("a.b")),
+        (wire::MEMBER, Field::Text("c")),
+        (wire::DESTINATION, Field::Text(&to)),
+        (wire::REPLY_SERIAL, Field::Number(serial)),
+        (wire::SIGNATURE, Field::Signature("s")),
+    ];
+    hostile.flush().unwrap();
+    assert!(!hostile.wants_write());
+    send_with(&hostile, &signal.encode_with(100, &fields).unwrap(), &[]);
+    // The bus read both once it answered what came after them on the same connection, which it may have closed.
+    let mut last = to_bus("GetId", Body::empty());
+    last.serial = 101;
+    send_with(&hostile, &last.encode(101).unwrap(), &[]);
+    let until = Instant::now() + PATIENCE;
+    while let Ok(messages) = hostile.read() {
+        if messages
+            .iter()
+            .any(|message| message.reply_serial == Some(101))
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "the bus did not answer");
+        std::thread::yield_now();
+    }
+    server
+        .send(&Message::method_return(
+            &asked,
+            Body::new(("true",)).unwrap(),
+        ))
+        .unwrap();
+    let reply = exchange(&mut [&mut server, &mut client], |index, message, _| {
+        (index == 1 && message.reply_serial == Some(serial)).then_some(message)
+    });
+    assert_eq!(reply.body::<(String,)>().unwrap().0, "true");
+    assert_eq!(reply.sender, Some(name_of(&server)));
 }
 
 /// A bus that goes away fails the connection, and every later call says so.

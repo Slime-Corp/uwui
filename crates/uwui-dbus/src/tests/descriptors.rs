@@ -196,9 +196,50 @@ fn a_message_takes_no_descriptor_that_came_after_it() {
     let own = Pipe::new().send(&bus, &naming(4, 1), 1);
     assert_eq!(given(&mut connection, 2), [(3, 0), (4, 1)]);
     assert!(becomes_closed(&few) && becomes_closed(&own));
+    // Its end and the next message come in the same read.
+    bus.write(&naming(5, 1));
+    let own = Pipe::new().send(&bus, &naming(6, 1), 1);
+    assert_eq!(given(&mut connection, 2), [(5, 0), (6, 1)]);
+    assert!(becomes_closed(&own));
 }
 
-/// A connection that wants none lets the system close them.
+/// What the system could not open for this process is not replaced by the next message's. Run again as a process of its
+/// own, since it lowers how many files the whole process may open.
+#[test]
+fn a_descriptor_that_could_not_be_opened_is_not_replaced() {
+    use rustix::process::{Resource, getrlimit, setrlimit};
+    const ASKED: &str = "UWUI_DBUS_TEST_LIMIT";
+    if std::env::var_os(ASKED).is_none() {
+        let name = "tests::descriptors::a_descriptor_that_could_not_be_opened_is_not_replaced";
+        let output = std::process::Command::new(std::env::current_exe().expect("this program"))
+            .args(["--exact", name])
+            .env(ASKED, "1")
+            .output()
+            .expect("it runs");
+        let told = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && told.contains("1 passed"),
+            "{told}"
+        );
+        return;
+    }
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Accepted);
+    let first = naming(2, 1);
+    Pipe::new().send(&bus, &first[..20], 1);
+    let limit = getrlimit(Resource::Nofile);
+    let mut none = limit;
+    none.current = Some(0);
+    setrlimit(Resource::Nofile, none).expect("no file more");
+    let read = connection.read();
+    setrlimit(Resource::Nofile, limit).expect("files again");
+    assert!(read.expect("a read").is_empty());
+    bus.write(&first[20..]);
+    let own = Pipe::new().send(&bus, &naming(3, 1), 1);
+    assert_eq!(given(&mut connection, 2), [(2, 0), (3, 1)]);
+    assert!(becomes_closed(&own));
+}
+
+/// A connection that wants none lets the system close them, and gives their message.
 #[test]
 fn a_connection_that_refuses_descriptors_holds_none() {
     let (mut connection, bus) = FakeBus::running(Descriptors::Refused);
@@ -236,15 +277,22 @@ fn a_flood_of_descriptors_is_bounded() {
         [(4, 40), (5, 40), (6, 40), (7, 40)]
     );
 
-    let bytes = signal_bytes(8, 100);
+    // Those that are closed count as those that are given.
+    for serial in 8..11 {
+        Pipe::new().send(&bus, &naming(serial, 65), 65);
+    }
+    assert_eq!(connection.read().expect("a read").len(), 1);
+    assert_eq!(given(&mut connection, 2), [(9, 0), (10, 0)]);
+
+    let bytes = signal_bytes(11, 100);
     bus.write(&bytes[..20]);
     let floods: Vec<_> = bytes[20..22]
         .iter()
         .map(|&byte| Pipe::new().send(&bus, &[byte], 200))
         .collect();
     assert!(matches!(
-        connection.read(),
-        Err(ConnectionError::Message(_))
+        failure(&mut connection),
+        ConnectionError::Message(_)
     ));
     assert!(floods.iter().all(becomes_closed));
 }

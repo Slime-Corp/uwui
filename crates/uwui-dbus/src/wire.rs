@@ -291,6 +291,8 @@ impl<'de> Visitor<'de> for Reading<'_> {
                 while let Some(value) = from.next_element_seed(self.of(item.signature()))? {
                     items.push(value);
                 }
+                // A list grows by doubling, and has room for four at least: a hostile message holds many of one.
+                items.shrink_to_fit();
                 Ok(Value::Array(items))
             }
             Signature::Structure(fields) => {
@@ -331,6 +333,7 @@ impl<'de> Visitor<'de> for Reading<'_> {
         {
             entries.push(entry);
         }
+        entries.shrink_to_fit();
         Ok(Value::Dict(entries))
     }
 }

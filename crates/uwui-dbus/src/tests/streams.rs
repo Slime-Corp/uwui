@@ -114,7 +114,7 @@ fn a_refused_authentication_fails_the_connection() {
 #[test]
 fn a_refused_hello_fails_the_connection() {
     let (mut connection, mut bus) = FakeBus::pair(Descriptors::Refused);
-    bus.write(b"OK 0a\r\n");
+    bus.write(b"OK 0a\r\nAGREE_UNIX_FD\r\n");
     let mut hello = Message::method_call(BUS_NAME, BUS_PATH, BUS_INTERFACE, "Hello", Body::empty());
     hello.serial = 1;
     let refusal = Message::error(
@@ -126,6 +126,121 @@ fn a_refused_hello_fails_the_connection() {
     bus.write(&refusal.encode(1).unwrap());
     let failure = failure(&mut connection).to_string();
     assert!(failure.contains("too many"), "{failure}");
+
+    // One that has no text is a refusal too.
+    let (mut connection, mut bus) = FakeBus::pair(Descriptors::Refused);
+    bus.write(b"OK 0a\r\nAGREE_UNIX_FD\r\n");
+    bus.write(&Message::error(&hello, "a.b.Full", "\0").encode(1).unwrap());
+    let failure = crate::tests::failure(&mut connection);
+    assert!(
+        matches!(&failure, ConnectionError::Refused(why) if why == "a.b.Full"),
+        "{failure}"
+    );
+}
+
+/// What the bus sent before it went is given, its reason among it, even to who writes first.
+#[test]
+fn what_came_before_the_end_is_given_after_a_failed_write() {
+    let (mut connection, mut bus) = FakeBus::pair(Descriptors::Refused);
+    bus.write(b"REJECTED EXTERNAL\r\n");
+    drop(bus);
+    while connection.wants_write() {
+        connection.flush().expect("the end is told by a read");
+        std::thread::yield_now();
+    }
+    let failure = failure(&mut connection);
+    assert!(matches!(failure, ConnectionError::Refused(_)), "{failure}");
+
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    bus.write(&signal_bytes(5, 10));
+    drop(bus);
+    let ping = Message::method_call(BUS_NAME, BUS_PATH, BUS_INTERFACE, "GetId", Body::empty());
+    // A program that another test starts holds the other end for a moment: the write fails once it does not.
+    let until = Instant::now() + PATIENCE;
+    while connection.send(&ping).is_ok() {
+        connection.flush().expect("the end is told by a read");
+        assert!(Instant::now() < until, "the end was not seen");
+    }
+    assert!(!connection.wants_write());
+    assert_eq!(read_messages(&mut connection, 1)[0].serial, 5);
+    assert!(matches!(
+        crate::tests::failure(&mut connection),
+        ConnectionError::Closed
+    ));
+}
+
+/// The first bytes of a signal whose body would be a list of `size` bytes.
+fn beginning_of_a_long_signal(serial: u32, size: usize) -> Vec<u8> {
+    let mut bytes = signal_bytes(serial, 0);
+    let list_at = bytes.len() - 4;
+    let size = u32::try_from(size).unwrap();
+    bytes[4..8].copy_from_slice(&(size + 4).to_le_bytes());
+    bytes[list_at..].copy_from_slice(&size.to_le_bytes());
+    bytes
+}
+
+/// A message longer than what is held is told by its header, its body let go as it comes, and the next one follows. Any
+/// program of the session may send one: it must not cut this one off.
+#[test]
+fn a_message_too_long_is_told_and_the_stream_followed() {
+    const SIZE: usize = 20 << 20;
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    let writer = std::thread::spawn(move || {
+        bus.write(&beginning_of_a_long_signal(5, SIZE));
+        for _ in 0..SIZE >> 20 {
+            bus.write(&vec![b'x'; 1 << 20]);
+        }
+        bus.write(&signal_bytes(6, 3));
+        bus
+    });
+    let long = read_messages(&mut connection, 1).remove(0);
+    assert_eq!((long.serial, long.member.as_deref()), (5, Some("Changed")));
+    assert!(matches!(
+        long.body::<(Vec<u8>,)>(),
+        Err(crate::MessageError::TooLong(length)) if length > SIZE
+    ));
+    assert!(long.encode(1).is_err());
+    assert_eq!(read_messages(&mut connection, 1)[0].serial, 6);
+    let (reads, _) = connection.kept();
+    assert!(reads <= CHUNK, "{reads}");
+    let mut bus = writer.join().expect("the writer");
+
+    // A header that is itself too long goes whole.
+    let mut long = beginning_of_a_long_signal(7, SIZE);
+    long[12..16].copy_from_slice(&u32::try_from(SIZE).unwrap().to_le_bytes());
+    long[4..8].copy_from_slice(&0_u32.to_le_bytes());
+    let length = frame_length(&long).unwrap().unwrap();
+    long.resize(length, 0);
+    let writer = std::thread::spawn(move || {
+        bus.write(&long);
+        bus.write(&signal_bytes(8, 3));
+        bus
+    });
+    assert_eq!(read_messages(&mut connection, 1)[0].serial, 8);
+    drop(writer.join().expect("the writer"));
+
+    // Past the specification's bound, there is no stream to follow.
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    bus.write(&beginning_of_a_long_signal(9, 128 << 20));
+    assert!(matches!(
+        failure(&mut connection),
+        ConnectionError::Message(_)
+    ));
+}
+
+/// Small messages cost more than their bytes: a read gives some 1,000 at most, and the next one the others.
+#[test]
+fn a_read_of_many_small_messages_is_bounded() {
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    bus.stream.set_nonblocking(true).expect("no wait");
+    let sent = std::iter::repeat_with(|| bus.stream.write(&signal_bytes(2, 0)))
+        .take_while(Result::is_ok)
+        .count();
+    let first = connection.read().expect("a read").len();
+    if sent > 2000 {
+        assert!((500..1200).contains(&first), "{first} of {sent}");
+    }
+    read_messages(&mut connection, sent - first);
 }
 
 /// The bound of a line holds alike however its bytes come.
@@ -148,6 +263,7 @@ fn an_answer_past_its_bound_is_refused_whole_or_in_pieces() {
 #[test]
 fn a_bus_whose_queue_is_full_is_reached_later() {
     let folder = std::env::temp_dir().join(format!("uwui-dbus-full-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir(&folder).expect("a folder");
     let path = folder.join("bus");
     let listener =

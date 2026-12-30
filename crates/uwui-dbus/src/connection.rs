@@ -8,22 +8,24 @@ use std::sync::Arc;
 
 use rustix::io::Errno;
 use rustix::net::{
-    AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendFlags, SocketAddrUnix,
-    SocketFlags, SocketType, recvmsg,
+    AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags, SendFlags,
+    SocketAddrUnix, SocketFlags, SocketType, recvmsg,
 };
 use thiserror::Error;
 
 use crate::address::{Address, Socket};
 use crate::descriptors::{Arrived, MAX_DESCRIPTORS, MAX_PASSED};
-use crate::message::{Body, Kind, Message, MessageError};
+use crate::message::{Body, Frame, Kind, Message, MessageError};
 use crate::{BUS_INTERFACE, BUS_NAME, BUS_PATH};
 
 /// The most bytes that wait to be written: 8 MiB, two of the longest messages.
 pub const MAX_UNSENT: usize = 8 << 20;
 
-/// The most bytes that [`Connection::read`] reads before it gives what came: 1 MiB, so that a bus never holds its
-/// owner's loop.
+/// What [`Connection::read`] reads before it gives what came, so that a bus never holds its owner's loop: 1 MiB, where
+/// each message and each file descriptor counts for more than its bytes, about what it costs beside them.
 pub(crate) const READ_BUDGET: usize = 1 << 20;
+const MESSAGE_COST: usize = 1 << 10;
+const DESCRIPTOR_COST: usize = READ_BUDGET / MAX_DESCRIPTORS;
 
 /// The longest line of the authentication.
 pub(crate) const MAX_AUTH_LINE: usize = 512;
@@ -36,7 +38,8 @@ pub(crate) const CHUNK: usize = 16 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(clippy::exhaustive_enums, reason = "a connection takes them or not")]
 pub enum Descriptors {
-    /// None: the bus keeps from this connection the messages that bring some.
+    /// None: the system closes them as they come, and their message is given without them. The bus is not told, since
+    /// one, dbus-broker, disconnects who cannot take those of a signal that it asked for.
     Refused,
     /// 64 at most with a message, each closed unless its message's owner takes it.
     Accepted,
@@ -100,10 +103,14 @@ pub struct Connection {
     stage: Stage,
     /// What came and is not yet a whole line or message.
     unread: Vec<u8>,
+    /// How many bytes of a message too long to be held are still to come: they are let go as they do.
+    passing: usize,
     /// How many bytes came before `unread`, since the connection's first.
     consumed: u64,
     arrived: Arrived,
     unsent: VecDeque<u8>,
+    /// Whether the bus takes nothing more, while what it sent before may still be read.
+    hung_up: bool,
     next_serial: u32,
     hello_serial: u32,
     unique_name: Option<String>,
@@ -146,23 +153,22 @@ impl Connection {
             descriptors,
             stage: Stage::Authenticating,
             unread: Vec::new(),
+            passing: 0,
             consumed: 0,
             arrived: Arrived::default(),
             unsent: VecDeque::new(),
+            hung_up: false,
             next_serial: 1,
             hello_serial: 0,
             unique_name: None,
         };
         // SASL's EXTERNAL: the bus reads the user from the socket itself, as the first byte, a zero, comes; the line
         // names the same user, its number in hexadecimal digits of its decimal ones. What follows does not wait for the
-        // bus's answers: it would only be written later, one wake of the loop for each.
+        // bus's answers, as systemd's client does not, and dbus-daemon and dbus-broker both take it: waiting would cost
+        // one wake of the loop for each.
         let user = rustix::process::geteuid().as_raw().to_string();
         let user: String = user.bytes().map(|byte| format!("{byte:02x}")).collect();
-        let negotiate = match descriptors {
-            Descriptors::Refused => "",
-            Descriptors::Accepted => "NEGOTIATE_UNIX_FD\r\n",
-        };
-        let lines = format!("\0AUTH EXTERNAL {user}\r\n{negotiate}BEGIN\r\n");
+        let lines = format!("\0AUTH EXTERNAL {user}\r\nNEGOTIATE_UNIX_FD\r\nBEGIN\r\n");
         connection.unsent.extend(lines.into_bytes());
         let hello = Message::method_call(BUS_NAME, BUS_PATH, BUS_INTERFACE, "Hello", Body::empty());
         connection.hello_serial = connection.send(&hello)?;
@@ -197,6 +203,9 @@ impl Connection {
     /// ([`ConnectionError::Full`]): the connection goes on. When the connection failed before.
     pub fn send(&mut self, message: &Message) -> Result<u32, ConnectionError> {
         self.check()?;
+        if self.hung_up {
+            return Err(ConnectionError::Closed);
+        }
         let serial = self.next_serial;
         let bytes = message.encode(serial)?;
         if self.unsent.len() + bytes.len() > MAX_UNSENT {
@@ -208,7 +217,8 @@ impl Connection {
         Ok(serial)
     }
 
-    /// Writes what waits, as much as the socket takes now.
+    /// Writes what waits, as much as the socket takes now. That the bus is gone is told by [`read`](Connection::read),
+    /// after what it sent before, its reasons among it.
     ///
     /// # Errors
     ///
@@ -224,7 +234,8 @@ impl Connection {
                 Err(Errno::AGAIN) => return Ok(()),
                 Err(Errno::INTR) => {}
                 Err(Errno::PIPE | Errno::CONNRESET) => {
-                    return Err(self.fail(ConnectionError::Closed));
+                    self.hung_up = true;
+                    self.unsent = VecDeque::new();
                 }
                 Err(error) => return Err(self.fail(error.into())),
             }
@@ -235,43 +246,41 @@ impl Connection {
         Ok(())
     }
 
-    /// Reads what came, and gives the messages that are whole, in order; the answer to `Hello` is kept. It reads 1 MiB at
-    /// most, and stops once the messages that it gives hold 64 file descriptors: the socket stays ready for reading when
+    /// Reads what came, and gives the messages that are whole, in order; the answer to `Hello` is kept. It reads some 1 MiB
+    /// at most, and less when it brings many messages or many file descriptors: the socket stays ready for reading when
     /// more waits.
     ///
-    /// A malformed message is left out, and logged. One whose file descriptors did not all come, because this process may
-    /// open no more for instance, or which brings more than 64, is given without any: its body then fails to read where
-    /// it names one, so that whoever waits for a reply hears of it.
+    /// A malformed message is left out, and logged. One that is given without what it should hold tells whoever waits
+    /// for a reply that it came: one longer than [`MAX_MESSAGE`](crate::MAX_MESSAGE), whose arguments are an error to
+    /// read, and one whose file descriptors did not all come, because this process may open no more for instance, or are
+    /// more than 64, which has none.
     ///
     /// # Errors
     ///
     /// When the connection failed, now or before. Messages that came before it failed are given first: the next call
-    /// says it.
+    /// says it, and [`failure`](Connection::failure) at once. Look there after each call, since the socket of a
+    /// connection that failed may stay silent.
     pub fn read(&mut self) -> Result<Vec<Message>, ConnectionError> {
         self.check()?;
         let mut messages = Vec::new();
         let mut budget = READ_BUDGET;
-        let mut held = 0;
-        while budget > 0 && held < MAX_DESCRIPTORS {
-            let known = messages.len();
-            let result = match self.receive() {
-                Ok(0) => Err(ConnectionError::Closed),
-                Ok(length) => {
-                    budget = budget.saturating_sub(length);
-                    self.take_all(&mut messages)
-                }
+        while budget > 0 {
+            let cost = match self.receive() {
+                Ok((0, _)) => Err(ConnectionError::Closed),
+                Ok((length, descriptors)) => self
+                    .take_all(&mut messages)
+                    .map(|taken| length + taken * MESSAGE_COST + descriptors * DESCRIPTOR_COST),
                 Err(Errno::AGAIN) => break,
-                Err(Errno::INTR) => Ok(()),
+                Err(Errno::INTR) => Ok(0),
                 Err(Errno::CONNRESET) => Err(ConnectionError::Closed),
                 Err(error) => Err(error.into()),
             };
-            held += messages[known..]
-                .iter()
-                .map(Message::descriptor_count)
-                .sum::<usize>();
-            if let Err(error) = result {
-                self.fail(error);
-                break;
+            match cost {
+                Ok(cost) => budget = budget.saturating_sub(cost),
+                Err(error) => {
+                    self.fail(error);
+                    break;
+                }
             }
         }
         if self.unread.is_empty() && self.unread.capacity() > CHUNK {
@@ -284,8 +293,8 @@ impl Connection {
     }
 
     /// Adds to `unread` what one read of the socket gives, and to `arrived` the descriptors that came beside: how many
-    /// bytes, none at the stream's end.
-    fn receive(&mut self) -> Result<usize, Errno> {
+    /// bytes, none at the stream's end, and how many descriptors.
+    fn receive(&mut self) -> Result<(usize, usize), Errno> {
         let length = self.unread.len();
         self.unread.resize(length + CHUNK, 0);
         let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MAX_PASSED))];
@@ -302,54 +311,59 @@ impl Connection {
         );
         let count = received.as_ref().map_or(0, |received| received.bytes);
         self.unread.truncate(length + count);
-        received?;
+        // The system closed some of them, or all: they count for one.
+        let mut descriptors = usize::from(received?.flags.contains(ReturnFlags::CTRUNC));
         let end = self.consumed + (length + count) as u64;
         for message in control.drain() {
-            if let RecvAncillaryMessage::ScmRights(descriptors) = message {
-                for descriptor in descriptors {
+            if let RecvAncillaryMessage::ScmRights(came) = message {
+                for descriptor in came {
                     self.arrived.add(end, descriptor);
+                    descriptors += 1;
                 }
             }
         }
-        Ok(count)
+        Ok((count, descriptors))
     }
 
-    /// Takes from what came the lines of the authentication, then the whole messages, added to `messages`.
-    fn take_all(&mut self, messages: &mut Vec<Message>) -> Result<(), ConnectionError> {
+    /// Takes from what came the lines of the authentication, then the messages, those to give added to `messages`: how
+    /// many, those that are left out among them.
+    fn take_all(&mut self, messages: &mut Vec<Message>) -> Result<usize, ConnectionError> {
         while !matches!(self.stage, Stage::Running) {
             let Some(line) = self.take_line()? else {
-                return Ok(());
+                return Ok(0);
             };
-            self.stage = match (&self.stage, self.descriptors) {
-                (Stage::Authenticating, _) if !line.starts_with("OK ") => {
-                    return Err(ConnectionError::Refused(line));
-                }
-                (Stage::Authenticating, Descriptors::Accepted) => Stage::Negotiating,
-                (Stage::Negotiating, _) if line.starts_with("ERROR") => {
+            self.stage = match self.stage {
+                Stage::Authenticating if line.starts_with("OK ") => Stage::Negotiating,
+                Stage::Negotiating if line == "AGREE_UNIX_FD" => Stage::Running,
+                Stage::Negotiating if line.starts_with("ERROR") => {
                     tracing::debug!(answer = %line, "the bus passes no file descriptor");
                     Stage::Running
                 }
-                (Stage::Negotiating, _) if line != "AGREE_UNIX_FD" => {
-                    return Err(ConnectionError::Refused(line));
-                }
-                _ => Stage::Running,
+                _ => return Err(ConnectionError::Refused(line)),
             };
         }
         let mut start = 0;
+        let mut taken = 0;
         let result = loop {
+            let passed = self.passing.min(self.unread.len() - start);
+            start += passed;
+            self.passing -= passed;
             let rest = &self.unread[start..];
-            let length = match Message::frame_length(rest) {
-                Ok(Some(length)) if length <= rest.len() => length,
-                Ok(_) => break Ok(()),
+            let frame = match Frame::read(rest) {
+                Ok(Some(frame)) if frame.held() <= rest.len() => frame,
+                Ok(_) => break Ok(taken),
                 Err(error) => break Err(error.into()),
             };
-            let read = Message::decode_announced(&rest[..length]);
-            start += length;
-            if let Err(error) = self.take_message(read, start, messages) {
+            let read = Message::decode_held(&rest[..frame.held()]);
+            start += frame.held();
+            self.passing = frame.length - frame.held();
+            taken += 1;
+            let end = self.consumed + (start + self.passing) as u64;
+            if let Err(error) = self.take_message(read, end, messages) {
                 break Err(error);
             }
         };
-        // What is left begins one message, which its frame's length bounds.
+        // What is left begins one message, of which no more is awaited than what is held of it.
         self.unread.drain(..start);
         self.consumed += start as u64;
         if result.is_ok() && self.arrived.overflows() {
@@ -383,15 +397,14 @@ impl Connection {
         Ok(Some(line))
     }
 
-    /// Adds to `messages` the message `read`, which ends before the byte `end` of what came, with its descriptors; keeps
+    /// Adds to `messages` the message `read`, which ends before the byte `end` of the stream, with its descriptors; keeps
     /// the answer to `Hello`.
     fn take_message(
         &mut self,
         read: Result<(Message, u32), MessageError>,
-        end: usize,
+        end: u64,
         messages: &mut Vec<Message>,
     ) -> Result<(), ConnectionError> {
-        let end = self.consumed + end as u64;
         let (mut message, announced) = match read {
             Ok(read) => read,
             Err(error) => {
@@ -403,24 +416,24 @@ impl Connection {
                 return Ok(());
             }
         };
-        let announced = usize::try_from(announced).unwrap_or(usize::MAX);
-        match self.arrived.take(end, announced) {
-            Some(descriptors) => message.give_descriptors(descriptors),
-            None => tracing::warn!(
-                announced,
-                sender = message.sender.as_deref(),
-                "a message from the bus comes without its file descriptors: too many, or not all came"
-            ),
+        if self.descriptors == Descriptors::Accepted {
+            let announced = usize::try_from(announced).unwrap_or(usize::MAX);
+            match self.arrived.take(end, announced) {
+                Some(descriptors) => message.give_descriptors(descriptors),
+                None => tracing::warn!(
+                    announced,
+                    sender = message.sender.as_deref(),
+                    "a message from the bus comes without its file descriptors: too many, or not all came"
+                ),
+            }
         }
         if self.unique_name.is_none() && message.reply_serial == Some(self.hello_serial) {
-            return match message.body::<(String,)>() {
-                Ok((name,)) if message.kind == Kind::MethodReturn => {
-                    self.unique_name = Some(name);
-                    Ok(())
-                }
-                Ok(_) => Err(ConnectionError::Refused(message.error_text())),
-                Err(error) => Err(error.into()),
-            };
+            if message.kind == Kind::Error {
+                return Err(ConnectionError::Refused(message.error_text()));
+            }
+            let (name,) = message.body::<(String,)>()?;
+            self.unique_name = Some(name);
+            return Ok(());
         }
         messages.push(message);
         Ok(())
