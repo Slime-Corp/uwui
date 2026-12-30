@@ -1,8 +1,8 @@
 # uwui-x11
 
 X11, a client's side, by code of uwui's own, its messages and its connection: first for the window manager of Yuna, the owner's
-compositor, then for uwui's windows on X11 ([what uwui writes itself](../../docs/rules/independence.md)). No program uses it
-yet: [its plan](../../docs/plan/1-beside-x11-wire.md) says what is left.
+compositor, which moves onto it in its M2.17, then for uwui's windows on X11
+([what uwui writes itself](../../docs/rules/independence.md)). No program uses it yet.
 
 ## Role
 
@@ -26,12 +26,20 @@ without an answer. An answer longer than the first is passed over, and its quest
 its property is. A server that lies ends in `Broken`. One that says nothing more is the caller's to give up on: the crate
 has no clock.
 
+## What it does not do yet
+
+- uwui's windows also need XInput2, RandR, Present and XKB.
+- Its caller finds the display by its name, and the cookie that opens it.
+- No message carries a file descriptor: none of the window manager's requests does.
+
 ## Dependencies
 
 None. The protocol's names and numbers come from xcb-proto, whose licence is in [`LICENSE-XCB-PROTO`](LICENSE-XCB-PROTO).
 
 ## What it must not do
 
+- Hold code copied from Yuna, under GPL-3.0-or-later, from x11rb or from niri. Whoever writes here has not read jay's, under
+  GPL-3.0-only.
 - Depend on any crate, or hold `unsafe` code.
 - Open a socket, read a clock or start a thread.
 - Wait: a call returns, whatever came and whatever the stream takes.
