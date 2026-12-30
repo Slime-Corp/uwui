@@ -20,6 +20,10 @@ uwui-types.workspace = true
 # The desktop's settings portal.
 uwui-dbus.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Windows' settings for programs, and their changes: calls of the Windows Runtime, all safe.
+windows = { workspace = true, features = ["Foundation", "UI_ViewManagement"] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The tests wait for the bus's sockets, and fill the queue of one.
 rustix = { workspace = true, features = ["event", "net"] }

@@ -389,6 +389,9 @@ one left among the person's: what is
 composed, converted and accepted in the example's fields, kept in a field left for another, typed as
 plain keys in a secret, and closed in the middle of a composition
 ([ADR-0389](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0389-windows-input-methods-through-tsf-on-the-windows-crate-the-hosts-word-held-while-a-method-composes.md)).
+Another changes the person's settings, light or dark, transparency, high contrast, the animations and the size of text, the last
+two in Windows' own Settings, and finds each on the example's screen, where `UWUI_TEST_SETS_PREFERENCES=1` asks, as there too; the same
+variable lets every test turn Windows' animations on for the session, which a server has off and the example follows.
 Each run keeps its state in a directory of its own, which `LOCALAPPDATA` names, and fails on any
 message of Direct3D's debug layer or DXGI's where they are installed. CI's
 `windows (host)` job runs it on its runner's desktop; `scripts/check.sh lint` lints it for

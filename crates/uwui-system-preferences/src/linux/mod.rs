@@ -48,7 +48,7 @@ enum State {
 }
 
 impl Platform {
-    pub(crate) fn start() -> Self {
+    pub(crate) fn start(_known: &SystemPreferences) -> Self {
         match Address::session() {
             Ok(address) => Self::on(address),
             Err(error) => {

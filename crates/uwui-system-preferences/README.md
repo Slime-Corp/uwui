@@ -13,22 +13,24 @@ platform layer may; an application never names it, and reads the result from its
 
 ## What each system says
 
-| | Linux | Elsewhere |
-|---|---|---|
-| Light or dark | the desktop's settings portal | not read yet |
-| Contrast | the portal, else GNOME's `high-contrast` | not read yet |
-| The size of text | GNOME's `text-scaling-factor`, through the portal; no other desktop's | not read yet |
-| Less motion | the portal, or GNOME's `reduced-motion` or `enable-animations` | not read yet |
-| Less transparency | no desktop says it | not read yet |
-| The window's buttons | the portal, else GNOME's `button-layout` | the system's own order |
+| | Linux | Windows | Elsewhere |
+|---|---|---|---|
+| Light or dark | the desktop's settings portal | the background of its windows, by `UISettings` | not read yet |
+| Contrast | the portal, else GNOME's `high-contrast` | a contrast theme, by `AccessibilitySettings` | not read yet |
+| The size of text | GNOME's `text-scaling-factor`, through the portal; no other desktop's | `UISettings` | not read yet |
+| Less motion | the portal, or GNOME's `reduced-motion` or `enable-animations` | `UISettings` | not read yet |
+| Less transparency | no desktop says it | `UISettings` | not read yet |
+| The window's buttons | the portal, else GNOME's `button-layout` | the system's own order | the system's own order |
+
+Windows tells a change on a thread of its own: its owner gives the reader what wakes its loop (`Reader::set_waker`).
 
 ## Dependencies
 
-- `uwui-types`, the preferences. `uwui-dbus`, on Linux, the bus. `tracing`, as uwui's other crates.
+- `uwui-types`, the preferences. `uwui-dbus`, on Linux, the bus. `windows`, on Windows, Microsoft's own crate. `tracing`, as uwui's other crates.
 
 ## What it must not do
 
-- Wait, start a thread on Linux, or wake a program for nothing.
+- Wait, start a thread on Linux, or wake a program for nothing. On Windows, one thread loads the settings, then ends.
 - Believe a program of the session that does not hold the portal's name.
 - Depend on uwui's core, or know what an interface does with a preference.
 
@@ -37,4 +39,5 @@ The rules that a change must respect are on [their page](../../docs/rules/prefer
 ## Tests
 
 `src/linux/tests` runs it against a real `dbus-daemon` that each test starts for itself, never the person's, with a portal
-that the tests play.
+that the tests play. On Windows, `src/windows.rs` reads the settings of the machine and changes none; `uwui-desktop`'s test
+`the_persons_settings_reach_the_window_as_they_change` changes them, on CI's machine alone.
