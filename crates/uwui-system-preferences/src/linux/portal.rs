@@ -91,7 +91,7 @@ impl Portal {
                 self.hear_holder(&message, bus);
                 false
             }
-            Kind::Signal if from_holder => self.hear_change(&message),
+            Kind::Signal if from_holder => self.hear_change(&message, bus),
             Kind::MethodReturn if from_bus && message.reply_serial == Some(self.who) => {
                 if let (None, Ok((holder,))) = (&self.holder, message.body::<(String,)>()) {
                     self.holder = Some(holder);
@@ -138,18 +138,22 @@ impl Portal {
         self.holder = Some(new);
         // The first call waits in the bus for the portal that it started: that one answers it.
         if had || self.asked.is_none() {
-            self.asked = match ask_all(bus) {
-                Ok(asked) => Some(asked),
-                Err(error) => {
-                    tracing::warn!(%error, "the settings' portal cannot be asked again");
-                    None
-                }
-            };
+            self.ask_again(bus);
         }
     }
 
+    fn ask_again(&mut self, bus: &mut Connection) {
+        self.asked = match ask_all(bus) {
+            Ok(asked) => Some(asked),
+            Err(error) => {
+                tracing::warn!(%error, "the settings' portal cannot be asked again");
+                None
+            }
+        };
+    }
+
     /// The portal says that a setting changed.
-    fn hear_change(&mut self, message: &Message) -> bool {
+    fn hear_change(&mut self, message: &Message, bus: &mut Connection) -> bool {
         if message.interface.as_deref() != Some(INTERFACE)
             || message.member.as_deref() != Some("SettingChanged")
         {
@@ -169,6 +173,10 @@ impl Portal {
             asked.changed.insert(setting);
         }
         self.settings.set(setting, value);
+        if !self.answered && self.asked.is_none() {
+            // Its first answer did not read: one that speaks may answer now.
+            self.ask_again(bus);
+        }
         self.answered
     }
 

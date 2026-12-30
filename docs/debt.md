@@ -749,6 +749,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   The hours of use and the person's grants to agents are written beside their file, under a name that holds the program's number, then renamed; two programs of the same number, each in a sandbox of its own as Flatpak's, share that name, and one may put the other's half-written file in place. Read, not tried; the system's preferences add the time to theirs.
 - **The clipboard's test between two programs may fail on a machine loaded far beyond its processors** (`a_text_is_copied_and_pasted_between_programs`).
   It waits half a second between two pastes, and wants the program's end within five: at a load of some 45 on the owner's machine, on 2026-12-30, 2 runs of 12 failed. It passes in CI.
+- **A test of the canvas on Metal fails now and then** (`each_call_refused_as_a_canvas_is_drawn_comes_out_as_an_error_and_the_next_draw_is_whole`).
+  In CI on 2026-12-30, under Apple's validation, it found a library of shaders still held once its renderer was dropped, on a change that touched nothing of the renderer; the run before had passed. Whether the library leaks or is let go of late was not looked for.
 - **uwui's client of D-Bus is tested in CI against `dbus-daemon` alone, and fuzzed by hand, as X11's connection is.**
   Some systems run another bus, `dbus-broker`, which refuses more: the tests of `crates/uwui-dbus/src/tests/bus.rs` were run against one, version 37, by hand, on 2026-12-30, all but the one that ends its bus.
   It starts through systemd's activation and asks a bus of systemd's for its own launcher, so that a test needs more than a program and a folder to have one.

@@ -21,7 +21,13 @@ const MAX_FILE: u64 = 4096;
 /// What `file` keeps; none where it is not there or does not read.
 pub(crate) fn read(file: &Path) -> Option<SystemPreferences> {
     let mut bytes = Vec::new();
-    let read = File::open(file).and_then(|file| file.take(MAX_FILE).read_to_end(&mut bytes));
+    let read = fs::metadata(file).and_then(|found| {
+        if !found.is_file() {
+            // A pipe would hold the start until someone writes in it.
+            return Err(io::Error::other("it is no file"));
+        }
+        File::open(file)?.take(MAX_FILE).read_to_end(&mut bytes)
+    });
     match read {
         Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
@@ -92,13 +98,7 @@ fn text(known: &SystemPreferences) -> String {
             .reduced_transparency
             .map(|asked| asked.to_string()),
     );
-    line(
-        "window-buttons",
-        known
-            .window_buttons
-            .as_ref()
-            .map(|buttons| format!("{}:{}", names(buttons.start()), names(buttons.end()))),
-    );
+    line("window-buttons", known.window_buttons.as_ref().map(layout));
     lines.push(String::new());
     lines.join("\n")
 }
@@ -132,11 +132,19 @@ fn parse(text: &str) -> Option<SystemPreferences> {
             }
             "reduced-motion" => preferences.reduced_motion = Some(value.parse().ok()?),
             "reduced-transparency" => preferences.reduced_transparency = Some(value.parse().ok()?),
-            "window-buttons" => known.window_buttons = Some(buttons(value)?),
+            "window-buttons" => {
+                // `buttons` passes over the names that a desktop has and uwui not: here, they are damage.
+                let read = buttons(value).filter(|read| layout(read) == value)?;
+                known.window_buttons = Some(read);
+            }
             _ => return None,
         }
     }
     Some(known)
+}
+
+fn layout(buttons: &WindowButtons) -> String {
+    format!("{}:{}", names(buttons.start()), names(buttons.end()))
 }
 
 fn names(buttons: &[WindowButton]) -> String {
@@ -206,6 +214,8 @@ mod tests {
             ("reduced-motion true", "reduced-motion"),
             ("reduced-motion true", "reduced-motion perhaps"),
             ("close:", "close"),
+            ("close:", "clothes:"),
+            ("close:", "close:maximise"),
             ("color-scheme", "colour"),
         ] {
             let bad = good.replace(from, to);
@@ -232,6 +242,22 @@ mod tests {
         fs::write(&file, b"# system-preferences 1\n\xff").expect("written");
         assert_eq!(read(&file), None, "it is no text");
         assert!(!file.exists());
+        fs::remove_dir_all(&folder).expect("removed");
+    }
+
+    /// A pipe in the file's place would hold the start for ever.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_not_waited_for() {
+        let folder = std::env::temp_dir().join(format!("uwui-pipe-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir(&folder).expect("a folder");
+        let file = folder.join("system-preferences");
+        let made = std::process::Command::new("mkfifo").arg(&file).status();
+        assert!(made.expect("mkfifo runs").success());
+        assert_eq!(read(&file), None);
+        write(&file, &whole()).expect("written in its place");
+        assert_eq!(read(&file), Some(whole()));
         fs::remove_dir_all(&folder).expect("removed");
     }
 }

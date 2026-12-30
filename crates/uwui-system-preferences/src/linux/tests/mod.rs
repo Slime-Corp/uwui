@@ -57,6 +57,15 @@ fn first(platform: &mut Platform, portals: &mut [&mut Desktop]) -> SystemPrefere
     until(platform, portals, |_| true)
 }
 
+/// Turns the reader and `portal` until its call for every setting came.
+fn called(platform: &mut Platform, portal: &mut Desktop) {
+    let limit = Instant::now() + PATIENCE;
+    while portal.calls.is_empty() {
+        assert!(Instant::now() < limit, "the reader asks nothing");
+        assert_eq!(settle(platform, &mut [portal]), []);
+    }
+}
+
 /// Turns the reader and the portals until nothing more comes: what the desktop said meanwhile.
 fn settle(platform: &mut Platform, portals: &mut [&mut Desktop]) -> Vec<SystemPreferences> {
     let mut said = Vec::new();
@@ -269,7 +278,7 @@ fn a_portal_that_leaves_before_it_answers_loses_nothing() {
     let mut mute = Desktop::start(&bus);
     mute.answers = Answers::Never;
     let mut platform = Platform::on(bus.address.clone());
-    assert_eq!(settle(&mut platform, &mut [&mut mute]), []);
+    called(&mut platform, &mut mute);
     assert_eq!(mute.calls.len(), 1);
     drop(mute);
     assert_eq!(settle(&mut platform, &mut []), [], "the last values stay");
@@ -290,10 +299,16 @@ fn a_portal_without_settings_says_nothing_and_one_that_answers_nonsense_is_not_b
     let mut mad = dark(&bus);
     mad.answers = Answers::Nonsense;
     let mut platform = Platform::on(bus.address.clone());
+    called(&mut platform, &mut mad);
     assert_eq!(settle(&mut platform, &mut [&mut mad, &mut without]), []);
     // One change would say all the others unsaid: what the run before knew stays.
     mad.change(APPEARANCE, "color-scheme", Variant::new(2_u32));
     assert_eq!(settle(&mut platform, &mut [&mut mad]), []);
+    // Once it answers as it should, all is known.
+    mad.answers = Answers::Settings;
+    mad.change(APPEARANCE, "color-scheme", Variant::new(1_u32));
+    let said = first(&mut platform, &mut [&mut mad]);
+    assert_eq!(said.preferences.color_scheme, Some(ColorScheme::Dark));
 }
 
 /// A change heard before the answer to the first call is newer than it.
@@ -303,7 +318,7 @@ fn a_change_heard_before_the_answer_wins_over_it() {
     let mut desktop = dark(&bus).with(APPEARANCE, "contrast", Variant::new(1_u32));
     desktop.answers = Answers::Never;
     let mut platform = Platform::on(bus.address.clone());
-    settle(&mut platform, &mut [&mut desktop]);
+    called(&mut platform, &mut desktop);
     let call = desktop.calls.pop().expect("the call");
     desktop.change(APPEARANCE, "color-scheme", Variant::new(2_u32));
     let heard = settle(&mut platform, &mut [&mut desktop]);
@@ -328,7 +343,7 @@ fn what_another_program_sends_in_the_portal_s_place_is_not_believed() {
     let mut desktop = dark(&bus);
     desktop.answers = Answers::Never;
     let mut platform = Platform::on(bus.address.clone());
-    settle(&mut platform, &mut [&mut desktop]);
+    called(&mut platform, &mut desktop);
     let call = desktop.calls.pop().expect("the call");
     let to = call.sender.clone().expect("the bus writes it");
 

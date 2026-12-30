@@ -38,6 +38,8 @@ fi
 example=$1
 here=$(dirname "$0")
 logs=$SLIME_SCREEN_READER_BUS
+# What the example keeps from one run to the next, never the person's.
+export XDG_STATE_HOME=$logs/state
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
 
