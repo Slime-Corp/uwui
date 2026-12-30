@@ -448,6 +448,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   `Ui`'s styling and a section's reveal search the list of transitions under way before adding an element to it: a change of look that starts a transition on each of the 12,487 elements of SlimeEngine's editor makes about 78 million comparisons, inside the frame of the change that `ui.tree.look` times.
   Its share of that frame is not measured; found by M6d.5c3b's closing review, outside its change.
   Followed at [1.26](plan/1.26-visit-what-changed.md), which takes away the walks over the whole tree.
+- **A color of an infinite number, which code alone can give, turns black during a transition,** where the canvas shows the infinite as the brightest: `between`, in `crates/uwui/src/tree/motion.rs`.
+  Found by the review of the encoded transitions; nobody gives such a color today.
 - **A wake that runs uwui's tasks without drawing waits for its executor** ([ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md)).
   uwui asks only for its next frame due (`Ui::next_frame_due`), no wake: it has no tasks yet, and its timers, tooltips, submenus and notifications, all change the drawing, which waits for a frame.
   Each wake of the host's waker asks SlimeEngine's host for a frame; a hidden window holds it as [ADR-0187](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0187-a-hidden-window-at-rest.md) says.
