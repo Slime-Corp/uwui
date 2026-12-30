@@ -957,7 +957,7 @@ impl Ui {
                     self.interaction.origin,
                 )),
                 // A table read before the program declared other actions may name one that is gone.
-                Err(_) => self.tell_undeclared_action(&command, "a shortcut"),
+                Err(_) => self.tell_undeclared_action(&command, None),
             }
             return true;
         }

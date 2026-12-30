@@ -186,6 +186,11 @@ impl DocumentErrors {
         }
     }
 
+    /// Whether an error found now would be left out: what only its message needs is then not looked for.
+    pub(crate) fn is_full(&self) -> bool {
+        self.errors.len() >= Self::MOST
+    }
+
     /// Whether it holds no error.
     pub(crate) fn is_empty(&self) -> bool {
         self.errors.is_empty()

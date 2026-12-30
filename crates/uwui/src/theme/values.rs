@@ -68,7 +68,7 @@ impl Group {
     fn how(self) -> &'static str {
         match self {
             Self::Color => {
-                "write `\"#rrggbb\"`, a color's name, `$name`, or a function, `\"mix($a, $b, 20%)\"`"
+                "write `\"#rrggbb\"`, the name of a color of the themes, `$name`, or a function, `\"mix($a, $b, 20%)\"`"
             }
             Self::Length => "write a number of logical pixels, `8`, or a length's name, `$name`",
             Self::Duration => {
@@ -81,7 +81,8 @@ impl Group {
 }
 
 /// What is wrong with the name `name`, which no theme gives where a value of `group` goes, `known`
-/// being the names of that group that they give.
+/// being the names of that group that they give. All of them are read, to find the nearest: none is to be
+/// given for an error that is left out, or a document of many would be read once for each.
 pub(super) fn given_by_none<'a>(
     name: &str,
     group: Group,
@@ -801,10 +802,7 @@ fn resolve(
                     break;
                 }
                 let Some((other, other_given)) = given.get_key_value(other.as_str()) else {
-                    let known = given
-                        .iter()
-                        .filter(|(known, given)| *known != name && given.group == *group)
-                        .map(|(known, _)| known.as_str());
+                    let known = names_near(given, name, *group, errors);
                     wrong = Some(Some(given_by_none(other, *group, known)));
                     break;
                 };
@@ -847,7 +845,7 @@ fn resolve(
                 Written::Value(value) => Ok(value.clone()),
                 Written::Name(other) => Ok(values[other.as_str()].clone()),
                 Written::Function(expression) => {
-                    evaluate_color(expression, &values).map(ThemeValue::Color)
+                    evaluate_color(expression, &values, false).map(ThemeValue::Color)
                 }
             };
             match worked {
@@ -866,12 +864,30 @@ fn resolve(
     values
 }
 
+/// The names of `group` that the value `name` could name, to find the nearest of one that is not given:
+/// none once the errors are left out ([`given_by_none`]).
+fn names_near<'a>(
+    given: &'a HashMap<String, Given>,
+    name: &'a str,
+    group: Group,
+    errors: &DocumentErrors,
+) -> impl Iterator<Item = &'a str> {
+    let read = if errors.is_full() { 0 } else { given.len() };
+    given
+        .iter()
+        .take(read)
+        .filter(move |(known, given)| *known != name && given.group == group)
+        .map(|(known, _)| known.as_str())
+}
+
 /// The color that `expression` gives, the names it holds already worked out in `values`, each of
-/// the group that its place takes.
+/// the group that its place takes; `near`, as [`color`] takes it.
 fn evaluate_color(
     expression: &Expression,
     values: &HashMap<String, ThemeValue>,
+    near: bool,
 ) -> Result<Color, Fault> {
+    let known = |group: Group| of(values, group).take(if near { values.len() } else { 0 });
     match expression {
         Expression::Color(color) => Ok(*color),
         Expression::Name(name) => match values.get(name) {
@@ -880,14 +896,14 @@ fn evaluate_color(
                 format!("`${name}` is {}, where a color goes", value.group().a()),
                 Group::Color.how(),
             )),
-            None => Err(given_by_none(name, Group::Color, of(values, Group::Color))),
+            None => Err(given_by_none(name, Group::Color, known(Group::Color))),
         },
         Expression::Share(share) => Err(Fault::new(
             format!("the share {share}, where a color goes"),
             Group::Color.how(),
         )),
         Expression::Call(function, arguments) => {
-            let color = |place: usize| evaluate_color(&arguments[place], values);
+            let color = |place: usize| evaluate_color(&arguments[place], values, near);
             let share = |place: usize| match &arguments[place] {
                 Expression::Share(share) => Ok(*share),
                 Expression::Name(name) => match values.get(name) {
@@ -896,11 +912,7 @@ fn evaluate_color(
                         format!("`${name}` is {}, where a share goes", value.group().a()),
                         Group::Number.how(),
                     )),
-                    None => Err(given_by_none(
-                        name,
-                        Group::Number,
-                        of(values, Group::Number),
-                    )),
+                    None => Err(given_by_none(name, Group::Number, known(Group::Number))),
                 },
                 _ => Err(usage(*function)),
             };
@@ -926,10 +938,11 @@ fn of(values: &HashMap<String, ThemeValue>, group: Group) -> impl Iterator<Item 
 }
 
 /// The color that `text`, a color written in a style sheet, gives: `#rrggbb`, a value's name or a
-/// colour function, the names it holds taken from `values`.
-pub(crate) fn color(text: &str, values: &Values) -> Result<Color, Fault> {
+/// colour function, the names it holds taken from `values`; `near`, whether an error looks for the name
+/// that is nearest one not given ([`given_by_none`]).
+pub(crate) fn color(text: &str, values: &Values, near: bool) -> Result<Color, Fault> {
     let expression = expression(text, Group::Color, 0)?;
-    evaluate_color(&expression, &values.values)
+    evaluate_color(&expression, &values.values, near)
 }
 
 /// `color`, if each of its channels is a finite number: a function given a share without bounds

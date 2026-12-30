@@ -711,6 +711,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
   SlimeEngine's debt holds its editor's own actions.
   Followed at [1.7](plan/1.07-who-caused-it.md).
+- **A button of the window's bar without its icon is told to nobody** (`crates/uwui/src/paint.rs`). Where no style names the icons' font, or that font is not there, the bar that uwui draws shows blank
+  buttons, and neither `Ui::problems` nor the log says so. Followed at [1.23](plan/1.23-docks-and-the-bar.md), the window's bar.
 - **An agent may act on an element whose path was cut** (`crates/uwui/src/agents.rs`). A path longer than a page's share is cut, and `cut` says so, but nothing refuses it as it comes back: cut at a key's
   end, it names what holds the element, or a sibling whose key begins the same. A tool reads `cut`; no path met so far is that long. To refuse: mark the text that is cut, which then names nothing. Found on 2026-12-30.
 - **The threads of the channel for agents are not joined** (`crates/uwui-agent-channel/src/listener.rs`).

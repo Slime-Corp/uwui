@@ -642,12 +642,12 @@ fn style(ui: &Ui, path: &str) -> Result<Vec<StylePlace>, String> {
     Ok(places)
 }
 
-/// What is wrong in the program, as many as `page` holds.
+/// What is wrong in the program, as many as `page` holds; nothing of what is the person's alone.
 fn problems(ui: &Ui, page: Page) -> Reply {
     let mut pager = Pager::new(page, || false);
     let mut problems = Vec::new();
-    let mut more = false;
-    for problem in ui.problems() {
+    let (standing, mut more) = ui.problems_for_agents();
+    for problem in standing {
         let mut told = Problem {
             place: problem.place.as_ref().map(|place| ProblemPlace {
                 file: place.file.clone(),
@@ -1274,6 +1274,17 @@ mod tests {
         assert!(loose.message.contains("`test_loose`"), "{loose:?}");
         assert!(shown[0].ends_with(&format!("{}\n  fix: {}", loose.message, loose.fix)));
         assert!(fonts.place.is_none() && fonts.message.contains("names no font"));
+        // What is wrong in the person's roots is the person's: the log and a test tell it, no agent is told.
+        const HIDDEN: Token<Length> = Token::new("test_hidden", Fallback::Value(7.0));
+        let prompt = Element::container().style(|s| s.padding(HIDDEN));
+        ui.add_person_root("prompt", false, TargetId::MAIN, prompt);
+        ui.frame(TargetId::MAIN);
+        assert_eq!(ui.problems().count(), 3);
+        let told = format!("{:?}", reply(&mut ui, Request::Problems));
+        assert!(
+            told.contains("test_loose") && !told.contains("test_hidden"),
+            "{told}"
+        );
         // A page too small for the second gives the first and says so.
         let small = page().within(Some(1), None);
         match answer(&mut ui, &Request::Problems, AGENT, small, || false) {

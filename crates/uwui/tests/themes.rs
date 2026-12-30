@@ -324,6 +324,42 @@ fn a_theme_of_many_wrong_values_is_refused_in_time_linear_in_its_size() {
 }
 
 #[test]
+fn many_names_that_nothing_gives_are_refused_in_time_linear_in_their_number() {
+    // The nearest name is looked for among them all, for the errors told alone.
+    let mut given = String::from("color {\n");
+    let mut wrong = given.clone();
+    let mut sheet = String::new();
+    for at in 0..10_000 {
+        given.push_str(&format!("    v{at:06} \"#ffffff\"\n"));
+        wrong.push_str(&format!(
+            "    v{at:06} \"#ffffff\"\n    w{at:06} $x{at:06}\n"
+        ));
+        sheet.push_str(&format!(
+            "r{at:06} {{\n    paint background=$x{at:06} border_color=\"alpha($x{at:06}, 0.5)\"\n}}\n"
+        ));
+    }
+    given.push_str("}\n");
+    wrong.push_str("}\n");
+    let start = Instant::now();
+    let error = refused(&[("a.theme", &wrong)]);
+    assert!(error.ends_with("and more, past the first 16"), "{error}");
+    let error = Ui::new(Fonts::new())
+        .set_style(
+            &[StyleSheet::from_text("a.style", &sheet)],
+            &[Theme::from_text("a.theme", &given)],
+        )
+        .expect_err("names that nothing gives")
+        .to_string();
+    assert!(error.contains("write `$v"), "{error}");
+    // A debug build reads both in about a second; a search for each wrong name, in minutes.
+    assert!(
+        start.elapsed() < Time::from_secs(20),
+        "{:?} for 30 000 names",
+        start.elapsed()
+    );
+}
+
+#[test]
 fn a_damaged_theme_is_refused_or_read_never_panicking() {
     let mut ui = Ui::new(Fonts::new());
     for theme in [

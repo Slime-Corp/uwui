@@ -19,7 +19,7 @@ use crate::host::TargetId;
 use crate::layout;
 use crate::paint;
 use crate::preferences::Preferences;
-use crate::problem::{Cause, Problem, Problems};
+use crate::problem::{Cause, Problems};
 use crate::style::{
     Display, OWN_STATES, OwnStyle, Same, Style, StyleBuilder, StyleDeclaration,
     TextLookDeclaration, state_bit,
@@ -69,6 +69,7 @@ mod search;
 mod size;
 pub(crate) use size::RootBox;
 mod state;
+mod tell;
 mod tooltip;
 mod visits;
 
@@ -1716,7 +1717,7 @@ impl Ui {
         self.problems.look_changed();
         for lacking in styling.lacking {
             let cause = Cause::Lacking(lacking.token.name);
-            self.problems.tell(cause, || lacking.problem(themes));
+            self.problems.tell(cause, false, || lacking.problem(themes));
         }
         self.make_bases();
         self.styles.clear();
@@ -1726,14 +1727,6 @@ impl Ui {
         // The frame's tokens give the windows' shapes.
         self.reshape_frames();
         Ok(())
-    }
-
-    /// What is wrong in the program, that no call told it and that it runs on with, in the order found:
-    /// a token that no list declared, a text that no font draws, a shortcut that runs nothing. Each is
-    /// logged as it is found, as a warning, and a test on `uwui-testing` fails on it. One that the look
-    /// or the actions given next mend goes.
-    pub fn problems(&self) -> impl Iterator<Item = &Problem> {
-        self.problems.standing()
     }
 
     /// Declares the tokens of `tokens`, a crate's list, which [`Ui::set_style`] then reads in their
@@ -2372,7 +2365,7 @@ impl Ui {
         let kind = kind_name(&node.element.kind);
         let base = self.base_of[kind.index()];
         let held = own_states_held(node);
-        self.tell_vain_states(id);
+        self.tell_vain_states(id, persons);
         let own = &self.node(id).expect("styled above").element.style;
         // Elements of one own style, of kinds of one base, in the same own states, that the same
         // rules select share what they make; those of a person's root, few, share nothing.
@@ -2389,7 +2382,7 @@ impl Ui {
             Some(made) => made,
             None => {
                 let own = own.clone();
-                self.tell_undeclared(&own);
+                self.tell_undeclared(&own, persons);
                 let (style, text_ratio) = self.compose(base, &selected, &own, held, persons);
                 let style = Arc::new(style);
                 let fontless = self.fonts.lack(&style.text.style.fonts);
@@ -2410,7 +2403,7 @@ impl Ui {
             }
         };
         if fontless {
-            self.tell_no_font(kind, &style);
+            self.tell_no_font(kind, &style, persons);
         }
         self.selected = selected;
         // What a folded section holds is not laid out, drawn nor reached, as an element of no
@@ -2547,51 +2540,6 @@ impl Ui {
             1.0
         } else {
             text_size.ratio(style.text.style.size)
-        }
-    }
-
-    /// Tells of each token that `own` names and that no list declared, in its kind: it takes its
-    /// fallback, the themes unread.
-    fn tell_undeclared(&mut self, own: &OwnStyle) {
-        for (token, place) in own.tokens() {
-            let declared = self
-                .declared
-                .iter()
-                .any(|declared| declared.name == token.name && declared.kind == token.kind);
-            if !declared {
-                let tell = || Problem::in_code(place, token.undeclared());
-                self.problems.tell(Cause::Undeclared(token.name), tell);
-            }
-        }
-    }
-
-    /// Tells, in a debug build, of the hover or the press that the own style of `id` writes where its kind
-    /// is never hovered nor pressed.
-    fn tell_vain_states(&mut self, id: ElementId) {
-        let element = &self.node(id).expect("an element styled").element;
-        let pointer = state_bit(StateName::Hovered) | state_bit(StateName::Pressed);
-        if !cfg!(debug_assertions)
-            || element.style.states() & pointer == 0
-            || element.kind.takes_pointer()
-        {
-            return;
-        }
-        let kind = kind_name(&element.kind);
-        let own = element.style.clone();
-        for state in [StateName::Hovered, StateName::Pressed] {
-            if let Some(written) = own.in_state(state).next() {
-                let tell = || Problem::in_code(written.place(), theme::vain_state(kind, state));
-                self.problems.tell(Cause::VainState(kind, state), tell);
-            }
-        }
-    }
-
-    /// Tells that no font draws what an element of `kind` writes in `style`, where it writes any.
-    fn tell_no_font(&mut self, kind: KindName, style: &Style) {
-        if theme::writes_text(kind) {
-            let stack = &style.text.style.fonts;
-            let tell = || Problem::new(self.fonts.draws_nothing(kind, stack));
-            self.problems.tell(Cause::NoFont(stack.clone()), tell);
         }
     }
 

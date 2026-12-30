@@ -131,13 +131,15 @@ impl Ui {
         self.add_root_element(super::Key::from(key), settings, element)
     }
 
-    /// Tells that `what`, a shortcut or an element, runs the action `name`, which the program does not
-    /// declare so.
-    pub(super) fn tell_undeclared_action(&mut self, name: &str, what: &str) {
+    /// Tells that `element`, or else a shortcut, runs the action `name`, which the program does not declare
+    /// so.
+    pub(super) fn tell_undeclared_action(&mut self, name: &str, element: Option<ElementId>) {
+        let persons = element.is_some_and(|id| self.is_persons(id));
+        let what = element.map_or("a shortcut", |_| "an element");
         let actions = &self.interaction.actions_declared;
-        self.problems.tell(Cause::Action(name.to_owned()), || {
-            Problem::new(actions.runs_nothing(name, what))
-        });
+        let tell = || Problem::new(actions.runs_nothing(name, what));
+        self.problems
+            .tell(Cause::Action(name.to_owned()), persons, tell);
     }
 
     /// Queues the action `kind` on `element`, done by the origin of what the interface does now
@@ -158,7 +160,7 @@ impl Ui {
                 );
             } else {
                 let name = call.name().to_owned();
-                self.tell_undeclared_action(&name, "an element");
+                self.tell_undeclared_action(&name, element);
             }
             return;
         }

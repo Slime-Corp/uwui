@@ -587,9 +587,10 @@ pub(crate) fn read_by(kind: KindName) -> &'static [(&'static str, Option<Token<C
     }
 }
 
-/// Whether an element of `kind` draws a text of its own.
+/// Whether an element of `kind` draws a text of its own in its text's fonts. A button of the window's bar
+/// draws a glyph of the icons' font instead.
 pub(crate) fn writes_text(kind: KindName) -> bool {
-    read_by(kind).iter().any(|(leaf, _)| *leaf == "text")
+    kind != KindName::WindowButton && read_by(kind).iter().any(|(leaf, _)| *leaf == "text")
 }
 
 /// The states of an element, as a rule names them.

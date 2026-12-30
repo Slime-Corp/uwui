@@ -403,10 +403,15 @@ fn named<'v>(
                 format!("name {} of the themes, or write one", group.a()),
             ),
         )),
-        None => Err((
-            at,
-            values::given_by_none(name, group, reading.values.names(group)),
-        )),
+        None => {
+            let read = if reading.errors.is_full() {
+                0
+            } else {
+                usize::MAX
+            };
+            let known = reading.values.names(group).take(read);
+            Err((at, values::given_by_none(name, group, known)))
+        }
     }
 }
 
@@ -542,7 +547,8 @@ impl Field for Color {
         if let Some(unit) = entry.annotation() {
             return Err((at, values::no_unit(Group::Color, &unit.text())));
         }
-        values::color(&string.text(), reading.values).map_err(|fault| (at, fault))
+        values::color(&string.text(), reading.values, !reading.errors.is_full())
+            .map_err(|fault| (at, fault))
     }
 }
 

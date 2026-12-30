@@ -63,7 +63,7 @@ fn a_style_sheet_s() {
         (
             "add {\n    paint background=blue\n}\n",
             "app.style.kdl:2:11: `blue` is not a color\n  \
-             fix: write `\"#rrggbb\"`, a color's name, `$name`, or a function, \
+             fix: write `\"#rrggbb\"`, the name of a color of the themes, `$name`, or a function, \
              `\"mix($a, $b, 20%)\"`",
         ),
         (

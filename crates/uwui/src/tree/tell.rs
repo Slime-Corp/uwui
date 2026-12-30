@@ -1,0 +1,71 @@
+//! What the interface tells of the program that runs on with something wrong: its problems, and those that
+//! styling an element finds.
+
+use super::{ElementId, KindName, OwnStyle, StateName, Style, Ui, kind_name, state_bit};
+use crate::problem::{Cause, Problem};
+use crate::theme;
+
+impl Ui {
+    /// What is wrong in the program, that no call told it and that it runs on with, in the order found:
+    /// a token that no list declared, a text that no font draws, a shortcut that runs nothing. Each is
+    /// logged as it is found, as a warning, and a test on `uwui-testing` fails on it. One that the look
+    /// or the actions given next mend goes. The first 64 are kept.
+    pub fn problems(&self) -> impl Iterator<Item = &Problem> {
+        self.problems.standing()
+    }
+
+    /// Those of [`Ui::problems`] that an agent may be told, and whether others were left out: none found in
+    /// a person's root.
+    #[cfg(feature = "unstable-agents")]
+    pub(crate) fn problems_for_agents(&self) -> (impl Iterator<Item = &Problem>, bool) {
+        self.problems.for_agents()
+    }
+
+    /// Tells of each token that `own` names and that no list declared, in its kind: it takes its
+    /// fallback, the themes unread.
+    pub(super) fn tell_undeclared(&mut self, own: &OwnStyle, persons: bool) {
+        for (token, place) in own.tokens() {
+            let declared = self
+                .declared
+                .iter()
+                .any(|declared| declared.name == token.name && declared.kind == token.kind);
+            if !declared {
+                let tell = || Problem::in_code(place, token.undeclared());
+                self.problems
+                    .tell(Cause::Undeclared(token.name), persons, tell);
+            }
+        }
+    }
+
+    /// Tells, in a debug build, of the hover or the press that the own style of `id` writes where its kind
+    /// is never hovered nor pressed.
+    pub(super) fn tell_vain_states(&mut self, id: ElementId, persons: bool) {
+        let element = &self.node(id).expect("an element styled").element;
+        let pointer = state_bit(StateName::Hovered) | state_bit(StateName::Pressed);
+        if !cfg!(debug_assertions)
+            || element.style.states() & pointer == 0
+            || element.kind.takes_pointer()
+        {
+            return;
+        }
+        let kind = kind_name(&element.kind);
+        let own = element.style.clone();
+        for state in [StateName::Hovered, StateName::Pressed] {
+            if let Some(written) = own.in_state(state).next() {
+                let tell = || Problem::in_code(written.place(), theme::vain_state(kind, state));
+                self.problems
+                    .tell(Cause::VainState(kind, state), persons, tell);
+            }
+        }
+    }
+
+    /// Tells that no font draws what an element of `kind` writes in `style`, where it writes any.
+    pub(super) fn tell_no_font(&mut self, kind: KindName, style: &Style, persons: bool) {
+        if theme::writes_text(kind) {
+            let stack = &style.text.style.fonts;
+            let tell = || Problem::new(self.fonts.draws_nothing(kind, stack));
+            self.problems
+                .tell(Cause::NoFont(stack.clone()), persons, tell);
+        }
+    }
+}

@@ -28,7 +28,7 @@ use uwui::input::{
 use uwui::preferences::Preferences;
 use uwui::style::{Dimension, FlexDirection};
 use uwui::text::Fonts;
-use uwui::theme::Theme;
+use uwui::theme::{StyleSheet, Theme};
 use uwui::time::{EventTime, Instant};
 use uwui::tree::{
     Along, Element, ElementAction, ElementId, Layer, LayoutDirection, Notification,
@@ -213,6 +213,25 @@ fn the_buttons_follow_what_the_platform_allows() {
     assert!(ui.element_by_path("window-frame/bar/minimize").is_none());
     assert!(ui.element_by_path("window-frame/bar/maximize").is_none());
     assert!(ui.element_by_path("window-frame/bar/close").is_some());
+}
+
+/// They draw a glyph of the icons' font, in no font of their text.
+#[test]
+fn no_problem_is_told_of_the_buttons_whose_style_names_the_icons_font_alone() {
+    let (mut ui, _) = framed(solid("t"));
+    let sheet = "text { select kind=Label; text { style { fonts \"Noto Sans\"; }; }; }\n\
+                 field { select kind=TextField; text { style { fonts \"Noto Sans\"; }; }; }\n\
+                 bar { select kind=WindowButton; icons font=\"Noto Sans\" close=x; }";
+    ui.set_style(&[StyleSheet::from_text("a.style", sheet)], &[])
+        .expect("a sheet that reads");
+    ui.frame(MAIN);
+    let fonts = |told: &String| told.contains("shows nothing");
+    let told: Vec<String> = ui
+        .problems()
+        .map(ToString::to_string)
+        .filter(fonts)
+        .collect();
+    assert_eq!(told, [""; 0]);
 }
 
 #[test]

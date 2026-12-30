@@ -114,7 +114,7 @@ pub(crate) enum Cause {
 #[derive(Debug, Default)]
 pub(crate) struct Problems {
     told: Vec<Told>,
-    /// Whether a problem was left out, past [`Problems::MOST`].
+    /// Whether a problem was left out, past [`Problems::MOST`], since what they come from last changed.
     more: bool,
 }
 
@@ -122,6 +122,8 @@ pub(crate) struct Problems {
 struct Told {
     cause: Cause,
     problem: Problem,
+    /// Whether it was found in what is the person's alone, which no agent reads.
+    persons: bool,
     /// Whether it was found since what it comes from last changed.
     stands: bool,
 }
@@ -131,11 +133,19 @@ impl Problems {
     const MOST: usize = 64;
 
     /// Keeps the problem of `cause`, which `make` writes, and logs it; `make` is not called for a cause
-    /// told before.
-    pub(crate) fn tell(&mut self, cause: Cause, make: impl FnOnce() -> Problem) {
-        if let Some(told) = self.told.iter_mut().find(|told| told.cause == cause) {
+    /// told before. One found in what is the person's alone (`persons`) is another than the same found in
+    /// the program's elements: an agent is told the second.
+    pub(crate) fn tell(&mut self, cause: Cause, persons: bool, make: impl FnOnce() -> Problem) {
+        let same = |told: &&mut Told| told.cause == cause && told.persons == persons;
+        if let Some(told) = self.told.iter_mut().find(same) {
             told.stands = true;
             return;
+        }
+        // One that no longer stands leaves its place.
+        if self.told.len() == Self::MOST
+            && let Some(mended) = self.told.iter().position(|told| !told.stands)
+        {
+            self.told.remove(mended);
         }
         if self.told.len() == Self::MOST {
             if !std::mem::replace(&mut self.more, true) {
@@ -151,6 +161,7 @@ impl Problems {
         self.told.push(Told {
             cause,
             problem,
+            persons,
             stands: true,
         });
     }
@@ -167,6 +178,7 @@ impl Problems {
     }
 
     fn change(&mut self, changed: impl Fn(&Cause) -> bool) {
+        self.more = false;
         for told in &mut self.told {
             told.stands &= !changed(&told.cause);
         }
@@ -178,6 +190,14 @@ impl Problems {
             .iter()
             .filter(|told| told.stands)
             .map(|told| &told.problem)
+    }
+
+    /// Those that stand and that an agent may be told, and whether others were left out: none of what is
+    /// the person's alone.
+    #[cfg(any(feature = "unstable-agents", test))]
+    pub(crate) fn for_agents(&self) -> (impl Iterator<Item = &Problem>, bool) {
+        let standing = self.told.iter().filter(|told| told.stands && !told.persons);
+        (standing.map(|told| &told.problem), self.more)
     }
 }
 
@@ -194,14 +214,14 @@ mod tests {
         let mut problems = Problems::default();
         let lacking = Cause::Lacking("gap");
         let action = Cause::Action("save".to_owned());
-        problems.tell(lacking.clone(), || problem(1));
-        problems.tell(lacking.clone(), || unreachable!("told before"));
-        problems.tell(action, || problem(2));
+        problems.tell(lacking.clone(), false, || problem(1));
+        problems.tell(lacking.clone(), false, || unreachable!("told before"));
+        problems.tell(action, false, || problem(2));
         assert_eq!(problems.standing().count(), 2);
         problems.look_changed();
         let left: Vec<_> = problems.standing().cloned().collect();
         assert_eq!(left, [problem(2)]);
-        problems.tell(lacking, || unreachable!("told before"));
+        problems.tell(lacking, false, || unreachable!("told before"));
         problems.actions_changed();
         let left: Vec<_> = problems.standing().cloned().collect();
         assert_eq!(left, [problem(1)]);
@@ -211,8 +231,29 @@ mod tests {
     fn past_the_most_kept_the_others_are_left_out() {
         let mut problems = Problems::default();
         for number in 0..Problems::MOST + 9 {
-            problems.tell(Cause::Action(number.to_string()), || problem(number));
+            problems.tell(Cause::Action(number.to_string()), false, || problem(number));
         }
         assert_eq!(problems.standing().count(), Problems::MOST);
+        assert!(problems.for_agents().1, "others were left out");
+        // Once those are mended, the next ones take their places.
+        problems.actions_changed();
+        for number in 100..103 {
+            problems.tell(Cause::Action(number.to_string()), false, || problem(number));
+        }
+        let left: Vec<_> = problems.standing().cloned().collect();
+        assert_eq!(left, [problem(100), problem(101), problem(102)]);
+        assert!(!problems.for_agents().1);
+        assert_eq!(problems.told.len(), Problems::MOST);
+    }
+
+    #[test]
+    fn what_is_the_persons_alone_is_told_to_no_agent() {
+        let mut problems = Problems::default();
+        problems.tell(Cause::Undeclared("gap"), true, || problem(1));
+        assert_eq!(problems.standing().count(), 1);
+        assert_eq!(problems.for_agents().0.count(), 0);
+        problems.tell(Cause::Undeclared("gap"), false, || problem(2));
+        let told: Vec<_> = problems.for_agents().0.cloned().collect();
+        assert_eq!(told, [problem(2)]);
     }
 }
