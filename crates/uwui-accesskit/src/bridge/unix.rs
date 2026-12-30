@@ -79,6 +79,6 @@ impl Served {
 
 /// AccessKit panicked: told once for a window, whose adapter goes, and which nothing reads now.
 fn lost(kept: &Kept) {
-    kept.closes();
+    kept.lost();
     tracing::error!("AccessKit panicked: no screen reader reads the program until it starts again");
 }

@@ -99,7 +99,28 @@ impl Kept {
         self.told().waker = Some(waker);
     }
 
-    /// The window closed, or its adapter is lost: nothing that comes late wakes the host.
+    /// The adapter is lost to a panic, and none takes its place: the host hears that nothing reads
+    /// the window any more, so that the interface keeps no change for it.
+    #[cfg_attr(
+        windows,
+        allow(
+            dead_code,
+            reason = "Windows' adapter is never let go before its window"
+        )
+    )]
+    pub(crate) fn lost(&self) {
+        self.ask(|told| {
+            // What was asked and not taken goes with who asked it.
+            told.asked = Asked {
+                reads: Some(Reads::Gone),
+                actions: Vec::new(),
+            };
+            told.reads = false;
+            told.whole_due = false;
+        });
+    }
+
+    /// The window closed: nothing that comes late wakes the host.
     pub(crate) fn closes(&self) {
         let mut told = self.told();
         told.asked = Asked::default();
@@ -276,6 +297,20 @@ mod tests {
         // The adapter's thread may still ask, for as long as it has not heard of the close.
         handler.do_action(press(1));
         assert_eq!(wakes.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn an_adapter_lost_tells_the_host_that_nothing_reads_any_more() {
+        let (kept, wakes) = kept();
+        let mut handler = kept.clone();
+        handler.request_initial_tree();
+        kept.take();
+        handler.do_action(press(1));
+        kept.lost();
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 3);
+        assert!(!kept.reads());
+        let taken = kept.take().expect("told");
+        assert_eq!((taken.reads(), taken.acts()), (Some(Reads::Gone), false));
     }
 
     #[test]
