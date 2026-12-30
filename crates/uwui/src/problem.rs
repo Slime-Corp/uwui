@@ -110,12 +110,21 @@ pub(crate) enum Cause {
     Action(String),
 }
 
+impl Cause {
+    /// Whether it comes from the actions declared or the shortcuts; from the look otherwise.
+    fn of_actions(&self) -> bool {
+        matches!(self, Self::Action(_))
+    }
+}
+
 /// The problems of an interface, each cause told once.
 #[derive(Debug, Default)]
 pub(crate) struct Problems {
     told: Vec<Told>,
-    /// Whether a problem was left out, past [`Problems::MOST`], since what they come from last changed.
-    more: bool,
+    /// Whether one of the look was left out, past [`Problems::MOST`], since the look last changed.
+    more_of_look: bool,
+    /// The same of the actions and their shortcuts.
+    more_of_actions: bool,
 }
 
 #[derive(Debug)]
@@ -133,14 +142,16 @@ impl Problems {
     const MOST: usize = 64;
 
     /// Keeps the problem of `cause`, which `make` writes, and logs it; `make` is not called for a cause
-    /// told before. One found in what is the person's alone (`persons`) is another than the same found in
-    /// the program's elements: an agent is told the second.
+    /// that stands. One that no longer stood is written anew, for its place and its fix may be others,
+    /// and logged only where they are. One found in what is the person's alone (`persons`) is another than
+    /// the same found in the program's elements: an agent is told the second.
     pub(crate) fn tell(&mut self, cause: Cause, persons: bool, make: impl FnOnce() -> Problem) {
-        let same = |told: &&mut Told| told.cause == cause && told.persons == persons;
-        if let Some(told) = self.told.iter_mut().find(same) {
-            told.stands = true;
+        let same = |told: &Told| told.cause == cause && told.persons == persons;
+        let known = self.told.iter().position(same);
+        if known.is_some_and(|known| self.told[known].stands) {
             return;
         }
+        let before = known.map(|known| self.told.remove(known).problem);
         // One that no longer stands leaves its place.
         if self.told.len() == Self::MOST
             && let Some(mended) = self.told.iter().position(|told| !told.stands)
@@ -148,7 +159,12 @@ impl Problems {
             self.told.remove(mended);
         }
         if self.told.len() == Self::MOST {
-            if !std::mem::replace(&mut self.more, true) {
+            let more = if cause.of_actions() {
+                &mut self.more_of_actions
+            } else {
+                &mut self.more_of_look
+            };
+            if !std::mem::replace(more, true) {
                 tracing::warn!(
                     "more problems than the {} told: they are left out",
                     Self::MOST
@@ -157,7 +173,9 @@ impl Problems {
             return;
         }
         let problem = make();
-        tracing::warn!("{problem}");
+        if before.as_ref() != Some(&problem) {
+            tracing::warn!("{problem}");
+        }
         self.told.push(Told {
             cause,
             problem,
@@ -167,20 +185,27 @@ impl Problems {
     }
 
     /// The program gave its interface another look: what is still wrong with it is told again as the
-    /// elements are styled, though logged no more.
+    /// elements are styled.
     pub(crate) fn look_changed(&mut self) {
-        self.change(|cause| !matches!(cause, Cause::Action(_)));
-    }
-
-    /// The program declared other actions: one that something names may run now.
-    pub(crate) fn actions_changed(&mut self) {
-        self.change(|cause| matches!(cause, Cause::Action(_)));
-    }
-
-    fn change(&mut self, changed: impl Fn(&Cause) -> bool) {
-        self.more = false;
+        self.more_of_look = false;
         for told in &mut self.told {
-            told.stands &= !changed(&told.cause);
+            told.stands &= told.cause.of_actions();
+        }
+    }
+
+    /// The program may have registered fonts: a text that lacked them may be drawn now, and one that still
+    /// lacks them is told again as the elements are styled.
+    pub(crate) fn fonts_changed(&mut self) {
+        for told in &mut self.told {
+            told.stands &= !matches!(told.cause, Cause::NoFont(_));
+        }
+    }
+
+    /// The program declared other actions, or gave other shortcuts: one that something names may run now.
+    pub(crate) fn actions_changed(&mut self) {
+        self.more_of_actions = false;
+        for told in &mut self.told {
+            told.stands &= !told.cause.of_actions();
         }
     }
 
@@ -197,7 +222,10 @@ impl Problems {
     #[cfg(any(feature = "unstable-agents", test))]
     pub(crate) fn for_agents(&self) -> (impl Iterator<Item = &Problem>, bool) {
         let standing = self.told.iter().filter(|told| told.stands && !told.persons);
-        (standing.map(|told| &told.problem), self.more)
+        (
+            standing.map(|told| &told.problem),
+            self.more_of_look || self.more_of_actions,
+        )
     }
 }
 
@@ -221,10 +249,11 @@ mod tests {
         problems.look_changed();
         let left: Vec<_> = problems.standing().cloned().collect();
         assert_eq!(left, [problem(2)]);
-        problems.tell(lacking, false, || unreachable!("told before"));
+        // Found again, it is written anew: it may lie elsewhere.
+        problems.tell(lacking, false, || problem(3));
         problems.actions_changed();
         let left: Vec<_> = problems.standing().cloned().collect();
-        assert_eq!(left, [problem(1)]);
+        assert_eq!(left, [problem(3)]);
     }
 
     #[test]
@@ -244,6 +273,20 @@ mod tests {
         assert_eq!(left, [problem(100), problem(101), problem(102)]);
         assert!(!problems.for_agents().1);
         assert_eq!(problems.told.len(), Problems::MOST);
+    }
+
+    #[test]
+    fn what_was_left_out_of_the_look_is_kept_as_the_actions_change() {
+        let mut problems = Problems::default();
+        for family in 0..=Problems::MOST {
+            problems.tell(Cause::NoFont(vec![family.to_string()]), false, || {
+                problem(family)
+            });
+        }
+        problems.actions_changed();
+        assert!(problems.for_agents().1);
+        problems.look_changed();
+        assert!(!problems.for_agents().1);
     }
 
     #[test]

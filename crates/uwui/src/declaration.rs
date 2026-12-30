@@ -39,6 +39,9 @@ use std::collections::HashMap;
 use crate::action::Origin;
 use crate::document::{Fault, near_or};
 
+/// What to do about a chord whose action takes parameters.
+const NO_PARAMETERS: &str = "name an action without parameters: a chord gives none";
+
 /// A text of a declaration: written in the program's code, or made as it starts.
 type Text = Cow<'static, str>;
 
@@ -731,21 +734,38 @@ impl Actions {
         self.bare_call(name).map(drop).map_err(|refused| {
             let fix = match &refused {
                 CallError::Undeclared(name) => self.near(name),
-                _ => "name an action without parameters: a chord gives none".to_owned(),
+                _ => NO_PARAMETERS.to_owned(),
             };
             Fault::new(refused.to_string(), fix)
         })
     }
 
-    /// What is wrong with `what`, a shortcut or an element, which runs the action `name`: these actions
-    /// have none of that name, or one that takes other parameters.
-    pub(crate) fn runs_nothing(&self, name: &str, what: &str) -> Fault {
+    /// What is wrong with an element that runs the action `name`: these actions have none of that name, or
+    /// one that takes other parameters.
+    pub(crate) fn runs_nothing(&self, name: &str) -> Fault {
         if self.get(name).is_some() {
             return Fault::new(
-                format!("{what} runs `{name}` with other parameters than the program declares"),
+                format!("an element runs `{name}` with other parameters than the program declares"),
                 format!("make its call by the `Actions` that declare `{name}` now"),
             );
         }
+        self.lack("an element", name)
+    }
+
+    /// What is wrong with a chord that runs the action `name`, whose table was read before these actions
+    /// were declared: they have none of that name, or one that takes parameters.
+    pub(crate) fn chord_runs_nothing(&self, name: &str) -> Fault {
+        if self.get(name).is_some() {
+            return Fault::new(
+                format!("a shortcut runs `{name}`, which takes parameters now"),
+                NO_PARAMETERS,
+            );
+        }
+        self.lack("a shortcut", name)
+    }
+
+    /// What is wrong with `what`, which runs the action `name`, none of these.
+    fn lack(&self, what: &str, name: &str) -> Fault {
         Fault::new(
             format!("{what} runs `{name}`, an action that the program does not declare"),
             self.near(name),

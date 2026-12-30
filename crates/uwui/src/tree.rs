@@ -40,6 +40,7 @@ mod control;
 pub(crate) mod expression;
 mod field;
 mod field_text;
+mod fonts;
 mod frame;
 #[cfg(all(test, feature = "unstable-agents"))]
 mod guard_tests;
@@ -1359,7 +1360,9 @@ pub struct Ui {
 impl Ui {
     /// An interface without roots, whose texts are laid out with `fonts`, and kept within
     /// [`TEXT_CACHE_BUDGET`].
-    pub fn new(fonts: Fonts) -> Self {
+    pub fn new(mut fonts: Fonts) -> Self {
+        // Nothing is laid out yet that would lack them.
+        fonts.take_added();
         let declared = theme::core_tokens();
         let mut ui = Self {
             slots: Vec::new(),
@@ -1404,17 +1407,6 @@ impl Ui {
         };
         ui.make_bases();
         ui
-    }
-
-    /// The fonts that its texts are laid out with, which the program that draws its display list
-    /// rasterizes them with.
-    pub fn fonts(&self) -> &Fonts {
-        &self.fonts
-    }
-
-    /// The fonts, to register more.
-    pub fn fonts_mut(&mut self) -> &mut Fonts {
-        &mut self.fonts
     }
 
     /// Adds a root, named `key` in the paths of its elements ([`Ui::path_text`]): of `settings`,
@@ -1720,10 +1712,7 @@ impl Ui {
             self.problems.tell(cause, false, || lacking.problem(themes));
         }
         self.make_bases();
-        self.styles.clear();
-        for root in self.roots.clone() {
-            self.mark_style_subtree(root);
-        }
+        self.style_all_again();
         // The frame's tokens give the windows' shapes.
         self.reshape_frames();
         Ok(())
@@ -1794,10 +1783,7 @@ impl Ui {
             }
         }
         if text_changed {
-            self.styles.clear();
-            for root in self.roots.clone() {
-                self.mark_style_subtree(root);
-            }
+            self.style_all_again();
         }
     }
 
@@ -1810,7 +1796,7 @@ impl Ui {
     /// holds the focus, and whether its focus shows, stay as they were, the focus's
     /// ([`Ui::set_focus`]), and so does whether its action cannot run
     /// ([`Ui::set_unavailable`]); whether it is hovered or pressed, which the input sets too, holds until
-    /// the input next changes it. A disabled element loses the focus at the next [`Ui::frame`].
+    /// the input next changes it: a look that the program chooses is a class. A disabled element loses the focus at the next [`Ui::frame`].
     /// Nothing happens for an id that names nothing.
     pub fn set_state(&mut self, id: ElementId, state: ElementState) {
         if let Some(node) = self.node_mut(id) {
@@ -2020,6 +2006,7 @@ impl Ui {
     /// (`docs/adr/0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md`).
     pub fn frame(&mut self, target: TargetId) -> (DisplayList, FrameStats) {
         let t = target;
+        self.settle_fonts();
         if self.interaction.is_removed(t) {
             return (DisplayList::default(), FrameStats::default());
         }
@@ -2029,10 +2016,7 @@ impl Ui {
             shown: self.frame_shown(t),
             ..FrameStats::default()
         };
-        // The builders asked that are gone, or that a build ran, are asked no more.
-        let mut asked = std::mem::take(&mut self.asked);
-        asked.retain(|&id| self.node(id).is_some_and(|node| node.rebuild));
-        self.asked = asked;
+        self.settle_asked();
         // The size that the host gave is the one this frame lays out at.
         self.settle_size(t);
         // A person's root shown for the first time counts its half second from this frame.
@@ -2175,16 +2159,23 @@ impl Ui {
                 .any(|&id| self.target_of(id) == Some(target))
     }
 
+    /// The builders asked that are gone, or that a build ran, are asked no more.
+    fn settle_asked(&mut self) {
+        let mut asked = std::mem::take(&mut self.asked);
+        asked.retain(|&id| self.node(id).is_some_and(|node| node.rebuild));
+        self.asked = asked;
+    }
+
     /// Whether `target` needs its next frame, though nothing else changes: it moves
     /// ([`Ui::animating`]); it holds a change that its frame would draw, made since its last frame
-    /// by the program, by an event or by another target's frame, as a layer of its closed; or a
-    /// builder of its must run again, a list showing rows that its builder has not built since it
+    /// by the program, by an event, by a font registered or by another target's frame; or a builder of its must run again, a list showing rows that its builder has not built since it
     /// scrolled or was laid out, which the program's next [`Ui::build`] runs. A program that draws
     /// only when something changes asks for the next frame while it holds, and for one at
     /// [`Ui::next_frame_due`].
     pub fn needs_frame(&self, target: TargetId) -> bool {
         self.animating(target)
             || self.holds_change(target)
+            || self.fonts.has_added()
             || self.asked.iter().any(|&id| {
                 self.node(id)
                     .is_some_and(|node| node.rebuild && node.drawn_on == target)
@@ -2333,6 +2324,14 @@ impl Ui {
         }
     }
 
+    /// Marks the style of every element made again, what they shared forgotten.
+    fn style_all_again(&mut self) {
+        self.styles.clear();
+        for root in self.roots.clone() {
+            self.mark_style_subtree(root);
+        }
+    }
+
     /// Marks the style of `id` and of every element below it made again: rules may select them by
     /// an ancestor.
     fn mark_style_subtree(&mut self, id: ElementId) {
@@ -2403,7 +2402,7 @@ impl Ui {
             }
         };
         if fontless {
-            self.tell_no_font(kind, &style, persons);
+            self.tell_no_font(id, &style, persons);
         }
         self.selected = selected;
         // What a folded section holds is not laid out, drawn nor reached, as an element of no
@@ -2987,7 +2986,7 @@ impl<'a> Children<'a> {
                 let node = self.ui.node_mut(id).expect("kept");
                 if node.element != element {
                     let layout = lays_out_again(&node.element, &element);
-                    let style = node.element.style != element.style;
+                    let style = fonts::styles_again(&node.element, &element);
                     let classes = node.element.classes != element.classes;
                     // Its role, its name and its tooltip, which it does not draw, change only what
                     // it means.

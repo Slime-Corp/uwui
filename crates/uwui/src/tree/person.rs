@@ -135,9 +135,13 @@ impl Ui {
     /// so.
     pub(super) fn tell_undeclared_action(&mut self, name: &str, element: Option<ElementId>) {
         let persons = element.is_some_and(|id| self.is_persons(id));
-        let what = element.map_or("a shortcut", |_| "an element");
         let actions = &self.interaction.actions_declared;
-        let tell = || Problem::new(actions.runs_nothing(name, what));
+        let tell = || {
+            Problem::new(match element {
+                Some(_) => actions.runs_nothing(name),
+                None => actions.chord_runs_nothing(name),
+            })
+        };
         self.problems
             .tell(Cause::Action(name.to_owned()), persons, tell);
     }

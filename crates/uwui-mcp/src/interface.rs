@@ -193,8 +193,8 @@ const FIND_ELEMENTS: &str = "The elements of the program's interface, in the ord
      are cut, and marked; a cut path names no element.";
 
 const PROBLEMS: &str = "What is wrong in the program, that it runs on with: a token of the theme that \
-     no list declares, a text that no font draws, a shortcut that runs nothing. Each gives its file, \
-     line and column where they are known, what is wrong, then `fix:`, what to write instead. Read it \
+     no list declares, a text whose style names no font that is there, a shortcut that runs nothing. \
+     Each gives its file, line and column where they are known, what is wrong, then `fix:`, what to write instead. Read it \
      after a change of the program's code or look.";
 
 const ELEMENT_AT: &str = "The element of the program's interface at a pixel of its window's image, or of \

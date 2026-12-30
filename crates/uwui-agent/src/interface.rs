@@ -107,8 +107,8 @@ pub enum Request {
         element: String,
     },
     /// What is wrong in the program, that it runs on with, its style and what its elements run: a token
-    /// that no list declared, a text that no font draws, a shortcut that runs nothing. Each says what to
-    /// write instead, as the program's log and its tests do: [`Reply::Problems`].
+    /// that no list declared, a text whose style names no font that is there, a shortcut that runs nothing.
+    /// Each says what to write instead, as the program's log and its tests do: [`Reply::Problems`].
     #[serde(rename = "interface/problems")]
     Problems,
     /// Waits until the elements of a target that `interface/elements` would list, filtered as it

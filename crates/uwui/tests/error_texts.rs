@@ -1,9 +1,9 @@
 //! The whole text of the errors that whoever writes a program on uwui meets the most: where, what is
 //! wrong, then what to write instead, which a person or an agent follows as it stands. A change of one
-//! is a change made on purpose.
+//! is a change made on purpose. And when one that the program runs on with is told, and goes.
 
 use uwui::color::Color;
-use uwui::declaration::{Actions, Declaration};
+use uwui::declaration::{Actions, Declaration, Parameter};
 use uwui::dock::{self, Reading};
 use uwui::host::{Event, Input, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
@@ -151,6 +151,23 @@ fn a_table_of_shortcuts_s() {
              fix: write the chords in the block of a scope, \
              `scope global { Primary+Z edit.undo; }`",
         ),
+        (
+            "scope global {\n    Meta save\n}\n",
+            "app.keys.kdl:2:5: `Meta` ends with a modifier, `Meta`, which is held with a key\n  \
+             fix: write one of `Primary`, `Ctrl`, `Alt`, `Shift`, `Super`; a key goes after it, \
+             `Ctrl+Z`",
+        ),
+        (
+            "scope global {\n    \"Primary+;\" save now\n}\n",
+            "app.keys.kdl:2:22: the chord `Primary+;` names one command, and \"now\" is written after \
+             it\n  \
+             fix: write `\"Primary+;\" save`",
+        ),
+        (
+            "scope \"a list\" 2 {\n    Primary+S save\n}\n",
+            "app.keys.kdl:1:16: a scope takes its name alone, not `2`\n  \
+             fix: write `scope \"a list\"`",
+        ),
     ];
     for (table, text) in cases {
         assert_eq!(of_a_table(table), text, "{table}");
@@ -267,6 +284,55 @@ fn a_text_s_that_no_font_draws() {
 }
 
 #[test]
+fn a_font_registered_after_a_frame_draws_what_lacked_it() {
+    let mut ui = shown(Fonts::new(), "Geist", Element::label("a"));
+    assert_eq!(problems(&ui).len(), 1);
+    ui.fonts_mut()
+        .register(include_bytes!("look/Geist.ttf"))
+        .expect("a font that reads");
+    assert!(ui.needs_frame(TargetId::MAIN), "to draw it");
+    ui.frame(TargetId::MAIN);
+    assert!(!ui.needs_frame(TargetId::MAIN));
+    assert_eq!(problems(&ui), [""; 0]);
+    let label = ui.element_by_path("main/element").expect("the label");
+    let rect = ui.rect(label).expect("laid out");
+    assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
+}
+
+#[test]
+fn a_button_without_a_text_lacks_no_font_until_it_has_one() {
+    let mut ui = shown(Fonts::new(), "Geist", Element::button(""));
+    assert_eq!(problems(&ui), [""; 0]);
+    let root = ui.element_by_path("main").expect("the root");
+    ui.build(root, 1, |children| {
+        children.add("element", Element::button("Add"), |_| {});
+    });
+    ui.frame(TargetId::MAIN);
+    let told = problems(&ui);
+    assert!(
+        told.len() == 1 && told[0].starts_with("the text of a `Button` shows nothing"),
+        "{told:#?}"
+    );
+}
+
+#[test]
+fn a_token_s_that_another_theme_lacks_is_told_there() {
+    let mut ui = Ui::new(geist());
+    ui.declare_tokens(&Tokens::new(&[&ROW_GAP]))
+        .expect("a name of its own");
+    for (name, text) in [
+        ("first.theme.kdl", "length {\n    space 8\n}\n".to_owned()),
+        ("second.theme.kdl", format!("\n\n{THEME}")),
+    ] {
+        ui.set_style(&[], &[Theme::from_text(name, &text)])
+            .expect("a theme that reads");
+        let told = problems(&ui);
+        let gap = told.iter().find(|told| told.contains("row_gap"));
+        assert!(gap.is_some_and(|gap| gap.starts_with(name)), "{told:#?}");
+    }
+}
+
+#[test]
 fn a_shortcut_s_whose_action_is_gone() {
     let mut ui = shown(geist(), "Geist", Element::label("a"));
     let save = [Declaration::new("save", "Save", "file")];
@@ -284,9 +350,32 @@ fn a_shortcut_s_whose_action_is_gone() {
              fix: declare `save` with `Ui::set_actions`"
         ]
     );
-    // Declared again, it runs, and nothing is wrong any more.
-    let save = [Declaration::new("save", "Save", "file")];
-    ui.set_actions(Actions::new(save).expect("a set of actions"));
+    // Another table mends it too.
+    let table = "scope global {\n    F5 store\n}\n";
+    ui.set_shortcuts(&[Shortcuts::from_text("app.keys.kdl", table)])
+        .expect("a table that reads");
+    press_f5(&mut ui);
+    assert_eq!(problems(&ui), [""; 0]);
+}
+
+#[test]
+fn a_shortcut_s_whose_action_takes_parameters_now() {
+    let mut ui = shown(geist(), "Geist", Element::label("a"));
+    let save = Declaration::new("save", "Save", "file");
+    ui.set_actions(Actions::new([save.clone()]).expect("a set of actions"));
+    let table = "scope global {\n    F5 save\n}\n";
+    ui.set_shortcuts(&[Shortcuts::from_text("app.keys.kdl", table)])
+        .expect("a table that reads");
+    let to = save.clone().takes(Parameter::path("to", "Where"));
+    ui.set_actions(Actions::new([to]).expect("a set of actions"));
+    press_f5(&mut ui);
+    assert_eq!(
+        problems(&ui),
+        ["a shortcut runs `save`, which takes parameters now\n  \
+             fix: name an action without parameters: a chord gives none"]
+    );
+    // Declared again as it was, it runs, and nothing is wrong any more.
+    ui.set_actions(Actions::new([save]).expect("a set of actions"));
     press_f5(&mut ui);
     assert_eq!(problems(&ui), [""; 0]);
 }

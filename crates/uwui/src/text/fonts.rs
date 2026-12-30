@@ -40,6 +40,8 @@ pub struct Fonts {
     found: Option<Found>,
     /// The families named in a stack that these fonts do not have, warned of once.
     unknown: HashSet<String>,
+    /// Whether one was registered since [`Fonts::take_added`].
+    added: bool,
 }
 
 /// For a writing system and a language, the family that the system's fallback drew its characters
@@ -157,6 +159,7 @@ impl Fonts {
             registered: Vec::new(),
             found: system.then(HashMap::new),
             unknown: HashSet::new(),
+            added: false,
         }
     }
 
@@ -178,6 +181,7 @@ impl Fonts {
         if registered.is_empty() {
             return Err(FontError::NoFont);
         }
+        self.added = true;
         let mut names = Vec::new();
         for (family, _) in registered {
             if let Some(info) = self.context.collection.family(family) {
@@ -193,6 +197,16 @@ impl Fonts {
             }
         }
         Ok(names)
+    }
+
+    /// Whether a font was registered since [`Fonts::take_added`]: what was laid out before may lack it.
+    pub(crate) fn has_added(&self) -> bool {
+        self.added
+    }
+
+    /// Whether a font was registered since the last call.
+    pub(crate) fn take_added(&mut self) -> bool {
+        std::mem::take(&mut self.added)
     }
 
     /// The families registered, by name, in the order registered.

@@ -1603,11 +1603,10 @@ impl Ui {
     /// chords of a scope are the same keys on some platform ([`Shortcuts`]): the interface keeps the
     /// shortcuts it had.
     pub fn set_shortcuts(&mut self, tables: &[Shortcuts]) -> Result<(), DocumentErrors> {
-        let Interaction {
-            actions_declared: actions,
-            gestures,
-            ..
-        } = &self.interaction;
+        let (actions, gestures) = (
+            &self.interaction.actions_declared,
+            &self.interaction.gestures,
+        );
         self.interaction.bindings = shortcuts::bindings(tables, |command, button| {
             if !button {
                 return actions.bindable(command);
@@ -1617,6 +1616,7 @@ impl Ui {
                 false => Err(shortcuts::no_gesture(command, gestures.keys())),
             }
         })?;
+        self.problems.actions_changed();
         Ok(())
     }
 

@@ -711,6 +711,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
   SlimeEngine's debt holds its editor's own actions.
   Followed at [1.7](plan/1.07-who-caused-it.md).
+- **A character that no font holds is told to nobody** (`crates/uwui/src/text/fonts.rs`). `Ui::problems` tells of a text whose style names no font that is there; one whose fonts are there but lack
+  its characters, as `漢字` in Geist alone, draws empty boxes or nothing, and no test nor agent is told. The layout would have to say which glyphs it missed. A program with the system's fonts seldom
+  meets it. Followed at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones), with its fonts.
 - **A button of the window's bar without its icon is told to nobody** (`crates/uwui/src/paint.rs`). Where no style names the icons' font, or that font is not there, the bar that uwui draws shows blank
   buttons, and neither `Ui::problems` nor the log says so. Followed at [1.23](plan/1.23-docks-and-the-bar.md), the window's bar.
 - **An agent may act on an element whose path was cut** (`crates/uwui/src/agents.rs`). A path longer than a page's share is cut, and `cut` says so, but nothing refuses it as it comes back: cut at a key's
