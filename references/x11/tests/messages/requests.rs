@@ -1,7 +1,7 @@
 //! What a client writes.
 
 use uwui_x11::protocol::EXTENSIONS;
-use uwui_x11::wire::{Numbers, Question, Server, Write, write_request};
+use uwui_x11::wire::{Extension, Numbers, Question, Server, Write, write_request};
 use x11rb_protocol::x11_utils::{
     BigRequests, ReplyRequest, Request, Serialize, VoidRequest, parse_request_header,
 };
@@ -11,22 +11,39 @@ use crate::pairs::Same;
 use crate::random::{CASES, Random};
 use crate::{ours, theirs};
 
-/// The major opcode of every extension.
-const MAJOR: u8 = 200;
+/// Every extension, each with a major opcode of its own.
+fn opcodes() -> impl Iterator<Item = (u8, &'static &'static Extension)> {
+    (130..).zip(EXTENSIONS)
+}
 
 /// One that has every extension, and takes requests of any length.
 fn server() -> Server {
     let mut server = Server::default();
-    server.set_longest_request(u32::MAX);
-    for extension in EXTENSIONS {
+    server.take_longer_requests(&ours::bigreq::EnableReply {
+        maximum_request_length: u32::MAX,
+    });
+    for (major_opcode, extension) in opcodes() {
         let numbers = Numbers {
-            major_opcode: MAJOR,
+            major_opcode,
             first_event: 64,
             first_error: 128,
         };
         server.set_extension(extension, Some(numbers)).unwrap();
     }
     server
+}
+
+/// The bytes that x11rb writes, for the extension that it says the request is of.
+fn serialized<R: Request>(theirs: R) -> Vec<u8> {
+    let major = match R::EXTENSION_NAME {
+        Some(name) => {
+            let mut all = opcodes();
+            all.find(|(_, extension)| extension.name == name).unwrap().0
+        }
+        // The core protocol's requests have opcodes of their own.
+        None => 0,
+    };
+    theirs.serialize(major).0
 }
 
 #[test]
@@ -45,7 +62,7 @@ fn every_request_writes_the_bytes_that_x11rb_reads_and_writes() {
                     let theirs = theirs::$module::$name::try_parse_request(header, body)
                         .unwrap_or_else(|error| panic!("{name}: {error}: {request:?}"));
                     assert!(request.same(&theirs), "{name}: {request:?} is not {theirs:?}");
-                    assert_eq!(bytes, Request::serialize(theirs, MAJOR).0, "{request:?}");
+                    assert_eq!(bytes, serialized(theirs), "{request:?}");
                 }
             )*});
         };
@@ -96,7 +113,7 @@ fn the_first_message_of_a_connection_is_x11rbs() {
     });
 }
 
-/// That a request is answered, and by what x11rb reads, holds once this builds.
+/// By what a request is answered holds once this builds.
 #[test]
 fn every_request_has_x11rbs_answer_or_none() {
     fn is_answered_alike<O, T>()
@@ -108,15 +125,31 @@ fn every_request_has_x11rbs_answer_or_none() {
     }
     fn is_not_answered<T: VoidRequest>() {}
 
+    /// Whether a type of uwui-x11's has an answer: its own constant where it has, else the trait's.
+    struct Asks<T>(std::marker::PhantomData<T>);
+    trait Order {
+        const IS_ANSWERED: bool = false;
+    }
+    impl<T> Order for Asks<T> {}
+    impl<T: Question> Asks<T> {
+        const IS_ANSWERED: bool = true;
+    }
+
     macro_rules! questions {
         ($($module:ident::$name:ident,)*) => {
-            $(is_answered_alike::<ours::$module::$name, theirs::$module::$name>();)*
+            $(
+                is_answered_alike::<ours::$module::$name, theirs::$module::$name>();
+                assert!(Asks::<ours::$module::$name>::IS_ANSWERED);
+            )*
         };
     }
     every_question!(questions);
     macro_rules! orders {
         ($($module:ident::$name:ident,)*) => {
-            $(is_not_answered::<theirs::$module::$name>();)*
+            $(
+                is_not_answered::<theirs::$module::$name>();
+                assert!(!Asks::<ours::$module::$name>::IS_ANSWERED, stringify!($name));
+            )*
         };
     }
     every_order!(orders);

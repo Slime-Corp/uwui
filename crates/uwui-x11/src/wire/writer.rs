@@ -41,7 +41,7 @@ pub trait Question: Request {
 /// Writes a request at the end of `to`, whole: its number, its length, what it says and its padding.
 ///
 /// Past 65,535 units of 4 bytes, it takes the longer form of the extension BIG-REQUESTS, once
-/// [`Server::set_longest_request`] said that the server takes it.
+/// [`Server::take_longer_requests`] kept that the server does.
 ///
 /// # Errors
 ///

@@ -1,6 +1,6 @@
 //! What the messages promise beside their bytes, which `references/x11` compares with another library's.
 
-use uwui_x11::protocol::{Event, composite, res, sync, xfixes, xproto};
+use uwui_x11::protocol::{Event, bigreq, composite, res, sync, xfixes, xproto};
 use uwui_x11::wire::{Malformed, Numbers, Server, Unwritable, Write, write_request};
 
 const NAME: xproto::InternAtom<'_> = xproto::InternAtom {
@@ -103,7 +103,9 @@ fn a_request_longer_than_the_server_takes_is_refused() {
 #[test]
 fn a_server_that_takes_them_is_given_longer_requests() {
     let mut server = Server::default();
-    server.set_longest_request(65_537);
+    server.take_longer_requests(&bigreq::EnableReply {
+        maximum_request_length: 65_537,
+    });
     assert_eq!(length(MOST - 24, &server), Ok((65_535, 1, MOST)));
     // One byte more is one unit more, and the longer length counts itself.
     assert_eq!(length(MOST - 23, &server), Ok((0, 65_537, MOST + 8)));
@@ -162,23 +164,22 @@ fn events_of_two_extensions_that_follow_one_another_are_each_its_own() {
 fn an_extension_never_takes_the_numbers_of_the_core_protocol() {
     let mut server = Server::default();
     let good = numbers(87).unwrap();
+    let edges = |major_opcode, first_event, first_error| Numbers {
+        major_opcode,
+        first_event,
+        first_error,
+    };
+    for truth in [edges(128, 64, 128), edges(255, 127, 255), edges(128, 0, 0)] {
+        assert_eq!(
+            server.set_extension(&xfixes::EXTENSION, Some(truth)),
+            Ok(())
+        );
+    }
     for lie in [
-        Numbers {
-            major_opcode: 1,
-            ..good
-        },
-        Numbers {
-            first_event: 40,
-            ..good
-        },
-        Numbers {
-            first_event: 128,
-            ..good
-        },
-        Numbers {
-            first_error: 3,
-            ..good
-        },
+        edges(127, 64, 128),
+        edges(128, 63, 128),
+        edges(128, 128, 128),
+        edges(128, 64, 127),
     ] {
         server
             .set_extension(&xfixes::EXTENSION, Some(good))

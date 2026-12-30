@@ -8,6 +8,8 @@ mod writer;
 
 use std::fmt;
 
+use crate::protocol::bigreq::EnableReply;
+
 pub use reader::{Read, Reader};
 pub use writer::{Question, Request, Write, write_request};
 pub(crate) use writer::{fit, pad, whole};
@@ -125,14 +127,19 @@ impl Server {
         self.extensions[extension.place]
     }
 
-    /// Keeps the longest request that the server takes, in units of 4 bytes: what its
-    /// [`Setup`](crate::protocol::xproto::Setup) says, then its answer to
-    /// [`Enable`](crate::protocol::bigreq::Enable), if it was asked.
+    /// Keeps the longest request that the server takes, in units of 4 bytes, as its
+    /// [`Setup`](crate::protocol::xproto::Setup) says.
+    pub fn set_longest_request(&mut self, units: u16) {
+        self.longest_request = units.into();
+    }
+
+    /// Keeps the longest request that the server takes now that it was asked to take longer ones, by
+    /// [`Enable`](crate::protocol::bigreq::Enable).
     ///
-    /// Never more than 65,535 without that answer: a server that did not give it reads what a longer request
-    /// holds as requests of their own.
-    pub fn set_longest_request(&mut self, units: u32) {
-        self.longest_request = units;
+    /// Only its answer allows them: a server that was not asked reads what a longer request holds as requests of
+    /// their own.
+    pub fn take_longer_requests(&mut self, answer: &EnableReply) {
+        self.longest_request = answer.maximum_request_length;
     }
 
     /// The number that `code`, an event's, has among those of `extension`.
