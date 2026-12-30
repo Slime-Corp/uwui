@@ -24,7 +24,8 @@
 
 use uwui_agent::Fault;
 use uwui_agent::interface::{
-    Action as AgentAction, ElementSummary, Reply, Request, StyleDeclaration, StylePlace,
+    Action as AgentAction, ElementSummary, Problem, ProblemPlace, Reply, Request, StyleDeclaration,
+    StylePlace,
 };
 use uwui_agent::page::{Listing, Page, Pager, cut};
 
@@ -149,6 +150,7 @@ pub fn answer(
         Request::Style { element } => Reply::Style {
             places: style(ui, element).map_err(refused)?,
         },
+        Request::Problems => problems(ui, page),
         Request::Wait { .. } => {
             return Err(Fault::new(
                 Fault::NO_METHOD,
@@ -640,6 +642,35 @@ fn style(ui: &Ui, path: &str) -> Result<Vec<StylePlace>, String> {
     Ok(places)
 }
 
+/// What is wrong in the program, as many as `page` holds.
+fn problems(ui: &Ui, page: Page) -> Reply {
+    let mut pager = Pager::new(page, || false);
+    let mut problems = Vec::new();
+    let mut more = false;
+    for problem in ui.problems() {
+        let mut told = Problem {
+            place: problem.place.as_ref().map(|place| ProblemPlace {
+                file: place.file.clone(),
+                line: place.line,
+                column: place.column,
+            }),
+            message: problem.message.clone(),
+            fix: problem.fix.clone(),
+        };
+        // A name in it may be of any length.
+        let file = told.place.as_mut().map(|place| &mut place.file);
+        for text in file.into_iter().chain([&mut told.message, &mut told.fix]) {
+            cut(text, page.text_bytes());
+        }
+        if !(pager.visit() && pager.take(&told)) {
+            more = true;
+            break;
+        }
+        problems.push(told);
+    }
+    Reply::Problems { problems, more }
+}
+
 /// `state` as a style sheet names it: `Hovered`.
 fn state_name(state: StateName) -> String {
     StateName::IDENTIFIERS
@@ -843,7 +874,7 @@ mod tests {
     use crate::input::{ButtonState, MouseButton};
     use crate::style::{Dimension, FlexDirection, StyleBuilder};
     use crate::text::Fonts;
-    use crate::theme::ACCENT;
+    use crate::theme::{ACCENT, Fallback, Length, Token};
     use crate::time::{EventTime, Instant};
     use crate::tree::{Element, RootSettings};
 
@@ -1210,6 +1241,47 @@ mod tests {
             },
         );
         assert!(refusal(missing).contains("no element"));
+    }
+
+    /// What is wrong is told as the log tells it, and as much of it as a page holds.
+    #[test]
+    fn an_agent_reads_what_is_wrong_in_the_program() {
+        let mut ui = interface();
+        let root = ui.add_root("main", settings(TargetId::MAIN), |s| s);
+        ui.frame(TargetId::MAIN);
+        let nothing = Reply::Problems {
+            problems: Vec::new(),
+            more: false,
+        };
+        assert_eq!(reply(&mut ui, Request::Problems), Ok(nothing));
+        const LOOSE: Token<Length> = Token::new("test_loose", Fallback::Value(7.0));
+        let line = line!() + 2;
+        ui.build(root, 0, |children| {
+            let button = Element::button("save").style(|s| s.padding(LOOSE));
+            children.add("save", button, |_| {});
+        });
+        ui.frame(TargetId::MAIN);
+        let Ok(Reply::Problems { problems, more }) = reply(&mut ui, Request::Problems) else {
+            panic!("no problems");
+        };
+        assert!(!more);
+        let shown: Vec<String> = ui.problems().map(ToString::to_string).collect();
+        let [loose, fonts] = problems.as_slice() else {
+            panic!("two problems: {shown:?}");
+        };
+        let place = loose.place.as_ref().expect("in the code");
+        assert_eq!((place.file.as_str(), place.line), (file!(), line));
+        assert!(loose.message.contains("`test_loose`"), "{loose:?}");
+        assert!(shown[0].ends_with(&format!("{}\n  fix: {}", loose.message, loose.fix)));
+        assert!(fonts.place.is_none() && fonts.message.contains("names no font"));
+        // A page too small for the second gives the first and says so.
+        let small = page().within(Some(1), None);
+        match answer(&mut ui, &Request::Problems, AGENT, small, || false) {
+            Ok(Answer::Reply(Reply::Problems { problems, more })) => {
+                assert_eq!((problems.len(), more), (1, true));
+            }
+            other => panic!("not problems: {other:?}"),
+        }
     }
 
     /// A page of the elements of `ui` of `role` whose names hold `name`, from `cursor`, bounded by

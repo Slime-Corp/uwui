@@ -106,6 +106,11 @@ pub enum Request {
         /// The element, by its path.
         element: String,
     },
+    /// What is wrong in the program, that it runs on with, its style and what its elements run: a token
+    /// that no list declared, a text that no font draws, a shortcut that runs nothing. Each says what to
+    /// write instead, as the program's log and its tests do: [`Reply::Problems`].
+    #[serde(rename = "interface/problems")]
+    Problems,
     /// Waits until the elements of a target that `interface/elements` would list, filtered as it
     /// filters them and by their states, hold the condition: one matches, or, with `absent`, none
     /// does. Answered by [`Reply::Waited`] once it holds; held, a request in flight, until then,
@@ -161,6 +166,7 @@ impl Request {
             | Self::ElementAt { .. }
             | Self::CaptureElement { .. }
             | Self::Style { .. }
+            | Self::Problems
             | Self::Wait { .. } => Level::Look,
             Self::Act { .. } => Level::Act,
         }
@@ -197,6 +203,14 @@ pub enum Reply {
     Style {
         /// The places.
         places: Vec<StylePlace>,
+    },
+    /// What is wrong in the program, in the order found; none where nothing is.
+    Problems {
+        /// They.
+        problems: Vec<Problem>,
+        /// Whether there are more than the answer holds: those come once these are mended.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
     },
     /// A wait's condition holds ([`Request::Wait`]).
     Waited {
@@ -344,6 +358,33 @@ pub struct StylePlace {
     pub declarations: Vec<StyleDeclaration>,
 }
 
+/// Something wrong in a program ([`Reply::Problems`]), as uwui shows every error: where, what, then
+/// what to write instead.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct Problem {
+    /// Where it is written; none where only its name is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<ProblemPlace>,
+    /// What is wrong.
+    pub message: String,
+    /// What to write instead, or to do.
+    pub fix: String,
+}
+
+/// Where a [`Problem`] is written.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct ProblemPlace {
+    /// The file: a style sheet or a theme by the name that the program gave it; code as
+    /// [`StylePlace::file`] gives it.
+    pub file: String,
+    /// The line, from 1.
+    pub line: u32,
+    /// The column, from 1.
+    pub column: u32,
+}
+
 /// A declaration of an element's own style, as [`StylePlace`] lists it: what it sets, not to
 /// what.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -405,6 +446,7 @@ mod tests {
             Request::Style {
                 element: "main/open".to_owned(),
             },
+            Request::Problems,
             Request::Wait {
                 target: 0,
                 role: "Dialog".to_owned(),
@@ -553,6 +595,25 @@ mod tests {
             Reply::Image {
                 width: 30,
                 height: 20,
+            },
+            Reply::Problems {
+                problems: vec![
+                    Problem {
+                        place: Some(ProblemPlace {
+                            file: "src/list.rs".to_owned(),
+                            line: 41,
+                            column: 14,
+                        }),
+                        message: "no list declares the token `gap`".to_owned(),
+                        fix: "declare it".to_owned(),
+                    },
+                    Problem {
+                        place: None,
+                        message: "a shortcut runs nothing".to_owned(),
+                        fix: "leave it out".to_owned(),
+                    },
+                ],
+                more: true,
             },
             Reply::Style {
                 places: vec![StylePlace {
