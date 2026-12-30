@@ -427,7 +427,7 @@ impl Connection {
 
     /// The version of `extension` that the server speaks with this client, at the most the one that this crate
     /// has the messages of. None where the server does not have it, or it was neither among those wanted nor one of the two
-    /// that the connection uses itself.
+    /// that the connection uses itself, or the server did not tell its version.
     #[must_use]
     pub fn version(&self, extension: &Extension) -> Option<(u32, u32)> {
         self.versions[extension.place]

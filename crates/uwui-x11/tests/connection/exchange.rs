@@ -116,7 +116,8 @@ fn a_long_answer_is_whole() {
         *byte = at as u8;
     }
     let bytes = answer(asked.number().value(), &data);
-    for piece in bytes.chunks(4096) {
+    // No piece is like another: the bytes come again every 256.
+    for piece in bytes.chunks(4095) {
         assert!(connection.next_message().unwrap().is_none());
         connection.receive(piece).unwrap();
     }

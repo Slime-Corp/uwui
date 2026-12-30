@@ -11,7 +11,7 @@ use x11rb::wrapper::ConnectionExt as _;
 use crate::ours::xproto::{self, EventMask, atom, error};
 use crate::ours::{Event, composite, res, sync, xfixes};
 use crate::server::Server;
-use crate::twins::{Came, MAPPING, Twins};
+use crate::twins::{Came, Twins};
 
 const TAKEN: EventMask = EventMask::SUBSTRUCTURE_REDIRECT;
 
@@ -438,8 +438,6 @@ fn a_made_up_keymap_notify_is_read_and_passed() {
     }
     let mut came = 0;
     ours.settle(|message| match message {
-        // The keyboard's, which a server says to every client at a time of its own.
-        Message::Happened(happened) if happened.event == MAPPING => {}
         Message::Happened(happened) => {
             assert!(happened.is_from_a_client);
             assert!(matches!(happened.event, Event::KeymapNotify(_)));

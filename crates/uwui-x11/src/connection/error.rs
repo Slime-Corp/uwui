@@ -14,7 +14,7 @@ pub struct Limits {
     pub received: usize,
     /// The bytes that wait to be sent. A request that would make more is refused with [`Unsent::Full`], and one
     /// that is longer than that alone, with [`Unwritable::TooLong`]. The first message, which says who connects, is held
-    /// whatever its length, 128 KiB at the most. 16 MiB by default.
+    /// whatever its length, 131,084 bytes at the most. 16 MiB by default.
     pub unsent: usize,
     /// The questions that wait for their answers. One more is refused with [`Unsent::Full`]. 65,536 by default,
     /// of 16 bytes each.

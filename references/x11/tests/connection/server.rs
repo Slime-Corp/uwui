@@ -14,10 +14,13 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xproto::ConnectionExt as _;
 use x11rb::rust_connection::{DefaultStream, RustConnection};
 
-use crate::ours::{composite, res, sync, xfixes};
+use crate::ours::{self, composite, res, sync, xfixes};
 
 /// How long a server may take to say something: past it, the test fails rather than wait for ever.
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// `MappingNotify`, which a server sends to every client as its keyboard changes, whenever that is.
+pub const MAPPING: ours::Event = ours::Event::Other(34);
 
 pub struct Server {
     process: Child,
@@ -165,11 +168,14 @@ impl Ours {
         self.connection.sent(self.connection.to_send().len());
     }
 
-    /// Gives `take` every message, until it says that it has what it wants.
+    /// Gives `take` every message but [`MAPPING`], until it says that it has what it wants.
     pub fn wait<T>(&mut self, mut take: impl FnMut(Message<'_>) -> Option<T>) -> T {
         self.flush();
         loop {
             while let Some(message) = self.connection.next_message().expect("the server is true") {
+                if matches!(message, Message::Happened(happened) if happened.event == MAPPING) {
+                    continue;
+                }
                 if let Some(taken) = take(message) {
                     return taken;
                 }

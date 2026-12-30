@@ -21,7 +21,7 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::x11_utils::Serialize;
 
 use crate::ours::{Event, composite, res, sync, xfixes, xproto};
-use crate::server::{Ours, Server};
+use crate::server::{MAPPING, Ours, Server};
 
 /// Two servers that are given the same requests in the same order, so that what they give is the same.
 pub struct Twins {
@@ -97,9 +97,6 @@ impl Places {
         Came::Error(packet[1], number(4), (packet[10], minor), place)
     }
 }
-
-/// `MappingNotify`, which a server sends to every client as its keyboard changes, whenever that is.
-pub const MAPPING: Event = Event::Other(34);
 
 /// The event with 0 for the times that the server wrote, or 1: two servers do not start together.
 fn without_time(mut event: Event) -> Event {
@@ -245,7 +242,7 @@ impl Twins {
     pub fn came(&mut self) -> Vec<Came> {
         let (places, came) = (&self.our_places, &mut self.came);
         self.ours.settle(|message| came.push(places.came(message)));
-        let mut ours = std::mem::take(came);
+        let ours = std::mem::take(came);
         self.theirs.get_input_focus().unwrap().reply().unwrap();
         let mut theirs = Vec::new();
         while let Some((packet, number)) = self.theirs.poll_for_raw_event_with_sequence().unwrap() {
@@ -253,7 +250,7 @@ impl Twins {
             theirs.push(self.their_places.came_in(&packet, number, server));
         }
         let is_asked = |came: &Came| !matches!(came, Came::Event(MAPPING, ..));
-        ours.retain(is_asked);
+        // `Ours` passes over it.
         theirs.retain(is_asked);
         assert_eq!(ours, theirs);
         ours

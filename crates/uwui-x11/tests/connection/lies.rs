@@ -353,9 +353,12 @@ fn a_damaged_opening_ends_in_an_error_or_waits_for_more() {
                 };
                 to_come = Vec::new();
                 for (number, request) in server.read(opening.to_send()) {
-                    // One that was told false numbers asks for what is not there.
+                    // One that was told false numbers asks for what is not there, or asks one extension what is
+                    // another's: BIG-REQUESTS alone is asked by 4 bytes.
                     let is_known = request[0] == QUERY_EXTENSION
-                        || NUMBERS.iter().any(|(_, [major, ..])| *major == request[0]);
+                        || NUMBERS.iter().any(|(name, [major, ..])| {
+                            *major == request[0] && (request.len() > 4 || *name == "BIG-REQUESTS")
+                        });
                     to_come.extend(if is_known {
                         answer_opening(number, &request, "")
                     } else {

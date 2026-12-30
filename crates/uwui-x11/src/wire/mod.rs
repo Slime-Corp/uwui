@@ -44,7 +44,9 @@ impl fmt::Display for Unwritable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unfit(name) => write!(formatter, "`{name}` does not fit its message"),
-            Self::TooLong => formatter.write_str("the request is longer than the server takes"),
+            Self::TooLong => formatter.write_str(
+                "the request is longer than the server takes, or than may wait to be sent",
+            ),
             Self::NoExtension(name) => write!(formatter, "the server has no extension {name}"),
         }
     }

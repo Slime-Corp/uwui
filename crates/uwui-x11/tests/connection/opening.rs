@@ -105,7 +105,7 @@ fn only_the_extensions_wanted_are_asked_for_each_once() {
     let mut server = Server::default();
     let (connection, _) = lead(opening, &setup(IDS), &mut server, |number, request| {
         if request[0] == QUERY_EXTENSION {
-            asked.push(usize::from(request[4]));
+            asked.push(usize::from(u16::from_ne_bytes([request[4], request[5]])));
         }
         answer_opening(number, request, "")
     })
