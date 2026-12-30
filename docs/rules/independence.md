@@ -1,6 +1,6 @@
 # What uwui writes itself, and what proves it
 
-Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`, `crates/uwui-xml`, `crates/uwui-x11`, `references/x11`
+Concerns: `Cargo.toml`, `deny.toml`, `docs/dependencies.md`, `crates/uwui-xml`, `crates/uwui-dbus`, `crates/uwui-x11`, `references/x11`
 
 Which parts of an interface uwui writes, which it takes from others for good, and what a part of its own must prove before it takes a library's place. The owner's choice of 2026-12-28:
 independence, with the highest bar. The order and the sizes are in [the roadmap](../ROADMAP.md#uwuis-own-parts). SlimeEngine and Yuna may take these rules up; each decides for itself.
@@ -11,6 +11,12 @@ A *part* is what one library does today: text's layout, the bridge to a system's
   put to the owner as any dependency is, and stays behind an interface of uwui's. Pluto is not delayed for a replacement (owner).
 - **One reader of XML, `uwui-xml`, for all that uwui and Yuna read in it (owner).** It knows no format. Refused: one that also knows Wayland's protocols, no use for X11, Vulkan or SVG.
 - **A generator writes X11's messages from xcb-proto's descriptions,** kept in the repository, never as a crate is built.
+- **One client of D-Bus, `uwui-dbus`, from Yuna's, for both (owner).** The system's preferences need it first, then notifications, the tray, the choice of files and the bridge to screen
+  readers. zbus 6, without its default features, only encodes its messages, behind the crate's interface, until uwui writes that with its other parts; AccessKit keeps zbus 5 until its bridge
+  is replaced. Refused: all of zbus behind an interface, more dependencies for a work done again later; and the encoding written now, some 1,000 lines more that nothing needs yet.
+  [Its rules](dbus.md).
+- **A part that others can use is a crate alone (owner):** in this repository, under MIT OR Apache-2.0, without a dependency on uwui's core, which `scripts/check.sh` holds. Code that comes
+  from a project under another licence has its history read file by file for other authors first, and is compared with the libraries that do the same.
 
 ## Not built yet
 
@@ -36,13 +42,6 @@ A *part* is what one library does today: text's layout, the bridge to a system's
 - **The names of functions come from a generator of uwui's,** which reads the official descriptions of Vulkan, Wayland, X11 and Windows; Apple's are written by hand. Tests compare each size and
   offset with those of the crates used until then. Refused: copying them all by hand, where one wrong offset corrupts memory.
 - **Images are read in safe Rust alone,** within bounds of size, memory and time, and fuzzed: they come from the Internet.
-- **A part that others can use is a crate alone (owner):** in this repository, under MIT OR Apache-2.0, without a dependency on uwui's core. D-Bus starts from Yuna's client, under
-  GPL-3.0-or-later. The owner agreed on 2026-12-28 to publish that client under uwui's licences too; before a line is copied, its history is read file by file for other authors, and its code compared
-  with the libraries of D-Bus that exist.
-- **uwui's client of D-Bus comes in Stage 1, from Yuna's (owner),** in a crate that Yuna can use too: the system's preferences need it first, then notifications, the tray, the choice of files and
-  the bridge to screen readers. zbus 6.9, without its default features, only encodes its messages, behind the crate's interface, until uwui writes that with its other parts. AccessKit keeps
-  zbus 5 until its bridge is replaced. Refused: all of zbus behind an interface, more dependencies for a work done again later, while Yuna writes its own; and the encoding written now, some
-  1,000 lines more that nothing needs yet.
 
 Refused by the owner: only text and boxes; stopping at what lays out, draws or speaks the interface, chosen first, then widened the same day; no change at all; a repository apart for the shared
 crates, one more to keep up; and each project writing its own, the same work up to three times.

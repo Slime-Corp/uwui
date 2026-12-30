@@ -735,3 +735,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Its tests run in CI on SwiftShader (`crates/uwui-render/tests/canvas_webgpu.rs`, `drawing_webgpu.rs`); none runs in Firefox, in Safari, on a phone or on a graphics card, and what a browser refuses is imitated, but for a pipeline that it really refuses.
   Its times on a graphics card are not measured, nor what a page of the atlas copied while frames are in flight costs there.
   Followed at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).
+- **uwui's client of D-Bus is tested in CI against `dbus-daemon` alone, and fuzzed by hand.**
+  Some systems run another bus, `dbus-broker`, which refuses more: the tests of `crates/uwui-dbus/src/tests/bus.rs` were run against one, version 37, by hand, on 2026-12-30, all but the one that ends its bus.
+  It starts through systemd's activation and asks a bus of systemd's for its own launcher, so that a test needs more than a program and a folder to have one.
+  Of the two fuzz targets, `dbus_stream` tries only some tens of inputs a second, each a pair of sockets, where `dbus_message` tries thousands: it has seen little. Why it is that slow was not looked for.
+  Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), in the CI that fuzzes.

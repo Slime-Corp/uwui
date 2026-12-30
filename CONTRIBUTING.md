@@ -22,7 +22,7 @@ windows on the loader's path. [`flake.lock`](flake.lock) pins them all, so that 
 
 - Yuna has no binary cache: the first `nix develop`, and the first after Yuna or nixpkgs is raised, builds it from its source, a few minutes. CI keeps its build.
 - Nix only sees the files that git tracks: `git add` a new file before a command that reads it through the flake.
-- Three more shells hold what a part alone needs: `.#web`, a browser; `.#compositors`, the series; `.#hello-<name>`, a framework of
+- Four more shells hold what a part alone needs: `.#web`, a browser; `.#fuzz`, a nightly compiler and `cargo fuzz`; `.#compositors`, the series; `.#hello-<name>`, a framework of
   [`references/hello-world`](references/hello-world/README.md).
 
 ### On Linux, without Nix
@@ -62,6 +62,8 @@ cargo test -p uwui-render --features metal --test shader_metal -- --ignored    #
 UWUI_DESCRIBE=write cargo test -p uwui-agent --lib described                   # write the families' descriptions again, and the kept copy of a version raised
 UWUI_KDL_SEED=<seed> cargo test -p uwui-kdl --test hostile                     # replay the random inputs that failed the reader of KDL, from the seed it printed
 UWUI_XML_SEED=<seed> cargo test -p uwui-xml --test hostile                     # replay the random inputs that failed the reader of XML, from the seed it printed
+UWUI_DBUS_SEED=<seed> cargo test -p uwui-dbus random_messages                  # replay the random messages that failed the client of D-Bus, from the seed it printed
+nix develop .#fuzz -c scripts/fuzz.sh [<seconds>]         # the fuzz targets (fuzz/), each for a minute by default: before a change of what reads D-Bus
 UWUI_X11_SEED=<seed> cargo test -p uwui-x11 --test hostile                     # the same for X11's messages
 cargo run -p uwui-x11-generator                                                # write X11's messages again, in the Nix shell (crates/uwui-x11-generator/README.md)
 cargo test --manifest-path references/x11/Cargo.toml                           # judge them beside x11rb's (references/x11/README.md)
