@@ -1811,7 +1811,7 @@ impl Ui {
         if transparency_changed {
             self.reshape_frames();
         }
-        if self.preferences.reduced_motion {
+        if self.preferences.reduced_motion == Some(true) {
             for id in std::mem::take(&mut self.moving) {
                 self.finish_motion(id);
             }
@@ -2560,13 +2560,13 @@ impl Ui {
     /// What the user's size of text multiplies the text of `style` by: 1 for an icon, a text whose
     /// first font is the style's font of icons, which stays in its box.
     fn text_ratio(&self, style: &Style) -> f32 {
-        let text_size = &self.preferences.text_size;
         let icons = &style.icons.font;
         let icon = !icons.is_empty() && style.text.style.fonts.first() == Some(icons);
-        if icon || text_size.is_identity() {
-            1.0
-        } else {
-            text_size.ratio(style.text.style.size)
+        match &self.preferences.text_size {
+            Some(text_size) if !icon && !text_size.is_identity() => {
+                text_size.ratio(style.text.style.size)
+            }
+            _ => 1.0,
         }
     }
 

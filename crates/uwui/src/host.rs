@@ -60,7 +60,7 @@ use crate::Rect;
 use crate::color::Color;
 use crate::theme::{Fallback, Length, Token, Tokens};
 use crate::time::EventTime;
-use crate::window::{Edge, Margins, Tiled};
+use crate::window::{Edge, Margins, Tiled, WindowButtons};
 
 /// A target of roots, named by the host: a window, a region of its image, a texture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -564,6 +564,9 @@ pub struct WindowFrame {
     /// Whether the platform maximizes the window; else the bar shows no button to, and a double
     /// click on it does nothing.
     pub maximize: bool,
+    /// The bar's buttons and their places, of which the bar shows those that the platform allows: the desktop's own order
+    /// where the host reads one, uwui's otherwise.
+    pub buttons: WindowButtons,
     /// Whether the platform shows a menu of the window's at a point; else a secondary click on the
     /// bar does nothing.
     pub menu: bool,
@@ -594,6 +597,7 @@ impl WindowFrame {
             active: true,
             minimize: true,
             maximize: true,
+            buttons: WindowButtons::default(),
             menu: true,
             solid: false,
             platform_frame: false,

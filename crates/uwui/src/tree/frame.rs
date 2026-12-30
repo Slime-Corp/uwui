@@ -21,7 +21,7 @@ use crate::input::{ButtonState, CursorShape, MouseButton, Pointer};
 use crate::time::Instant;
 
 use super::field::DRAG_THRESHOLD;
-use super::{Element, ElementId, Key, Kind, LayoutDirection, Role, RootSettings, Ui};
+use super::{Children, Element, ElementId, Key, Kind, LayoutDirection, Role, RootSettings, Ui};
 use crate::Rect;
 use crate::display::{ShadowPrimitive, WindowPrimitive};
 use crate::host::{
@@ -50,10 +50,6 @@ const CORNER_OUTSIDE: f32 = 24.0;
 const INACTIVE_SHADOW: f32 = 0.5;
 /// The longest time between two clicks on the caption that make a double click, GTK's default.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
-/// The buttons of the bar, in their order from the line's start to its end, as the desktop's
-/// settings name them (GNOME's `button-layout`, after its colon): the desktop's own layout replaces
-/// it once the host reads it (`docs/debt.md`).
-const BUTTONS: &str = "minimize,maximize,close";
 
 /// The frames of the interface's targets.
 #[derive(Default)]
@@ -105,6 +101,30 @@ impl Frames {
     /// makes it again.
     pub(super) fn forget_root(&mut self, root: ElementId) {
         self.list.retain(|frame| frame.root != root);
+    }
+}
+
+/// Adds to `bar` those of `buttons` that the platform allows, in their order.
+fn add_buttons(bar: &mut Children<'_>, told: &WindowFrame, buttons: &[WindowButton]) {
+    for &button in buttons {
+        let (class, named) = match button {
+            WindowButton::Minimize if told.minimize => ("minimize", "Minimize"),
+            WindowButton::Maximize if told.maximize && told.maximized => ("restore", "Restore"),
+            WindowButton::Maximize if told.maximize => ("maximize", "Maximize"),
+            WindowButton::Close => ("close", "Close"),
+            _ => continue,
+        };
+        let element = Element::of(Kind::WindowButton {
+            button,
+            restore: told.maximized,
+        })
+        .class(class)
+        .named(named)
+        .style(|s| {
+            s.width(Dimension::Pixels(BUTTON))
+                .height(Dimension::Pixels(BUTTON))
+        });
+        bar.add(class, element, |_| {});
     }
 }
 
@@ -197,7 +217,9 @@ impl Ui {
 
     /// The shape that `told` gives a window, by the frame's tokens in `tokens`.
     fn shape_of(&self, told: &WindowFrame) -> WindowShape {
-        let solid = told.solid || told.platform_frame || self.preferences.reduced_transparency;
+        let solid = told.solid
+            || told.platform_frame
+            || self.preferences.reduced_transparency == Some(true);
         if solid || told.maximized || told.fullscreen {
             return WindowShape::default();
         }
@@ -339,7 +361,7 @@ impl Ui {
     }
 
     /// Builds `t`'s frame again from what the host told: the bar, its caption with the title, and
-    /// its buttons, none while the window fills its display.
+    /// its buttons, in the places that the host gives them; none while the window fills its display.
     fn build_frame(&mut self, t: TargetId) {
         let Some(frame) = self.window_frames.of(t) else {
             return;
@@ -379,6 +401,7 @@ impl Ui {
                 bar = bar.class("inactive");
             }
             children.add("bar", bar, |bar| {
+                add_buttons(bar, &told, told.buttons.start());
                 let caption = Element::container().class("window-caption").style(|s| {
                     s.grow(1.0)
                         .min_width(Dimension::Pixels(0.0))
@@ -392,32 +415,7 @@ impl Ui {
                         .style(|s| s.min_width(Dimension::Pixels(0.0)).shrink(1.0));
                     caption.add("title", title, |_| {});
                 });
-                for name in BUTTONS.split(',') {
-                    let (button, class, named) = match name {
-                        "minimize" if told.minimize => {
-                            (WindowButton::Minimize, "minimize", "Minimize")
-                        }
-                        "maximize" if told.maximize && told.maximized => {
-                            (WindowButton::Maximize, "restore", "Restore")
-                        }
-                        "maximize" if told.maximize => {
-                            (WindowButton::Maximize, "maximize", "Maximize")
-                        }
-                        "close" => (WindowButton::Close, "close", "Close"),
-                        _ => continue,
-                    };
-                    let element = Element::of(Kind::WindowButton {
-                        button,
-                        restore: told.maximized,
-                    })
-                    .class(class)
-                    .named(named)
-                    .style(|s| {
-                        s.width(Dimension::Pixels(BUTTON))
-                            .height(Dimension::Pixels(BUTTON))
-                    });
-                    bar.add(class, element, |_| {});
-                }
+                add_buttons(bar, &told, told.buttons.end());
             });
         });
     }

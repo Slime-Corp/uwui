@@ -1,57 +1,109 @@
-//! What the user chose over every look, which the interface applies to what it styles: the size of
-//! text and less motion (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`),
-//! and less transparency, which the window's frame reads
-//! (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
+//! What a person prefers over every look, which the interface applies to what it styles: light or dark, contrast, the size of
+//! text, less motion and less transparency (`docs/rules/preferences.md`).
 //!
-//! `uwui::tree::Ui::set_preferences` is the host's API's door for them: a
-//! host gives the system's through it, and a program its user's choice, which comes before the
-//! system's; the reader of the system's preferences, at uwui's first stage, combines the two
-//! (`docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md`,
-//! `docs/adr/0264-the-lifecycle-before-each-targets-size-a-lost-surface-made-again-within-a-budget-m6d5e-cut-in-two.md`).
-//! Until then, the last given holds. Density and more contrast are not here: they choose the
-//! look's themes, which reach what code writes by the themes' names only, so that a length or a
-//! colour that code writes as a number stays the author's.
+//! Each preference may be left unsaid. What a person chose in the application leaves unsaid what they did not touch, and
+//! [`Preferences::or`] completes it with what the system says, which `uwui-system-preferences` reads. Density is not here: it
+//! chooses a look's theme, which reaches what code writes by the themes' names only.
 
 use std::fmt;
 
-/// What the user chose over every look: the size of text, whether transitions end at once, and
-/// whether windows' frames are solid.
+/// What a person prefers over every look. The default says nothing: neither light nor dark is preferred, the contrast is
+/// normal, text is as large as its style says, and motion and transparency are whole.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Preferences {
-    /// How large each text is drawn, against the size that its style gives.
-    pub text_size: TextSize,
-    /// Whether the user asked for less motion: transitions end at once, those under way included,
+    /// Whether they prefer a light or a dark interface; unsaid, the look's author chooses.
+    pub color_scheme: Option<ColorScheme>,
+    /// How much they want what is drawn to stand out; unsaid, [`Contrast::Normal`].
+    pub contrast: Option<Contrast>,
+    /// How large each text is drawn, against the size that its style gives; unsaid, that size.
+    pub text_size: Option<TextSize>,
+    /// Whether they asked for less motion: transitions end at once, those under way included,
     /// as `prefers-reduced-motion` asks of a web page.
-    pub reduced_motion: bool,
-    /// Whether the user asked for less transparency: the windows' frames are solid, without
+    pub reduced_motion: Option<bool>,
+    /// Whether they asked for less transparency: the windows' frames are solid, without
     /// margins, shadow or rounded corners, as `prefers-reduced-transparency` asks of a web page.
-    /// Only the program sets it until the reader of the system's preferences comes, at uwui's
-    /// first stage
-    /// (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
-    pub reduced_transparency: bool,
+    pub reduced_transparency: Option<bool>,
+}
+
+/// A light interface, dark text on light, or a dark one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_enums, reason = "an interface is light or dark")]
+pub enum ColorScheme {
+    /// Dark text on a light background.
+    Light,
+    /// Light text on a dark background.
+    Dark,
+}
+
+/// How much what is drawn stands out from what lies behind it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Contrast {
+    /// As the look has it.
+    #[default]
+    Normal,
+    /// More than the look's own.
+    More,
 }
 
 impl Preferences {
+    /// The preferences, a light or a dark interface preferred.
+    #[must_use]
+    pub fn color_scheme(mut self, color_scheme: ColorScheme) -> Self {
+        self.color_scheme = Some(color_scheme);
+        self
+    }
+
+    /// The preferences, with `contrast`.
+    #[must_use]
+    pub fn contrast(mut self, contrast: Contrast) -> Self {
+        self.contrast = Some(contrast);
+        self
+    }
+
     /// The preferences, text drawn as large as `text_size` says.
     #[must_use]
     pub fn text_size(mut self, text_size: TextSize) -> Self {
-        self.text_size = text_size;
+        self.text_size = Some(text_size);
         self
     }
 
-    /// The preferences, less motion asked or not.
+    /// The preferences, less motion asked, or full motion asked.
     #[must_use]
     pub fn reduced_motion(mut self, reduced_motion: bool) -> Self {
-        self.reduced_motion = reduced_motion;
+        self.reduced_motion = Some(reduced_motion);
         self
     }
 
-    /// The preferences, less transparency asked or not.
+    /// The preferences, less transparency asked, or full transparency asked.
     #[must_use]
     pub fn reduced_transparency(mut self, reduced_transparency: bool) -> Self {
-        self.reduced_transparency = reduced_transparency;
+        self.reduced_transparency = Some(reduced_transparency);
         self
+    }
+
+    /// These preferences, each one left unsaid taken from `others`: what a person chose in the application, completed by what
+    /// the system says.
+    ///
+    /// ```
+    /// use uwui_types::preferences::{ColorScheme, Preferences};
+    ///
+    /// let chosen = Preferences::default().reduced_motion(false);
+    /// let system = Preferences::default().reduced_motion(true).color_scheme(ColorScheme::Dark);
+    /// let both = chosen.or(&system);
+    /// assert_eq!(both.reduced_motion, Some(false), "the application's own setting comes first");
+    /// assert_eq!(both.color_scheme, Some(ColorScheme::Dark), "and stops no other");
+    /// ```
+    #[must_use]
+    pub fn or(self, others: &Preferences) -> Self {
+        Self {
+            color_scheme: self.color_scheme.or(others.color_scheme),
+            contrast: self.contrast.or(others.contrast),
+            text_size: self.text_size.or_else(|| others.text_size.clone()),
+            reduced_motion: self.reduced_motion.or(others.reduced_motion),
+            reduced_transparency: self.reduced_transparency.or(others.reduced_transparency),
+        }
     }
 }
 
@@ -207,7 +259,45 @@ impl Default for TextSize {
 
 #[cfg(test)]
 mod tests {
-    use super::{TextSize, TextSizeError};
+    use super::{ColorScheme, Contrast, Preferences, TextSize, TextSizeError};
+
+    #[test]
+    fn each_preference_left_unsaid_is_taken_from_the_others_on_its_own() {
+        let chosen = Preferences::default()
+            .color_scheme(ColorScheme::Light)
+            .contrast(Contrast::Normal)
+            .text_size(TextSize::default())
+            .reduced_motion(false)
+            .reduced_transparency(false);
+        let system = Preferences::default()
+            .color_scheme(ColorScheme::Dark)
+            .contrast(Contrast::More)
+            .text_size(TextSize::factor(2.0).expect("within its range"))
+            .reduced_motion(true)
+            .reduced_transparency(true);
+        assert_eq!(chosen.clone().or(&system), chosen);
+        assert_eq!(Preferences::default().or(&system), system);
+        assert_eq!(chosen.clone().or(&Preferences::default()), chosen);
+        type Forget = fn(&mut Preferences);
+        let each: [Forget; 5] = [
+            |all| all.color_scheme = None,
+            |all| all.contrast = None,
+            |all| all.text_size = None,
+            |all| all.reduced_motion = None,
+            |all| all.reduced_transparency = None,
+        ];
+        for forget in each {
+            let (mut asked, mut rest) = (chosen.clone(), system.clone());
+            forget(&mut asked);
+            // What is left once the one taken from the system is forgotten is the person's own.
+            let mut both = asked.clone().or(&system);
+            assert_ne!(both, asked);
+            forget(&mut both);
+            assert_eq!(both, asked);
+            forget(&mut rest);
+            assert_eq!(asked.clone().or(&rest), asked);
+        }
+    }
 
     #[test]
     fn a_factor_multiplies_every_size() {
