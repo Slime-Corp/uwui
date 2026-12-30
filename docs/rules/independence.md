@@ -11,8 +11,6 @@ A *part* is what one library does today: text's layout, the bridge to a system's
   put to the owner as any dependency is, and stays behind an interface of uwui's. Pluto is not delayed for a replacement (owner).
 - **One reader of XML, `uwui-xml`, for all that uwui and Yuna read in it (owner).** It knows no format. Refused: one that also knows Wayland's protocols, no use for X11, Vulkan or SVG.
 - **A generator writes X11's messages from xcb-proto's descriptions,** kept in the repository, never as a crate is built.
-- **Yuna's window manager moves from x11rb onto `uwui-x11`, in Yuna's M2.17 (owner),** once its tests of X11 pass there: for a connection that never waits by itself, not for
-  [the time won](../measurements.md#a-message-of-x11s-beside-x11rbs-2026-12-30). uwui's windows stay on x11rb.
 - **One client of D-Bus, `uwui-dbus`, from Yuna's, for both (owner).** The system's preferences need it first, then notifications, the tray, the choice of files and the bridge to screen
   readers. zbus 6, without its default features, only encodes its messages, behind the crate's interface, until uwui writes that with its other parts; AccessKit keeps zbus 5 until its bridge
   is replaced. Refused: all of zbus behind an interface, more dependencies for a work done again later; and the encoding written now, some 1,000 lines more that nothing needs yet.
@@ -21,6 +19,9 @@ A *part* is what one library does today: text's layout, the bridge to a system's
   from a project under another licence has its history read file by file for other authors first, and is compared with the libraries that do the same.
 
 ## Not built yet
+
+- **Yuna's window manager moves from x11rb onto `uwui-x11`, in Yuna's M2.17 (owner),** once its tests of X11 pass there ([figures](../measurements.md#a-message-of-x11s-beside-x11rbs-2026-12-30)).
+  uwui's windows follow later; until then, both stay on x11rb.
 
 ### The boundary
 

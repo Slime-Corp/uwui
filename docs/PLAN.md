@@ -16,8 +16,8 @@ A session that takes a milestone writes it here, with its branch; one that stops
 [the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
 Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; 1.4,
 [the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; beside,
-[uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md), [X11's wire](../crates/uwui-x11/README.md) and
-[the system's preferences](rules/preferences.md). Beside it may start what needs nothing below.
+[uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md) and
+[the system's preferences](rules/preferences.md); and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md). Beside it may start what needs nothing below.
 
 - *State.* [1.5](plan/1.05-signals.md) signals; [1.6](plan/1.06-tasks-channels-live-values.md) tasks, timers, channels, live values; [1.7](plan/1.07-who-caused-it.md) who caused it.
 - *The contract.* [1.8](plan/1.08-contract.md) the contract, and the first kind on it; [1.9](plan/1.09-kinds-of-any-crate.md) kinds, properties and parts of any crate; [1.10](plan/1.10-kit-of-tests.md) the kit of tests, and what fails; [1.11](plan/1.11-parts-and-looks.md) parts and looks.
