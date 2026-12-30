@@ -174,12 +174,18 @@ class Figures(unittest.TestCase):
     def test_the_report_counts_whole_tasks_and_what_was_met(self):
         run = {"task": "undo", "model": "m", "effort": "high", "seconds": 60, "mistakes": ["E0308: a | b"], "late": False, "refused_hosts": ["web.example"]}
         spent = {"input": 1000, "cached": 0, "output": 2000, "dollars": None}
-        runs = [run | {"tests": {"a": True, "b": passed}, "spent": spent} for passed in (True, False)]
+        other = ["E0308: c", 'fix: name one that is there: Button "Add"']
+        runs = [
+            run | {"tests": {"a": True, "b": passed}, "spent": spent, "mistakes": met}
+            for passed, met in ((True, run["mistakes"]), (False, other))
+        ]
         told = load().figures(runs, {"undo": "feature"})
-        self.assertIn("| m, high | 1 of 2 | — | — | 1 of 2 | — | 75 % | 2.0 | 1 | 0 | — | 1.0 | 1 | 0 |", told)
+        self.assertIn("| m, high | 1 of 2 | — | — | 1 of 2 | — | 75 % | 2.0 | 1 | 0 | — | 1.0 | 2 of 2 | 1.50 | 0 |", told)
         self.assertIn("| 1 | undo | `b` |", told)
         self.assertIn("refused: web.example.", told)
-        self.assertIn("| 2 | E0308: a \\| b |", told)
+        # Two runs met the same sort of mistake, told of other names; one met uwui's.
+        self.assertIn("| 2 | E0308 | E0308: a \\| b<br>E0308: c |", told)
+        self.assertIn("| 1 | fix: name one that is there | fix: name one that is there: Button \"Add\" |", told)
 
 
 if __name__ == "__main__":

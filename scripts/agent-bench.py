@@ -162,6 +162,13 @@ def table(head, rows):
     return "\n".join(f"| {' | '.join(map(str, line))} |" for line in lines)
 
 
+def sort_of(mistake):
+    """What `mistake` has in common with those that name other things: the compiler's code, or how uwui's fix begins."""
+    if mistake.startswith("fix: "):
+        return "fix: " + mistake.removeprefix("fix: ").partition(": ")[0]
+    return mistake.partition(": ")[0]
+
+
 def figures(runs, kinds):
     """The report on `runs`, whose tasks are of `kinds`, in Markdown."""
     by_model = defaultdict(list)
@@ -186,11 +193,12 @@ def figures(runs, kinds):
             f"{100 * sum(tests) / len(tests):.0f} %",
             shown(spent(some, "output"), 1000, 1), shown(spent(some, "input"), 1000), shown(spent(some, "cached"), 1000),
             shown(spent(some, "dollars"), digits=2), shown(middle([run["seconds"] for run in some]), 60, 1),
-            shown(middle([len(run["mistakes"]) for run in some])), sum(run["late"] for run in some),
+            f"{sum(bool(run['mistakes']) for run in some)} of {len(some)}",
+            f"{statistics.mean(len(run['mistakes']) for run in some):.2f}", sum(run["late"] for run in some),
         ])
     head = ["Model", "Tasks passed", *(f"{kind.capitalize()}s" for kind in KINDS), "Hidden tests passed"]
-    head += ["Output, thousands", "Input", "Cached input", "Dollars", "Minutes", "Errors met", "Cut at the limit"]
-    parts = ["A figure of a run is the median of the runs. One cut at the limit of time tells no tokens, but with OpenCode, which tells them as it goes.", table(head, whole)]
+    head += ["Output, thousands", "Input", "Cached input", "Dollars", "Minutes", "Runs that met an error", "Errors met a run", "Cut at the limit"]
+    parts = ["A figure of a run is the median of the runs, but the errors met, their mean. One cut at the limit of time tells no tokens, but with OpenCode, which tells them as it goes.", table(head, whole)]
     tasks = sorted({run["task"] for run in runs}, key=lambda task: (KINDS.index(kinds[task]), task))
     rows = [[task, kinds[task], *(success([run for run in by_model[model] if run["task"] == task]) for model in models)] for task in tasks]
     parts.append(table(["Task", "Kind", *models], rows))
@@ -198,11 +206,14 @@ def figures(runs, kinds):
     if failed:
         rows = [[count, task, f"`{test}`"] for (task, test), count in failed.most_common(25)]
         parts.append(table(["Runs that fail it", "Task", "Hidden test"], rows))
-    met = Counter(mistake for run in runs for mistake in set(run["mistakes"]))
-    often = [(mistake, count) for mistake, count in met.most_common(25) if count > 1]
-    if often:
-        escaped = [[count, mistake.replace("|", "\\|")] for mistake, count in often]
-        parts.append(table(["Runs that met it", "What the compiler or uwui said"], escaped))
+    met = Counter(sort for run in runs for sort in set(map(sort_of, run["mistakes"])))
+    said = Counter(mistake for run in runs for mistake in set(run["mistakes"]))
+    if met:
+        rows = []
+        for sort, count in met.most_common():
+            of_it = [mistake.replace("|", "\\|") for mistake, _ in said.most_common() if sort_of(mistake) == sort]
+            rows.append([count, sort.replace("|", "\\|"), "<br>".join(of_it[:5])])
+        parts.append(table(["Runs that met it", "What the compiler or uwui said", "For example"], rows))
     refused = sorted({host for run in runs for host in run["refused_hosts"]})
     if refused:
         parts.append(f"Hosts asked for, and refused: {', '.join(refused)}.")
