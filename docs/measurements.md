@@ -3070,6 +3070,9 @@ the measure and not kept: to take the times again is to write it again. The size
 |---|---|---|
 | Start, warm, to its first image | 100 ms | 0.04 ms at the median, 0.4 to 2.1 ms at the 99th, to connect, ask and read once |
 | Binary, stripped | 20 MB | 0.34 MB: 14.05 MB, then 14.39 MB |
-| Compiling | in debug, from nothing, 60 s | 5 crates, 188 then 193; the time not measured, on a machine so busy |
+| Compiling | in debug, from nothing, 60 s | 5 crates, 188 then 193; 0.4 s and 2.9 s in two pairs of builds, at `6237475` beside `d3c42e1` |
+
+The builds, by the debug part of `scripts/uwui-program.sh` with 6 jobs, took 57.3 s then 60.2 s, and 52.1 s then 52.5 s, at a load of 5 to 14: only what the reader adds is to be read there. Added to the 47.4 s of a
+machine at rest, it stays within the budget.
 
 A portal that answers at once has told everything 1 to 2 ms after the start, at the median: long before a first image, at some 40 ms. A desktop's own portal, and one that must start first, were not measured.
