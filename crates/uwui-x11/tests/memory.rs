@@ -3,6 +3,7 @@
 //! Alone in its program, whose memory it measures: the most that Linux ever gave it, whether it was used or not.
 #![cfg(target_os = "linux")]
 
+use uwui_x11::connection::{Limits, Opening, Progress};
 use uwui_x11::protocol::{res, xproto};
 use uwui_x11::wire::{Read, Reader};
 
@@ -15,6 +16,22 @@ fn memory(name: &str) -> usize {
         .and_then(|number| number.parse().ok())
         .expect("Linux says it in KiB")
 }
+
+/// What a server says of itself: 40 bytes, that it takes requests of the usual length, and ids.
+const SETUP: [u8; 40] = {
+    let mut setup = [0; 40];
+    setup[0] = 1;
+    // The rest is 8 units long, in either order of the bytes.
+    (setup[6], setup[7]) = if cfg!(target_endian = "big") {
+        (0, 8)
+    } else {
+        (8, 0)
+    };
+    // A base and a mask that share no bit, in either order.
+    (setup[12], setup[15]) = (0x40, 0x40);
+    (setup[16], setup[26], setup[27]) = (0x0f, 0xff, 0xff);
+    setup
+};
 
 /// The most memory that this program was ever given.
 const MOST: &str = "VmPeak:";
@@ -42,6 +59,15 @@ fn a_false_count_takes_no_memory() {
     let before = memory(MOST);
     assert!(res::QueryClientIdsReply::read(&mut Reader::new(&reply)).is_err());
     assert!(xproto::Setup::read(&mut Reader::new(&setup)).is_err());
+    // An answer of nearly 16 MiB, the most that a connection waits for, of which 32 bytes came.
+    let mut said = vec![0; 32];
+    said[0] = 1;
+    said[2..4].copy_from_slice(&1_u16.to_ne_bytes());
+    said[4..8].copy_from_slice(&((16_u32 << 20) / 4 - 8).to_ne_bytes());
+    let mut opening = Opening::new(b"", b"", &[], Limits::default()).unwrap();
+    opening.receive(&SETUP).unwrap();
+    opening.receive(&said).unwrap();
+    assert!(matches!(opening.advance(), Ok(Progress::Waiting(_))));
     let taken = memory(MOST) - before;
     drop(filled);
     assert!(taken < 1024, "{taken} KiB for lists that are not there");

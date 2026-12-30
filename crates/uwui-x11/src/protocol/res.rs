@@ -87,6 +87,7 @@ impl wire::Request for QueryClientIds {
 }
 
 impl wire::Question for QueryClientIds {
+    type Lasting = QueryClientIds;
     type Reply<'b> = QueryClientIdsReply;
 }
 /// The answer to a [`QueryClientIds`].
@@ -122,6 +123,7 @@ impl wire::Request for QueryVersion {
 }
 
 impl wire::Question for QueryVersion {
+    type Lasting = QueryVersion;
     type Reply<'b> = QueryVersionReply;
 }
 /// The answer to a [`QueryVersion`].

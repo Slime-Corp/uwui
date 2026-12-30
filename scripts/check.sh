@@ -7,7 +7,7 @@
 # - `lint`: what reads the code and the documents without running anything, and compiles uwui for the
 #   systems that it does not run on here, Windows, macOS and Android.
 # - `headless`: the build, the tests, and the benchmarks' counters, without a compositor.
-# - `windowed`: the desktop host's example in headless Yuna compositors.
+# - `windowed`: the desktop host's example, and X11's connection, in headless Yuna compositors.
 # - `web`: the canvas and the display lists drawn with a browser's WebGPU, for which it enters the
 #   shell `.#web`.
 # - `docs`: the documents' checks alone, which `lint` does too, with lychee and Python alone.
@@ -186,6 +186,8 @@ if runs lint; then
     step "The judge of X11's messages, a workspace of its own"
     cargo fmt --manifest-path references/x11/Cargo.toml --check
     lint --manifest-path references/x11/Cargo.toml --all-targets
+    # Marked `test = false` too: it needs a server.
+    lint --manifest-path references/x11/Cargo.toml --test connection
 
     step "Clippy for Windows (compiles the Windows code paths without a Windows machine)"
     lint --workspace --all-targets --target $windows
@@ -535,6 +537,13 @@ if runs windowed; then
         VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" timeout -k 10 180 scripts/screen-reader-check.sh \
         target/debug/examples/application ||
         { cat "$runtime/yuna_input.log"; exit 1; }
+
+    step "X11's connection beside x11rb's, each on an Xwayland of its own in a headless Yuna"
+    cargo test --locked --no-run --manifest-path references/x11/Cargo.toml --test connection
+    start_yuna yuna_x11 1920x1080@60,1
+    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_x11" \
+        timeout -k 10 120 cargo test --locked --manifest-path references/x11/Cargo.toml --test connection ||
+        { cat "$runtime/yuna_x11.log"; exit 1; }
 fi
 
 if runs web; then

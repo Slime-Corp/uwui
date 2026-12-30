@@ -20,6 +20,7 @@ cargo-fuzz = true
 # LLVM's libFuzzer, which `cargo fuzz` drives. It brings `arbitrary` and `jobserver`.
 libfuzzer-sys = "0.4.13"
 uwui-dbus = { path = "../crates/uwui-dbus" }
+uwui-x11 = { path = "../crates/uwui-x11" }
 
 [workspace]
 
@@ -33,6 +34,20 @@ bench = false
 [[bin]]
 name = "dbus_stream"
 path = "targets/dbus_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "x11_steps"
+path = "targets/x11_steps.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "x11_stream"
+path = "targets/x11_stream.rs"
 test = false
 doc = false
 bench = false

@@ -745,8 +745,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   On Windows and macOS nothing is read, and a program shows what the person chose in it alone. Windows' waits for the owner's choice of its calls: [the plan](plan/1-beside-system-preferences.md).
   Nothing reads the system's saving of power, its accent, nor whether the middle button pastes, which [the clipboard's rules](rules/clipboard.md) ask for.
   A program that calls `Ui::set_preferences` itself under the desktop host loses what it gave at the next change: a line of the log says so, no type refuses it.
-- **uwui's client of D-Bus is tested in CI against `dbus-daemon` alone, and fuzzed by hand.**
+- **uwui's client of D-Bus is tested in CI against `dbus-daemon` alone, and fuzzed by hand, as X11's connection is.**
   Some systems run another bus, `dbus-broker`, which refuses more: the tests of `crates/uwui-dbus/src/tests/bus.rs` were run against one, version 37, by hand, on 2026-12-30, all but the one that ends its bus.
   It starts through systemd's activation and asks a bus of systemd's for its own launcher, so that a test needs more than a program and a folder to have one.
-  Of the two fuzz targets, `dbus_stream` tries only some tens of inputs a second, each a pair of sockets, where `dbus_message` tries thousands: it has seen little. Why it is that slow was not looked for.
+  Of its two fuzz targets, `dbus_stream` tries only some tens of inputs a second, each a pair of sockets, where `dbus_message` tries thousands: it has seen little. Why it is that slow was not looked for.
   Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left), in the CI that fuzzes.
