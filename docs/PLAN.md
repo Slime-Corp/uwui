@@ -6,7 +6,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 ## In progress
 
 - [1.3](plan/1.03-tests-without-a-window.md), a program tested without a window: branch `1.3-tests-without-a-window`, since 2026-12-29.
-- [X11's wire](plan/1-beside-x11-wire.md), beside: branch `beside-x11-connection`, since 2026-12-30: its second step, the connection; the first is done.
+- [X11's wire](plan/1-beside-x11-wire.md), beside: its trial of two steps is done, on 2026-12-30; its measures beside x11rb's wait for the owner's go.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
@@ -53,7 +53,7 @@ Each in a session of its own.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
   waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of the trial; on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.
-- **X. [X11's wire](plan/1-beside-x11-wire.md),** in a crate apart, which Yuna needs first: a trial of two steps, then what is left.
+- **X. [X11's wire](plan/1-beside-x11-wire.md),** in a crate apart, which Yuna needs first: the trial of two steps is done, its measures are left.
 - **N1. The new machine calibrated,** then Slatty, "Hello, World!" and their rivals measured again on it, [Rune](https://github.com/anomalyco/rune) among them since 2026-12-28, on "Hello, World!" at least: the owner is asked before
   it is cloned and built. `scripts/measure.py` leaves sway for Yuna, through `yuna msg call`. Their sections are added to [`measurements.md`](measurements.md), each beside a
   [blank window](rules/measures.md#not-built-yet) to write first, which only clears and presents by the system's own calls. It waits for the owner, who gave the go and says when the machine is at rest. *Done when*

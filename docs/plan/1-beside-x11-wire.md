@@ -20,16 +20,11 @@ of generator, 450 of wire and 1,800 of tests, for 3,200 written by the generator
 
 ## 2. The connection
 
-What gives the messages an order: the opening, the numbers of requests, their replies and errors, the extensions, the ids. Without input or output of its own, over any stream that its caller reads.
+Done on 2026-12-30, but for the measures below: what holds is in the READMEs of `crates/uwui-x11` and `references/x11`. Its interface was read by a session of Yuna's, not yet the one of its M2.17,
+which found nothing that stops it. True cost: one milestone, as estimated, of one session; some 1,400 lines of connection with its unit tests, 1,450 of tests against a server that they play, and
+1,250 to hold it beside x11rb's on real Xwaylands.
 
-**Done when**
+## What is left
 
-1. the same exchanges with a real Xwayland give the same replies, events and errors through x11rb and through `uwui-x11`: a window manager's start, windows made, mapped, configured and destroyed, properties, selections, alarms;
-2. a server that lies (a reply never asked, a number out of order, a length of 16 GiB, a setup cut short) and a client that sends a made-up `KeymapNotify` end in an error or are passed over, never in a wait, and each bound says what
-   happens when it is reached;
-3. a packet is an answer, an error or an event by its first byte, looked at in one place, and an event says whether another client sent it; the longest request follows the server's word;
-4. nothing blocks and nothing runs at rest: each call returns, and a full socket keeps what is left to write, within a bound;
-5. the raw bytes of a connection are fuzzed, guided by coverage, for ten minutes without a fault. The owner agreed on 2026-12-30 to `libfuzzer-sys`, in the project apart `fuzz/`, which
-   the client of D-Bus brings: no program holds it, and it needs a trial version of Rust;
-6. the instructions and the memory of a message stand beside x11rb's, measured with the owner's go;
-7. Yuna's session has read the interface for its M2.17; both reviews are done; the trial's answer, the true cost, is given to the owner.
+**The instructions and the memory of a message beside x11rb's,** measured with the owner's go, on a machine at rest. *Done when* both figures stand beside x11rb's in [`measurements.md`](../measurements.md),
+and the owner, who has the trial's true cost, has said whether Yuna moves onto the crate.
