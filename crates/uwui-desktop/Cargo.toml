@@ -15,6 +15,14 @@ workspace = true
 # once the person turned listening on, and serves them its interface (ADR-0321, ADR-0336). Without
 # it, a program holds no channel at all.
 agents = ["dep:uwui-agent", "dep:uwui-agent-channel", "uwui/unstable-agents"]
+# A program run without a window, for its tests alone.
+testing = [
+    # Metal's copy of an image into memory that the program reads.
+    "objc2-metal/MTLBlitCommandEncoder",
+    "objc2-metal/MTLBuffer",
+    "objc2-metal/MTLCommandEncoder",
+    "objc2-metal/MTLTypes",
+]
 
 [dependencies]
 # The window's raw handles, which the platform layer gives and the window's surface is made on

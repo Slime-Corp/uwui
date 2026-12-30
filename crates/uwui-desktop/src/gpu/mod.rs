@@ -70,6 +70,8 @@
 //!   - `fn failed(&self) -> bool`, Metal's alone: whether the GPU failed the image presented last, as
 //!     [`Surface::failed`] tells it. Elsewhere a device that fails a frame is lost.
 //! - `Image`: an image taken.
+//! - `fn picture(fonts: &Fonts, list: &DisplayList, person: Option<&DisplayList>, size: [u32; 2]) ->
+//!   Result<Vec<u8>, GpuError>`, with the feature `testing`: what [`picture`] gives.
 //!
 //! A chain may be dropped while its frames are in flight, before its device and before its window's
 //! handles go: it waits for the GPU itself, as `close` does, but where the interface keeps what the GPU
@@ -314,6 +316,35 @@ impl Images for OnDevice<'_> {
         *self.statistics = Statistics::default();
         Ok(())
     }
+}
+
+/// What a window of `size`, in physical pixels, would show of `list`, laid out with `fonts`, and of
+/// `person` over it, drawn without a window on a device opened for it alone: its pixels, row after row
+/// from the top, each its red, green, blue and alpha, encoded as sRGB.
+///
+/// # Errors
+///
+/// When the machine has no GPU that draws it, or its memory does not hold it.
+#[cfg(feature = "testing")]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "called by the run without a window, which milestone 1.3 adds next"
+    )
+)]
+pub(crate) fn picture(
+    fonts: &Fonts,
+    list: &DisplayList,
+    person: Option<&DisplayList>,
+    size: [u32; 2],
+) -> Result<Vec<u8>, GpuError> {
+    if size.contains(&0) {
+        return Err(GpuError(
+            "a window without a pixel shows nothing".to_owned(),
+        ));
+    }
+    interface::picture(fonts, list, person, size)
 }
 
 /// What the surface of a window is made with on the device that replaces a lost one: the window's raw
@@ -709,6 +740,32 @@ mod tests {
         };
         let lists = [filled(0.0, [1.0, 0.0, 0.0]), filled(0.5, [0.0, 1.0, 0.0])];
         (lists, [[255, 0, 0], [0, 255, 0]])
+    }
+
+    #[cfg(feature = "testing")]
+    #[test]
+    fn a_picture_without_a_window_holds_the_persons_list_over_the_programs() {
+        // No multiple of 256 bytes a row, to which Direct3D aligns the rows of a copy.
+        const SIZE: [u32; 2] = [97, 5];
+        let ([list, person], expected) = one_over_the_other(SIZE);
+        let pixels = picture(&Fonts::new(), &list, Some(&person), SIZE).expect("a GPU draws");
+        assert_eq!(pixels.len(), 97 * 5 * 4);
+        let middle = &pixels[2 * 97 * 4..][..97 * 4];
+        let held = [97 / 4, 3 * 97 / 4].map(|at| middle[at * 4..][..4].to_vec());
+        assert_eq!(held, expected.map(|[r, g, b]| vec![r, g, b, 255]));
+        let alone = picture(&Fonts::new(), &list, None, SIZE).expect("a GPU draws");
+        assert!(alone.chunks(4).all(|pixel| pixel == [255, 0, 0, 255]));
+    }
+
+    #[cfg(feature = "testing")]
+    #[test]
+    fn a_picture_that_no_gpu_draws_is_an_error() {
+        let picture = |size| picture(&Fonts::new(), &DisplayList::new(), None, size);
+        assert!(picture([0, 10]).is_err(), "no pixel");
+        assert!(
+            picture([1 << 30, 1]).is_err(),
+            "wider than any GPU's images"
+        );
     }
 
     #[test]

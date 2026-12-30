@@ -13,7 +13,8 @@
 //! - `validation`: the validation layer, heard in a debug build where it is installed;
 //! - `choice`: which GPU, which format, how images are shown, in plain values;
 //! - `open`: the device, its two frames in flight, its waits, each with a limit, and its loss;
-//! - `swap_chain`: a window's images, taken, shown and given back.
+//! - `swap_chain`: a window's images, taken, shown and given back;
+//! - `picture`: an image drawn without a window, for the tests of a program.
 //!
 //! The host has one thread, which makes every call: nothing here is shared, and no call needs a lock.
 //! What the GPU uses is destroyed once it has finished with it, waited for as it is let go. A GPU that
@@ -24,6 +25,8 @@
 mod choice;
 mod instance;
 mod open;
+#[cfg(feature = "testing")]
+mod picture;
 mod swap_chain;
 #[cfg(test)]
 mod tests;
@@ -50,6 +53,8 @@ use instance::Window;
 use open::{Chosen, Open};
 use swap_chain::Offers;
 
+#[cfg(feature = "testing")]
+pub(super) use picture::picture;
 pub(super) use swap_chain::{Chain, Image};
 
 /// A window's first frame may still change its size, by its margins: its swap chain is made before
@@ -150,25 +155,9 @@ impl Device {
             return Err(only_software(&gpu.name));
         }
         let open = Open::new(&instance, &fit.chosen)?;
-        // SAFETY: the two types are one function pointer under two names: `vk::Instance` is a
-        // transparent wrapper of a pointer.
-        let get_instance_proc_addr = unsafe {
-            std::mem::transmute::<vk::PFN_vkGetInstanceProcAddr, GetInstanceProcAddr>(
-                instance.get_instance_proc_addr(),
-            )
-        };
-        let lent = LentDevice {
-            get_instance_proc_addr,
-            instance: functions.handle().as_raw(),
-            physical_device: open.physical.as_raw(),
-            device: open.functions.handle().as_raw(),
-            queue_family: open.family,
-        };
-        // SAFETY: the handles are the open device's, made from one another, of Vulkan 1.1 at least,
-        // which this value holds open. It drops the renderer once the GPU has finished every frame, or
-        // never.
-        let renderer = unsafe { UiRenderer::new(&lent, fit.format.1) }
-            .map_err(|cause| error("the interface's renderer cannot be made", cause))?;
+        // SAFETY: this value holds the device open. It drops the renderer once the GPU has finished every
+        // frame, or never.
+        let renderer = unsafe { renderer(&open, fit.format.1) }?;
         let described = format!("{}, driver {}, Vulkan", gpu.name, gpu.driver);
         tracing::info!(
             gpu = %described,
@@ -261,7 +250,13 @@ impl Device {
         let submitted = unsafe { open.functions.end_command_buffer(commands) }.and_then(|()| {
             // An image drawn in part is submitted too, so that what it took from its swap chain is
             // waited for, but no present waits for it.
-            open.submit(image.frame, drawn.is_ok().then_some(image.drawn), lose)
+            let taken = open.slot(image.frame).taken;
+            open.submit(
+                image.frame,
+                Some(taken),
+                drawn.is_ok().then_some(image.drawn),
+                lose,
+            )
         });
         if let Err(cause) = submitted {
             open.lose("a frame's submission", cause);
@@ -306,6 +301,34 @@ impl Device {
         };
         Ok(())
     }
+}
+
+/// The renderer that draws on the device `open`, into images of `format`.
+///
+/// # Safety
+///
+/// The device outlives the renderer, which is dropped once the GPU has finished every frame that it drew
+/// in.
+unsafe fn renderer(open: &Open, format: TargetFormat) -> Result<UiRenderer, GpuError> {
+    let instance = &open.instance;
+    // SAFETY: the two types are one function pointer under two names: `vk::Instance` is a transparent
+    // wrapper of a pointer.
+    let get_instance_proc_addr = unsafe {
+        std::mem::transmute::<vk::PFN_vkGetInstanceProcAddr, GetInstanceProcAddr>(
+            instance.get_instance_proc_addr(),
+        )
+    };
+    let lent = LentDevice {
+        get_instance_proc_addr,
+        instance: instance.functions.handle().as_raw(),
+        physical_device: open.physical.as_raw(),
+        device: open.functions.handle().as_raw(),
+        queue_family: open.family,
+    };
+    // SAFETY: the handles are the open device's, made from one another, of Vulkan 1.1 at least; the caller
+    // keeps it open while the renderer lives.
+    unsafe { UiRenderer::new(&lent, format) }
+        .map_err(|cause| error("the interface's renderer cannot be made", cause))
 }
 
 impl Drop for Device {
@@ -421,6 +444,7 @@ impl Fit {
                 physical,
                 family,
                 maintained,
+                shows: true,
             },
             format,
             offers,

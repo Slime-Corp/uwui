@@ -91,7 +91,10 @@ fn chosen(instance: &Rc<Instance>, size: [u32; 2]) -> Result<Chosen, GpuError> {
                 functions.get_physical_device_properties(physical).limits,
             )
         };
-        if size.iter().any(|&side| side > limits.max_image_dimension2_d) {
+        if size
+            .iter()
+            .any(|&side| side > limits.max_image_dimension2_d)
+        {
             return None;
         }
         let family = families
@@ -200,7 +203,9 @@ impl Paper {
             .ok_or(vk::Result::ERROR_FEATURE_NOT_PRESENT)?;
         let info = vk::MemoryAllocateInfo::default()
             .allocation_size(needs.size)
-            .memory_type_index(u32::try_from(place).expect("Vulkan has 32 types of memory at most"));
+            .memory_type_index(
+                u32::try_from(place).expect("Vulkan has 32 types of memory at most"),
+            );
         // SAFETY: the device is live, and the type is one of its GPU's.
         unsafe { open.functions.allocate_memory(&info, None) }
     }
@@ -304,7 +309,8 @@ impl Paper {
     /// The pixels, once the GPU has finished the frame that copied them.
     fn read(&self) -> Result<Vec<u8>, vk::Result> {
         let functions = &self.open.functions;
-        let length = usize::try_from(self.bytes()).map_err(|_| vk::Result::ERROR_OUT_OF_HOST_MEMORY)?;
+        let length =
+            usize::try_from(self.bytes()).map_err(|_| vk::Result::ERROR_OUT_OF_HOST_MEMORY)?;
         // SAFETY: the memory is one that the program reaches, not mapped yet, and holds that many bytes,
         // which the GPU has written, made visible to the program and writes no more.
         unsafe {

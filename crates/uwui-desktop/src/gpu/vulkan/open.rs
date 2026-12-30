@@ -47,6 +47,8 @@ pub(super) struct Chosen {
     pub(super) family: u32,
     /// Whether the GPU has `VK_EXT_swapchain_maintenance1`, and the instance what it needs.
     pub(super) maintained: bool,
+    /// Whether it shows images in windows, rather than only draws them.
+    pub(super) shows: bool,
 }
 
 /// An open device, its queue and its frames, numbered from 1 in the order of their submission. All
@@ -100,11 +102,15 @@ impl Open {
             physical,
             family,
             maintained,
+            shows,
         } = chosen;
         let queues = [vk::DeviceQueueCreateInfo::default()
             .queue_family_index(family)
             .queue_priorities(&[1.0])];
-        let mut extensions = vec![khr::swapchain::NAME.as_ptr()];
+        let mut extensions = Vec::new();
+        if shows {
+            extensions.push(khr::swapchain::NAME.as_ptr());
+        }
         let mut maintenance = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default()
             .swapchain_maintenance1(true);
         let mut info = vk::DeviceCreateInfo::default().queue_create_infos(&queues);
@@ -234,21 +240,21 @@ impl Open {
         Ok(signaled.is_some())
     }
 
-    /// Submits the commands of the frame `frame`, which wait for its image and signal `drawn`, if one
-    /// is given; Vulkan answers that the device is lost where `lose`, as if it had been.
+    /// Submits the commands of the frame `frame`, which wait for `taken`, signaled as its image is
+    /// given, and signal `drawn`, where each is given; Vulkan answers that the device is lost where `lose`, as if it had been.
     pub(super) fn submit(
         &self,
         frame: u64,
+        taken: Option<vk::Semaphore>,
         drawn: Option<vk::Semaphore>,
         lose: bool,
     ) -> Result<(), vk::Result> {
         let slot = self.slot(frame);
-        let taken = [slot.taken];
         let stages = [vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT];
         let commands = [slot.commands];
         let submission = [vk::SubmitInfo::default()
-            .wait_semaphores(&taken)
-            .wait_dst_stage_mask(&stages)
+            .wait_semaphores(taken.as_slice())
+            .wait_dst_stage_mask(&stages[..taken.as_slice().len()])
             .command_buffers(&commands)
             .signal_semaphores(drawn.as_slice())];
         // SAFETY: the fence is the slot's, whose last frame is finished. The commands were recorded
