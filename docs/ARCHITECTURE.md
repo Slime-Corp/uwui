@@ -11,7 +11,7 @@ another. From the bottom up:
 
 - **What everything shares, depending on nothing:** `uwui-types`, a colour, a person's input and preferences, the host's times
   and a window's frame; `uwui-kdl`, the reader of KDL, the notation of uwui's documents; `uwui-xml`, the reader of XML, which nothing
-  of uwui's uses yet and Yuna does; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a
+  of uwui's uses yet and Yuna does; `uwui-dbus`, the client of D-Bus on Linux, which nothing uses yet; `uwui-macros`, the derive of a style's typed declarations; `uwui-agent`, the messages between a
   program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
   shows, and draws nothing. With its feature `unstable-agents`, it answers an agent about the interface.

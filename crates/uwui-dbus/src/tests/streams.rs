@@ -1,0 +1,198 @@
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixListener;
+
+use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
+
+use super::*;
+use crate::connection::{CHUNK, MAX_AUTH_LINE, READ_BUDGET};
+use crate::{Address, BUS_INTERFACE, BUS_NAME, BUS_PATH, ConnectionError, Kind};
+
+#[test]
+fn a_message_split_across_reads_is_given_once_whole() {
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    for chunk in signal_bytes(5, 100).chunks(7) {
+        assert!(connection.read().expect("a read").is_empty());
+        bus.write(chunk);
+    }
+    let messages = read_messages(&mut connection, 1);
+    assert_eq!(messages[0].serial, 5);
+    assert_eq!(messages[0].body::<(Vec<u8>,)>().unwrap().0.len(), 100);
+}
+
+/// A malformed message whose frame is whole is dropped, as is one of a kind to come, and the next one comes; a frame that
+/// cannot be followed ends the connection, once what came before it was given.
+#[test]
+fn a_malformed_message_is_dropped_and_the_stream_followed() {
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    let mut malformed = signal_bytes(5, 10);
+    malformed[3] = 2;
+    let mut unknown = signal_bytes(6, 10);
+    unknown[1] = 9;
+    bus.write(&[malformed, unknown, signal_bytes(7, 10)].concat());
+    let messages = read_messages(&mut connection, 1);
+    assert_eq!(
+        messages
+            .iter()
+            .map(|message| message.serial)
+            .collect::<Vec<_>>(),
+        [7]
+    );
+
+    let mut lost = signal_bytes(9, 10);
+    lost[0] = b'x';
+    bus.write(&[signal_bytes(8, 10), lost].concat());
+    assert_eq!(read_messages(&mut connection, 1)[0].serial, 8);
+    assert!(matches!(
+        connection.read(),
+        Err(ConnectionError::Message(_))
+    ));
+    assert!(connection.failure().is_some() && !connection.wants_write());
+}
+
+#[test]
+fn a_message_longer_than_a_read_is_carried_over_whole() {
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    let size = READ_BUDGET + READ_BUDGET / 2;
+    let bytes = signal_bytes(8, size);
+    let writer = std::thread::spawn(move || {
+        bus.write(&bytes);
+        bus
+    });
+    let messages = read_messages(&mut connection, 1);
+    assert_eq!(messages[0].body::<(Vec<u8>,)>().unwrap().0.len(), size);
+    // The memory that it took is not kept.
+    assert_eq!(connection.kept().0, 0);
+    drop(writer.join().expect("the writer"));
+}
+
+/// While the bus reads nothing, what would wait past 8 MiB is refused, and the connection goes on.
+#[test]
+fn what_waits_to_be_written_is_bounded() {
+    let (mut connection, mut bus) = FakeBus::running(Descriptors::Refused);
+    let body = Body::new((vec![0_u8; 3 << 20],)).unwrap();
+    let message = Message::method_call(BUS_NAME, BUS_PATH, BUS_INTERFACE, "Ping", body);
+    assert!(connection.send(&message).is_ok());
+    assert!(connection.send(&message).is_ok());
+    assert!(matches!(
+        connection.send(&message),
+        Err(ConnectionError::Full)
+    ));
+    assert!(connection.failure().is_none() && connection.wants_write());
+    // Written whole as the bus reads, and its memory let go.
+    let reader = std::thread::spawn(move || {
+        let mut read = vec![0; 6 << 20];
+        bus.stream.read_exact(&mut read).expect("what waited");
+        bus
+    });
+    let until = Instant::now() + PATIENCE;
+    while connection.wants_write() {
+        connection.flush().expect("a write");
+        assert!(Instant::now() < until, "it is not written");
+        std::thread::yield_now();
+    }
+    assert_eq!(connection.kept().1, 0);
+    drop(reader.join().expect("the reader"));
+}
+
+#[test]
+fn a_refused_authentication_fails_the_connection() {
+    for (answer, descriptors) in [
+        (&b"REJECTED EXTERNAL\r\n"[..], Descriptors::Refused),
+        (b"OK 0a\r\nREJECTED\r\n", Descriptors::Accepted),
+    ] {
+        let (mut connection, mut bus) = FakeBus::pair(descriptors);
+        bus.write(answer);
+        let failure = failure(&mut connection);
+        assert!(
+            matches!(&failure, ConnectionError::Refused(line) if line.starts_with("REJECTED")),
+            "{failure}"
+        );
+    }
+}
+
+/// A bus that refuses `Hello`, as one that has too many connections does, says why.
+#[test]
+fn a_refused_hello_fails_the_connection() {
+    let (mut connection, mut bus) = FakeBus::pair(Descriptors::Refused);
+    bus.write(b"OK 0a\r\n");
+    let mut hello = Message::method_call(BUS_NAME, BUS_PATH, BUS_INTERFACE, "Hello", Body::empty());
+    hello.serial = 1;
+    let refusal = Message::error(
+        &hello,
+        "org.freedesktop.DBus.Error.LimitsExceeded",
+        "too many",
+    );
+    assert_eq!(refusal.kind, Kind::Error);
+    bus.write(&refusal.encode(1).unwrap());
+    let failure = failure(&mut connection).to_string();
+    assert!(failure.contains("too many"), "{failure}");
+}
+
+/// The bound of a line holds alike however its bytes come.
+#[test]
+fn an_answer_past_its_bound_is_refused_whole_or_in_pieces() {
+    let line = |length: usize| [b"OK ", vec![b'a'; length - 3].as_slice(), b"\r\n"].concat();
+    for (length, taken) in [(MAX_AUTH_LINE - 1, true), (MAX_AUTH_LINE, false)] {
+        for size in [1, MAX_AUTH_LINE + 2] {
+            let (mut connection, mut bus) = FakeBus::pair(Descriptors::Refused);
+            let read = line(length).chunks(size).try_for_each(|piece| {
+                bus.write(piece);
+                connection.read().map(|_| ())
+            });
+            assert_eq!(read.is_ok(), taken, "{length} bytes, {size} at a time");
+        }
+    }
+}
+
+/// A bus whose queue of connections is full says so, and is reached once it has room again.
+#[test]
+fn a_bus_whose_queue_is_full_is_reached_later() {
+    let folder = std::env::temp_dir().join(format!("uwui-dbus-full-{}", std::process::id()));
+    std::fs::create_dir(&folder).expect("a folder");
+    let path = folder.join("bus");
+    let listener =
+        rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+    rustix::net::bind(&listener, &SocketAddrUnix::new(&path).unwrap()).expect("bound");
+    rustix::net::listen(&listener, 0).expect("listening");
+    let listener = UnixListener::from(listener);
+
+    let address = Address::unix(&path);
+    let connect = || Connection::connect(&address, Descriptors::Refused);
+    let mut waiting = Vec::new();
+    let full = loop {
+        match connect() {
+            Ok(connection) => waiting.push(connection),
+            Err(error) => break error,
+        }
+        assert!(waiting.len() < 100, "the queue never fills");
+    };
+    assert!(matches!(full, ConnectionError::Busy), "{full}");
+    // One that nobody serves does not hide that the other is only busy.
+    let list: Address = format!("{address};unix:path=/nowhere/bus").parse().unwrap();
+    let error = Connection::connect(&list, Descriptors::Refused).unwrap_err();
+    assert!(matches!(error, ConnectionError::Busy), "{error}");
+
+    drop(listener.accept().expect("one is taken"));
+    assert!(connect().is_ok(), "there is room again");
+    std::fs::remove_dir_all(&folder).expect("removed");
+    let error = connect().unwrap_err();
+    assert!(matches!(error, ConnectionError::Io(_)), "{error}");
+}
+
+/// At rest, the socket has nothing to say, and there is nothing to write.
+#[test]
+fn a_connection_at_rest_wakes_nobody() {
+    let (connection, _bus) = FakeBus::running(Descriptors::Accepted);
+    assert!(!connection.wants_write());
+    let mut watched = [rustix::event::PollFd::from_borrowed_fd(
+        connection.as_fd(),
+        rustix::event::PollFlags::IN,
+    )];
+    let soon = rustix::event::Timespec {
+        tv_sec: 0,
+        tv_nsec: 100_000_000,
+    };
+    assert_eq!(rustix::event::poll(&mut watched, Some(&soon)), Ok(0));
+    let (reads, writes) = connection.kept();
+    assert!(reads <= CHUNK && writes <= CHUNK, "{reads}, {writes}");
+}
