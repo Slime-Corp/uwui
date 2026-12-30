@@ -19,7 +19,8 @@
 //!     // In a program, its own loop, which watches the socket: for writing too, if `bus.wants_write()`.
 //!     wait_for(&bus);
 //!     for message in bus.read()? {
-//!         if message.reply_serial == Some(serial) {
+//!         // The bus's own name, which no program can take: another could send a reply with this serial.
+//!         if message.reply_serial == Some(serial) && message.sender.as_deref() == Some(BUS_NAME) {
 //!             let (is_there,): (bool,) = message.body()?;
 //!             println!("the portals are there: {is_there}");
 //!             return Ok(());
@@ -45,7 +46,7 @@
 //! # What it leaves out
 //!
 //! It sends no file descriptor, listens for no connection, and starts no bus. It keeps no table of calls: a program
-//! matches each reply to its call by the call's serial.
+//! matches each reply to its call by the call's serial, and by its sender where another program must not answer instead.
 //!
 //! On other systems than Linux, the crate is empty.
 #![cfg(target_os = "linux")]

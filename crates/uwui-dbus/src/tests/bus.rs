@@ -31,10 +31,11 @@ impl Daemon {
         std::fs::create_dir(&folder).expect("a folder");
         let address = Address::unix(folder.join("bus"));
         let configuration = folder.join("bus.conf");
+        // The policy of the session.conf that dbus installs.
         let text = format!(
             "<busconfig><type>session</type><listen>{address}</listen><auth>EXTERNAL</auth>\
-             <policy context=\"default\"><allow send_destination=\"*\"/><allow eavesdrop=\"false\"/>\
-             <allow own=\"*\"/></policy></busconfig>"
+             <policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/>\
+             <allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>"
         );
         std::fs::write(&configuration, text).expect("a configuration");
         let mut child = Command::new("dbus-daemon")
@@ -270,10 +271,10 @@ fn a_descriptor_comes_through_a_real_bus() {
     assert_eq!(text, "through");
 }
 
-/// A program that was not called cannot answer in the place of the one that was: a real bus drops its reply, and what is
-/// no reply loses the serial that it names. So the serial alone tells a reply.
+/// The session's bus lets through the reply of a program that was not called: the serial alone does not tell it from the
+/// true one, its sender does, which the bus writes. (`dbus-broker` drops it.) What is no reply loses the serial that it names.
 #[test]
-fn a_reply_comes_only_from_who_was_called() {
+fn a_forged_reply_is_told_by_its_sender() {
     let daemon = Daemon::start("forged");
     let mut server = daemon.connect(Descriptors::Refused);
     let mut client = daemon.connect(Descriptors::Refused);
@@ -323,11 +324,21 @@ fn a_reply_comes_only_from_who_was_called() {
             Body::new(("true",)).unwrap(),
         ))
         .unwrap();
-    let reply = exchange(&mut [&mut server, &mut client], |index, message, _| {
-        (index == 1 && message.reply_serial == Some(serial)).then_some(message)
+    let mut replies = Vec::new();
+    exchange(&mut [&mut server, &mut client], |index, message, _| {
+        if index == 1 && message.reply_serial == Some(serial) {
+            let (text,) = message.body::<(String,)>().unwrap();
+            replies.push((text, message.sender.unwrap()));
+        }
+        (replies.len() == 2).then_some(())
     });
-    assert_eq!(reply.body::<(String,)>().unwrap().0, "true");
-    assert_eq!(reply.sender, Some(name_of(&server)));
+    assert_eq!(
+        replies,
+        [
+            ("forged".to_owned(), name_of(&hostile)),
+            ("true".to_owned(), name_of(&server))
+        ]
+    );
 }
 
 /// A bus that goes away fails the connection, and every later call says so.

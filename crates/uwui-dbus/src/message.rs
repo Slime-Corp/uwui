@@ -250,13 +250,16 @@ pub struct Message {
     /// The error's name.
     pub error_name: Option<String>,
     /// The serial of the call that it answers, in a [`Kind::MethodReturn`] or a [`Kind::Error`] alone: one that comes in
-    /// another kind is left out, since any program may write it there. A bus lets a reply through only from the program
-    /// that was called, so that this serial tells to which call it answers.
+    /// another kind is left out. Alone, it does not prove who answers: the session's bus, as it is most often set, lets
+    /// any program send a reply that nobody asked it for. The [`sender`](Message::sender) does.
     pub reply_serial: Option<u32>,
     /// Whom it is for: a bus name.
     pub destination: Option<String>,
     /// Who sent it: the unique name of its connection, `:1.42`, which the bus writes itself in each message, a signal
-    /// included, over whatever its sender wrote.
+    /// included, over whatever its sender wrote; [`BUS_NAME`](crate::BUS_NAME) in the bus's own.
+    ///
+    /// It is never the well-known name that a program called, `org.freedesktop.login1`: the bus says who holds one, by
+    /// `GetNameOwner`, then `NameOwnerChanged`. A program that must be sure of who answers compares the two.
     pub sender: Option<String>,
     body: Body,
     /// The length of the message, when its body was let go because it was too long.
