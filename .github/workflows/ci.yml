@@ -176,14 +176,15 @@ jobs:
           grep -q "test result: ok. 2 passed" "$RUNNER_TEMP/touch.out" || failed=1
           exit "$failed"
         # Where the runner drags an outline rather than the window, the resize test turns the
-        # window's content on for the session of this throwaway machine, whose display's scale and
-        # input method other tests change, then put back, but for the method, left among the user's. The runner injects touch
+        # window's content on for the session of this throwaway machine, whose display's scale,
+        # input method and settings other tests change, then put back, but for the method, left among the user's. The runner injects touch
         # and the pen, and its shell shows Snap Layouts: their tests fail rather than passing
         # untried.
         env:
           UWUI_TEST_SETS_DRAG_FULL_WINDOWS: "1"
           UWUI_TEST_SETS_SCALE: "1"
           UWUI_TEST_SETS_INPUT_METHOD: "1"
+          UWUI_TEST_SETS_PREFERENCES: "1"
           UWUI_TEST_EXPECTS_TOUCH: "1"
           UWUI_TEST_EXPECTS_SNAP_LAYOUTS: "1"
           # What the names of both touch tests, and of no other, hold.
@@ -202,6 +203,8 @@ jobs:
           [ "$(grep -c 'test result: ok. 1 passed' "$RUNNER_TEMP/times.out")" = 2 ]
         env:
           TIMES: the_images_times_are_told_where_dxgi_gives_them
+          # Its animations, off on a server, turned on for the session.
+          UWUI_TEST_SETS_PREFERENCES: "1"
           UWUI_TEST_EXPECTS_SHOWN: "1"
       # An image test that fails writes the image it rendered in target/tmp (CARGO_TARGET_TMPDIR).
       # Only these jobs can show what WARP drew, and the runner is discarded with that image. The test

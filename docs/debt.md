@@ -740,9 +740,14 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Its tests run in CI on SwiftShader (`crates/uwui-render/tests/canvas_webgpu.rs`, `drawing_webgpu.rs`); none runs in Firefox, in Safari, on a phone or on a graphics card, and what a browser refuses is imitated, but for a pipeline that it really refuses.
   Its times on a graphics card are not measured, nor what a page of the atlas copied while frames are in flight costs there.
   Followed at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).
-- **The system's preferences are read on Linux alone, and from no desktop's real portal in a test** (`crates/uwui-system-preferences`).
+- **The system's preferences are not read on macOS, and on Linux from no desktop's real portal in a test** (`crates/uwui-system-preferences`).
   The tests answer in the portal's place, as the sources of GNOME's, KDE's and GTK's portals say that these do: none of the three was run.
-  On Windows and macOS nothing is read, and a program shows what the person chose in it alone. Windows' waits for the owner's choice of its calls: [the plan](plan/1-beside-system-preferences.md).
+  On macOS nothing is read, and a program shows what the person chose in it alone.
+  On Windows, a program that turns the animations off by `SystemParametersInfo`, and not in Settings, is heard at the next change of another setting alone: Windows does not tell it to `UISettings`.
+  Before Windows 10's version 2004, no change of the animations is told at all. Read in Microsoft's documentation, not tried: no hosted machine is so old. The way for both: `WM_SETTINGCHANGE`, which the window's layer would tell.
+  Every size of text grows there by Windows' one factor, where Microsoft says that large text is generally enlarged less, by a curve that its documentation does not give.
+  Windows' objects live in COM's multithreaded apartment, which `windows-core` keeps up for good, unless another thread of the program holds one as they load: were that thread to leave it, the changes might stop, or the next one crash the program. Read, not seen; no thread of uwui does so. The way is one call, `CoIncrementMTAUsage`, the first `unsafe` of the crate, which waits for the owner.
+  The time that reading the settings takes was measured on hosted machines alone, on no person's Windows; the memory that the Windows Runtime takes, nowhere.
   Nothing reads the system's saving of power, its accent, nor whether the middle button pastes, which [the clipboard's rules](rules/clipboard.md) ask for.
   A program that calls `Ui::set_preferences` itself under the desktop host loses what it gave at the next change: a line of the log says so, no type refuses it.
 - **Two sandboxes of one application may write their files over each other** (`crates/uwui-desktop/src/crash.rs`, `crates/uwui-agent-channel/src/grants.rs`).

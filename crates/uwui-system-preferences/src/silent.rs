@@ -8,7 +8,7 @@ use crate::SystemPreferences;
 pub(crate) struct Platform;
 
 impl Platform {
-    pub(crate) fn start() -> Self {
+    pub(crate) fn start(_known: &SystemPreferences) -> Self {
         Self
     }
 
