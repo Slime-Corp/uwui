@@ -1526,9 +1526,8 @@ fn the_words_of_the_prompt_stand_out_in_every_theme() {
         let faded = ui.style(chosen).expect("a style").paint.opacity;
         let over = |above: Color, below: Color| {
             let mix = |a: f32, b: f32| a * faded + b * (1.0 - faded);
-            let ([r, g, b, _], [r_below, g_below, b_below, _]) =
-                (above.to_linear(), below.to_linear());
-            Color::linear(mix(r, r_below), mix(g, g_below), mix(b, b_below))
+            let ([r, g, b, _], [r_below, g_below, b_below, _]) = (above.to_srgb(), below.to_srgb());
+            Color::srgb(mix(r, r_below), mix(g, g_below), mix(b, b_below))
         };
         let (fill, text) = paint(&ui, chosen);
         let fill = over(fill, paint(&ui, panel).0);
