@@ -6,6 +6,10 @@ use uwui::theme::{StyleSheet, Theme};
 use uwui_desktop::Look;
 
 /// The look, dark.
+///
+/// # Panics
+///
+/// Never: its fonts are in the program.
 pub fn look() -> Look {
     let mut fonts = Fonts::new();
     for font in [

@@ -208,54 +208,50 @@ fn a_wrong_style_sheet_or_theme_is_refused_by_name_and_place_and_the_style_is_ke
     let cases = [
         (
             "a {\n    select kind=Container\n    paint background=$missing\n}\n",
-            "ui.style: line 3,",
-            "no theme gives a value named `missing`",
+            "ui.style:3:",
+            "no theme gives `missing`, a color",
         ),
         (
             "a {\n    paint background=\"#12345\"\n}\n",
-            "ui.style: line 2,",
+            "ui.style:2:",
             "is not a color",
         ),
         (
             "a {\n    paint {\n        radii $surface 0 0 0\n    }\n}\n",
-            "ui.style: line 3,",
+            "ui.style:3:",
             "`$surface` is a color, where a length goes",
         ),
-        (
-            "a {\n    select kind=Window\n}\n",
-            "ui.style: line 2,",
-            "Window",
-        ),
+        ("a {\n    select kind=Window\n}\n", "ui.style:2:", "Window"),
         (
             "a {\n    selected\n}\n",
-            "ui.style: line 2,",
-            "`selected` is none of what `a` holds",
+            "ui.style:2:",
+            "`a` holds no `selected`\n  fix: write `select`",
         ),
         // A color is written whole, never as its channels
         // (docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md).
         (
             "a {\n    paint background=0.5\n}\n",
-            "ui.style: line 2,",
-            "a color goes here",
+            "ui.style:2:",
+            "is not a color",
         ),
         (
             "a {\n    paint {\n        shadow color=1\n    }\n}\n",
-            "ui.style: line 3,",
-            "a color goes here",
+            "ui.style:3:",
+            "is not a color",
         ),
         // A rule for a kind sets what that kind reads alone.
         (
             "a {\n    select kind=Label\n    control fill=\"#ffffff\"\n}\n",
-            "ui.style: line 3,",
-            "a rule for `Label` sets `control.fill`, which a `Label` does not read",
+            "ui.style:3:",
+            "a `Label` never reads `control.fill`, which its rule sets",
         ),
         (
             "a {\n    select kind=Button\n    paint backdrop=\"#000000\"\n}\n",
-            "ui.style: line 3,",
-            "sets `paint.backdrop`",
+            "ui.style:3:",
+            "never reads `paint.backdrop`",
         ),
-        ("a (\n", "ui.style: line 1,", ""),
-        ("rule 3\n", "ui.style: line 1,", "not arguments"),
+        ("a (\n", "ui.style:1:", ""),
+        ("rule 3\n", "ui.style:1:", "this value names none"),
     ];
     for (sheet, place, problem) in cases {
         let error = ui
@@ -276,10 +272,7 @@ fn a_wrong_style_sheet_or_theme_is_refused_by_name_and_place_and_the_style_is_ke
             &[Theme::from_text("broken.theme", "color { accent = }\n")],
         )
         .unwrap_err();
-    assert!(
-        error.to_string().starts_with("broken.theme: line 1,"),
-        "{error}"
-    );
+    assert!(error.to_string().starts_with("broken.theme:1:"), "{error}");
     // The interface keeps its style.
     let (_, stats) = ui.frame(TargetId::MAIN);
     assert_eq!(stats.styled, 0);
@@ -477,13 +470,13 @@ fn a_theme_that_names_itself_a_missing_value_or_calls_wrongly_is_refused_by_its_
         ("a $b\nb $a\nfill \"#000000\"\n", "names it back"),
         (
             "other \"lighten($nowhere, 0.1)\"\nfill \"#000000\"\n",
-            "no theme gives a value named `nowhere`",
+            "no theme gives `nowhere`, a color",
         ),
         (
             "fill \"mix(#000000, #ffffff)\"\n",
             "`mix` takes two colors and a share",
         ),
-        ("fill \"glow(#000000, 1)\"\n", "no color function `glow`"),
+        ("fill \"glow(#000000, 1)\"\n", "`glow` is no color function"),
         ("fill \"lighten(#000000, much)\"\n", "`much` is no share"),
     ];
     for (colors, expected) in cases {

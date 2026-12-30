@@ -14,6 +14,7 @@ pub mod host;
 mod layout;
 mod one_line;
 mod paint;
+pub mod problem;
 mod rect;
 pub mod shortcuts;
 pub mod style;

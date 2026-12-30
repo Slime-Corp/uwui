@@ -1,0 +1,17 @@
+[package]
+name = "uwui-testing"
+description = "Tests of a program on uwui, without a window: act by role and name as a person does, read the interface as text, assert."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Writes the picture that a failed test leaves.
+png.workspace = true
+# `test-input` reads the keys of a chord, as a person presses them.
+uwui = { workspace = true, features = ["test-input"] }

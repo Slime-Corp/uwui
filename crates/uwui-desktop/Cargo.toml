@@ -15,6 +15,15 @@ workspace = true
 # once the person turned listening on, and serves them its interface (ADR-0321, ADR-0336). Without
 # it, a program holds no channel at all.
 agents = ["dep:uwui-agent", "dep:uwui-agent-channel", "uwui/unstable-agents"]
+# A program opened without a window, for its tests alone: `uwui_desktop::testing`.
+testing = [
+    "dep:uwui-testing",
+    # Metal's copy of an image into memory that the program reads.
+    "objc2-metal/MTLBlitCommandEncoder",
+    "objc2-metal/MTLBuffer",
+    "objc2-metal/MTLCommandEncoder",
+    "objc2-metal/MTLTypes",
+]
 
 [dependencies]
 # The window's raw handles, which the platform layer gives and the window's surface is made on
@@ -32,6 +41,8 @@ uwui-accesskit.workspace = true
 uwui-agent = { workspace = true, optional = true }
 # The listener that agents attach to, with the feature `agents` (ADR-0321).
 uwui-agent-channel = { workspace = true, optional = true }
+# What a test does to a program and reads of it, with the feature `testing`.
+uwui-testing = { workspace = true, optional = true }
 # The platform layer below the host: the window, its input and its frames' signal, which knows
 # neither the interface nor the GPU (ADR-0279).
 uwui-windowing.workspace = true
@@ -178,6 +189,11 @@ objc2-metal = { workspace = true, features = [
 ] }
 # The transactions within which a layer shows its images while its size changes.
 objc2-quartz-core = { workspace = true, features = ["CATransaction"] }
+
+# The example `application` used as a person does, without a window: the pattern of a program's own tests.
+[[test]]
+name = "application"
+required-features = ["testing"]
 
 # The example run in a compositor, at rest, then ended by a signal: `scripts/check.sh windowed`
 # and `scripts/compositors.sh` run it, in a compositor of their own.

@@ -141,6 +141,7 @@ fn every_request_of_the_interface_asks_its_level() {
         ("interface/element_at", r#"{"x": 1, "y": 1}"#),
         ("interface/capture_element", r#"{"element": "a"}"#),
         ("interface/style", r#"{"element": "a"}"#),
+        ("interface/problems", "null"),
         ("interface/wait", r#"{"target": 0, "role": "", "name": ""}"#),
     ];
     let actions = [

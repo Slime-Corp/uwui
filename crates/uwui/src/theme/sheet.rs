@@ -14,7 +14,7 @@ use uwui_kdl::{Entry, Node, Value as Kdl};
 pub(crate) use super::values::Refusal;
 use super::values::{self, Group, ThemeValue, Values, number, shown, theme_name};
 use super::{Ancestor, KindName, Rule, Selector, StateName, StyleSheet, reads};
-use crate::document::{DocumentError, DocumentErrors};
+use crate::document::{DocumentError, DocumentErrors, Fault, one_of};
 use crate::style::{Dimension, Shadow, Style, Track};
 
 /// What a number of a style measures, as the derive marks its field: what a value written there,
@@ -40,18 +40,31 @@ pub(crate) struct Reading<'a> {
 
 impl Reading<'_> {
     /// Keeps the error `fault`, placed at its line, up to the errors' cap.
-    pub(crate) fn fail(&mut self, (offset, message): Refusal) {
-        self.fail_with(offset, |_| message);
+    pub(crate) fn fail(&mut self, (offset, fault): Refusal) {
+        self.fail_with(offset, |_| fault);
     }
 
-    /// Keeps the error at the byte `offset` whose message `message` writes from the document's
-    /// text, up to the errors' cap; past it, `message` is not called: a message that names the
-    /// line of another place reads the text up to it, which a document of many errors would pay
-    /// for each.
-    fn fail_with(&mut self, offset: usize, message: impl FnOnce(&str) -> String) {
+    /// Keeps the error at the byte `offset` whose fault `fault` writes from the document's text, up
+    /// to the errors' cap; past it, `fault` is not called: a message that names the line of another
+    /// place reads the text up to it, which a document of many errors would pay for each.
+    fn fail_with(&mut self, offset: usize, fault: impl FnOnce(&str) -> Fault) {
         let (name, text) = (self.name, self.text);
         self.errors
-            .push_with(|| DocumentError::at(name, text, offset, message(text)));
+            .push_with(|| DocumentError::at(name, text, offset, fault(text)));
+    }
+
+    /// Keeps the error that `what`, given before at the byte `first`, is given again at `offset`.
+    fn twice(&mut self, offset: usize, what: impl FnOnce() -> String, first: usize) {
+        self.fail_with(offset, |text| {
+            Fault::new(
+                format!(
+                    "{} is given twice, first at line {}",
+                    what(),
+                    line(text, first)
+                ),
+                "keep one of the two",
+            )
+        });
     }
 }
 
@@ -89,7 +102,7 @@ pub(crate) trait Field: Sized {
         let _ = (measure, reading);
         Err((
             entry.span().start,
-            "this is written as a child node".to_owned(),
+            Fault::new("a property here", "write it as a child node"),
         ))
     }
 
@@ -99,7 +112,7 @@ pub(crate) trait Field: Sized {
         let _ = measure;
         reading.fail((
             node.span().start,
-            "this is written as a property".to_owned(),
+            Fault::new("a child node here", "write it as a property"),
         ));
         None
     }
@@ -137,12 +150,7 @@ pub(crate) fn read(
         let rule = node.name().text();
         let start = node.span().start;
         if let Some(&first) = names.get(&rule) {
-            reading.fail_with(start, |text| {
-                format!(
-                    "the rule `{rule}` is given twice, first at line {}",
-                    line(text, first)
-                )
-            });
+            reading.twice(start, || format!("the rule `{rule}`"), first);
             continue;
         }
         names.insert(rule, start);
@@ -152,12 +160,8 @@ pub(crate) fn read(
             .filter(|child| child.name().text() == "select")
         {
             if let Some(&(_, first)) = selector.as_ref() {
-                reading.fail_with(child.span().start, |text| {
-                    format!(
-                        "`select` is given twice in a rule, first at line {}",
-                        line(text, first)
-                    )
-                });
+                let what = || "`select`, in one rule,".to_owned();
+                reading.twice(child.span().start, what, first);
             } else {
                 selector = Some((read_selector(&child, &mut reading), child.span().start));
             }
@@ -172,13 +176,10 @@ pub(crate) fn read(
         if let Some(kind) = selector.kind {
             for (declaration, &at) in declarations.iter().zip(&places) {
                 if !reads(kind, declaration) {
-                    reading.fail((
-                        at,
-                        format!(
-                            "a rule for `{kind:?}` sets `{}`, which a `{kind:?}` does not read",
-                            declaration.path()
-                        ),
-                    ));
+                    let path = declaration.path();
+                    let message = format!("a `{kind:?}` never reads `{path}`, which its rule sets");
+                    let fix = "leave it out, or select a kind that reads it";
+                    reading.fail((at, Fault::new(message, fix)));
                 }
             }
         }
@@ -192,7 +193,23 @@ pub(crate) fn read(
 
 /// The line of the byte `offset` of `text`.
 fn line(text: &str, offset: usize) -> u32 {
-    uwui_kdl::Error::at(text, offset, "").line
+    values::line(text, offset).0
+}
+
+/// What is wrong with a type written on `name`, which takes none.
+fn no_type(name: &str) -> Fault {
+    Fault::new(
+        format!("`{name}` takes no type"),
+        "leave the parentheses before it out",
+    )
+}
+
+/// What is wrong with the field `field` written as a property.
+fn not_a_property(field: &str) -> Fault {
+    Fault::new(
+        format!("`{field}` is a child node, not a property"),
+        format!("write `{field} …` in the block, between `{{` and `}}`"),
+    )
 }
 
 /// Reads the fields that `node` writes, its properties and its children, each named among
@@ -210,7 +227,7 @@ pub(crate) fn fields<'d, 't>(
     let at = node.span().start;
     let name = node.name().text();
     if node.annotation().is_some() {
-        reading.fail((at, format!("`{name}` takes no type")));
+        reading.fail((at, no_type(&name)));
     }
     // Where each field was first given, by its place among `fields`.
     let mut given: Vec<Option<usize>> = vec![None; fields.len()];
@@ -225,9 +242,9 @@ pub(crate) fn fields<'d, 't>(
                 None => {
                     reading.fail((
                         entry.span().start,
-                        format!(
-                            "`{name}` holds its fields as properties, `field=value`, and child \
-                             nodes, not arguments"
+                        Fault::new(
+                            format!("`{name}` holds fields, and this value names none"),
+                            "write it as a property, `field=value`, or as a child node",
                         ),
                     ));
                     continue;
@@ -239,46 +256,35 @@ pub(crate) fn fields<'d, 't>(
         if also.contains(&field.as_ref()) {
             // The caller reads these children; written as a property, it would read nothing.
             if let Item::Property(_) = item {
-                reading.fail((
-                    offset,
-                    format!("`{field}` is written as a child node, `{field} …`, not a property"),
-                ));
+                reading.fail((offset, not_a_property(&field)));
             }
             continue;
         }
         let Some(index) = fields.iter().position(|(known, _)| *known == field) else {
-            let known: Vec<String> = also
+            let known = also
                 .iter()
                 .chain(fields.iter().map(|(known, _)| known))
-                .map(|known| format!("`{known}`"))
-                .collect();
-            reading.fail((
-                offset,
-                format!(
-                    "`{field}` is none of what `{name}` holds: {}",
-                    known.join(", ")
-                ),
-            ));
+                .copied();
+            let fault = Fault::new(
+                format!("`{name}` holds no `{field}`"),
+                one_of(&field, known),
+            );
+            reading.fail((offset, fault));
             continue;
         };
         if let Some(first) = given[index] {
-            reading.fail_with(offset, |text| {
-                format!(
-                    "`{field}` is given twice in `{name}`, first at line {}",
-                    line(text, first)
-                )
-            });
+            reading.twice(offset, || format!("`{field}`, in `{name}`,"), first);
             continue;
         }
         given[index] = Some(offset);
         match (&item, fields[index].1) {
-            (Item::Property(_), true) => reading.fail((
-                offset,
-                format!("`{field}` is written as a child node, `{field} …`, not a property"),
-            )),
+            (Item::Property(_), true) => reading.fail((offset, not_a_property(&field))),
             (Item::Node(_), false) => reading.fail((
                 offset,
-                format!("`{field}` is written as a property, `{field}=…`, not a child node"),
+                Fault::new(
+                    format!("`{field}` is a property, not a child node"),
+                    format!("write `{field}=…` on the line of `{name}`, before its block"),
+                ),
             )),
             _ => read(index, item, reading),
         }
@@ -321,7 +327,10 @@ pub(crate) fn array<T: Field, const N: usize>(
     elements.try_into().ok().or_else(|| {
         reading.fail((
             node.span().start,
-            format!("`{}` holds {N} values, not {count}", node.name().text()),
+            Fault::new(
+                format!("`{}` holds {N} values, not {count}", node.name().text()),
+                format!("write {N} values after it"),
+            ),
         ));
         None
     })
@@ -337,13 +346,16 @@ fn arguments<T: Field>(
     let name = node.name().text();
     let mut whole = true;
     if node.annotation().is_some() {
-        reading.fail((node.span().start, format!("`{name}` takes no type")));
+        reading.fail((node.span().start, no_type(&name)));
         whole = false;
     }
     if node.children().len() > 0 {
         reading.fail((
             node.span().start,
-            format!("`{name}` holds its values as arguments, not in a block"),
+            Fault::new(
+                format!("`{name}` holds its values as arguments, not in a block"),
+                format!("write them after its name, `{name} 4 4`"),
+            ),
         ));
         whole = false;
     }
@@ -352,7 +364,10 @@ fn arguments<T: Field>(
         if entry.name().is_some() {
             reading.fail((
                 entry.span().start,
-                format!("`{name}` holds its values as arguments, not properties"),
+                Fault::new(
+                    format!("`{name}` holds its values as arguments, not properties"),
+                    "write the value alone, without `name=`",
+                ),
             ));
             whole = false;
             continue;
@@ -379,13 +394,24 @@ fn named<'v>(
         Some(value) if value.group() == group => Ok(value),
         Some(value) => Err((
             at,
-            format!(
-                "`${name}` is {}, where {} goes",
-                value.group().a(),
-                group.a()
+            Fault::new(
+                format!(
+                    "`${name}` is {}, where {} goes",
+                    value.group().a(),
+                    group.a()
+                ),
+                format!("name {} of the themes, or write one", group.a()),
             ),
         )),
-        None => Err((at, format!("no theme gives a value named `{name}`"))),
+        None => {
+            let read = if reading.errors.is_full() {
+                0
+            } else {
+                usize::MAX
+            };
+            let known = reading.values.names(group).take(read);
+            Err((at, values::given_by_none(name, group, known)))
+        }
     }
 }
 
@@ -438,9 +464,9 @@ impl Field for u16 {
             return whole(f64::from(number)).ok_or_else(|| {
                 (
                     at,
-                    format!(
-                        "the value `{name}` is a number that is not whole from 0 to 65535, which \
-                         this field holds"
+                    Fault::new(
+                        format!("`${name}` is {number}, not a whole number from 0 to 65535"),
+                        "name a whole number of the themes, or write one",
                     ),
                 )
             });
@@ -450,7 +476,15 @@ impl Field for u16 {
             // What a number refuses, a unit or another value, is told as it tells it.
             _ => number(entry, Group::Number).map(|_| None)?,
         };
-        written.ok_or_else(|| (at, "a whole number from 0 to 65535 goes here".to_owned()))
+        written.ok_or_else(|| {
+            (
+                at,
+                Fault::new(
+                    format!("{} is no whole number from 0 to 65535", shown(entry)),
+                    "write a whole number from 0 to 65535",
+                ),
+            )
+        })
     }
 }
 
@@ -460,7 +494,10 @@ impl Field for bool {
             Kdl::Bool(value) if entry.annotation().is_none() => Ok(value),
             _ => Err((
                 entry.span().start,
-                format!("`#true` or `#false` goes here, not {}", shown(entry)),
+                Fault::new(
+                    format!("{} is neither true nor false", shown(entry)),
+                    "write `#true` or `#false`",
+                ),
             )),
         }
     }
@@ -480,10 +517,10 @@ impl Field for String {
             };
         }
         let Kdl::String(string) = entry.value() else {
-            return Err((at, format!("a text goes here, not {}", shown(entry))));
+            return Err((at, values::not_of(entry, Group::Text)));
         };
         if let Some(unit) = entry.annotation() {
-            return Err((at, format!("a text takes no type `({})`", unit.text())));
+            return Err((at, values::no_unit(Group::Text, &unit.text())));
         }
         let text = string.text();
         // `$$` writes a text that starts with `$`.
@@ -505,12 +542,13 @@ impl Field for Color {
             };
         }
         let Kdl::String(string) = entry.value() else {
-            return Err((at, format!("a color goes here, not {}", shown(entry))));
+            return Err((at, values::not_of(entry, Group::Color)));
         };
         if let Some(unit) = entry.annotation() {
-            return Err((at, format!("a color takes no type `({})`", unit.text())));
+            return Err((at, values::no_unit(Group::Color, &unit.text())));
         }
-        values::color(&string.text(), reading.values).map_err(|message| (at, message))
+        values::color(&string.text(), reading.values, !reading.errors.is_full())
+            .map_err(|fault| (at, fault))
     }
 }
 
@@ -519,20 +557,23 @@ impl Field for Color {
 ///
 /// # Errors
 ///
-/// What `what`, the size or the track, is not: another unit, or what is not a number; a length or a
-/// number in `unit` past [`values::LONGEST`] either way, whose layout would hold no finite place.
+/// Another unit, or what is not a number, where `what`, a size or a track, goes, which `fix` says how
+/// to write; a length or a number in `unit` past [`values::LONGEST`] either way, whose layout would hold no finite place.
 fn length_or(
     entry: &Entry<'_, '_>,
     reading: &Reading<'_>,
     unit: &str,
-    what: &str,
+    (what, fix): (&str, &str),
 ) -> Result<Result<f32, f64>, Refusal> {
     let at = entry.span().start;
     if let Some(name) = theme_name(entry)? {
         return named_number(reading, &name, Group::Length, at).map(Ok);
     }
     let Kdl::Number(written) = entry.value() else {
-        return Err((at, format!("{what}, not {}", shown(entry))));
+        return Err((
+            at,
+            Fault::new(format!("{} is no {what}", shown(entry)), fix),
+        ));
     };
     match entry.annotation().map(|annotation| annotation.text()) {
         None => number(entry, Group::Length).map(Ok),
@@ -541,11 +582,20 @@ fn length_or(
             let value = written.to_f64();
             let most = values::LONGEST;
             if value.is_nan() || value.abs() > f64::from(most) {
-                return Err((at, format!("more than {most} `({unit})`")));
+                return Err((
+                    at,
+                    Fault::new(
+                        format!("more than {most} `({unit})`"),
+                        format!("write {most} at most"),
+                    ),
+                ));
             }
             Ok(Err(value))
         }
-        Some(other) => Err((at, format!("{what}, not `({other})`"))),
+        Some(other) => Err((
+            at,
+            Fault::new(format!("`({other})` is no unit of a {what}"), fix),
+        )),
     }
 }
 
@@ -564,7 +614,10 @@ impl Field for Dimension {
         if auto(entry) {
             return Ok(Self::Auto);
         }
-        let what = "a size is `Auto`, a length, or a share of its parent's, `(%)50`";
+        let what = (
+            "size",
+            "write `Auto`, a length, `120`, or a share of its parent's, `(%)50`",
+        );
         Ok(match length_or(entry, reading, "%", what)? {
             Ok(pixels) => Self::Pixels(pixels),
             // A share divided in `f64` and rounded once: `(%)0.7` is the `f32` nearest 0.007, as
@@ -583,7 +636,10 @@ impl Field for Track {
         if auto(entry) {
             return Ok(Self::Auto);
         }
-        let what = "a track is `Auto`, a length, or a share of the space left, `(fr)1`";
+        let what = (
+            "track",
+            "write `Auto`, a length, `120`, or a share of the space left, `(fr)1`",
+        );
         Ok(match length_or(entry, reading, "fr", what)? {
             Ok(pixels) => Self::Pixels(pixels),
             Err(fraction) => Self::Fraction(fraction as f32),
@@ -619,9 +675,12 @@ impl<T: Field> Field for Option<T> {
             }
             reading.fail((
                 node.span().start,
-                format!(
-                    "`{} #null` empties it, and holds nothing else",
-                    node.name().text()
+                Fault::new(
+                    "`#null` empties it, and other values are written with it",
+                    format!(
+                        "write `{} #null` alone, or leave `#null` out",
+                        node.name().text()
+                    ),
                 ),
             ));
             return None;
@@ -686,23 +745,23 @@ pub(crate) fn identifier<T: Copy>(
     variants: &[(&str, T)],
 ) -> Result<T, Refusal> {
     let at = entry.span().start;
-    let names = || {
-        variants
-            .iter()
-            .map(|(name, _)| format!("`{name}`"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    let one_of = |written: &str| one_of(written, variants.iter().map(|&(name, _)| name));
     let Kdl::String(string) = entry.value() else {
         return Err((
             at,
-            format!("one of {} goes here, not {}", names(), shown(entry)),
+            Fault::new(
+                format!("{} is not one of the names that go here", shown(entry)),
+                one_of(""),
+            ),
         ));
     };
     if entry.annotation().is_some() {
         return Err((
             at,
-            format!("one of {} goes here, which takes no type", names()),
+            Fault::new(
+                "a name takes no type",
+                "leave the parentheses before it out",
+            ),
         ));
     }
     let text = string.text();
@@ -710,7 +769,15 @@ pub(crate) fn identifier<T: Copy>(
         .iter()
         .find(|(name, _)| *name == text)
         .map(|&(_, variant)| variant)
-        .ok_or_else(|| (at, format!("`{text}` is not one of {}", names())))
+        .ok_or_else(|| {
+            (
+                at,
+                Fault::new(
+                    format!("`{text}` is not one of the names that go here"),
+                    one_of(&text),
+                ),
+            )
+        })
 }
 
 /// The name of a class or a key that `entry` writes in a selector. A theme's value is named where a
@@ -720,18 +787,31 @@ pub(crate) fn identifier<T: Copy>(
 fn selector_text(entry: &Entry<'_, '_>) -> Result<String, Refusal> {
     let at = entry.span().start;
     let Kdl::String(string) = entry.value() else {
-        return Err((at, format!("a name goes here, not {}", shown(entry))));
+        return Err((
+            at,
+            Fault::new(
+                format!("{} is no name", shown(entry)),
+                "write a name, in quotes where KDL does not take it bare",
+            ),
+        ));
     };
     if entry.annotation().is_some() {
-        return Err((at, "a name takes no type".to_owned()));
+        return Err((
+            at,
+            Fault::new(
+                "a name takes no type",
+                "leave the parentheses before it out",
+            ),
+        ));
     }
     let text = string.text();
     if text.starts_with('$') {
         return Err((
             at,
-            "a name never starts with `$`: a theme's value is named where a value goes, never in a \
-             name"
-                .to_owned(),
+            Fault::new(
+                format!("`{text}` starts with `$`, which names a theme's value, never a name"),
+                format!("write `{}`", text.trim_start_matches('$')),
+            ),
         ));
     }
     Ok(text.into_owned())
@@ -797,7 +877,10 @@ fn selector_arguments<'d, 't>(
     if node.annotation().is_some() || node.children().len() > 0 {
         reading.fail((
             node.span().start,
-            format!("`{name}` holds its names as arguments alone"),
+            Fault::new(
+                format!("`{name}` holds its names as arguments alone"),
+                format!("write them after it, `{name} one two`"),
+            ),
         ));
         return None;
     }
@@ -806,7 +889,10 @@ fn selector_arguments<'d, 't>(
         if entry.name().is_some() {
             reading.fail((
                 entry.span().start,
-                format!("`{name}` holds its names as arguments, not properties"),
+                Fault::new(
+                    format!("`{name}` holds its names as arguments, not properties"),
+                    "write the name alone, without `name=`",
+                ),
             ));
             return None;
         }
@@ -824,7 +910,10 @@ fn key(entry: &Entry<'_, '_>) -> Result<String, Refusal> {
             (Some(index), None) if index >= 0 => Ok(format!("#{index}")),
             _ => Err((
                 at,
-                "a numbered key is a whole number from 0, `key=3`".to_owned(),
+                Fault::new(
+                    format!("{} is no numbered key", shown(entry)),
+                    "write a whole number from 0, `key=3`",
+                ),
             )),
         };
     }
@@ -832,7 +921,10 @@ fn key(entry: &Entry<'_, '_>) -> Result<String, Refusal> {
     if key.starts_with('#') {
         return Err((
             at,
-            "a key named by its number is written as a number, `key=3`".to_owned(),
+            Fault::new(
+                format!("`{key}` starts with `#`, which no key's name does"),
+                "write a numbered key as a number, `key=3`",
+            ),
         ));
     }
     Ok(key)

@@ -957,7 +957,7 @@ impl Ui {
                     self.interaction.origin,
                 )),
                 // A table read before the program declared other actions may name one that is gone.
-                Err(refused) => tracing::warn!("a shortcut runs nothing: {refused}"),
+                Err(_) => self.tell_undeclared_action(&command, None),
             }
             return true;
         }
@@ -1434,6 +1434,7 @@ impl Ui {
         };
         let before = asked(self);
         self.interaction.actions_declared = actions.into();
+        self.problems.actions_changed();
         // What was queued under the set before, and that this one keeps from who asked it.
         let mut queued = std::mem::take(&mut self.interaction.actions);
         queued.retain(|action| match &action.kind {
@@ -1602,21 +1603,20 @@ impl Ui {
     /// chords of a scope are the same keys on some platform ([`Shortcuts`]): the interface keeps the
     /// shortcuts it had.
     pub fn set_shortcuts(&mut self, tables: &[Shortcuts]) -> Result<(), DocumentErrors> {
-        let Interaction {
-            actions_declared: actions,
-            gestures,
-            ..
-        } = &self.interaction;
+        let (actions, gestures) = (
+            &self.interaction.actions_declared,
+            &self.interaction.gestures,
+        );
         self.interaction.bindings = shortcuts::bindings(tables, |command, button| {
-            if button {
-                return match gestures.contains_key(command) {
-                    true => Ok(()),
-                    false => Err(format!("the program names no gesture `{command}`")),
-                };
+            if !button {
+                return actions.bindable(command);
             }
-            let call = actions.bare_call(command);
-            call.map(drop).map_err(|refused| refused.to_string())
+            match gestures.contains_key(command) {
+                true => Ok(()),
+                false => Err(shortcuts::no_gesture(command, gestures.keys())),
+            }
         })?;
+        self.problems.actions_changed();
         Ok(())
     }
 

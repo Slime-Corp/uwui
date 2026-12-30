@@ -286,6 +286,7 @@ async fn the_interface_s_tools_read_and_use_an_interface_of_two_targets() {
             "element_style",
             "find_elements",
             "list_actions",
+            "problems",
             "run_action",
             "wait_for_elements"
         ]
@@ -382,6 +383,21 @@ async fn the_interface_s_tools_read_and_use_an_interface_of_two_targets() {
     assert!(
         said[0].ends_with("— layout.size[0], layout.size[1], layout.shrink"),
         "{said:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_reads_what_is_wrong_and_its_fix() {
+    let mut agent = Agent::handshake(in_memory(), "a test").await;
+    let (said, _) = agent.tool("problems", json!({})).await;
+    // The interface in memory registers no font.
+    assert_eq!(
+        said,
+        [
+            "the text of a `Button` shows nothing: its style names no font\n  fix: register a font \
+             with `Fonts::register`, and name its family in a rule \
+             of a style sheet, `everything { select; text { style { fonts Family; }; }; }`"
+        ]
     );
 }
 

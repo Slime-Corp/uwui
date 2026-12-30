@@ -1,0 +1,55 @@
+# uwui-testing
+
+Tests of a program on uwui, without a window: they find an element by its role and its name, use it as a person does, read the
+interface as text, and assert ([uwui made for the agents that write with it](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/for-agents.md)).
+
+An application on uwui's desktop host opens itself with `uwui_desktop::testing::open`, that crate's feature `testing`, as a
+development dependency:
+
+```toml
+[dev-dependencies]
+uwui-desktop = { version = "…", features = ["testing"] }
+```
+
+```rust,ignore
+#[test]
+fn a_name_added_is_listed() {
+    let mut app = testing::open(look(), window(), Application::default());
+    app.find(Role::TextInput, "name").write("Milk");
+    app.find(Role::Button, "Add").press();
+    app.shows("Milk");
+}
+```
+
+`cargo test` is the one command: it gives the errors, the tree and an image.
+
+## Role
+
+- `Tested` drives a program: it gives the interface the pointer, the wheel and the keys, where a person would, and lets simulated
+  time pass until nothing moves. A press on what is covered, out of sight or disabled fails, as a person's would.
+- It fails on what the program runs on with and that no call told it, `Ui::problems`: a token that no list declares, a text whose
+  style names no font that is there, a shortcut that runs nothing.
+- Every failure is told at the test's own line, in the form of all of uwui's errors: what is wrong, then `  fix: ` and what to do.
+- A test that fails writes the interface as text on the standard error, and the path of each window's picture, a PNG in
+  `uwui-tests` in Cargo's target directory, or else in the temporary one. `UWUI_TEST_REPORT=1 cargo test -- --nocapture` has those that pass write them too.
+
+## Entry points
+
+- `Tested`: `find`, `shows`, `hides`, `press_keys`, `wait`, `wait_to_show`, `close`, `tree`, `picture`.
+- `Found`, what `find` gives: `press`, `write`, `hover`, `scroll`, `meaning`, and `find` below it.
+- `Program`, what a host implements to have its programs tested: `uwui-desktop` does.
+
+## Tests
+
+`src/tests.rs` drives a small program of its own. `crates/uwui-desktop/tests/application.rs` tests the desktop host's example,
+`application`, whole, on each system that CI builds.
+
+## Dependencies
+
+`uwui`, with its feature `test-input`, and `png`, which writes the pictures.
+
+## Must not
+
+- Know a window, a GPU or a host: `Program` is all that it asks of one.
+- Reach what a person cannot: no way to call an element that is covered, nor to read a program's state.
+- Offer a way to silence a problem: its fix is the way.

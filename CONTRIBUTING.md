@@ -45,6 +45,7 @@ scripts/check.sh --fast                                   # before each commit
 scripts/check.sh                                          # every check, before a merge
 scripts/check.sh [lint|headless|windowed|web|docs]        # one part
 cargo test --workspace
+cargo test -p uwui-desktop --features testing --test application    # the example tested without a window, as a program on uwui tests itself; UWUI_TEST_REPORT=1 before it and -- --nocapture after it write each test's interface as text and its picture's path
 XDG_STATE_HOME=<a directory> cargo run -p uwui-desktop --example application   # an application on uwui's desktop host; it keeps its crash reports and the person's grants to agents in that directory, else the user's; with --features agents, its button Agents lets agents ask to attach
 
 # Each in a compositor, a server or a machine of its own, never in the person's session: they move the pointer and type.

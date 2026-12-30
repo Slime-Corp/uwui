@@ -62,4 +62,4 @@ All of it comes with uwui's [Stage 1](stages.md), but tokio's adapter. Until the
 
 - [Code and files reloaded in development](reload.md): what a reload keeps of signals, tasks and channels
 - [The time that motion reads](time.md): when a task's timer ends, `next_frame`, a clock on screen
-- [Errors, panics and crash reports](errors.md)
+- [Panics and crash reports](crashes.md)

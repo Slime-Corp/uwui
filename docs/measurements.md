@@ -3041,3 +3041,19 @@ machine: the two do not compare, and this one's [calibration](PLAN.md#beside-it)
 | Binary, stripped | 20 MB | 13.9 MB | +6.5 MB |
 
 No frame drawn just in time missed its refresh. The example is still small, not a typical application.
+
+## A program on uwui compiled, its first figures (2026-12-30)
+
+At `6125d8e`: `scripts/uwui-program.sh`, which builds the example `application` in a package apart, as a person's own program, without its tests' dependencies, on an AMD Ryzen 7 7800X3D, Linux 7.4.0. It
+compiles 188 crates, 8 of them uwui's; its dependencies are optimised in debug too, as the workspace's are.
+
+**Disturbed:** other sessions built and measured meanwhile, a load of 34 on 16 threads, and it had 6 jobs. The sizes hold; the times say only what is no worse, and are to be taken again with the machine
+at rest.
+
+| Budget | Figure | Debug | Release | As it ships (`shipping`) |
+|---|---|---|---|---|
+| From nothing | a build that ships, 10 min; in debug, 60 s proposed | 148.0 s | 136.2 s | 174.4 s |
+| After a change of its own code | a change seen, 2 s | 3.6 s | 4.2 s | 93.1 s |
+| Binary, as built / stripped | 20 MB | | 17.8 / 14.0 MB | 13.5 / 12.1 MB |
+
+A build that ships takes under a third of its budget, even so. A change is built, not seen: `uwui dev`, [not built yet](rules/reload.md), is what the 2 s judge.

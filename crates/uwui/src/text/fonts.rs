@@ -11,6 +11,8 @@ use parley::{FontContext, FontData, LayoutContext};
 use swash::StringId;
 
 use super::layout::GlyphRun;
+use crate::document::{Fault, one_of};
+use crate::theme::KindName;
 
 /// The fonts that text is laid out with: those registered from their bytes
 /// ([`Fonts::register`]), and the system's when the program asks for them
@@ -38,6 +40,8 @@ pub struct Fonts {
     found: Option<Found>,
     /// The families named in a stack that these fonts do not have, warned of once.
     unknown: HashSet<String>,
+    /// Whether one was registered since [`Fonts::take_added`].
+    added: bool,
 }
 
 /// For a writing system and a language, the family that the system's fallback drew its characters
@@ -155,6 +159,7 @@ impl Fonts {
             registered: Vec::new(),
             found: system.then(HashMap::new),
             unknown: HashSet::new(),
+            added: false,
         }
     }
 
@@ -176,6 +181,7 @@ impl Fonts {
         if registered.is_empty() {
             return Err(FontError::NoFont);
         }
+        self.added = true;
         let mut names = Vec::new();
         for (family, _) in registered {
             if let Some(info) = self.context.collection.family(family) {
@@ -191,6 +197,16 @@ impl Fonts {
             }
         }
         Ok(names)
+    }
+
+    /// Whether a font was registered since [`Fonts::take_added`]: what was laid out before may lack it.
+    pub(crate) fn has_added(&self) -> bool {
+        self.added
+    }
+
+    /// Whether a font was registered since the last call.
+    pub(crate) fn take_added(&mut self) -> bool {
+        std::mem::take(&mut self.added)
     }
 
     /// The families registered, by name, in the order registered.
@@ -236,6 +252,46 @@ impl Fonts {
                 self.unknown.insert(family.clone());
             }
         }
+    }
+
+    /// Whether `stack` draws nothing of any text: none of its families is there, nor the system's fonts
+    /// to fall back on.
+    pub(crate) fn lack(&mut self, stack: &[String]) -> bool {
+        let families = &mut self.context.collection;
+        self.found.is_none()
+            && !stack
+                .iter()
+                .any(|family| families.family_id(family).is_some())
+    }
+
+    /// What is wrong with an element of `kind` whose style names `stack`, which draws nothing.
+    pub(crate) fn draws_nothing(&self, kind: KindName, stack: &[String]) -> Fault {
+        let message = if stack.is_empty() {
+            format!("the text of a `{kind:?}` shows nothing: its style names no font")
+        } else {
+            let named: Vec<String> = stack.iter().map(|name| format!("`{name}`")).collect();
+            let named = named.join(", ");
+            format!("the text of a `{kind:?}` shows nothing: there is no font of {named}")
+        };
+        // As a sheet writes them: a name of two words keeps its quotes.
+        let as_written = |family: &String| {
+            let mut written = String::new();
+            uwui_kdl::write_string(&mut written, family);
+            written
+        };
+        let registered: Vec<String> = self.registered.iter().map(as_written).collect();
+        let fix = if self.registered.is_empty() {
+            "register a font with `Fonts::register`, and name its family in a rule of a style sheet, \
+             `everything { select; text { style { fonts Family; }; }; }`"
+                .to_owned()
+        } else {
+            let written = stack.first().map_or("", String::as_str);
+            format!(
+                "name the family of a font registered: {}",
+                one_of(written, registered.iter().map(String::as_str))
+            )
+        };
+        Fault::new(message, fix)
     }
 
     /// With the system's fonts, the pieces of `text` whose writing system, in `locale`, the

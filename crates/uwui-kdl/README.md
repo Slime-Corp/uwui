@@ -14,7 +14,7 @@ and rules, shortcuts, docks' layouts and settings
   the syntax of the documents it cooks.
 - `Limits` bound what content from outside may hold: its size, its depth, its count of nodes and
   entries. The reader never recurses; its time grows with its text alone.
-- An `Error` names its line, its column in characters, and what is wrong; `Error::at` places one
+- An `Error` names its line, its column in characters, what is wrong and how to mend it, a `Fault`; `Error::at` places one
   that the typed layer above finds at an item's span, as the reader places its own.
 - `write_string`, `write_f32` and `write_integer` write KDL's values, the one place that writes
   them: the normal form shares them, and `uwui::dock` writes a layout with them. A number written

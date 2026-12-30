@@ -99,7 +99,7 @@ figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are take
   [ADR-0233](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md),
   [ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md))
 - **Applications are measured as the engine is:** input to photon by a light sensor on the screen, blind tests by
-  people, the budgets of compiling, and the hours of use without a crash. The first two wait for the tools of
+  people, the hours of use without a crash, and the budgets of compiling. `scripts/uwui-program.sh` times these on a program apart; the first two wait for the tools of
   [Stage 6e](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/ROADMAP.md#stage-6e--the-market-measured).
   ([ADR-0215](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0215-the-engine-measured-against-the-market.md))
 

@@ -68,7 +68,7 @@ pub(super) fn verdict<E>(
         return "refused\n".to_owned();
     };
     let mut out = String::new();
-    writeln!(out, "lacking {:?}", styling.lacking).expect("written");
+    writeln!(out, "lacking {:?}", styling.lacking_names()).expect("written");
     for token in declared {
         writeln!(out, "token {} {:?}", token.name, tokens.value(token)).expect("written");
     }

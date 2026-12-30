@@ -5,7 +5,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 
 ## In progress
 
-- [1.3](plan/1.03-tests-without-a-window.md), a program tested without a window: branch `1.3-tests-without-a-window`, since 2026-12-29.
+- [1.4](plan/1.04-bench-of-agents.md), the bench of agents: branch `1.4-bench-of-agents`, since 2026-12-30.
 - [X11's wire](plan/1-beside-x11-wire.md), beside: branch `beside-x11-wire`, since 2026-12-30; its first step, the messages, is done, the connection is next.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
@@ -15,10 +15,10 @@ A session that takes a milestone writes it here, with its branch; one that stops
 [Writing an application](ROADMAP.md#stage-1-writing-an-application), validated by the owner on 2026-12-29: 33 milestones, one after another since each changes the core, and 4 beside. Then
 [Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). It waited for
 [the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
-Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; beside, [uwui's own interface over screen readers](rules/accessibility.md) and
-[its client of D-Bus](rules/dbus.md). Beside it may start what needs nothing below.
+Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; beside,
+[uwui's own interface over screen readers](rules/accessibility.md) and [its client of D-Bus](rules/dbus.md). Beside it may start what needs nothing below.
 
-- *Foundations.* [1.3](plan/1.03-tests-without-a-window.md) a program tested without a window; [1.4](plan/1.04-bench-of-agents.md) the bench of agents.
+- *Foundations.* [1.4](plan/1.04-bench-of-agents.md) the bench of agents.
 - *State.* [1.5](plan/1.05-signals.md) signals; [1.6](plan/1.06-tasks-channels-live-values.md) tasks, timers, channels, live values; [1.7](plan/1.07-who-caused-it.md) who caused it.
 - *The contract.* [1.8](plan/1.08-contract.md) the contract, and the first kind on it; [1.9](plan/1.09-kinds-of-any-crate.md) kinds, properties and parts of any crate; [1.10](plan/1.10-kit-of-tests.md) the kit of tests, and what fails; [1.11](plan/1.11-parts-and-looks.md) parts and looks.
 - *Text and input.* [1.12](plan/1.12-texts.md) texts: messages, a locale, and uwui's own interface; [1.13](plan/1.13-long-texts.md) long texts laid out by paragraph; [1.14](plan/1.14-pointers.md) pointers; [1.15](plan/1.15-field-moves.md) the fields move; [1.16](plan/1.16-field-rules.md) the field's new rules.
@@ -67,5 +67,6 @@ Each in a session of its own.
 
 ## Waiting for the owner
 
+- The budget of [compiling](ROADMAP.md#2-quality-bar) from nothing in debug, 60 s proposed, once the machine is left at rest for five minutes: `scripts/uwui-program.sh`.
 - [L](#beside-it), and a yes to the mock-up, M; the trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
 - The [decisions left open](debt.md#decisions-left-open), each put when a milestone needs it.

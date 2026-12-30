@@ -208,6 +208,8 @@ application with a token of its own.
 - With the feature `agents`, off by default: `Windows::listen_for_agents`, which the application
   calls for a command of the person's, never by itself nor for an agent's press, and
   `Windows::listens_for_agents`.
+- With the feature `testing`, for an application's tests: `testing::open`, which runs it without a window, for
+  [`uwui-testing`](https://github.com/Slime-Corp/uwui/blob/main/crates/uwui-testing/README.md) to use as a person does.
 - `examples/application.rs`: buttons, a field, a list and a dialog, at rest between inputs, which
   writes `resumed after <seconds> s` when the system resumes; `F11` fills the display and leaves
   it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
@@ -230,6 +232,9 @@ application with a token of its own.
   adds above it is the interface's and the application's own cost, its text and its shapes among it.
 
 ## Tests
+
+`cargo test -p uwui-desktop --features testing --test application` tests the example `application` whole, without a window,
+as whoever writes a program on uwui tests theirs.
 
 `cargo test -p uwui-desktop` runs the core's tests, on every platform, without a window: among them, the
 rules of a window's surface, on a stand-in for its chain, and those of a lost device, on an adapter that
@@ -413,7 +418,7 @@ images, and to AppKit's view, asked for that layer; `raw-window-handle`, the win
 its surface is made;
 `thiserror`; `tracing`; with the feature
 `agents`, `uwui-agent`, the messages of uwui's core for agents, and `uwui-agent-channel`, which carries
-them; for its tests, on Windows,
+them; with the feature `testing`, `uwui-testing`; for its tests, on Windows,
 `windows-sys`, through which its Windows test reads the example's threads, finds its window,
 moves the mouse, sends keys, injects touch and the pen and sends the session's notices, and the `application`
 example cloaks its own window; and on macOS, `libc` and bindings to Apple's frameworks, `objc2`'s,
