@@ -6,7 +6,6 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 ## In progress
 
 - [1.5](plan/1.05-signals.md), signals: branch `1.5-signals`, since 2026-12-30.
-- [X11's wire](plan/1-beside-x11-wire.md), beside: its trial of two steps is done and measured, on 2026-12-30; the owner says whether Yuna moves onto it.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
@@ -18,7 +17,7 @@ A session that takes a milestone writes it here, with its branch; one that stops
 Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; 1.4,
 [the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; beside,
 [uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md) and
-[the system's preferences](rules/preferences.md). Beside it may start what needs nothing below.
+[the system's preferences](rules/preferences.md); and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md). Beside it may start what needs nothing below.
 
 - *State.* [1.5](plan/1.05-signals.md) signals; [1.6](plan/1.06-tasks-channels-live-values.md) tasks, timers, channels, live values; [1.7](plan/1.07-who-caused-it.md) who caused it.
 - *The contract.* [1.8](plan/1.08-contract.md) the contract, and the first kind on it; [1.9](plan/1.09-kinds-of-any-crate.md) kinds, properties and parts of any crate; [1.10](plan/1.10-kit-of-tests.md) the kit of tests, and what fails; [1.11](plan/1.11-parts-and-looks.md) parts and looks.
@@ -54,7 +53,6 @@ Each in a session of its own.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
   waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of the trial; on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.
-- **X. [X11's wire](plan/1-beside-x11-wire.md),** in a crate apart, which Yuna needs first: the trial of two steps is done and measured, the owner's word is left.
 - **N1. The new machine calibrated,** then Slatty, "Hello, World!" and their rivals measured again on it, [Rune](https://github.com/anomalyco/rune) among them since 2026-12-28, on "Hello, World!" at least: the owner is asked before
   it is cloned and built. `scripts/measure.py` leaves sway for Yuna, through `yuna msg call`. Their sections are added to [`measurements.md`](measurements.md), each beside a
   [blank window](rules/measures.md#not-built-yet) to write first, which only clears and presents by the system's own calls. It waits for the owner, who gave the go and says when the machine is at rest. *Done when*

@@ -20,6 +20,9 @@ A *part* is what one library does today: text's layout, the bridge to a system's
 
 ## Not built yet
 
+- **Yuna's window manager moves from x11rb onto `uwui-x11`, in Yuna's M2.17 (owner),** once its tests of X11 pass there ([figures](../measurements.md#a-message-of-x11s-beside-x11rbs-2026-12-30)).
+  uwui's windows follow later; until then, both stay on x11rb.
+
 ### The boundary
 
 - **uwui writes what enters a program, almost to the end (owner):**
