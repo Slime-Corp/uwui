@@ -364,6 +364,8 @@ impl Ui {
         }
         if changes.layout {
             self.mark_layout(id);
+        } else if changes.rows {
+            self.relay(id);
         }
         // Rules may select the elements below by an ancestor's class.
         if changes.classes {
@@ -379,6 +381,8 @@ impl Ui {
 pub(super) struct Changes {
     /// How it is laid out; a change of style is weighed once the style is made again.
     layout: bool,
+    /// How many rows a list has, which its own size does not depend on.
+    rows: bool,
     style: bool,
     classes: bool,
     drawing: bool,
@@ -396,6 +400,7 @@ impl Changes {
         let placeholder = before.placeholder != after.placeholder;
         Self {
             layout: kind.layout,
+            rows: kind.rows,
             style,
             classes,
             // Its role, its name and its tooltip, which it does not draw, change only what it means.
@@ -437,6 +442,7 @@ impl Changes {
         let changed = before != after;
         Self {
             layout: lays_out_again(before, after),
+            rows: changed && matches!(after, Kind::List { .. }),
             style: fonts::writes_from_now(before, after),
             drawing: changed,
             meaning: changed,
@@ -502,7 +508,14 @@ fn lays_out_again(before: &Kind, after: &Kind) -> bool {
             },
             Kind::Choice { options: after, .. },
         ) => before != after,
-        (Kind::List { .. }, Kind::List { .. }) => before != after,
+        (
+            Kind::List {
+                row_height: before, ..
+            },
+            Kind::List {
+                row_height: after, ..
+            },
+        ) => before != after,
         // The room that a field keeps for its marks and its prefix.
         (
             Kind::TextField {

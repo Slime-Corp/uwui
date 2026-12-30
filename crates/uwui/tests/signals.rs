@@ -1330,3 +1330,69 @@ fn what_is_read_untracked_is_followed_by_nothing() {
     assert_eq!((app.text("first"), app.text("all")), ("a", "1"));
     assert_eq!(app.problems(), [""; 0]);
 }
+
+#[test]
+fn a_row_more_or_less_lays_out_its_list_alone() {
+    let mut app = App::empty();
+    let songs = app
+        .ui
+        .in_scope(|| SignalList::new((0..100).map(|song| (song, song.to_string()))));
+    app.ui.view(app.root, |children| {
+        let list = Element::list(move || songs.len(), 20.0).style(list_style);
+        children.live("list", list, move |children| {
+            for row in children.rows() {
+                let Some(song) = songs.key_at(row) else { break };
+                children.add(row, Element::label(song.to_string()), |_| {});
+            }
+        });
+    });
+    app.frame();
+    app.frame();
+    let list = app.id("list");
+    songs.push(100, "new".to_owned());
+    let stats = app.frame();
+    assert_eq!((stats.layouts, stats.lists), (0, 1), "{stats:?}");
+
+    // The new row can be reached; and shorter than what it had scrolled by, the list shows its last rows.
+    app.ui.scroll_to(list, [0.0, 10_000.0]);
+    app.frame();
+    app.frame();
+    let last = app.ui.children(list).to_vec();
+    assert_eq!(last.len(), 5);
+    let bottom = app.ui.rect(last[4]).expect("laid out");
+    for song in 10..101 {
+        songs.remove(&song);
+    }
+    while app.ui.needs_frame(MAIN) {
+        assert_eq!(app.frame().layouts, 0);
+    }
+    let rows = app.ui.children(list).to_vec();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(app.ui.rect(rows[4]), Some(bottom));
+    assert_eq!(app.text("list/#9"), "9");
+}
+
+#[test]
+fn what_a_handler_that_panicked_had_made_goes() {
+    struct Tells(Runs);
+    impl Drop for Tells {
+        fn drop(&mut self) {
+            self.0.ran();
+        }
+    }
+    let mut app = App::empty();
+    let gone = Runs::default();
+    let told = gone.clone();
+    app.ui.view(app.root, |children| {
+        let button = Element::button("Go").on_press(move |_| {
+            let _ = Signal::new(Tells(told.clone()));
+            panic!("meant");
+        });
+        children.add("go", button, |_| {});
+    });
+    app.frame();
+    app.press("go");
+    assert_eq!(panics(|| app.ui.settle()), "meant");
+    app.ui.settle();
+    assert_eq!(gone.take(), 1);
+}

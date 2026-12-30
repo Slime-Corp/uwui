@@ -145,11 +145,16 @@ struct Entered {
     graph: Rc<Graph>,
     before: Within,
     outer: Option<Rc<Graph>>,
+    /// Whether the scope that the call made has no one to hold it, until the call has returned.
+    unheld: bool,
 }
 
 impl Drop for Entered {
     fn drop(&mut self) {
-        self.graph.within.set(self.before);
+        let made = self.graph.within.replace(self.before).scope;
+        if self.unheld && made != Id::UNMADE {
+            self.graph.strays.borrow_mut().push(made);
+        }
         drop(replace_current(self.outer.take()));
     }
 }
@@ -260,6 +265,7 @@ impl Graph {
             graph: Rc::clone(self),
             before: self.within.replace(within),
             outer,
+            unheld: false,
         }
     }
 
@@ -274,12 +280,14 @@ impl Graph {
     ) -> R {
         let before = scope.and_then(|scope| Some((scope, self.depth_in(scope)?)));
         let (before, depth) = before.unwrap_or((Id::UNMADE, depth));
-        let entered = self.enter(Within {
+        let mut entered = self.enter(Within {
             scope: before,
             reader,
             depth,
         });
+        entered.unheld = before == Id::UNMADE;
         let given = run();
+        entered.unheld = false;
         let made = self.within.get().scope;
         *scope = (made != Id::UNMADE).then_some(made);
         drop(entered);
