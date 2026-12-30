@@ -510,3 +510,17 @@ fn a_portal_that_first_answers_an_error_then_tells_a_change_is_asked_again() {
     assert_eq!(last.color_scheme, Some(ColorScheme::Light));
     assert_eq!(last.contrast, Some(Contrast::More));
 }
+
+#[test]
+fn a_change_told_by_a_portal_that_answers_errors_alone_stays() {
+    let bus = Bus::start("errors-alone");
+    let mut mute = dark(&bus);
+    mute.answers = Answers::Error;
+    let mut platform = Platform::on(bus.address.clone());
+    let said = first(&mut platform, &mut [&mut mute]);
+    assert_eq!(said, SystemPreferences::default());
+    mute.change(APPEARANCE, "color-scheme", Variant::new(2_u32));
+    let said = settle(&mut platform, &mut [&mut mute]);
+    assert_eq!(said.len(), 1, "said once");
+    assert_eq!(said[0].preferences.color_scheme, Some(ColorScheme::Light));
+}

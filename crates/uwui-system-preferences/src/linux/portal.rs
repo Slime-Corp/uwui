@@ -35,7 +35,7 @@ pub(super) struct Portal {
     asked: Option<Asked>,
     /// Whether the settings are whole: a change told before the first answer says nothing of the others.
     answered: bool,
-    /// Whether the last answer gave no settings.
+    /// Whether the holder's last answer gave no settings.
     unread: bool,
     settings: Settings,
 }
@@ -139,6 +139,7 @@ impl Portal {
             return;
         }
         self.holder = Some(new);
+        self.unread = false;
         // The first call waits in the bus for the portal that it started: that one answers it.
         if had || self.asked.is_none() {
             self.ask_again(bus);
@@ -185,9 +186,14 @@ impl Portal {
 
     /// The answer of the portal, or of the bus in its place, to the call for every setting.
     fn hear_all(&mut self, answer: &Message, asked: &Asked, from_bus: bool) -> bool {
-        self.unread = true;
+        let unread_before = std::mem::replace(&mut self.unread, true);
         if answer.kind == Kind::Error {
             let error = answer.error_text();
+            if unread_before && self.answered {
+                // What it told since its last error stays.
+                tracing::debug!(%error, "the settings' portal still does not answer");
+                return false;
+            }
             // Nothing serves the name, or what does has no settings: the desktop says nothing.
             if !from_bus || answer.error_name.as_deref() == Some(NO_SUCH_SERVICE) {
                 tracing::debug!(%error, "the desktop has no settings' portal");
