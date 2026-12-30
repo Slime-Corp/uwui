@@ -26,8 +26,8 @@
 //! Its *core*, which knows no platform, is tested without a window on every platform: the run that
 //! calls the handler back on a platform's window and lets go of both in order (`running`), the
 //! anchor of the events' times (`anchor`), a touch screen's fingers each a pointer, cancelled all
-//! at once or one by one (`fingers`), the clipboard's text (`clipboard`), what screen readers ask
-//! (`readers`), the wakes of other threads
+//! at once or one by one (`fingers`), the clipboard's text (`clipboard`), the bridge to
+//! screen readers that the host gives, closed with its window (`readers`), the wakes of other threads
 //! and the termination signals (`wake`), and the host lent to the system's calls on Windows and
 //! macOS, a panic held meanwhile (`lent`). Linux has two layers, Wayland's (`wayland`) and X11's
 //! (`x11`), which share the loop's wait (`wait`), the host's clock (`clock`) and the keyboard's code
@@ -43,7 +43,7 @@
 //!
 //! It is public nowhere but to `uwui-desktop`, which `scripts/check.sh` checks, with its other
 //! rule: it depends on neither `uwui`, `uwui-render` nor the GPU's libraries. No type of a
-//! platform's library appears in its API; AccessKit's tree, which is no platform's, does. Its
+//! platform's library appears in its API, nor of the library that serves screen readers. Its
 //! enumerations are open to new cases, as uwui's are
 //! (`docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md`).
 

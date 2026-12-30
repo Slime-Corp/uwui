@@ -28,8 +28,9 @@ windows.
   The waits of agents have [readers of another kind](agent-interface.md).
 - **Nothing is marked nor sent while nobody reads:** the reader of meaning is registered once a screen reader asks for the tree, and let go when none reads any more. Windows never tells that: a
   window read once is given its updates until it closes.
-- **At rest, no thread wakes,** whether a screen reader reads the window or not. On Linux, the adapter's libraries hold to it only with `blocking` below 1.7
-  ([debt](../debt.md)). Checked by `scripts/screen-reader-check.sh`.
+- **At rest on Linux, no thread wakes,** whether a screen reader reads the window or not. The adapter's libraries hold to it only with `blocking` below 1.7
+  ([debt](../debt.md)). Checked by `scripts/screen-reader-check.sh`. On Windows, uwui's threads do not wake either, but once a window was read, a worker of the system's own pool runs now and
+  then, which uwui cannot stop.
 - **A number names one element, or one run of a field's text, for ever:** the interface never gives it again (owner).
 - **A field gives its text by *runs*,** pieces of a line in one direction, with the place of each character, the start of each word and the selection. Without them, a screen reader names the
   field and reads nothing that it holds. [A secret field](fields.md) gives none.

@@ -25,7 +25,6 @@
 //! ```no_run
 //! use std::task::Waker;
 //!
-//! use uwui::Rect;
 //! use uwui::host::TargetId;
 //! use uwui::text::Fonts;
 //! use uwui::tree::Ui;
@@ -47,8 +46,8 @@
 //! ui.frame(TargetId::MAIN);
 //! readers.framed();
 //! if readers.ready() {
-//!     let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
-//!     readers.tell(Some(&mut ui), WindowNode::new("Example", bounds));
+//!     let window = WindowNode::new("Example", [0.0, 0.0], [400.0, 300.0]);
+//!     readers.tell(Some(&mut ui), window);
 //! }
 //!
 //! // The window goes.

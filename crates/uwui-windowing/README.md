@@ -241,7 +241,7 @@ and the clipboard (M6d.7d3); screen readers.
 ## Entry points
 
 `run`, `Handler`, `Layer`, `WindowId`, `Happened`, `WindowHappened`, `Configured`, `Input`,
-`ReaderAsked`, `Reads` and `Opening`: the crate's rustdoc.
+`ReaderBridge`, `ReaderSpace` and `Opening`: the crate's rustdoc.
 
 ## Tests
 

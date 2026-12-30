@@ -5,15 +5,14 @@
 
 use std::rc::Rc;
 
-use accesskit::{Affine, Node, Role, TreeUpdate, Vec2};
-use uwui::Rect;
+use accesskit::{Affine, Node, Rect, Role, TreeUpdate, Vec2};
 use uwui::host::TargetId;
 use uwui::time::Instant;
 use uwui::tree::Ui;
 
 use crate::asked::{Asked, Reads};
 use crate::bridge::Bridge;
-use crate::tree::{ScreenReaderTree, rect};
+use crate::tree::ScreenReaderTree;
 
 /// What screen readers read of one window, and ask of it: the part of the interface that one
 /// target shows, below the window's own node.
@@ -45,8 +44,12 @@ pub struct ScreenReaders {
 pub struct WindowNode {
     /// The window's title.
     pub title: String,
-    /// The window's box in its image's pixels, the margins of a frame that uwui draws left out.
-    pub bounds: Rect,
+    /// The top left corner of the window's box in its image's pixels, the margins of a frame that
+    /// uwui draws left out. In `f64`, as `end`: AT-SPI's whole pixels are cut from the box once
+    /// scaled, where the rounding of an `f32` would lose one.
+    pub start: [f64; 2],
+    /// The bottom right corner of that box.
+    pub end: [f64; 2],
     /// What a pixel of the image measures as the system's screen readers count: 1 where they count
     /// pixels.
     pub scale: f64,
@@ -56,12 +59,13 @@ pub struct WindowNode {
 }
 
 impl WindowNode {
-    /// A window titled `title`, which lies at `bounds` of its image, whose pixels screen readers
-    /// count from its corner.
-    pub fn new(title: impl Into<String>, bounds: Rect) -> Self {
+    /// A window titled `title`, which lies from `start` to `end` of its image, whose pixels screen
+    /// readers count from its corner.
+    pub fn new(title: impl Into<String>, start: [f64; 2], end: [f64; 2]) -> Self {
         Self {
             title: title.into(),
-            bounds,
+            start,
+            end,
             scale: 1.0,
             corner: [0.0; 2],
         }
@@ -70,7 +74,8 @@ impl WindowNode {
     fn node(&self) -> Node {
         let mut node = Node::new(Role::Window);
         node.set_label(self.title.as_str());
-        node.set_bounds(rect(self.bounds));
+        let ([x0, y0], [x1, y1]) = (self.start, self.end);
+        node.set_bounds(Rect::new(x0, y0, x1, y1));
         let [x, y] = self.corner;
         let space = Affine::translate(-Vec2::new(x, y)) * Affine::scale(self.scale);
         if space != Affine::IDENTITY {
@@ -151,6 +156,11 @@ impl ScreenReaders {
     /// last call, the window's node saying `window` now: nothing where none reads, or where nothing
     /// may have changed. After the turn's frames, which lay the interface out. Without an
     /// interface, the window is given alone.
+    ///
+    /// # Panics
+    ///
+    /// On Windows, should what `ui` tells make no tree, as a child never given: a fault of uwui's
+    /// own. On Linux, it is told as an error, and no screen reader reads the program any more.
     pub fn tell(&mut self, ui: Option<&mut Ui>, window: WindowNode) {
         if let Some(update) = self.update(ui, window) {
             self.bridge.update(update);
@@ -199,7 +209,7 @@ mod tests {
     }
 
     fn window(title: &str) -> WindowNode {
-        WindowNode::new(title, Rect::new(0.0, 0.0, 400.0, 300.0))
+        WindowNode::new(title, [0.0, 0.0], [400.0, 300.0])
     }
 
     /// What a turn takes as a screen reader begins to read, or goes.
@@ -259,9 +269,9 @@ mod tests {
         assert!(renamed.tree.is_none());
         assert_eq!(names(&renamed), ["two"]);
         assert_eq!(renamed.nodes[0].1.transform(), None, "pixels of the image");
-        now.bounds = Rect::new(24.0, 24.0, 352.0, 252.0);
+        (now.start, now.end) = ([24.0, 24.0], [376.0, 276.0]);
         let moved = readers.update(Some(&mut ui), now.clone()).expect("its box");
-        let shown = accesskit::Rect::new(24.0, 24.0, 376.0, 276.0);
+        let shown = Rect::new(24.0, 24.0, 376.0, 276.0);
         assert_eq!(moved.nodes[0].1.bounds(), Some(shown));
         now.scale = 0.5;
         now.corner = [12.0, 10.0];
@@ -272,6 +282,22 @@ mod tests {
         let corner = *space * accesskit::Point::new(24.0, 24.0);
         assert_eq!((corner.x, corner.y), (0.0, 2.0));
         assert_eq!(readers.update(Some(&mut ui), now), None);
+    }
+
+    /// A window 836 logical pixels wide at a scale of 1.2, its frame's margins of 22 around it: AT-SPI
+    /// gives whole pixels, cut from the box scaled.
+    #[test]
+    fn a_windows_box_loses_no_pixel_at_a_fractional_scale() {
+        let margin = 22.0 * 1.2;
+        let mut window = WindowNode::new("one", [margin; 2], [1056.0 - margin; 2]);
+        window.scale = 1.0 / 1.2;
+        let node = window.node();
+        let bounds = node.bounds().expect("a box");
+        let scaled = node
+            .transform()
+            .expect("a scale")
+            .transform_rect_bbox(bounds);
+        assert_eq!(scaled.width() as i32, 836);
     }
 
     /// The interface holds 64 readers of its meaning at once: a window that closes, or that no one

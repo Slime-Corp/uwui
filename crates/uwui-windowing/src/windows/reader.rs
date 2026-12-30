@@ -17,8 +17,8 @@ use crate::readers::Readers;
 impl Window {
     /// The window is made, and has not shown: screen readers may read it from now on through
     /// `bridge`; `waker` turns the loop as one asks something.
-    pub(super) fn reader_opens(&self, bridge: Option<Rc<dyn ReaderBridge>>, waker: Waker) {
-        let readers = Readers::opened(bridge, Some(self.hwnd() as isize), waker);
+    pub(super) fn reader_opens(&self, bridge: &Option<Rc<dyn ReaderBridge>>, waker: Waker) {
+        let readers = Readers::opened(bridge.clone(), Some(self.hwnd() as isize), waker);
         *self.readers.borrow_mut() = Some(Rc::new(readers));
     }
 

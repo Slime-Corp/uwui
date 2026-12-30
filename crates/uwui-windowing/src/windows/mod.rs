@@ -922,10 +922,7 @@ impl Run {
         self.with_cover(|cover| cover.follow(id, hwnd));
         // Before the window shows, and as it is in the run, where a client that asks finds it; before
         // it fills its display too, which may activate it: the bridge hears every focus told.
-        window.reader_opens(
-            opening.readers.clone(),
-            running::Platform::waker(&View(self)),
-        );
+        window.reader_opens(&opening.readers, running::Platform::waker(&View(self)));
         if opening.fullscreen {
             window.set_fullscreen(true);
         }

@@ -36,14 +36,13 @@ use std::fmt::{self, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
-use uwui::Rect;
 use uwui::host::{
     BAR_HEIGHT, Event, Input, ReadId, TargetId, TargetSize, WindowFrame, WindowRequest, WindowShape,
 };
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
-use uwui::window::{Margins, PointKind};
-use uwui_accesskit::{Reads, ScreenReaders, WindowNode};
+use uwui::window::PointKind;
+use uwui_accesskit::ScreenReaders;
 use uwui_windowing::{
     ClipboardRead, Configured, Control, Drawn, Handler, Happened, Layer, Opening, Shape, Stopped,
     WindowHappened, WindowId,
@@ -622,11 +621,7 @@ impl<A: App> Host<A> {
         // What screen readers asked of each window.
         let mut read = Vec::new();
         for (window, part) in &told {
-            let Some(shown) = self
-                .windows
-                .iter_mut()
-                .find(|shown| shown.window == *window)
-            else {
+            let Some(shown) = self.shown_mut(*window) else {
                 continue;
             };
             // Before the signal, so that the frames that it lets run predict from the latest.
@@ -638,18 +633,13 @@ impl<A: App> Host<A> {
                     presentation.refresh,
                 );
             }
-            let mut asks = asks_from_outside(part);
             if part.readers_asked
                 && let Some(asked) = shown.readers.take()
             {
-                if let Some(reads) = asked.reads() {
-                    shown.pacing.read(reads == Reads::Tree);
-                }
-                // A screen reader that goes asks nothing.
-                asks |= asked.reads() == Some(Reads::Tree) || asked.acts();
+                readers::pace(&mut shown.pacing, &asked);
                 read.push((*window, asked));
             }
-            if asks {
+            if asks_from_outside(part) {
                 shown.pacing.asked_from_outside();
             }
         }
@@ -1020,9 +1010,8 @@ impl<A: App> Host<A> {
                 .window_shape(shown.target)
                 .unwrap_or_default()
                 .margins;
-            let mut node = WindowNode::new(window.title(), window_box(shown.drawn, margins));
             let space = layer.reader_space(shown.window);
-            (node.scale, node.corner) = (space.scale, space.corner);
+            let node = readers::window_node(window.title(), shown.drawn, margins, space);
             shown.readers.tell(Some(&mut session.ui), node);
         }
     }
@@ -1425,7 +1414,7 @@ fn asks_from_outside(happened: &WindowHappened) -> bool {
         drawn,
         close_asked,
         exposed,
-        // Weighed with what was asked: a screen reader that goes asks nothing.
+        // Weighed with what they asked (`readers::pace`).
         readers_asked: _,
         // The platform's own pace, which asks nothing.
         signal: _,
@@ -1701,18 +1690,6 @@ fn layer_shape(shape: WindowShape) -> Shape {
     }
 }
 
-/// The box of a window whose images are drawn at `drawn`, in their pixels: the `margins` of its
-/// frame, in logical pixels, left out.
-fn window_box(drawn: Drawn, margins: Margins) -> Rect {
-    let [width, height] = drawn.pixels.map(f64::from);
-    let pixels = |margin: u32| f64::from(margin) * drawn.scale;
-    let (x, y) = (pixels(margins.left), pixels(margins.top));
-    let (right, bottom) = (pixels(margins.right), pixels(margins.bottom));
-    let sides = [x, y, width - x - right, height - y - bottom];
-    let [x, y, width, height] = sides.map(|side| side as f32);
-    Rect::new(x, y, width, height)
-}
-
 /// The size of a window's content as the platform `configured` it, which the application reads:
 /// the window's, less the bar that uwui draws there, but while it fills the screen, without one.
 fn content_size(configured: &Configured) -> [u32; 2] {
@@ -1732,7 +1709,7 @@ mod tests {
 
     use uwui::input::Pointer;
     use uwui::text::Fonts;
-    use uwui::window::Tiled;
+    use uwui::window::{Margins, Tiled};
     use uwui_windowing::Input as Given;
 
     use super::*;
@@ -1758,24 +1735,6 @@ mod tests {
         assert!(!left.title && !left.min_size && left.fullscreen.is_none());
         assert_eq!(left.maximized, Some(true));
         assert!(left.minimize && left.activation.is_some());
-    }
-
-    /// What screen readers are told lies in the window that the person sees: neither the shadow
-    /// around it, which its image holds, nor a pixel of another scale.
-    #[test]
-    fn a_windows_box_leaves_its_frames_margins_out_at_its_scale() {
-        let drawn = Drawn {
-            pixels: [1260, 945],
-            scale: 1.5,
-        };
-        let margins = Margins {
-            top: 20,
-            bottom: 40,
-            left: 30,
-            right: 30,
-        };
-        let shown = window_box(drawn, margins);
-        assert_eq!(shown, Rect::new(45.0, 30.0, 1170.0, 855.0));
     }
 
     /// An application that writes down its calls and its drop.

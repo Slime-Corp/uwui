@@ -28,9 +28,10 @@ use served::Served;
 /// here may be made while the layer holds a borrow that its window's procedure takes: on Windows,
 /// an answer made or an event raised may send messages to the window.
 ///
-/// A fault of the library's that serves the readers does not end the program, and the log tells it
-/// once: on Linux, no screen reader reads the program until it starts again; on Windows, a change
-/// that the system refuses to announce is left unsaid.
+/// On Linux, a panic of the library's that serves the readers does not end the program: the log
+/// tells it, and no screen reader reads the program until it starts again. On Windows, that holds
+/// for an event that the system refuses alone, which is left unsaid and told once; any other panic
+/// reaches the caller.
 pub struct Bridge {
     kept: Kept,
     served: Served,
