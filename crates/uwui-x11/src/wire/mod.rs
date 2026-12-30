@@ -33,7 +33,8 @@ pub enum Unwritable {
     /// The value of this name does not fit the message: a number too large, a list too long, or a list that is
     /// not as long as the message's other values say.
     Unfit(&'static str),
-    /// The request is longer than the server takes.
+    /// The request is longer than the server takes, or than its connection
+    /// [may hold](crate::connection::Limits::unsent).
     TooLong,
     /// The server does not have the extension of this name.
     NoExtension(&'static str),

@@ -101,14 +101,19 @@ fn only_the_extensions_wanted_are_asked_for_each_once() {
         &xc_misc::EXTENSION,
     ];
     let opening = Opening::new(b"", b"", &wanted, Limits::default()).unwrap();
-    let mut asked = 0;
+    let mut asked = Vec::new();
     let mut server = Server::default();
     let (connection, _) = lead(opening, &setup(IDS), &mut server, |number, request| {
-        asked += usize::from(request[0] == QUERY_EXTENSION);
+        if request[0] == QUERY_EXTENSION {
+            asked.push(usize::from(request[4]));
+        }
         answer_opening(number, request, "")
     })
     .unwrap();
-    assert_eq!(asked, 3);
+    // Known by the lengths of their names.
+    asked.sort_unstable();
+    let names = [sync::EXTENSION, xc_misc::EXTENSION, bigreq::EXTENSION];
+    assert_eq!(asked, names.map(|extension| extension.name.len()));
     assert_eq!(connection.version(&composite::EXTENSION), None);
 }
 

@@ -2,6 +2,7 @@
 //! sends, and what must hold whatever that is.
 
 use std::collections::VecDeque;
+use std::fmt::Debug;
 
 use uwui_x11::connection::{
     Answer, Asked, Connection, Limits, Message, NoId, Opening, Progress, Unsent,
@@ -20,8 +21,8 @@ fn limits() -> Limits {
     limits
 }
 
-/// Whether an answer is that of the question asked, once read, well or not.
-type Reader = Box<dyn Fn(&Answer<'_>) -> bool>;
+/// What an answer says, read well or not, where it is that of the question asked.
+type Reader = Box<dyn Fn(&Answer<'_>) -> Option<String>>;
 
 /// A connection that checks what it is given.
 struct Checked {
@@ -36,6 +37,8 @@ struct Checked {
     made: u64,
     /// The requests that the connection made by itself since, at most.
     its_own: u64,
+    /// Every message, and how it ended.
+    said: Vec<String>,
 }
 
 impl Checked {
@@ -47,10 +50,15 @@ impl Checked {
             opened,
             made: 0,
             its_own: 0,
+            said: Vec::new(),
         }
     }
 
-    fn ask<Q: Question>(&mut self, question: &Q) {
+    fn ask<Q>(&mut self, question: &Q)
+    where
+        Q: Question,
+        for<'b> <Q::Lasting as Question>::Reply<'b>: Debug,
+    {
         let asked: Asked<Q::Lasting> = match self.connection.ask(question) {
             Ok(asked) => asked,
             Err(Unsent::Full | Unsent::Broken(_) | Unsent::Unwritable(_)) => return,
@@ -58,8 +66,7 @@ impl Checked {
         };
         assert!(asked.number().value() > self.made);
         self.made = asked.number().value();
-        // Read or refused: either is well.
-        let reader: Reader = Box::new(move |answer| answer.to(asked).is_some());
+        let reader: Reader = Box::new(move |answer| Some(format!("{:?}", answer.to(asked)?)));
         self.questions.push_back((self.made, reader));
     }
 
@@ -117,7 +124,11 @@ impl Checked {
     /// Reads every message, and says whether the connection still holds.
     fn read(&mut self) -> bool {
         loop {
-            let number = match self.connection.next_message() {
+            let met = self.connection.next_message();
+            if !matches!(met, Ok(None)) {
+                self.said.push(format!("{met:?}"));
+            }
+            let number = match met {
                 Ok(None) => return true,
                 Err(broken) => {
                     assert_eq!(self.connection.next_message().err(), Some(broken));
@@ -128,7 +139,9 @@ impl Checked {
                 Ok(Some(Message::Answer(answer))) => {
                     let (number, reads) = self.questions.pop_front().expect("a question");
                     assert_eq!(answer.request().value(), number);
-                    assert!(reads(&answer), "an answer that its question does not know");
+                    let said = reads(&answer);
+                    self.said
+                        .push(said.expect("an answer that its question knows"));
                     answer.request()
                 }
                 Ok(Some(Message::Failure(failure))) => {
@@ -165,8 +178,10 @@ impl Checked {
     }
 
     fn new_id(&mut self) {
-        self.its_own += 1;
-        match self.connection.new_id() {
+        let to_send = self.connection.to_send().len();
+        let id = self.connection.new_id();
+        self.its_own += u64::from(self.connection.to_send().len() > to_send);
+        match id {
             Ok(id) => assert_ne!(id, 0),
             Err(NoId::Waiting | NoId::AllUsed | NoId::Unsent(_)) => {}
             Err(why) => panic!("{why}"),
@@ -174,21 +189,30 @@ impl Checked {
     }
 }
 
-/// All that a server sends, from its first byte on: the first byte given says in how long pieces the rest comes.
+/// All that a server sends, from its first byte on: the first byte given says in how long pieces the rest comes. What is
+/// read of it is the same as where it comes whole.
 pub fn stream(bytes: &[u8]) {
     let Some((piece, bytes)) = bytes.split_first() else {
         return;
     };
+    let whole = read_in_pieces(bytes, bytes.len().max(1));
+    assert_eq!(read_in_pieces(bytes, usize::from(*piece) + 1), whole);
+}
+
+/// Every message that a program reads of `bytes`, and how it ended.
+fn read_in_pieces(bytes: &[u8], piece: usize) -> Vec<String> {
     let mut opening = Opening::new(b"", b"", EXTENSIONS, limits()).expect("no proof is short");
-    let mut pieces = bytes.chunks(usize::from(*piece) + 1);
+    let mut pieces = bytes.chunks(piece);
     let mut checked = loop {
         opening.sent(usize::MAX);
-        let Some(piece) = pieces.next() else { return };
+        let Some(piece) = pieces.next() else {
+            return vec!["it opens".into()];
+        };
         if opening.receive(piece).is_err() {
             panic!("nothing is left to read");
         }
         opening = match opening.advance() {
-            Err(_) => return,
+            Err(why) => return vec![format!("{why:?}")],
             Ok(Progress::Waiting(opening)) => opening,
             Ok(Progress::Open(connection, _)) => {
                 // Each extension is asked for, then its version.
@@ -201,6 +225,7 @@ pub fn stream(bytes: &[u8]) {
     if checked.read() {
         while pieces.next().is_some_and(|piece| checked.receive(piece)) {}
     }
+    checked.said
 }
 
 /// What a program does and what its server sends, on a connection that a true server opened: each step is said by a

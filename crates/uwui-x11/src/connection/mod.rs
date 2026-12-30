@@ -73,7 +73,7 @@
 //!
 //! A server that lies ends in an error, [`Broken`], after which the connection gives no message and takes no request: an
 //! answer that was not asked, one left out, a number out of order, an event longer than the [`Limits`]. An answer that is
-//! longer may be true, and is [passed over](Message::TooLong). A server that says nothing more cannot be told from one
+//! longer may be true, and is [passed over](Message::TooLong), with all that comes in the length that it says. A server that says nothing more cannot be told from one
 //! that is slow: a caller that wants to give up after a time looks at a clock itself, and one that reads the stream
 //! sees its end.
 
@@ -235,7 +235,7 @@ impl Connection {
         Ok(())
     }
 
-    /// An id for something that this client is about to make, never given before, or free again.
+    /// An id for something that this client is about to make.
     ///
     /// Once all were given, which takes two million with the servers in use, the server is asked which are free, by its
     /// extension XC-MISC. It knows those that requests made before then used: one that is given here and not
@@ -248,6 +248,9 @@ impl Connection {
         let ids = self.ids.as_mut().ok_or(NoId::AllUsed)?;
         if let Some(id) = ids.take() {
             return Ok(id);
+        }
+        if let Some(broken) = self.broken {
+            return Err(NoId::Unsent(Unsent::Broken(broken)));
         }
         match ids.more {
             More::Asked => return Err(NoId::Waiting),
@@ -280,7 +283,8 @@ impl Connection {
         self.unsent.pass(count);
     }
 
-    /// Takes bytes that came from the stream, all of them, cut anywhere.
+    /// Takes bytes that came from the stream, all of them, cut anywhere: the connection holds less than
+    /// [`Limits::received`] before, and as many more as its caller reads at once.
     ///
     /// Reading the stream only once [`next_message`](Self::next_message) gives none leaves room for any packet. Those that
     /// come once the connection is broken are dropped.
@@ -422,7 +426,8 @@ impl Connection {
     }
 
     /// The version of `extension` that the server speaks with this client, at the most the one that this crate
-    /// has the messages of. None where the server does not have it, or it was not among those wanted.
+    /// has the messages of. None where the server does not have it, or it was neither among those wanted nor one of the two
+    /// that the connection uses itself.
     #[must_use]
     pub fn version(&self, extension: &Extension) -> Option<(u32, u32)> {
         self.versions[extension.place]

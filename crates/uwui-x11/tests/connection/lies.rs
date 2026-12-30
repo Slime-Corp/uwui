@@ -219,9 +219,18 @@ fn a_broken_connection_gives_no_more_ids_than_it_has() {
     let (mut connection, server) = open_with(Limits::default(), (0x40, 0x1), "");
     connection.receive(&answer(server.number + 9, &[])).unwrap();
     end(&mut connection).unwrap_err();
+    assert_eq!(connection.new_id(), Ok(0x40));
+    assert_eq!(connection.new_id(), Ok(0x41));
+    let broken = Err(NoId::Unsent(Unsent::Broken(Broken::OutOfOrder)));
+    assert_eq!(connection.new_id(), broken);
+
+    // The answer to a question for more, asked before, does not come any more.
+    let (mut connection, server) = open_with(Limits::default(), (0x40, 0x1), "");
     while connection.new_id().is_ok() {}
-    let broken = Unsent::Broken(Broken::OutOfOrder);
-    assert_eq!(connection.new_id(), Err(NoId::Unsent(broken)));
+    assert_eq!(connection.new_id(), Err(NoId::Waiting));
+    connection.receive(&answer(server.number + 9, &[])).unwrap();
+    end(&mut connection).unwrap_err();
+    assert_eq!(connection.new_id(), broken);
 }
 
 /// The server writes a number in every event that a client makes up, but in `KeymapNotify`, which has none: there,

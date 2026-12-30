@@ -91,7 +91,8 @@ const OWN: [&Extension; 2] = [&bigreq::EXTENSION, &xc_misc::EXTENSION];
 
 impl Opening {
     /// Begins a connection that will use the extensions `wanted`, of this crate's
-    /// [`EXTENSIONS`](crate::protocol::EXTENSIONS).
+    /// [`EXTENSIONS`](crate::protocol::EXTENSIONS), beside the two that it always asks for: BIG-REQUESTS, for longer
+    /// requests, and XC-MISC, for more ids.
     ///
     /// `proof_name` and `proof` say who connects, as `MIT-MAGIC-COOKIE-1` and the cookie that the server was
     /// started with. Both are empty for a server that asks for none.

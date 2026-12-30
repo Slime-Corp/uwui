@@ -108,6 +108,25 @@ fn an_answer_is_read_by_its_own_question_alone() {
 }
 
 #[test]
+fn a_long_answer_is_whole() {
+    let (mut connection, _) = open();
+    let asked = connection.ask(&xproto::GetAtomName { atom: 5 }).unwrap();
+    let mut data = atom_name(60_000);
+    for (at, byte) in data[24..].iter_mut().enumerate() {
+        *byte = at as u8;
+    }
+    let bytes = answer(asked.number().value(), &data);
+    for piece in bytes.chunks(4096) {
+        assert!(connection.next_message().unwrap().is_none());
+        connection.receive(piece).unwrap();
+    }
+    let Some(Message::Answer(answer)) = connection.next_message().unwrap() else {
+        panic!("no answer");
+    };
+    assert_eq!(answer.to(asked).unwrap().unwrap().name, &data[24..]);
+}
+
+#[test]
 fn a_failure_says_what_the_server_says() {
     let (mut connection, _) = open();
     let number = connection.send(&MAP).unwrap();
