@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # What a message of X11's costs through uwui-x11, beside x11rb: `references/x11/examples/cost.rs`, whose server is
-# played in memory. The machine must be at rest for the times alone; the rest is the same at each run of one build, and
-# moves by some 25 instructions with the folder that it is built in.
+# played in memory. The machine must be at rest for the times alone; the rest hardly changes from a run to the next, but
+# for uwui-x11's instructions, which move by some 25 with the folder that it is built in.
 #
 #   nix shell --inputs-from . nixpkgs#valgrind -c nix develop -c scripts/x11-cost.sh
 #

@@ -3088,7 +3088,8 @@ A portal that answers at once has told everything 1 to 2 ms after the start, at 
   ranges stayed narrow, and the medians of the four cases that did not change since are within 4% of an earlier run's at rest.
 - Build: release, at `455ec8c`.
 - Command: `nix shell --inputs-from . nixpkgs#valgrind -c nix develop -c scripts/x11-cost.sh`. Valgrind 3.28 counts the instructions and the heap, the same within one instruction in 1,000 in another run under load;
-  the folder of the build moves `uwui-x11`'s instructions by some 25. The times are the median of 21 runs.
+  the folder of the build moves `uwui-x11`'s instructions by some 25. It counts them with the C library's large copies made by loops, for it takes `rep movsb` for an instruction a byte; the times are of the library
+  as it is, the median of 21 runs.
 
 Each figure is of one message, the server's own part taken away:
 
@@ -3108,6 +3109,7 @@ The calls to the stream, which a real one makes calls to the system, and which n
 | | uwui-x11 | x11rb |
 |---|---|---|
 | 64 orders, then an event read | 1 write, 2 reads | 65 waits, 1 write, 2 reads |
+| 64 events | 2 reads | 2 reads |
 | A question and its answer | 1 write, 2 reads | 3 waits, 1 write, 2 reads |
 | 64 questions at once | 1 write, 2 reads | 66 waits, 1 write, 2 reads |
 | The property | 1 write, 18 reads | 3 waits, 1 write, 3 reads |
@@ -3115,10 +3117,10 @@ The calls to the stream, which a real one makes calls to the system, and which n
 What they say:
 
 - For orders, events and questions, `uwui-x11` takes half to a quarter of the instructions, less time, and nothing from the heap.
-- For a long property, the instructions are about equal. `uwui-x11` took less time; why was not looked for. Its queue grows from 64 to 128 KiB to hold the answer, then gives the half back, which valgrind counts as a second
+- For a long property, the instructions are about equal: with the C library as it is, the processor itself counted 7,894 beside x11rb's 7,690. `uwui-x11` took less time; why was not looked for. Its queue grows from 64 to 128 KiB to hold the answer, then gives the half back, which valgrind counts as a second
   block: the memory that is new is x11rb's, 131 KB, and the next long property takes it again. Not mended: a window manager is to read a property in pieces.
-- x11rb waits for the stream before each request, even one that only goes into its buffer. The caller of `uwui-x11` waits for it itself, which the program measured does not show: a real one adds its own waits, one for each
-  time that it has something to read or cannot write. A long property costs `uwui-x11` more reads, by its caller's buffer of 4 KiB.
+- x11rb waits for the stream before each request, even one that only goes into its buffer. The caller of `uwui-x11` waits for it itself, for an answer or to write when the stream is full, which the
+  program measured does not show. To sleep until an event comes, the program waits by itself with both. A long property costs `uwui-x11` more reads, by its caller's buffer of 4 KiB.
 - x11rb's times hold a call to the system at each reading, `futex`, to wake its other threads: one for each question asked alone and each property, one for 64 messages elsewhere. It is probably much of the 439 ns; it was not measured apart.
 - x11rb does more for it: it may be called from several threads, passes file descriptors, and keeps an answer until someone asks for it, which `uwui-x11` leaves to its caller.
 - What Yuna would gain as a whole was not measured.
