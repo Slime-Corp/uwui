@@ -81,6 +81,7 @@ pub use uwui_testing::{Found, Picture, REPORT_ENV_VAR, Role, Tested, Window};
 
 use crate::app::{App, Asked, Look, WindowSettings, Windows};
 use crate::gpu;
+use crate::preferences::Followed;
 use crate::session::{Session, StartError, Unwound};
 
 /// The size of the display that a window fills where the application asks it.
@@ -110,6 +111,8 @@ pub fn open<A: App>(look: Look, window: WindowSettings, app: A) -> Tested<Window
 /// An application running without a window ([`open`]).
 pub struct Windowless<A: App> {
     session: Unwound<Session<A>>,
+    /// What the application says that the person chose: no system says more.
+    preferences: Followed,
     /// Each window open, in their order.
     shown: Vec<Shown>,
     woken: Arc<Woken>,
@@ -178,6 +181,7 @@ impl<A: App> Windowless<A> {
         let session = Session::new(look, Windows::new(window), app, waker, START)?;
         let mut program = Self {
             session: Unwound::new(session),
+            preferences: Followed::default(),
             shown: Vec::new(),
             woken,
             reads: Vec::new(),
@@ -185,7 +189,7 @@ impl<A: App> Windowless<A> {
             ended: false,
         };
         program.show(TargetId::MAIN, START);
-        program.session.start()?;
+        program.session.start(&mut program.preferences)?;
         Ok(program)
     }
 
@@ -351,7 +355,7 @@ impl<A: App> Program for Windowless<A> {
         }
         // What the person's input asked, before the step: a cut is on the clipboard then.
         self.serve_all();
-        self.session.step();
+        self.session.step(&mut self.preferences);
         self.serve_all();
         if self.end_if_asked() {
             return;

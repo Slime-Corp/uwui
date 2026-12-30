@@ -26,6 +26,10 @@ pub(crate) struct Platform {
 }
 
 #[derive(Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a program has one, which stays where it is"
+)]
 enum State {
     /// The bus was too busy: when it is tried again, and how many times it was.
     Busy {

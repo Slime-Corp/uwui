@@ -12,6 +12,7 @@ use uwui::time::{FrameShown, FrameSource, Instant};
 use uwui::tree::Ui;
 
 use crate::app::{App, Asked, Close, Look, Windows};
+use crate::preferences::Followed;
 
 /// Why an application did not start.
 #[derive(Debug, thiserror::Error)]
@@ -120,8 +121,10 @@ impl<A: App> Session<A> {
         })
     }
 
-    /// Starts the application: its first call.
-    pub(crate) fn start(&mut self) -> Result<(), StartError> {
+    /// Starts the application: its first call, the interface in the person's `preferences` as they are known.
+    pub(crate) fn start(&mut self, preferences: &mut Followed) -> Result<(), StartError> {
+        preferences.read();
+        preferences.tell(&mut self.ui, &mut self.windows);
         let started = self
             .app
             .start(&mut self.ui, &mut self.windows)
@@ -137,9 +140,12 @@ impl<A: App> Session<A> {
         self.ui.resumed(suspended);
     }
 
-    /// The application's step, after the events that came and before the frames.
-    pub(crate) fn step(&mut self) {
+    /// The application's step, after the events that came and before the frames: it reads the person's `preferences` as
+    /// they are now, and those that it says they chose reach the interface at once.
+    pub(crate) fn step(&mut self, preferences: &mut Followed) {
+        preferences.tell(&mut self.ui, &mut self.windows);
         self.app.step(&mut self.ui, &mut self.windows);
+        preferences.tell(&mut self.ui, &mut self.windows);
         self.settle_ending();
     }
 
@@ -339,7 +345,7 @@ mod tests {
             Waker::noop().clone(),
             Instant::from_nanos(7),
         )?;
-        session.start()?;
+        session.start(&mut Followed::default())?;
         Ok(session)
     }
 
@@ -406,7 +412,7 @@ mod tests {
         session.close_requested(Asked::Window(TargetId::MAIN));
         session.close_requested(Asked::Application);
         assert!(!session.ending());
-        session.step();
+        session.step(&mut Followed::default());
         session.stop();
         assert_eq!(
             app.calls,
@@ -440,7 +446,7 @@ mod tests {
             ..Told::default()
         };
         let mut session = start(&mut app).expect("it starts");
-        session.step();
+        session.step(&mut Followed::default());
         assert!(session.ending());
         session.close_requested(Asked::Application);
         session.stop();
@@ -508,7 +514,7 @@ mod tests {
                 continue;
             }
             assert_eq!(closed, [TargetId::MAIN]);
-            session.step();
+            session.step(&mut Followed::default());
             assert!(!session.ending(), "it runs without a window");
             session.reopened();
             assert_eq!(session.windows.take_opening(), [TargetId(1)]);
@@ -541,10 +547,10 @@ mod tests {
         session.may_stay = true;
         session.close_requested(Asked::Window(TargetId::MAIN));
         assert_eq!(session.close_windows(|_, _| {}), [TargetId::MAIN]);
-        session.step();
+        session.step(&mut Followed::default());
         assert!(!session.ending(), "it stays open");
         session.app.stays = false;
-        session.step();
+        session.step(&mut Followed::default());
         assert!(session.ending(), "it stays open no longer");
     }
 
@@ -643,11 +649,11 @@ mod tests {
             Instant::from_nanos(7),
         )
         .expect("made");
-        session.start().expect("it starts");
-        session.step();
+        session.start(&mut Followed::default()).expect("it starts");
+        session.step(&mut Followed::default());
         session.resumed(std::time::Duration::from_secs(90));
-        session.step();
-        session.step();
+        session.step(&mut Followed::default());
+        session.step(&mut Followed::default());
         drop(session);
         assert_eq!(app.0, [std::time::Duration::from_secs(90)]);
     }

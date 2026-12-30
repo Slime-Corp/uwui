@@ -37,14 +37,14 @@ use std::panic::{self, AssertUnwindSafe};
 use std::time::SystemTime;
 
 use uwui::host::{
-    BAR_HEIGHT, Event, Input, ReadId, TargetId, TargetSize, WindowFrame, WindowRequest, WindowShape,
+    BAR_HEIGHT, Event, Input, ReadId, TargetId, TargetSize, WindowFrame, WindowRequest,
 };
 use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
 use uwui::window::PointKind;
 use uwui_accesskit::ScreenReaders;
 use uwui_windowing::{
-    ClipboardRead, Configured, Control, Drawn, Handler, Happened, Layer, Opening, Shape, Stopped,
+    ClipboardRead, Control, Drawn, Handler, Happened, Layer, Opening, Shape, Stopped,
     WindowHappened, WindowId,
 };
 
@@ -52,11 +52,13 @@ use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
 use crate::crash::{self, Crashes};
 use crate::gpu::{Acquired, Device, Handles, Loss, Lost, Remade, Surface};
 use crate::pacing::{Judge, Missed, Next, Pacing};
+use crate::preferences::Followed;
 use crate::readers;
 use crate::recovery::{MAX_RECOVERIES, Remake, Replacement, WINDOW};
 use crate::session::{Session, StartError, Unwound};
 use crate::text_input::{self, Fields, Method};
 use crate::trace::Trace;
+use crate::window_frame::{content_size, frame_of, layer_shape};
 use crate::{EXIT_HOST_FAILED, EXIT_PANICKED, EXIT_START_FAILED};
 
 /// The variable of the environment that forces the shadow of uwui's frame, set to a value neither
@@ -141,12 +143,15 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     if crashes.is_some() {
         crash::install_hook();
     }
+    // As early, so that the system's answer is there before the first frame, which does not wait for it.
+    let preferences = Followed::start(first.app_id());
     let readers = ScreenReaders::new(TargetId::MAIN);
     let opening = opening_of(first, &readers);
     let judge = judge();
     let host = Host {
         waiting: Some(Unwound::new((look, windows, app))),
         session: None,
+        preferences,
         #[cfg(feature = "agents")]
         agents: None,
         crashes,
@@ -353,6 +358,8 @@ struct Host<A> {
     /// The look, the windows and the application until the first window opens.
     waiting: Option<Unwound<(Look, Windows, A)>>,
     session: Option<Unwound<Session<A>>>,
+    /// The person's preferences, given to the interface.
+    preferences: Followed,
     /// The channel for agents, while the application runs.
     #[cfg(feature = "agents")]
     agents: Option<crate::agents::Agents>,
@@ -444,6 +451,11 @@ impl<A: App> Handler for Host<A> {
         })
         .flatten()
         .unwrap_or(PointKind::Interface)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn watched(&self) -> Option<uwui_windowing::Watched<'_>> {
+        self.preferences.watched()
     }
 }
 
@@ -578,9 +590,9 @@ impl<A: App> Host<A> {
             session.windows.set_agents_listening(agents.listening());
             self.agents = Some(agents);
         }
-        // Held by the host before the application's first call, so that a panic in it never drops
-        // the application.
-        if let Some(Err(error)) = self.session.as_mut().map(|session| session.start()) {
+        // Held by the host before its first call, so that a panic in it never drops the application.
+        let started = (self.session.as_mut()).map(|each| each.start(&mut self.preferences));
+        if let Some(Err(error)) = started {
             self.session = None;
             self.failure = Some(Failure::Start(error));
             return Err(Stopped);
@@ -599,6 +611,7 @@ impl<A: App> Host<A> {
     fn turn_of(&mut self, layer: &mut Layer<'_>, happened: Happened) -> Result<Control, HostError> {
         // A frame drawn at this turn counts its work from here.
         let woke = layer.now();
+        self.preferences.turn(&happened);
         let Happened {
             inputs,
             windows: told,
@@ -608,6 +621,8 @@ impl<A: App> Host<A> {
             reopened,
             clipboard,
             more,
+            #[cfg(target_os = "linux")]
+                watched: _,
         } = happened;
         let everywhere = woken || terminated || resumed.is_some();
         for shown in &mut self.windows {
@@ -705,7 +720,8 @@ impl<A: App> Host<A> {
                 if let Some(window) = session.windows.get_mut(shown.target) {
                     window.configured(content_size(&configured), configured.fullscreen);
                     shown.frame = configured.host_bar.then(|| {
-                        let mut frame = frame_of(&configured, solid);
+                        let buttons = self.preferences.window_buttons();
+                        let mut frame = frame_of(&configured, solid, buttons);
                         window.title().clone_into(&mut frame.title);
                         frame
                     });
@@ -743,21 +759,13 @@ impl<A: App> Host<A> {
         // The inputs' own times, which an input that waited behind a long frame keeps.
         if let Some(trace) = &mut self.trace {
             for shown in &self.windows {
-                let theirs = || {
-                    inputs
-                        .iter()
-                        .filter(|(_, window, _)| *window == shown.window)
-                };
-                if let Some(oldest) = theirs().map(|(time, _, _)| time.at).min() {
-                    let wheel = theirs()
-                        .filter(|(_, _, input)| matches!(input, uwui_windowing::Input::Wheel(_)))
-                        .count();
-                    trace.input(
-                        shown.target.0,
-                        oldest,
-                        u32::try_from(wheel).unwrap_or(u32::MAX),
-                    );
-                }
+                let theirs = inputs
+                    .iter()
+                    .filter(|(_, window, _)| *window == shown.window);
+                trace.inputs(
+                    shown.target.0,
+                    theirs.map(|(time, _, input)| (time.at, input)),
+                );
             }
         }
         // Before the turn's inputs, so that the program learns that what it holds may be old before
@@ -836,7 +844,7 @@ impl<A: App> Host<A> {
         }
         // The step reads what was refused until now.
         self.served.refused = false;
-        session.step();
+        session.step(&mut self.preferences);
         // At once, before a run that this step ends: what the step copied is on the clipboard then,
         // and what it asks waits for no frame, which it may not need.
         serve_windows(session, layer, &self.windows, &mut self.served, now);
@@ -884,6 +892,9 @@ impl<A: App> Host<A> {
         // the loop.
         if let Some(attempt) = self.devices.next() {
             earlier(attempt);
+        }
+        if let Some(due) = self.preferences.due() {
+            earlier(now + due);
         }
         // The agents' requests that this turn's budget left run another at once.
         #[cfg(feature = "agents")]
@@ -970,19 +981,23 @@ impl<A: App> Host<A> {
         Ok(Control::Wait(deadline))
     }
 
-    /// Tells uwui each window's frame again where it changed: the window's title, and whether it is
-    /// solid, as the device and the window's surface ask, after a device replaced or a surface made
+    /// Tells uwui each window's frame again where it changed: the window's title, the desktop's
+    /// place of its buttons, and whether it is solid, as the device and the window's surface ask, after a device replaced or a surface made
     /// again too, before the turn's frames are drawn.
     fn tell_frames(&mut self) {
         let Some(session) = &mut self.session else {
             return;
         };
+        let buttons = self.preferences.window_buttons();
         for shown in &mut self.windows {
             let solid = solid_frame(self.device.as_ref(), shown, self.shadow_forced);
             if let (Some(frame), Some(window)) =
                 (&mut shown.frame, session.windows.get(shown.target))
-                && (frame.title != window.title() || frame.solid != solid)
+                && (frame.title != window.title()
+                    || frame.solid != solid
+                    || frame.buttons != buttons)
             {
+                frame.buttons.clone_from(&buttons);
                 window.title().clone_into(&mut frame.title);
                 frame.solid = solid;
                 let frame = frame.clone();
@@ -1650,22 +1665,6 @@ fn serve_outputs(
     close
 }
 
-/// The frame that uwui draws for a window as the platform `configured` it, untitled, `solid` or
-/// not: the host gives it the window's title.
-fn frame_of(configured: &Configured, solid: bool) -> WindowFrame {
-    let mut frame = WindowFrame::new("");
-    frame.maximized = configured.maximized;
-    frame.fullscreen = configured.fullscreen;
-    frame.tiled = configured.tiled;
-    frame.active = configured.active;
-    frame.minimize = configured.allows.minimize;
-    frame.maximize = configured.allows.maximize;
-    frame.menu = configured.allows.menu;
-    frame.solid = solid;
-    frame.platform_frame = configured.platform_frame;
-    frame
-}
-
 /// Whether the frame that uwui draws for `shown` is solid, without margins, shadow or rounded
 /// corners: on an adapter that draws on the processor, the lowest tier, unless `shadow_forced`;
 /// where the window's surface offers no premultiplied alpha, or has none yet. Without a device, as it
@@ -1681,26 +1680,6 @@ fn solid_frame(device: Option<&Device>, shown: &Shown, shadow_forced: bool) -> b
             .is_some_and(Surface::offers_translucency)
 }
 
-/// The layer's shape of uwui's `shape`, its radii rounded up to whole logical pixels.
-fn layer_shape(shape: WindowShape) -> Shape {
-    Shape {
-        margins: shape.margins,
-        reach: shape.reach,
-        radii: shape.radii.map(|radius| radius.max(0.0).ceil() as u32),
-    }
-}
-
-/// The size of a window's content as the platform `configured` it, which the application reads:
-/// the window's, less the bar that uwui draws there, but while it fills the screen, without one.
-fn content_size(configured: &Configured) -> [u32; 2] {
-    let [width, height] = configured.size;
-    if configured.host_bar && !configured.fullscreen {
-        [width, height.saturating_sub(BAR_HEIGHT as u32).max(1)]
-    } else {
-        [width, height]
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -1709,7 +1688,6 @@ mod tests {
 
     use uwui::input::Pointer;
     use uwui::text::Fonts;
-    use uwui::window::{Margins, Tiled};
     use uwui_windowing::Input as Given;
 
     use super::*;
@@ -1780,11 +1758,12 @@ mod tests {
         )
         .unwrap_or_else(|_| panic!("the session starts"));
         session
-            .start()
+            .start(&mut Followed::default())
             .unwrap_or_else(|_| panic!("the application starts"));
         Host {
             waiting: None,
             session: Some(Unwound::new(session)),
+            preferences: Followed::default(),
             #[cfg(feature = "agents")]
             agents: None,
             crashes: None,
@@ -1997,7 +1976,7 @@ mod tests {
                         size: [8, 8],
                         fullscreen: false,
                         maximized: false,
-                        tiled: Tiled::default(),
+                        tiled: uwui::window::Tiled::default(),
                         active: true,
                         host_bar: false,
                         allows: uwui_windowing::Allows::ALL,
@@ -2174,78 +2153,5 @@ mod tests {
                 "3 PointerMoved { pointer: Pointer { id: PointerId(0), device: Mouse }, x: 3.0, y: 0.0 }"
             ]
         );
-    }
-
-    /// uwui's shape of a window reaches the layer as it is, its radii rounded up.
-    #[test]
-    fn the_layer_takes_uwuis_shape_its_radii_in_whole_pixels() {
-        let mut shape = WindowShape::default();
-        shape.margins = Margins {
-            top: 22,
-            bottom: 26,
-            left: 24,
-            right: 24,
-        };
-        shape.reach = Margins {
-            top: 12,
-            bottom: 12,
-            left: 12,
-            right: 12,
-        };
-        shape.radii = [12.0, 11.2, 0.0, -1.0];
-        let given = layer_shape(shape);
-        assert_eq!(
-            given.margins,
-            Margins {
-                top: 22,
-                bottom: 26,
-                left: 24,
-                right: 24,
-            }
-        );
-        assert_eq!(given.reach.bottom, 12);
-        assert_eq!(given.radii, [12, 12, 0, 0]);
-        assert_eq!(layer_shape(WindowShape::default()), Shape::default());
-    }
-
-    /// The content's size is the window's less uwui's bar, where uwui draws one and the window
-    /// does not fill its display; uwui's frame follows the window's states and what the platform
-    /// allows.
-    #[test]
-    fn the_content_lies_below_uwuis_bar_whose_frame_follows_the_window() {
-        let mut configured = uwui_windowing::Configured {
-            size: [720, 516],
-            fullscreen: false,
-            maximized: true,
-            tiled: Tiled {
-                left: true,
-                ..Tiled::default()
-            },
-            active: false,
-            host_bar: true,
-            allows: uwui_windowing::Allows {
-                minimize: false,
-                maximize: true,
-                menu: false,
-            },
-            platform_frame: false,
-        };
-        assert_eq!(content_size(&configured), [720, 516 - BAR_HEIGHT as u32]);
-        let frame = frame_of(&configured, false);
-        assert!(frame.maximized && !frame.active && frame.tiled.left && !frame.tiled.right);
-        assert!(!frame.minimize && frame.maximize && !frame.menu);
-        assert!(!frame.solid && !frame.platform_frame);
-        assert!(frame_of(&configured, true).solid);
-        configured.platform_frame = true;
-        assert!(frame_of(&configured, false).platform_frame);
-        configured.platform_frame = false;
-        configured.fullscreen = true;
-        assert_eq!(content_size(&configured), [720, 516]);
-        configured.fullscreen = false;
-        configured.host_bar = false;
-        assert_eq!(content_size(&configured), [720, 516]);
-        configured.host_bar = true;
-        configured.size = [10, 20];
-        assert_eq!(content_size(&configured), [10, 1], "one pixel at least");
     }
 }

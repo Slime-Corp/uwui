@@ -41,6 +41,8 @@ uwui-accesskit.workspace = true
 uwui-agent = { workspace = true, optional = true }
 # The listener that agents attach to, with the feature `agents` (ADR-0321).
 uwui-agent-channel = { workspace = true, optional = true }
+# What the system says of the person's preferences, and the desktop's order of a window's buttons.
+uwui-system-preferences.workspace = true
 # What a test does to a program and reads of it, with the feature `testing`.
 uwui-testing = { workspace = true, optional = true }
 # The platform layer below the host: the window, its input and its frames' signal, which knows

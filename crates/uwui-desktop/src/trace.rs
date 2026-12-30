@@ -21,6 +21,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use uwui::time::Instant;
+use uwui_windowing::Input;
 
 /// The environment variable that names the file into which the host writes its trace. Unset or
 /// empty, nothing is written.
@@ -134,6 +135,22 @@ impl Trace {
             shown: false,
             named: vec![0],
         })
+    }
+
+    /// The `inputs` of a turn reached the window of the target `target`, each at its time.
+    pub(crate) fn inputs<'a>(
+        &mut self,
+        target: u32,
+        inputs: impl Iterator<Item = (Instant, &'a Input)>,
+    ) {
+        let (mut oldest, mut wheel) = (None, 0_u32);
+        for (at, input) in inputs {
+            oldest = Some(oldest.map_or(at, |oldest: Instant| oldest.min(at)));
+            wheel = wheel.saturating_add(u32::from(matches!(input, Input::Wheel(_))));
+        }
+        if let Some(oldest) = oldest {
+            self.input(target, oldest, wheel);
+        }
     }
 
     /// A person's input of time `at` reached the window of the target `target`, `wheel` notches

@@ -5,6 +5,7 @@
 use std::error::Error;
 
 use uwui::host::TargetId;
+use uwui::preferences::Preferences;
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::Ui;
@@ -351,6 +352,9 @@ pub struct Windows {
     opening: Vec<TargetId>,
     /// The number of the next window's target: never one given before.
     next: u32,
+    /// What the person chose in the application, and whether it was set since the host last took it.
+    preferences: Preferences,
+    preferences_chosen: bool,
     /// Whether the application asked the host to listen for agents, or to stop, since the host
     /// last took it.
     #[cfg(feature = "agents")]
@@ -367,11 +371,34 @@ impl Windows {
             windows: vec![Window::new(TargetId::MAIN, first)],
             opening: Vec::new(),
             next: TargetId::MAIN.0 + 1,
+            preferences: Preferences::default(),
+            preferences_chosen: false,
             #[cfg(feature = "agents")]
             agents_asked: None,
             #[cfg(feature = "agents")]
             agents_listening: false,
         }
+    }
+
+    /// Sets the preferences that the person chose in the application, in a page of settings most often: each one comes before
+    /// the system's, and one left unsaid follows the system. They reach the interface from the end of this call of the
+    /// application's, [`Ui::preferences`] giving both together. The application keeps them from one run to the next, and
+    /// gives them as it starts.
+    ///
+    /// An application under this host never calls [`Ui::set_preferences`] itself: the system's next change would undo it.
+    pub fn set_preferences(&mut self, chosen: Preferences) {
+        self.preferences = chosen;
+        self.preferences_chosen = true;
+    }
+
+    /// What the person chose in the application, as [`Windows::set_preferences`] last set it.
+    pub fn preferences(&self) -> &Preferences {
+        &self.preferences
+    }
+
+    /// Whether the application set what the person chose since the last call.
+    pub(crate) fn take_preferences_chosen(&mut self) -> bool {
+        std::mem::take(&mut self.preferences_chosen)
     }
 
     /// Listens for agents from the end of this call of the application's, or stops, as the person
