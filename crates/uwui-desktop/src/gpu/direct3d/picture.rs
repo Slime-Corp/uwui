@@ -30,7 +30,7 @@ use super::{Device, Instance};
 /// The bytes of a pixel.
 const PIXEL: usize = 4;
 
-/// Draws `list`, laid out with `fonts`, over a clear image of `size`, then `person` over it: its pixels,
+/// Draws `list`, laid out with `fonts`, over a fresh image of `size`, then `person` over it: its pixels,
 /// row after row from the top, each its red, green, blue and alpha, encoded as sRGB.
 pub(in crate::gpu) fn picture(
     fonts: &Fonts,
@@ -40,7 +40,7 @@ pub(in crate::gpu) fn picture(
 ) -> std::result::Result<Vec<u8>, GpuError> {
     let mut device = Device::new(Instance::new()?, Preference::from_env(), false)?;
     let open = Rc::clone(&device.open);
-    let paper = Paper::new(&open, size)
+    let paper = Paper::new(&open, size, cleared_with(list))
         .map_err(|cause| error("the picture's memory cannot be had", cause))?;
     let read = paper.draw(&mut device, fonts, list, person);
     if !open.done() {
@@ -48,6 +48,12 @@ pub(in crate::gpu) fn picture(
         std::mem::forget(paper);
     }
     read
+}
+
+/// The color that the renderer clears a fresh image with to draw `list` ([`Target::fresh`]).
+fn cleared_with(list: &DisplayList) -> [f32; 4] {
+    list.window()
+        .map_or([0.0, 0.0, 0.0, 1.0], |window| window.background.to_srgb())
 }
 
 /// An image to draw into, and the memory that the program reads its pixels from.
@@ -61,7 +67,7 @@ struct Paper {
 }
 
 impl Paper {
-    fn new(open: &Rc<Open>, size: [u32; 2]) -> Result<Self> {
+    fn new(open: &Rc<Open>, size: [u32; 2], cleared: [f32; 4]) -> Result<Self> {
         let one_sample = DXGI_SAMPLE_DESC {
             Count: 1,
             Quality: 0,
@@ -77,11 +83,10 @@ impl Paper {
             Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
             ..D3D12_RESOURCE_DESC::default()
         };
-        // What the renderer clears a fresh image to, transparent: Direct3D clears faster to a color that
-        // it was told as the image was made.
+        // Direct3D clears faster to a color that it was told as the image was made.
         let clear = D3D12_CLEAR_VALUE {
             Format: described.Format,
-            Anonymous: D3D12_CLEAR_VALUE_0 { Color: [0.0; 4] },
+            Anonymous: D3D12_CLEAR_VALUE_0 { Color: cleared },
         };
         let image = made(
             open,
