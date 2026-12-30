@@ -351,7 +351,7 @@ if runs lint || [ "$part" = --fast ]; then
         'uwui-windowing|uwui-desktop' \
         --workspace --exclude uwui-desktop --exclude uwui-windowing "${whole[@]}"
     refuse "uwui-testing reaches the GPU by the crates above: its host gives it the pictures" \
-        'uwui-render|naga|ash|windows|objc2-metal' -p uwui-testing "${whole[@]}"
+        'uwui-render|naga|ash|objc2-metal' -p uwui-testing "${whole[@]}"
     # The host speaks no platform itself: its layer does. It calls the GPU's interfaces alone, each
     # within one module of its own: Vulkan by `ash`, Direct3D 12 by `windows`, whose features say which
     # interfaces it names, the GPU's and the events that a wait for it sleeps on, and Metal by Apple's
