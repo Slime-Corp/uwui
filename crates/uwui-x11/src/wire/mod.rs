@@ -11,7 +11,7 @@ use std::fmt;
 use crate::protocol::bigreq::EnableReply;
 
 pub use reader::{Read, Reader};
-pub use writer::{Question, Request, Write, write_request};
+pub use writer::{Order, Question, Request, Write, write_request};
 pub(crate) use writer::{fit, pad, whole};
 
 /// A message that does not hold what it says: cut short, or of a length that cannot be.
@@ -140,6 +140,12 @@ impl Server {
     /// their own.
     pub fn take_longer_requests(&mut self, answer: &EnableReply) {
         self.longest_request = answer.maximum_request_length;
+    }
+
+    /// The longest request that the server takes, in bytes.
+    #[must_use]
+    pub fn longest_request(&self) -> usize {
+        usize::try_from(u64::from(self.longest_request) * 4).unwrap_or(usize::MAX)
     }
 
     /// The number that `code`, an event's, has among those of `extension`.
