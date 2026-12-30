@@ -711,6 +711,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
   SlimeEngine's debt holds its editor's own actions.
   Followed at [1.7](plan/1.07-who-caused-it.md).
+- **An agent may act on an element whose path was cut** (`crates/uwui/src/agents.rs`). A path longer than a page's share is cut, and `cut` says so, but nothing refuses it as it comes back: cut at a key's
+  end, it names what holds the element, or a sibling whose key begins the same. A tool reads `cut`; no path met so far is that long. To refuse: mark the text that is cut, which then names nothing. Found on 2026-12-30.
 - **The threads of the channel for agents are not joined** (`crates/uwui-agent-channel/src/listener.rs`).
   The thread that accepts connections ends with its `Listener` since M6d.9a3a2b, but is not joined; nor are the threads that serve them, which write the answers.
   A guess, not checked: an answer given as a run ends may be lost so, which would explain why SlimeEngine's tests of its channel fail now and then under a heavy load.

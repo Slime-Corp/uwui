@@ -2,11 +2,9 @@
 
 Concerns: `crates/uwui-kdl`, `crates/uwui/src/document.rs`, `crates/uwui-agent-channel/src/grants.rs`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
-
 The files of an interface that are not code: how they are written, what reads them, and what a change of their format must respect.
 Today they are themes, style sheets, tables of shortcuts, docks' layouts, and the *grants* by which a person lets an agent in. The
-crates are `uwui`, `uwui-kdl`, `uwui-macros` and `uwui-agent-channel`.
+crates are `uwui`, `uwui-kdl` and `uwui-agent-channel`.
 
 KDL is a language for documents made of nodes. Each node has a name, arguments, properties and a block of children:
 
@@ -31,15 +29,15 @@ menu {
   without a bound, so that a bad file could end the program.
   ([ADR-0225](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0225-layouts-written-in-kdl-reached-from-code-by-their-names.md),
   [ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
-- **`uwui-kdl` depends on no crate,** and stands below `uwui` and `uwui-macros`, so that a macro can read a document while a program
-  is built. It knows the syntax alone; what a node means belongs to the code that calls it.
+- **`uwui-kdl` depends on no crate,** and stands below `uwui`, so that a macro can come to read a document while a program is built.
+  It knows the syntax alone; what a node means belongs to the code that calls it.
   ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
 - **It reads within limits,** which its caller may lower: the text's size, the depth of its blocks, its count of nodes and entries.
   It never recurses, and its time grows with the text alone.
   ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
-- **An error has its line, its column and what is wrong.** The reader stops at the first error of syntax; `uwui`, above it, gathers its
+- **An error has its line, its column, what is wrong and its fix,** in [the one form](errors.md) of uwui's errors: the fix names what goes there, and the known name that is nearest the one written. The reader stops at the first error of syntax; `uwui`, above it, gathers its
   own, up to a cap. ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
-- **`uwui-kdl` alone writes KDL's values,** names, texts and numbers, for whatever writes a document. A number is written so that it
+- **`uwui-kdl` alone writes KDL's values,** names, texts and numbers, for whatever writes a document; `#true` and `#false` need no care. A number is written so that it
   reads back to the same `f32`. ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
 - **KDL's official tests check the reader.** They are kept with their own licence, CC BY-SA 4.0, their authors credited, out of
   uwui's published package. Where they differ from KDL's specification, the specification wins.
@@ -59,6 +57,8 @@ Agents' grants, which `uwui-agent-channel` reads apart, do not follow all of the
   - a list of structs is one child node for each of them;
   - a variant of an enum is an identifier, `direction=Column`, or, if it holds a struct, a child node named by the variant.
 
+  Nothing needs yet the last two but the plain variants.
+
   ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
 - **An option left out is left as it is; `#null` empties it.** An option that holds a struct is set whole: `shadow color=$shadow`
   resets the shadow's offset, blur and spread.
@@ -66,7 +66,7 @@ Agents' grants, which `uwui-agent-channel` reads apart, do not follow all of the
 - **An annotation is a unit,** `(ms)120`, `(%)50`. A length without one is in logical pixels; a duration always writes its own.
   ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
 - **`$name` names a theme's value,** wherever a value goes, a text included; a text that starts with `$` writes `$$`. It never stands
-  for a name, as a class, a key or a command: a name that starts with `$` is refused, without an escape.
+  for a name, as a class, a key, a command or a panel: one that starts with `$` is refused, without an escape.
   ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md))
 - **A theme gives each value's kind by its group:** `color`, `length`, `duration`, `number` or `text`. A name is given once across the
   groups. So a rule that names a value of another kind is refused. ([Themes](themes.md) says what the values are for.)
