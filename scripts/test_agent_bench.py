@@ -4,13 +4,17 @@ import importlib.util
 import socket
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
-from agent_runs import SILENT_SECONDS, Claude, Codex, Homes, OpenCode, cleared, lost_its_service, mistakes, read_events, run_all, verdicts  # noqa: E402
+from agent_runs import (  # noqa: E402
+    SILENT_SECONDS, Bench, Claude, Codex, Homes, OpenCode, cleared, keep, lost_its_service, mistakes, read_events,
+    run_all, secret, verdicts,
+)
 from agent_sandbox import Relay, index_file  # noqa: E402
 
 
@@ -151,6 +155,53 @@ class Directories(unittest.TestCase):
             cleared(root / "nothing")
             self.assertEqual([each.name for each in root.iterdir()], ["kept"])
             self.assertTrue((root / "kept/file").exists())
+
+
+    def test_a_program_is_kept_and_no_link_is_followed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "machine").mkdir()
+            (root / "machine/private").touch()
+            (root / "src").mkdir()
+            (root / "src/program.rs").write_text("new")
+            (root / "src/link").symlink_to(root / "machine")
+            # Of an earlier run, cut.
+            (root / "kept/closed").mkdir(parents=True)
+            (root / "kept/closed/old.rs").touch()
+            (root / "kept/closed").chmod(0o500)
+            (root / "src").chmod(0)
+            keep(root / "src", root / "kept")
+            self.assertEqual(sorted(each.name for each in (root / "kept").iterdir()), ["link", "program.rs"])
+            self.assertTrue((root / "kept/link").is_symlink())
+            (root / "linked").symlink_to(root / "machine")
+            keep(root / "linked", root / "kept")
+            self.assertFalse((root / "kept").exists())
+
+    def test_a_stop_leaves_no_sign_in_in_a_directory_that_the_agent_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            homes = Homes(Path(directory))
+            with homes.one() as home, mock.patch("os._exit") as left:
+                secret(home / ".claude/.credentials.json", {})
+                (home / ".claude").chmod(0o500)
+                bench = mock.Mock(homes=homes, projects=mock.Mock(open=set()), signing=threading.Lock())
+                Bench.stop(bench, 15, None)
+                self.assertFalse(home.exists())
+                left.assert_called_once_with(143)
+                self.assertTrue(bench.signing.locked(), "a run could sign in after")
+
+    def test_a_stop_waits_for_a_run_that_signs_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            homes = Homes(Path(directory))
+            bench = mock.Mock(homes=homes, projects=mock.Mock(open=set()), signing=threading.Lock())
+            with homes.one() as home, mock.patch("os._exit"):
+                bench.signing.acquire()
+                stop = threading.Thread(target=Bench.stop, args=(bench, 15, None))
+                stop.start()
+                secret(home / ".claude/.credentials.json", {})
+                self.assertTrue(home.exists())
+                bench.signing.release()
+                stop.join()
+                self.assertFalse(home.exists())
 
 
 class Sandboxes(unittest.TestCase):

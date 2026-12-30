@@ -24,7 +24,8 @@ JUDGE_SECONDS = 10 * 60
 SILENT_SECONDS = 10 * 60
 # What an agent is told to leave as it is, given again before its program is judged.
 GIVEN = ("Cargo.toml", "Cargo.lock", "src/lib.rs", "src/main.rs", "src/look.rs", "look")
-# What the figures depend on, which the commit that they name last changed.
+# What the figures depend on, which the commit that they name last changed. Not scripts/agent-bench.py: all that it
+# gives a run, the task, the agent, the model and the effort, is written with the run's figures.
 DECIDES = (
     "crates", "Cargo.toml", "Cargo.lock", "benches/agents", "scripts/agent_runs.py", "scripts/agent_sandbox.py",
     "flake.nix", "flake.lock", "rust-toolchain.toml",
@@ -301,6 +302,20 @@ def cleared(path):
         path.unlink(missing_ok=True)
 
 
+def keep(source, written):
+    """Copies the program at `source`, to be judged again should a hidden test prove wrong."""
+    cleared(written)
+    # The agent may have closed them.
+    source.parent.chmod(0o700)
+    # What a link names is the machine's, not the agent's: none is followed, `source` itself no more than the others.
+    if source.is_dir() and not source.is_symlink():
+        source.chmod(0o700)
+        try:
+            shutil.copytree(source, written, symlinks=True)
+        except (OSError, shutil.Error) as why:
+            print(f"{written}: not kept whole: {why}", flush=True)
+
+
 class Homes:
     PREFIX = "uwui-agent-bench-"
 
@@ -337,6 +352,8 @@ class Bench:
         if missing:
             raise Refused(f"no {', '.join(missing)}: run it in the development shell, on Linux")
         self.stopping = False
+        # Held while a run signs in, then for good by a stop.
+        self.signing = threading.Lock()
         if self.git("status", "--porcelain", *DECIDES):
             raise Refused("commit the changes of uwui and of the bench first: the figures name a commit")
         # The last that changed them: a commit of anything else lets a bench go on.
@@ -381,9 +398,14 @@ class Bench:
         """On a signal: nothing is left of the runs, their sign-ins first; the sandboxes end with this process."""
         # First: a run whose project goes as it is judged is not to be written down as one that does not build.
         self.stopping = True
-        # The homes again at the end, for a run that was signing in.
+        # A run that signs in ends doing so, in a home that is then seen here; none does after. One that hangs is not
+        # waited for.
+        self.signing.acquire(timeout=10)
+        # The homes again at the end, for an agent that wrote in its own as it went.
         for directory in [*self.homes.open, *self.projects.open, *self.homes.open]:
-            shutil.rmtree(directory, ignore_errors=True)
+            # One that resists is not to keep the others.
+            with contextlib.suppress(OSError):
+                cleared(directory)
         os._exit(128 + number)
 
     def git(self, *arguments):
@@ -492,7 +514,8 @@ class Bench:
         ):
             project = directory / "program"
             self.copied(project, name)
-            kind.home(home, model)
+            with self.signing:
+                kind.home(home, model)
             relay = Relay(clean / "relay.sock", kind.hosts[kind.provider(model)])
             late, code = False, None
             start = time.monotonic()
@@ -515,12 +538,7 @@ class Bench:
                 raise Refused(f"{agent} was cut at the limit without its model's service on {name}: {transcript}")
             if not late and (code or not spent):
                 raise Refused(f"{agent} did not run to its end on {name} (code {code}): {transcript}")
-            # Kept to be judged again, should a hidden test prove wrong.
-            written = transcript.with_suffix(".src")
-            shutil.rmtree(written, ignore_errors=True)
-            with contextlib.suppress(OSError):
-                # A link stays one: what it names is not the agent's.
-                shutil.copytree(project / "src", written, symlinks=True)
+            keep(project / "src", transcript.with_suffix(".src"))
             tests, builds = self.judged(project, name, clean)
         return {
             "task": name, "agent": agent, "model": model, "effort": effort, "commit": self.commit,
