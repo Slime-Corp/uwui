@@ -3044,16 +3044,17 @@ No frame drawn just in time missed its refresh. The example is still small, not 
 
 ## A program on uwui compiled, its first figures (2026-12-30)
 
-At `6125d8e`: `scripts/uwui-program.sh`, which builds the example `application` in a package apart, as a person's own program, without its tests' dependencies, on an AMD Ryzen 7 7800X3D, Linux 7.4.0. It
-compiles 188 crates, 8 of them uwui's; its dependencies are optimised in debug too, as the workspace's are.
+At `d4777d1`, `nix develop -c env CARGO_BUILD_JOBS=6 scripts/uwui-program.sh` built the desktop example `application` as a separate package on a Ryzen 7 7800X3D
+with Linux 7.4.0 and Rust 1.101.0. The build used 188 crates, including 8 from uwui, with test dependencies excluded. Debug builds optimised external dependencies.
 
-**Disturbed:** other sessions built and measured meanwhile, a load of 34 on 16 threads, and it had 6 jobs. The sizes hold; the times say only what is no worse, and are to be taken again with the machine
-at rest.
+The table gives the second of two runs. The one-minute load average at the start fell from 1.49 to 1.03 on 16 hardware threads. During the second run, other work
+used about half a core on average, with brief peaks around 1.5 cores. The first clean debug build took 47.9 s. Each of the six times changed by at most 0.6 s.
 
-| Budget | Figure | Debug | Release | As it ships (`shipping`) |
-|---|---|---|---|---|
-| From nothing | a build that ships, 10 min; in debug, 60 s proposed | 148.0 s | 136.2 s | 174.4 s |
-| After a change of its own code | a change seen, 2 s | 3.6 s | 4.2 s | 93.1 s |
-| Binary, as built / stripped | 20 MB | | 17.8 / 14.0 MB | 13.5 / 12.1 MB |
+| Measurement | Debug | Release | Shipping |
+|---|---|---|---|
+| From scratch | 47.4 s | 35.5 s | 63.0 s |
+| After touching `src/main.rs` | 0.3 s | 1.0 s | 35.1 s |
+| Binary, as built / stripped | | 17.9 / 14.1 MB | 13.6 / 12.2 MB |
 
-A build that ships takes under a third of its budget, even so. A change is built, not seen: `uwui dev`, [not built yet](rules/reload.md), is what the 2 s judge.
+Both clean builds with a [time budget](ROADMAP.md#budgets) met it. Touching the file forces a rebuild without changing the source. The timer stops when the build
+finishes. Measuring when an interface change appears on screen still awaits [live reload](rules/reload.md).
