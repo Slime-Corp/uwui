@@ -50,13 +50,6 @@ pub enum Type {
     AnyEvent,
 }
 
-impl Type {
-    /// Whether it is the number of something that the server holds.
-    pub(crate) fn is_id(&self) -> bool {
-        matches!(self, Self::Id | Self::OneOf(_))
-    }
-}
-
 /// What one meaning of a number is called, and the number.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Meaning {

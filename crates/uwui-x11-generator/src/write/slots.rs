@@ -24,6 +24,8 @@ pub(super) struct Shape {
     pub(super) copies: bool,
     /// The fewest bytes that it takes.
     pub(super) least: u64,
+    /// Whether it always takes as many, wherever it starts.
+    pub(super) is_fixed: bool,
 }
 
 /// What a message carries, as the code deals with it.
@@ -131,18 +133,25 @@ impl Slot {
         }
     }
 
-    /// The fewest bytes that it takes, and whether it always takes as many.
-    pub(super) fn size(&self) -> (u64, bool) {
+    /// Whether it always takes as many bytes, wherever it starts.
+    pub(super) fn is_fixed(&self) -> bool {
         match self {
-            Self::Skip(size) => ((*size).into(), true),
-            Self::Align(_) | Self::List { .. } | Self::Values { .. } => (0, false),
-            Self::Value { shape, .. } => (shape.least, shape.plain.is_some()),
+            Self::Align(_) | Self::List { .. } | Self::Values { .. } => false,
+            Self::Value { shape, .. } | Self::Array { shape, .. } => shape.is_fixed,
+            Self::Skip(_) | Self::Meant { .. } | Self::Count { .. } | Self::Mask { .. } => true,
+        }
+    }
+
+    /// The fewest bytes that it takes.
+    pub(super) fn least(&self) -> u64 {
+        match self {
+            Self::Skip(size) => (*size).into(),
+            Self::Align(_) | Self::List { .. } | Self::Values { .. } => 0,
+            Self::Value { shape, .. } => shape.least,
             Self::Meant { plain, .. } | Self::Count { plain, .. } | Self::Mask { plain, .. } => {
-                (plain.size().into(), true)
+                plain.size().into()
             }
-            Self::Array { shape, count, .. } => {
-                (shape.least * u64::from(*count), shape.plain.is_some())
-            }
+            Self::Array { shape, count, .. } => shape.least * u64::from(*count),
         }
     }
 }
@@ -177,6 +186,7 @@ impl Code<'_> {
                 borrows: false,
                 copies: true,
                 least: 4,
+                is_fixed: true,
             });
         }
         let (from, declared) = match self.library.type_named(name, of)? {
@@ -187,6 +197,7 @@ impl Code<'_> {
                     borrows: false,
                     copies: true,
                     least: plain.size().into(),
+                    is_fixed: true,
                 });
             }
             Found::Declared(from, declared) => (from, declared),
@@ -204,6 +215,7 @@ impl Code<'_> {
                 borrows: false,
                 copies: true,
                 least: 4,
+                is_fixed: true,
             },
             Type::Alias(name) => self.shape(name, from)?,
             Type::Structure(members) => {
@@ -213,7 +225,8 @@ impl Code<'_> {
                     plain: None,
                     borrows: !borrow(&slots).is_empty(),
                     copies: slots.iter().all(Slot::copies),
-                    least: slots.iter().map(|slot| slot.size().0).sum(),
+                    least: slots.iter().map(Slot::least).sum(),
+                    is_fixed: slots.iter().all(Slot::is_fixed),
                 }
             }
             Type::Union(members) => Shape {
@@ -222,6 +235,7 @@ impl Code<'_> {
                 borrows: false,
                 copies: true,
                 least: self.union_size(members, from)?,
+                is_fixed: true,
             },
             Type::AnyEvent => return Err(format!("`{name}`, any event, is not written yet")),
         };

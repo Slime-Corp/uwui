@@ -469,7 +469,7 @@ impl<'b> wire::Read<'b> for SetupAuthenticate<'b> {
         let status: u8 = wire::Read::read(reader)?;
         reader.take(5)?;
         let length: u16 = wire::Read::read(reader)?;
-        let reason = reader.take(u64::from(length) * 4)?;
+        let reason = reader.take(u64::from(length).saturating_mul(4))?;
         Ok(Self { status, reason })
     }
 }

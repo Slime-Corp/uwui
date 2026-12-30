@@ -254,14 +254,10 @@ impl<'l> Code<'l> {
         }
         let rust = camel(&declared.name);
         let slots = self.slots(&event.members, of, "")?;
-        // Without a list nor a padding by place, its size is always the same.
-        if slots
-            .iter()
-            .any(|slot| !slot.copies() || matches!(slot, Slot::Align(_)))
-        {
+        if !slots.iter().all(Slot::is_fixed) {
             return Err("an event of no fixed size is not written yet".to_owned());
         }
-        let size: u64 = slots.iter().map(|slot| slot.size().0).sum();
+        let size: u64 = slots.iter().map(Slot::least).sum();
         if size + if event.has_sequence { 3 } else { 1 } > 32 {
             return Err("an event of more than 32 bytes is not written yet".to_owned());
         }
@@ -284,7 +280,7 @@ impl<'l> Code<'l> {
             put!(code, "impl {rust} {{");
             put!(
                 code,
-                "/// The event as a client sends it, for a [`SendEvent`]."
+                "/// The event as a client sends it, for a [`SendEvent`](super::SendEvent)."
             );
             put!(code, "///\n/// # Errors\n///");
             put!(code, "/// Where a value does not fit it.");
@@ -296,7 +292,8 @@ impl<'l> Code<'l> {
             put!(code, "to.push({});", event.number);
             put_start(&mut code, &slots, "0");
             body::write(&mut code, &pieces);
-            put!(code, "to.resize(32, 0);");
+            // Only ever longer: what is past 32 bytes is refused below, not cut.
+            put!(code, "to.resize(to.len().max(32), 0);");
             put!(
                 code,
                 "to.as_slice().try_into().map_err(|_| wire::Unwritable::Unfit(\"event\"))\n}}\n}}"

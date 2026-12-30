@@ -112,6 +112,17 @@ impl<'t> Reader<'t> {
             Some(_) => Some(self.attribute(root, "extension-xname")?.into_owned()),
             None => None,
         };
+        if extension.is_none() {
+            let alone = [
+                "extension-xname",
+                "extension-multiword",
+                "major-version",
+                "minor-version",
+            ];
+            if let Some(name) = alone.iter().find(|name| root.attribute(name).is_some()) {
+                return self.refuse(root, format!("`{name}` without an `extension-name`"));
+            }
+        }
         let version = |name| self.number(root, &self.attribute(root, name)?);
         let version = match extension {
             Some(_) => Some((version("major-version")?, version("minor-version")?)),
@@ -395,12 +406,20 @@ impl<'t> Reader<'t> {
         Ok(())
     }
 
-    /// Where what follows starts, as the members before it already place it: it adds no byte.
+    /// Where what follows starts, which the descriptions say of what their members place there already: it adds
+    /// no byte.
     fn start(&self, node: Node<'_, 't>) -> Result<(), Error> {
         self.check(node, &["align", "offset"])?;
-        self.number::<u32>(node, &self.attribute(node, "align")?)?;
-        if let Some(offset) = node.attribute("offset") {
-            self.number::<u32>(node, &offset)?;
+        let align: u32 = self.number(node, &self.attribute(node, "align")?)?;
+        let offset: u32 = match node.attribute("offset") {
+            Some(offset) => self.number(node, &offset)?,
+            None => 0,
+        };
+        if !align.is_power_of_two() || offset >= align {
+            return self.refuse(
+                node,
+                format!("nothing starts {offset} past a multiple of {align}"),
+            );
         }
         self.check_alone(node)
     }

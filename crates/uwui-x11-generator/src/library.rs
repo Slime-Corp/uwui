@@ -92,6 +92,17 @@ impl Library {
             if earlier.iter().any(|other| other.name == description.name) {
                 return Err(format!("two descriptions of `{}`", description.name));
             }
+        }
+        // Before what follows the names of types from one to the next.
+        let mut ended = Vec::new();
+        for it in &library.descriptions {
+            for declared in &it.types {
+                library
+                    .ends(it, declared, &mut Vec::new(), &mut ended)
+                    .map_err(|why| format!("{}: {}: {why}", it.name, declared.name))?;
+            }
+        }
+        for description in &library.descriptions {
             library
                 .check(description)
                 .map_err(|why| format!("{}: {why}", description.name))?;
@@ -192,15 +203,17 @@ impl Library {
                 return Err(format!("{}: `{}` twice", declared.name, twice[0]));
             }
         }
-        let mut ended = Vec::new();
         for declared in &it.types {
             let within = |why| format!("{}: {why}", declared.name);
             match &declared.what {
                 Type::Id | Type::AnyEvent => {}
                 Type::OneOf(names) => {
+                    if names.is_empty() {
+                        return Err(within("one of nothing".to_owned()));
+                    }
                     for name in names {
                         let found = self.type_named(name, it).map_err(within)?;
-                        if !matches!(found, Found::Declared(_, of) if of.what.is_id()) {
+                        if !matches!(found, Found::Declared(_, of) if matches!(of.what, Type::Id)) {
                             return Err(within(format!("`{name}` is no id")));
                         }
                     }
@@ -214,8 +227,6 @@ impl Library {
                     self.members(members, &scope, it).map_err(within)?;
                 }
             }
-            self.ends(it, declared, &mut Vec::new(), &mut ended)
-                .map_err(within)?;
         }
         for declared in &it.requests {
             let within = |why| format!("{}: {why}", declared.name);
@@ -228,13 +239,16 @@ impl Library {
                 self.members(reply, &scope, it).map_err(within)?;
             }
         }
-        for declared in &it.errors {
+        for (at, declared) in it.errors.iter().enumerate() {
             self.members(&declared.what.members, &Scope::default(), it)
                 .map_err(|why| format!("{}: {why}", declared.name))?;
-            if let Some(like) = &declared.what.like
-                && !(self.reach(it).iter()).any(|it| it.errors.iter().any(|it| it.name == *like))
-            {
-                return Err(format!("{}: no error `{like}`", declared.name));
+            if let Some(like) = &declared.what.like {
+                // Before it, or in a description imported: never itself, nor one that takes its own shape.
+                let reached = self.reach(it);
+                let imported = reached.iter().skip(1).flat_map(|it| &it.errors);
+                if !(it.errors[..at].iter().chain(imported)).any(|it| it.name == *like) {
+                    return Err(format!("{}: no error `{like}` before it", declared.name));
+                }
             }
         }
         for declared in &it.events {
@@ -351,19 +365,34 @@ impl Library {
             if known.names[around.names.len()..].contains(name) {
                 return Err(format!("two members `{name}`"));
             }
-            known.knows(name);
-            if let Member::List { name, of, .. } = member {
-                known.lists.push((name, of, it));
+            self.add(member, &mut known, it)?;
+        }
+        Ok(())
+    }
+
+    /// Adds what a member says to what may be named after it.
+    fn add<'l>(
+        &'l self,
+        member: &'l Member,
+        to: &mut Scope<'l>,
+        it: &'l Description,
+    ) -> Result<(), String> {
+        if let Some(name) = name_of(member) {
+            to.knows(name);
+        }
+        match member {
+            Member::List { name, of, .. } => to.lists.push((name, of, it)),
+            Member::Field { name, of, .. } if self.structure(of, it)?.is_some() => {
+                to.structures.push(name.clone());
             }
+            _ => {}
         }
         Ok(())
     }
 
     /// Checks the type of a member, and that what it asks of what holds it is known there.
-    fn held(&self, of: &str, known: &Scope, it: &Description) -> Result<(), String> {
-        if let Found::Declared(_, declared) = self.type_named(of, it)?
-            && let Type::Structure(members) = &declared.what
-        {
+    fn held<'l>(&'l self, of: &str, known: &Scope, it: &'l Description) -> Result<(), String> {
+        if let Some((_, members)) = self.structure(of, it)? {
             let mut asked = Vec::new();
             parameters(members, &mut asked);
             if let Some(name) = asked.iter().find(|name| !known.names.contains(name)) {
@@ -371,6 +400,25 @@ impl Library {
             }
         }
         Ok(())
+    }
+
+    /// The members of the structure that a type's name leads to, through its other names, and the description
+    /// that says them. None for another type.
+    fn structure<'l>(
+        &'l self,
+        of: &str,
+        it: &'l Description,
+    ) -> Result<Option<(&'l Description, &'l Members)>, String> {
+        let mut found = self.type_named(of, it)?;
+        // `ends` found that no name leads back to itself.
+        while let Found::Declared(it, declared) = found {
+            match &declared.what {
+                Type::Alias(of) => found = self.type_named(of, it)?,
+                Type::Structure(members) => return Ok(Some((it, members))),
+                _ => break,
+            }
+        }
+        Ok(None)
     }
 
     fn meaning(&self, meaning: Option<&Meant>, it: &Description) -> Result<(), String> {
@@ -394,26 +442,28 @@ impl Library {
             // What holds the structure is asked for it: `held`.
             Expression::Parameter(_) if known.may_ask => Ok(()),
             Expression::Parameter(name) => Err(format!("nothing holds what asks for `{name}`")),
-            Expression::Field(name) | Expression::Sum(name, None) => is_known(name),
-            Expression::Sum(name, Some(each)) => {
+            Expression::Field(name) => {
+                is_known(name)?;
+                if known.structures.contains(name) {
+                    return Err(format!("`{name}` is no number"));
+                }
+                Ok(())
+            }
+            Expression::Sum(name, each) => {
                 is_known(name)?;
                 let list = known.lists.iter().rfind(|(list, ..)| list == name);
                 let Some((_, of, it)) = list else {
                     return Err(format!("a sum over `{name}`, which is no list"));
                 };
+                let Some(each) = each else { return Ok(()) };
                 // Within a sum, a name is of the element's own members.
                 let mut own = Scope {
                     in_sum: true,
                     ..Scope::default()
                 };
-                if let Found::Declared(it, declared) = self.type_named(of, it)?
-                    && let Type::Structure(members) = &declared.what
-                {
+                if let Some((it, members)) = self.structure(of, it)? {
                     for member in members {
-                        name_of(member).into_iter().for_each(|name| own.knows(name));
-                        if let Member::List { name, of, .. } = member {
-                            own.lists.push((name, of, it));
-                        }
+                        self.add(member, &mut own, it)?;
                     }
                 }
                 self.expression(each, &own)
@@ -438,6 +488,8 @@ struct Scope<'l> {
     names: Vec<String>,
     /// The lists among them, with the type of their elements and the description that says it.
     lists: Vec<(&'l str, &'l str, &'l Description)>,
+    /// The structures among them, which are no numbers.
+    structures: Vec<String>,
     /// Whether it stands in a structure, which may ask what holds it for a value.
     may_ask: bool,
     in_sum: bool,

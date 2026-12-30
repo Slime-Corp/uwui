@@ -105,7 +105,9 @@ pub(super) fn all(slots: &[Slot]) -> Vec<Piece<'_>> {
 pub(super) fn around(header: u32, slots: &[Slot]) -> Result<Vec<Piece<'_>>, String> {
     let (first, rest) = match slots.split_first() {
         None => (Piece::Skip(1), slots),
-        Some((first, rest)) if first.size() == (1, true) => (Piece::Member(first), rest),
+        Some((first, rest)) if first.is_fixed() && first.least() == 1 => {
+            (Piece::Member(first), rest)
+        }
         Some(_) => return Err("the first member is not of one byte".to_owned()),
     };
     let rest = rest.iter().map(Piece::Member);
@@ -210,7 +212,9 @@ fn read_slot(code: &mut String, slot: &Slot) {
                 Count::Of(count, Scale::One) => format!("{count}.into()"),
                 // What is over whole values is left out, as the description's division has it.
                 Count::Of(count, Scale::Finer(by)) => format!("u64::from({count}) / {by}"),
-                Count::Of(count, Scale::Coarser(by)) => format!("u64::from({count}) * {by}"),
+                Count::Of(count, Scale::Coarser(by)) => {
+                    format!("u64::from({count}).saturating_mul({by})")
+                }
                 Count::Worked(worked) => format!("{worked}.ok_or(wire::Malformed)?"),
             };
             let does = if shape.is_byte() { "take" } else { "list" };

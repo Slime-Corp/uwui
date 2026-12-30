@@ -17,7 +17,7 @@ pub struct CirculateNotify {
     pub place: Place,
 }
 impl CirculateNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -31,7 +31,7 @@ impl CirculateNotify {
         to.extend_from_slice(&[0; 4]);
         wire::Write::write(&wire::fit::<_, u8>(self.place.0, "place")?, to)?;
         to.extend_from_slice(&[0; 3]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -61,7 +61,7 @@ pub struct CirculateRequest {
     pub place: Place,
 }
 impl CirculateRequest {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -75,7 +75,7 @@ impl CirculateRequest {
         to.extend_from_slice(&[0; 4]);
         wire::Write::write(&wire::fit::<_, u8>(self.place.0, "place")?, to)?;
         to.extend_from_slice(&[0; 3]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -106,7 +106,7 @@ pub struct ClientMessage {
     pub data: ClientMessageData,
 }
 impl ClientMessage {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -119,7 +119,7 @@ impl ClientMessage {
         wire::Write::write(&self.window, to)?;
         wire::Write::write(&self.type_, to)?;
         wire::Write::write(&self.data, to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -156,7 +156,7 @@ pub struct ConfigureNotify {
     pub override_redirect: bool,
 }
 impl ConfigureNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -175,7 +175,7 @@ impl ConfigureNotify {
         wire::Write::write(&self.border_width, to)?;
         wire::Write::write(&self.override_redirect, to)?;
         to.extend_from_slice(&[0; 1]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -223,7 +223,7 @@ pub struct ConfigureRequest {
     pub value_mask: ConfigWindow,
 }
 impl ConfigureRequest {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -242,7 +242,7 @@ impl ConfigureRequest {
         wire::Write::write(&self.height, to)?;
         wire::Write::write(&self.border_width, to)?;
         wire::Write::write(&wire::fit::<_, u16>(self.value_mask.0, "value_mask")?, to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -290,7 +290,7 @@ pub struct CreateNotify {
     pub override_redirect: bool,
 }
 impl CreateNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -308,7 +308,7 @@ impl CreateNotify {
         wire::Write::write(&self.border_width, to)?;
         wire::Write::write(&self.override_redirect, to)?;
         to.extend_from_slice(&[0; 1]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -346,7 +346,7 @@ pub struct DestroyNotify {
     pub window: Window,
 }
 impl DestroyNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -357,7 +357,7 @@ impl DestroyNotify {
         to.extend_from_slice(&[0; 3]);
         wire::Write::write(&self.event, to)?;
         wire::Write::write(&self.window, to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -378,7 +378,7 @@ pub struct KeymapNotify {
     pub keys: [u8; 31],
 }
 impl KeymapNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -387,7 +387,7 @@ impl KeymapNotify {
         let to = &mut Vec::with_capacity(32);
         to.push(11);
         wire::Write::write(&self.keys[..], to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -409,7 +409,7 @@ pub struct MapNotify {
     pub override_redirect: bool,
 }
 impl MapNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -422,7 +422,7 @@ impl MapNotify {
         wire::Write::write(&self.window, to)?;
         wire::Write::write(&self.override_redirect, to)?;
         to.extend_from_slice(&[0; 3]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -450,7 +450,7 @@ pub struct MapRequest {
     pub window: Window,
 }
 impl MapRequest {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -461,7 +461,7 @@ impl MapRequest {
         to.extend_from_slice(&[0; 3]);
         wire::Write::write(&self.parent, to)?;
         wire::Write::write(&self.window, to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -485,7 +485,7 @@ pub struct PropertyNotify {
     pub state: Property,
 }
 impl PropertyNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -499,7 +499,7 @@ impl PropertyNotify {
         wire::Write::write(&self.time, to)?;
         wire::Write::write(&wire::fit::<_, u8>(self.state.0, "state")?, to)?;
         to.extend_from_slice(&[0; 3]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -533,7 +533,7 @@ pub struct ReparentNotify {
     pub override_redirect: bool,
 }
 impl ReparentNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -549,7 +549,7 @@ impl ReparentNotify {
         wire::Write::write(&self.y, to)?;
         wire::Write::write(&self.override_redirect, to)?;
         to.extend_from_slice(&[0; 3]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -584,7 +584,7 @@ pub struct SelectionClear {
     pub selection: Atom,
 }
 impl SelectionClear {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -596,7 +596,7 @@ impl SelectionClear {
         wire::Write::write(&self.time, to)?;
         wire::Write::write(&self.owner, to)?;
         wire::Write::write(&self.selection, to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -626,7 +626,7 @@ pub struct SelectionNotify {
     pub property: Atom,
 }
 impl SelectionNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -640,7 +640,7 @@ impl SelectionNotify {
         wire::Write::write(&self.selection, to)?;
         wire::Write::write(&self.target, to)?;
         wire::Write::write(&self.property, to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -675,7 +675,7 @@ pub struct SelectionRequest {
     pub property: Atom,
 }
 impl SelectionRequest {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -690,7 +690,7 @@ impl SelectionRequest {
         wire::Write::write(&self.selection, to)?;
         wire::Write::write(&self.target, to)?;
         wire::Write::write(&self.property, to)?;
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))
@@ -724,7 +724,7 @@ pub struct UnmapNotify {
     pub from_configure: bool,
 }
 impl UnmapNotify {
-    /// The event as a client sends it, for a [`SendEvent`].
+    /// The event as a client sends it, for a [`SendEvent`](super::SendEvent).
     ///
     /// # Errors
     ///
@@ -737,7 +737,7 @@ impl UnmapNotify {
         wire::Write::write(&self.window, to)?;
         wire::Write::write(&self.from_configure, to)?;
         to.extend_from_slice(&[0; 3]);
-        to.resize(32, 0);
+        to.resize(to.len().max(32), 0);
         to.as_slice()
             .try_into()
             .map_err(|_| wire::Unwritable::Unfit("event"))

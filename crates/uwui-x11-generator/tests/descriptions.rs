@@ -182,6 +182,27 @@ fn what_makes_no_sense_is_refused() {
     };
     assert!(start("").contains("align"));
     assert!(start(r#"align="banana" "#).contains("banana"));
+    for nowhere in ["align=\"0\"", "align=\"3\"", "align=\"4\" offset=\"4\""] {
+        assert!(start(nowhere).contains("nothing starts"), "{nowhere}");
+    }
+    let why = refused(r#" extension-name="Thing""#, "");
+    assert!(why.contains("extension-name"), "{why}");
+    let union = |held: &str| {
+        let union = format!(r#"<xidunion name="ANY">{held}</xidunion><xidtype"#);
+        refused("<xidtype", &union)
+    };
+    assert!(union("").contains("nothing"));
+    assert!(union("<type>ANY</type>").contains("no id"));
+    let why = refused(
+        "<error",
+        r#"<errorcopy name="E" number="4" ref="E" /><error"#,
+    );
+    assert!(why.contains("no error `E`"), "{why}");
+    let why = refused(
+        r#"<field type="CARD32" name="count" />"#,
+        r#"<field type="POINT" name="count" />"#,
+    );
+    assert!(why.contains("no number"), "{why}");
     let divided = r#"<op op="/"><fieldref>count</fieldref><value>0</value></op>"#;
     let why = refused("<fieldref>count</fieldref>", divided);
     assert!(why.contains("zero"), "{why}");
@@ -207,11 +228,46 @@ fn an_event_that_may_be_too_long_is_refused() {
     let moment = r#"<field type="MOMENT" name="moment" />"#;
     let why = refused(moment, r#"<field type="LINE" name="line" />"#);
     assert!(why.contains("fixed size"), "{why}");
+    // Of a size that its place changes, within a structure.
+    let aligned = r#"<struct name="ROW"><field type="CARD8" name="a" /><pad align="4" /></struct>"#;
+    let text = DESCRIPTION
+        .replacen("<request", &format!("{aligned}<request"), 1)
+        .replacen(moment, r#"<field type="ROW" name="row" />"#, 1);
+    let why = code(&text).unwrap_err();
+    assert!(why.contains("fixed size"), "{why}");
     let why = refused(
         moment,
         r#"<list type="POINT" name="points"><value>9</value></list>"#,
     );
     assert!(why.contains("32 bytes"), "{why}");
+}
+
+/// What is said through another name of a structure is checked as through its own.
+#[test]
+fn another_name_of_a_structure_hides_nothing() {
+    let asks = r#"<struct name="ASKS"><list type="CARD8" name="all"><paramref type="CARD8">asked</paramref></list></struct>
+        <typedef oldname="ASKS" newname="ALSO" />"#;
+    let held = |member: &str| {
+        let holds = format!(
+            r#"{asks}<struct name="HOLDS">{member}<field type="ALSO" name="it" /></struct>"#
+        );
+        let text = DESCRIPTION.replacen("<request", &format!("{holds}<request"), 1);
+        Library::new(vec![read(&text).unwrap()]).map(drop)
+    };
+    assert!(held("").unwrap_err().contains("asked"));
+    held(r#"<field type="CARD8" name="asked" />"#).unwrap();
+
+    let summed = |name: &str| {
+        let rest = format!(
+            r#"<typedef oldname="POINT" newname="PLACE" /><struct name="SUMS">
+            <field type="CARD8" name="n" /><list type="PLACE" name="places"><fieldref>n</fieldref></list>
+            <list type="CARD8" name="rest"><sumof ref="places"><fieldref>{name}</fieldref></sumof></list></struct>"#
+        );
+        let text = DESCRIPTION.replacen("<request", &format!("{rest}<request"), 1);
+        Library::new(vec![read(&text).unwrap()]).map(drop)
+    };
+    summed("x").unwrap();
+    assert!(summed("z").is_err());
 }
 
 /// Types that each hold the next twice would double the work at each.
