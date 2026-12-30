@@ -12,6 +12,7 @@ use uwui_types::preferences::{ColorScheme, Contrast, TextSize};
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Color;
 use windows::UI::ViewManagement::{AccessibilitySettings, UIColorType, UISettings};
+use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::core::Result;
 
 use crate::SystemPreferences;
@@ -120,6 +121,7 @@ impl Shared {
 
 impl System {
     fn follow(shared: &Weak<Shared>) -> Result<Self> {
+        keep_the_apartment()?;
         let settings = UISettings::new()?;
         // High contrast changes the colours too: `AccessibilitySettings` tells its own change to a window of the Windows
         // Runtime alone.
@@ -176,6 +178,18 @@ impl System {
         }
         said
     }
+}
+
+/// Keeps COM's multithreaded apartment, in which the settings live, for as long as the program runs. `windows-core` does so
+/// where there is none; where another thread of the program holds one, it would go with that thread.
+///
+/// It is never let go, even with the last reader: `windows-core` keeps what makes the settings for the next one, and uses it
+/// again without a look.
+fn keep_the_apartment() -> Result<()> {
+    #[expect(unsafe_code, reason = "a call of COM")]
+    // SAFETY: the call reads nothing of the program's, and any thread may make it, but while the program or a library loads or
+    // ends: a reader calls it from the thread that it starts.
+    unsafe { CoIncrementMTAUsage() }.map(drop)
 }
 
 /// The setting `what`, where it reads.
