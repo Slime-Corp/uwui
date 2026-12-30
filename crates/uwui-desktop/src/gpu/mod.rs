@@ -326,13 +326,6 @@ impl Images for OnDevice<'_> {
 ///
 /// When the machine has no GPU that draws it, or its memory does not hold it.
 #[cfg(feature = "testing")]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the run without a window, which milestone 1.3 adds next"
-    )
-)]
 pub(crate) fn picture(
     fonts: &Fonts,
     list: &DisplayList,

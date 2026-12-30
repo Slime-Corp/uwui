@@ -1,0 +1,356 @@
+//! Tests of a program on uwui, without a window: act by role and name as a person does, read the
+//! interface as text, assert.
+//!
+//! This crate drives an interface and knows no window: its host opens the program without one, as a
+//! [`Program`]. An application on `uwui-desktop` is opened by `uwui_desktop::testing::open`, with that
+//! crate's feature `testing`; what follows is the same on any host.
+//!
+//! ```ignore
+//! let mut app = uwui_desktop::testing::open(look(), window(), Shopping::default());
+//! app.find(Role::TextInput, "name").write("Milk");
+//! app.find(Role::Button, "Add").press();
+//! app.shows("Milk");
+//! ```
+//!
+//! What a test does passes where a person's own input does: a press moves the pointer to the middle of
+//! what shows of the element and clicks there, and fails where something covers it, where it is out of
+//! sight or disabled. Time is simulated: a test never waits for an animation, and gives the same result on
+//! a slow machine.
+//!
+//! A test that fails, by any panic, tells on the standard error the interface as text and where the
+//! picture of each window was written: `cargo test` gives the error, the tree and an image. With
+//! [`REPORT_ENV_VAR`] set, a test that passes tells them too.
+#![warn(clippy::exhaustive_enums)]
+
+mod find;
+mod picture;
+mod report;
+#[cfg(test)]
+mod tests;
+mod tree;
+
+use std::time::Duration;
+
+use uwui::host::{Event, Input, TargetId};
+use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
+use uwui::shortcuts;
+use uwui::time::{EventTime, Instant};
+use uwui::tree::Ui;
+
+pub use find::Found;
+pub use picture::Picture;
+pub use report::REPORT_ENV_VAR;
+pub use uwui::tree::Role;
+
+/// The time between two frames of what moves, as on a display at 60 Hz.
+const FRAME: Duration = Duration::from_nanos(16_666_667);
+
+/// How long what moves is followed after each act: an animation without an end, a bar of progress
+/// without a share, moves on from there at the next.
+const SETTLES_WITHIN: Duration = Duration::from_secs(1);
+
+/// The time that a person takes before each press: above what makes two clicks one double click, and
+/// above the half second for which a guarded element refuses a press that may have been meant for
+/// what it covered.
+const BEFORE_A_PRESS: Duration = Duration::from_millis(600);
+
+/// How long, on the machine's clock, a test waits for a thread of the program to wake it.
+const WAKES_WITHIN: Duration = Duration::from_secs(10);
+
+/// A window that a program has open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Window {
+    /// The interface's target that it shows.
+    pub target: TargetId,
+    /// Its title.
+    pub title: String,
+    /// The size of its content, in logical pixels.
+    pub size: [u32; 2],
+}
+
+impl Window {
+    /// The window titled `title`, its content of `size`, which shows `target`.
+    pub fn new(target: TargetId, title: impl Into<String>, size: [u32; 2]) -> Self {
+        Self {
+            target,
+            title: title.into(),
+            size,
+        }
+    }
+}
+
+/// A program that its host runs without a window, for [`Tested`] to drive. A host of uwui's writes it
+/// once for all its programs.
+pub trait Program {
+    /// The program's interface, whole after the program ended too.
+    fn ui(&self) -> &Ui;
+
+    /// The program's interface, to give it a person's input.
+    fn ui_mut(&mut self) -> &mut Ui;
+
+    /// The windows open, in the order that they opened; none once the program ended.
+    fn windows(&self) -> Vec<Window>;
+
+    /// A turn of the host's loop at `now`: the outputs of what came since the last one served, the
+    /// program's step, its windows opened and closed, then a frame of each window that needs one.
+    fn turn(&mut self, now: Instant);
+
+    /// Whether something that no frame shows asks another turn at once: a wake of the interface's waker,
+    /// an answer owed to the program.
+    fn turn_asked(&self) -> bool;
+
+    /// Waits at most `limit`, on the machine's clock, for a wake of the interface's waker by a thread of
+    /// the program: whether one came.
+    fn wait_for_wake(&mut self, limit: Duration) -> bool;
+
+    /// The person asks the window of `target` closed, as by its button.
+    fn ask_to_close(&mut self, target: TargetId);
+
+    /// What the window of `target` showed at its last frame.
+    ///
+    /// # Errors
+    ///
+    /// What kept it from being drawn, in words: no GPU, no frame yet.
+    fn picture(&self, target: TargetId) -> Result<Picture, String>;
+}
+
+/// A program under test: its interface found, used and read as a person does.
+///
+/// Every act lets the program step and its interface draw until nothing moves, for a second of
+/// simulated time at most, so that what follows reads its effect. A method that cannot do what it is
+/// asked, or finds otherwise than it asserts, panics at the test's own line.
+pub struct Tested<P: Program> {
+    program: P,
+    now: Instant,
+}
+
+impl<P: Program> Tested<P> {
+    /// Drives `program`, started at `now`, once it is at rest.
+    pub fn new(program: P, now: Instant) -> Self {
+        let mut tested = Self { program, now };
+        tested.settle();
+        tested
+    }
+
+    /// The program's interface, to read what this crate gives no word for.
+    pub fn ui(&self) -> &Ui {
+        self.program.ui()
+    }
+
+    /// The windows open, in the order that they opened; none once the program ended.
+    pub fn windows(&self) -> Vec<Window> {
+        self.program.windows()
+    }
+
+    /// The one element of `role` named `name`, in any window: what it is and says to who does not
+    /// see it, as [`Tested::tree`] writes them. An element without a name is found by `""`.
+    ///
+    /// # Panics
+    ///
+    /// Where none is, or several are: [`Found::find`] looks below one element alone.
+    #[track_caller]
+    pub fn find(&mut self, role: Role, name: &str) -> Found<'_, P> {
+        Found::below(self, None, role, name)
+    }
+
+    /// Asserts that a window shows `text`, in sight: the whole of an element's name or of its value.
+    ///
+    /// # Panics
+    ///
+    /// Where none does.
+    #[track_caller]
+    pub fn shows(&self, text: &str) {
+        let found = self.saying(text);
+        assert!(
+            !found.is_empty(),
+            "nothing says {text:?}{}",
+            self.near(text)
+        );
+        assert!(
+            found.iter().any(|each| each.bounds.is_some()),
+            "{} says {text:?} out of sight: scroll what holds it",
+            find::named(&found[0]),
+        );
+    }
+
+    /// Asserts that no window shows `text` in sight, as [`Tested::shows`] reads it.
+    ///
+    /// # Panics
+    ///
+    /// Where one does.
+    #[track_caller]
+    pub fn hides(&self, text: &str) {
+        if let Some(shown) = self
+            .saying(text)
+            .into_iter()
+            .find(|each| each.bounds.is_some())
+        {
+            panic!("{} says {text:?}, at {}", find::named(&shown), shown.path);
+        }
+    }
+
+    /// The interface as text, each window then its elements that mean something, one a line, each below
+    /// what holds it: its role, its name, then what it holds and its states.
+    pub fn tree(&self) -> String {
+        tree::text(self.program.ui(), &self.program.windows())
+    }
+
+    /// What the window of `target` shows.
+    ///
+    /// # Panics
+    ///
+    /// Where it cannot be drawn, as on a machine without a GPU nor a driver that draws on the processor.
+    #[track_caller]
+    pub fn picture(&self, target: TargetId) -> Picture {
+        match self.program.picture(target) {
+            Ok(picture) => picture,
+            Err(cause) => panic!("window {} cannot be drawn: {cause}", target.0),
+        }
+    }
+
+    /// Presses the keys of `chord` in the window in use, as a table of shortcuts writes them: `F11`,
+    /// `Escape`, `Primary+Shift+Z`, where `Primary` is Ctrl, or ⌘ on macOS.
+    ///
+    /// # Panics
+    ///
+    /// Where `chord` writes no keys.
+    #[track_caller]
+    pub fn press_keys(&mut self, chord: &str) {
+        let platform = self.program.ui().platform();
+        let (modifiers, key) = match shortcuts::keys(chord, platform) {
+            Ok(keys) => keys,
+            Err(why) => panic!("no such keys: {why}"),
+        };
+        let target = self.program.ui().active_target();
+        let held = modifiers != Modifiers::default();
+        if held {
+            self.give(target, Input::Modifiers(modifiers));
+        }
+        // A key held with a modifier but Shift gives no text.
+        let types = !(modifiers.control || modifiers.alt || modifiers.super_key);
+        let text = text_of(&key).filter(|_| types);
+        self.strike(target, key, text);
+        if held {
+            self.give(target, Input::Modifiers(Modifiers::default()));
+        }
+        self.settle();
+    }
+
+    /// Lets `time` pass, simulated: what waits for it comes, as a notification's end.
+    pub fn wait(&mut self, time: Duration) {
+        self.pass(time);
+        self.settle();
+    }
+
+    /// Waits for a thread of the program to wake the interface ([`Ui::waker`]), ten seconds at most of
+    /// the machine's own clock, then lets the program step: for what the program does aside, as a file
+    /// that it reads.
+    ///
+    /// # Panics
+    ///
+    /// Where none does.
+    #[track_caller]
+    pub fn wait_for_wake(&mut self) {
+        assert!(
+            self.program.wait_for_wake(WAKES_WITHIN),
+            "no thread of the program woke its interface within {} s: a thread that has something for \
+             the program calls `wake` on a clone of `Ui::waker`",
+            WAKES_WITHIN.as_secs()
+        );
+        self.settle();
+    }
+
+    /// Asks the window in use closed, as the person does by its button: the program chooses. The program
+    /// ends with its last window: [`Tested::windows`] is then empty.
+    pub fn close(&mut self) {
+        let target = self.program.ui().active_target();
+        self.program.ask_to_close(target);
+        self.settle();
+    }
+
+    /// Gives the interface one event of the person's on `target`, now.
+    fn give(&mut self, target: TargetId, input: Input<'_>) {
+        let event = Event::new(target, EventTime::simulated(self.now), input);
+        // Taken or not: a key that no element takes is a key pressed for nothing, as a person may.
+        let _ = self.program.ui_mut().event(event);
+    }
+
+    /// Presses and releases one key, which gives `text`.
+    fn strike(&mut self, target: TargetId, key: Key, text: Option<String>) {
+        let event = |state| KeyEvent::new(KeyCode::Unidentified, key.clone(), state);
+        self.give(target, Input::Key(&event(ButtonState::Pressed).text(text)));
+        self.give(target, Input::Key(&event(ButtonState::Released)));
+    }
+
+    /// Lets the program step and its windows draw until nothing moves, within [`SETTLES_WITHIN`].
+    fn settle(&mut self) {
+        self.program.turn(self.now);
+        let end = self.now + SETTLES_WITHIN;
+        while self.moves() && self.now < end {
+            self.now += FRAME;
+            self.program.turn(self.now);
+        }
+    }
+
+    /// Lets `time` pass, with a turn for each frame of what moves and at each time that a window waits
+    /// for.
+    fn pass(&mut self, time: Duration) {
+        let end = self.now + time;
+        loop {
+            let next = self.now + FRAME;
+            let next = if self.moves() {
+                next
+            } else {
+                match self.due() {
+                    Some(due) => due.max(next),
+                    None => break,
+                }
+            };
+            if next > end {
+                break;
+            }
+            self.now = next;
+            self.program.turn(self.now);
+        }
+        self.now = end;
+    }
+
+    /// Whether a window or the program asks another turn at once.
+    fn moves(&self) -> bool {
+        let windows = self.program.windows();
+        !windows.is_empty()
+            && (self.program.turn_asked()
+                || windows
+                    .iter()
+                    .any(|window| self.program.ui().needs_frame(window.target)))
+    }
+
+    /// The first time that a window waits for.
+    fn due(&self) -> Option<Instant> {
+        self.program
+            .windows()
+            .iter()
+            .filter_map(|window| self.program.ui().next_frame_due(window.target))
+            .min()
+    }
+}
+
+impl<P: Program> Drop for Tested<P> {
+    fn drop(&mut self) {
+        report::at_the_end(&self.program);
+    }
+}
+
+/// The text that `key` gives as it is pressed alone, as [`KeyEvent::text`] says.
+fn text_of(key: &Key) -> Option<String> {
+    match key {
+        Key::Character(character) => Some(character.clone()),
+        Key::Named(NamedKey::Enter) => Some("\r".to_owned()),
+        Key::Named(NamedKey::Tab) => Some("\t".to_owned()),
+        Key::Named(NamedKey::Backspace) => Some("\u{8}".to_owned()),
+        Key::Named(NamedKey::Escape) => Some("\u{1b}".to_owned()),
+        Key::Named(NamedKey::Space) => Some(" ".to_owned()),
+        _ => None,
+    }
+}

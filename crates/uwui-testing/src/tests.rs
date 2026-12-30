@@ -1,0 +1,292 @@
+//! What the crate does and says, on a small program of its own, without a host's window.
+
+use std::time::Duration;
+
+use uwui::action::{ActionKind, FieldValue};
+use uwui::host::{TargetId, TargetSize};
+use uwui::style::{Dimension, FlexDirection};
+use uwui::text::Fonts;
+use uwui::theme::{StyleSheet, Theme};
+use uwui::time::{FrameShown, Instant};
+use uwui::tree::{
+    Element, ElementId, ElementState, Notification, NotificationKind, RootSettings, Ui,
+};
+
+use crate::{Picture, Program, Role, Tested, Window};
+
+/// A column of a field, two buttons, one of them disabled, a box to check, what the field last gave,
+/// and a list of a hundred rows.
+struct Small {
+    ui: Ui,
+    root: ElementId,
+    given: String,
+    add: Option<ElementId>,
+    checked: bool,
+    revision: u64,
+    open: bool,
+    wakes: bool,
+    turns: u32,
+}
+
+impl Small {
+    fn new() -> Self {
+        let mut fonts = Fonts::new();
+        let font = include_bytes!("../../uwui/tests/look/Geist.ttf");
+        fonts.register(font).expect("a font that reads");
+        let mut ui = Ui::new(fonts);
+        let sheet = include_str!("../../uwui/tests/look/tests.style.kdl");
+        let base = include_str!("../../uwui/tests/look/base.theme.kdl");
+        let dark = include_str!("../../uwui/tests/look/dark.theme.kdl");
+        let themes = [("base", base), ("dark", dark)];
+        ui.set_style(
+            &[StyleSheet::from_text("tests.style", sheet)],
+            &themes.map(|(name, text)| Theme::from_text(name, text)),
+        )
+        .expect("the look of uwui's tests reads");
+        ui.set_now(Instant::from_nanos(1));
+        let size = TargetSize::new([300, 200], 1.0).expect("a size");
+        ui.set_target_size(TargetId::MAIN, size);
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
+            s.direction(FlexDirection::Column)
+        });
+        let mut small = Self {
+            ui,
+            root,
+            given: "nothing yet".to_owned(),
+            add: None,
+            checked: false,
+            revision: 0,
+            open: true,
+            wakes: true,
+            turns: 0,
+        };
+        small.build();
+        small
+    }
+
+    fn build(&mut self) {
+        let (given, checked, add) = (self.given.as_str(), self.checked, &mut self.add);
+        let mut added = None;
+        let never = &mut added;
+        self.ui.build(self.root, self.revision, |children| {
+            children.add("name", Element::text_field("").named("name"), |_| {});
+            *add = Some(children.add("add", Element::button("Add"), |_| {}));
+            *never = Some(children.add("never", Element::button("Never"), |_| {}));
+            children.add("done", Element::check_box("Done", checked), |_| {});
+            children.add("given", Element::label(given), |_| {});
+            let below = Element::scroll().style(|s| {
+                s.direction(FlexDirection::Column)
+                    .height(Dimension::Pixels(60.0))
+                    .shrink(0.0)
+            });
+            children.add("below", below, |children| {
+                for row in 0..100_u64 {
+                    let label = Element::label(format!("Row {row}")).style(|s| s.shrink(0.0));
+                    children.add(row, label, |_| {});
+                }
+            });
+        });
+        if let Some(never) = added {
+            self.ui
+                .set_state(never, ElementState::default().disabled(true));
+        }
+    }
+}
+
+impl Program for Small {
+    fn ui(&self) -> &Ui {
+        &self.ui
+    }
+
+    fn ui_mut(&mut self) -> &mut Ui {
+        &mut self.ui
+    }
+
+    fn windows(&self) -> Vec<Window> {
+        self.open
+            .then(|| Window::new(TargetId::MAIN, "Small", [300, 200]))
+            .into_iter()
+            .collect()
+    }
+
+    fn turn(&mut self, now: Instant) {
+        self.turns += 1;
+        self.ui.set_now(now);
+        for action in self.ui.take_actions() {
+            match action.kind {
+                ActionKind::Press if action.element == self.add => {
+                    self.ui
+                        .notify(Notification::new(NotificationKind::Information, "Added"));
+                }
+                ActionKind::Changed(FieldValue::Text(text)) => self.given = text,
+                ActionKind::Changed(FieldValue::Checked(checked))
+                | ActionKind::Committed(FieldValue::Checked(checked)) => self.checked = checked,
+                _ => {}
+            }
+            self.revision += 1;
+        }
+        self.build();
+        let shown = FrameShown::simulated(now);
+        self.ui.set_frame_shown(TargetId::MAIN, shown);
+        let _ = self.ui.frame(TargetId::MAIN);
+    }
+
+    fn turn_asked(&self) -> bool {
+        false
+    }
+
+    fn wait_for_wake(&mut self, _: Duration) -> bool {
+        self.wakes
+    }
+
+    fn ask_to_close(&mut self, _: TargetId) {
+        self.open = false;
+    }
+
+    fn picture(&self, _: TargetId) -> Result<Picture, String> {
+        Ok(Picture::new([1, 2], vec![255; 8]))
+    }
+}
+
+fn small() -> Tested<Small> {
+    Tested::new(Small::new(), Instant::from_nanos(1))
+}
+
+/// The message of the panic that `act` ends on.
+fn failure(act: impl FnOnce(&mut Tested<Small>)) -> String {
+    let mut tested = small();
+    let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act(&mut tested)))
+        .expect_err("a failure");
+    match payload.downcast::<String>() {
+        Ok(message) => *message,
+        Err(payload) => (*payload.downcast::<&str>().expect("a message")).to_owned(),
+    }
+}
+
+#[test]
+fn what_is_written_replaces_what_the_field_held() {
+    let mut app = small();
+    app.find(Role::TextInput, "name").write("Milk and é");
+    app.shows("Milk and é");
+    app.find(Role::TextInput, "name").write("Tea");
+    assert_eq!(
+        app.find(Role::TextInput, "name").meaning().value.as_deref(),
+        Some("Tea")
+    );
+    app.find(Role::TextInput, "name").write("");
+    app.hides("Tea");
+}
+
+#[test]
+fn two_presses_are_two_clicks_and_time_passes_when_asked() {
+    let mut app = small();
+    app.find(Role::CheckBox, "Done").press();
+    assert!(app.find(Role::CheckBox, "Done").meaning().state.checked);
+    app.find(Role::CheckBox, "Done").press();
+    assert!(!app.find(Role::CheckBox, "Done").meaning().state.checked);
+
+    app.find(Role::Button, "Add").press();
+    app.shows("Added");
+    app.wait(Duration::from_secs(60));
+    app.hides("Added");
+}
+
+#[test]
+fn a_program_at_rest_is_given_no_turn() {
+    let mut app = small();
+    let before = app.program.turns;
+    app.wait(Duration::from_secs(3600));
+    assert!(
+        app.program.turns - before <= 2,
+        "{} turns at rest",
+        app.program.turns - before
+    );
+}
+
+#[test]
+fn what_is_out_of_sight_shows_once_scrolled_to() {
+    let mut app = small();
+    let message = failure(|app| app.shows("Row 99"));
+    assert_eq!(
+        message,
+        "Label \"Row 99\" says \"Row 99\" out of sight: scroll what holds it"
+    );
+    app.find(Role::ScrollView, "").scroll(1000.0);
+    app.shows("Row 99");
+}
+
+#[test]
+fn the_tree_is_read_as_text() {
+    let mut app = small();
+    app.find(Role::TextInput, "name").write("Milk");
+    let tree = app.tree();
+    let first: Vec<&str> = tree.lines().take(7).collect();
+    assert_eq!(
+        first,
+        [
+            "window 0 \"Small\", 300 x 200",
+            "  TextInput \"name\" holding \"Milk\", focused",
+            "  Button \"Add\"",
+            "  Button \"Never\", disabled",
+            "  CheckBox \"Done\", not checked",
+            "  Label \"Milk\"",
+            "  ScrollView",
+        ]
+    );
+    assert!(
+        tree.contains("\n    Label \"Row 99\", out of sight\n"),
+        "{tree}"
+    );
+    app.close();
+    assert_eq!(app.tree(), "no window is open\n");
+}
+
+#[test]
+fn a_failure_says_what_was_found_instead() {
+    let missing = failure(|app| drop(app.find(Role::Button, "Ad")));
+    assert_eq!(
+        missing,
+        "no Button \"Ad\"; there is Button \"Add\", Button \"Never\""
+    );
+    let unsaid = failure(|app| app.shows("never"));
+    assert_eq!(unsaid, "nothing says \"never\"; near it, Button \"Never\"");
+    let disabled = failure(|app| app.find(Role::Button, "Never").press());
+    assert_eq!(disabled, "Button \"Never\" is disabled");
+    let textless = failure(|app| app.find(Role::Button, "Add").write("a"));
+    assert_eq!(textless, "Button \"Add\" takes no text");
+    let ended = failure(|app| {
+        app.close();
+        drop(app.find(Role::Button, "Add"));
+    });
+    assert_eq!(
+        ended,
+        "no Button \"Add\": the program ended, or has no window open"
+    );
+    let keys = failure(|app| app.press_keys("Hop+A"));
+    assert!(
+        keys.starts_with("no such keys: `Hop` is not a modifier"),
+        "{keys}"
+    );
+}
+
+#[test]
+fn a_report_holds_the_tree_and_the_path_of_a_picture_that_reads() {
+    let app = small();
+    let directory = std::env::temp_dir().join(format!("uwui-testing-{}", std::process::id()));
+    let told = crate::report::report(&app.program, "module::a test", &directory);
+    let path = directory.join("module-a_test-0.png");
+    assert!(
+        told.contains("what module::a test shows:\nwindow 0 \"Small\""),
+        "{told}"
+    );
+    assert!(
+        told.ends_with(&format!("picture of window 0: {}\n", path.display())),
+        "{told}"
+    );
+    let file = std::fs::File::open(&path).expect("the picture");
+    let reader = png::Decoder::new(std::io::BufReader::new(file))
+        .read_info()
+        .expect("a PNG");
+    assert_eq!((reader.info().width, reader.info().height), (1, 2));
+    std::fs::remove_dir_all(&directory).expect("the test's own directory");
+}

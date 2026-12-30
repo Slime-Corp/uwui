@@ -66,6 +66,8 @@ mod readers;
 mod recovery;
 mod session;
 mod statistics;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod text_input;
 mod trace;
 

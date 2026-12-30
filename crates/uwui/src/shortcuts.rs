@@ -471,6 +471,33 @@ impl Chord {
     }
 }
 
+/// The keys that a person presses for the chord that `chord` writes, on `platform`: the modifiers held,
+/// then the key, a letter in upper case where Shift is held. Built with the feature `test-input` alone,
+/// for the tests that press them.
+///
+/// # Errors
+///
+/// Why `chord` writes no keys: it does not read as a chord, or it names a button of the mouse.
+#[cfg(feature = "test-input")]
+pub fn keys(chord: &str, platform: Platform) -> Result<(Modifiers, Key), String> {
+    let read = Chord::parse(chord)?;
+    let held = read.held(platform);
+    let mut modifiers = Modifiers::default();
+    modifiers.shift = held.shift;
+    modifiers.control = held.control;
+    modifiers.alt = held.alt;
+    modifiers.super_key = held.super_key;
+    let key = match read.key {
+        ChordKey::Character(character) if held.shift => Key::Character(character.to_uppercase()),
+        ChordKey::Character(character) => Key::Character(character),
+        ChordKey::Named(named) => Key::Named(named),
+        ChordKey::Button(_) => {
+            return Err(format!("`{chord}` is a button of the mouse, not a key"));
+        }
+    };
+    Ok((modifiers, key))
+}
+
 /// The chord that `chord` writes, as a table writes it, `Primary+Shift+P`, as `platform` writes it
 /// for a person to read, `Ctrl+Shift+P` or `⇧⌘P`, as a menu shows it
 /// ([`Ui::command_chord`](crate::tree::Ui::command_chord)): for a text that names a chord outside

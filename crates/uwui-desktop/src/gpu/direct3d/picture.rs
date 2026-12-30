@@ -10,8 +10,9 @@ use uwui::display::DisplayList;
 use uwui::text::Fonts;
 use uwui_render::d3d12::{DrawContext, Target, TargetFormat};
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE, D3D12_HEAP_TYPE_DEFAULT,
-    D3D12_HEAP_TYPE_READBACK, D3D12_PLACED_SUBRESOURCE_FOOTPRINT, D3D12_RANGE, D3D12_RESOURCE_DESC,
+    D3D12_CLEAR_VALUE, D3D12_CLEAR_VALUE_0, D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES,
+    D3D12_HEAP_TYPE, D3D12_HEAP_TYPE_DEFAULT, D3D12_HEAP_TYPE_READBACK,
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT, D3D12_RANGE, D3D12_RESOURCE_DESC,
     D3D12_RESOURCE_DIMENSION_BUFFER, D3D12_RESOURCE_DIMENSION_TEXTURE2D,
     D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST,
     D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATES,
@@ -76,11 +77,18 @@ impl Paper {
             Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
             ..D3D12_RESOURCE_DESC::default()
         };
+        // What the renderer clears a fresh image to, transparent: Direct3D clears faster to a color that
+        // it was told as the image was made.
+        let clear = D3D12_CLEAR_VALUE {
+            Format: described.Format,
+            Anonymous: D3D12_CLEAR_VALUE_0 { Color: [0.0; 4] },
+        };
         let image = made(
             open,
             D3D12_HEAP_TYPE_DEFAULT,
             &described,
             D3D12_RESOURCE_STATE_RENDER_TARGET,
+            Some(&clear),
         )?;
         let mut rows = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
         let mut length = 0;
@@ -113,6 +121,7 @@ impl Paper {
             D3D12_HEAP_TYPE_READBACK,
             &described,
             D3D12_RESOURCE_STATE_COPY_DEST,
+            None,
         )?;
         Ok(Self {
             open: Rc::clone(open),
@@ -222,12 +231,13 @@ impl Paper {
 }
 
 /// The resource that `described` says, on the device of `open`, in memory of the kind `kind`, in the
-/// state `state`.
+/// state `state`; `clear`, the color that a target is cleared to.
 fn made(
     open: &Open,
     kind: D3D12_HEAP_TYPE,
     described: &D3D12_RESOURCE_DESC,
     state: D3D12_RESOURCE_STATES,
+    clear: Option<&D3D12_CLEAR_VALUE>,
 ) -> Result<ID3D12Resource> {
     let memory = D3D12_HEAP_PROPERTIES {
         Type: kind,
@@ -242,7 +252,7 @@ fn made(
             D3D12_HEAP_FLAG_NONE,
             described,
             state,
-            None,
+            clear.map(std::ptr::from_ref),
             &mut resource,
         )
     }?;
