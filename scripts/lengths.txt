@@ -6,7 +6,7 @@
 1153 crates/uwui-agent/src/session.rs
 102 crates/uwui-agent/src/session.rs hello
 117 crates/uwui-agent/src/session.rs receive
-252 crates/uwui-desktop/examples/application.rs step
+246 crates/uwui-desktop/examples/application.rs step
 1682 crates/uwui-desktop/src/host.rs
 105 crates/uwui-desktop/src/host.rs open
 372 crates/uwui-desktop/src/host.rs turn_of
