@@ -61,11 +61,11 @@ impl Followed {
         }
     }
 
-    /// Gives `ui` the preferences, where the application, in `windows`, or the system changed one.
-    pub(crate) fn tell(&mut self, ui: &mut Ui, windows: &mut Windows) {
+    /// Gives `ui` the preferences, where the application, in `windows`, or the system changed one: whether they are others.
+    pub(crate) fn tell(&mut self, ui: &mut Ui, windows: &mut Windows) -> bool {
         // Both are taken.
         if !(std::mem::take(&mut self.changed) | windows.take_preferences_chosen()) {
-            return;
+            return false;
         }
         if *ui.preferences() != self.given {
             tracing::warn!(
@@ -78,9 +78,11 @@ impl Followed {
             Some(known) => chosen.or(&known.preferences),
             None => chosen,
         };
-        if *ui.preferences() != self.given {
+        let others = *ui.preferences() != self.given;
+        if others {
             ui.set_preferences(self.given.clone());
         }
+        others
     }
 
     fn known(&self) -> Option<&SystemPreferences> {

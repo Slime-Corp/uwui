@@ -141,12 +141,20 @@ impl<A: App> Session<A> {
     }
 
     /// The application's step, after the events that came and before the frames: it reads the person's `preferences` as
-    /// they are now, and those that it says they chose reach the interface at once.
+    /// they are now, and those that it says they chose reach the interface at once, then a step of its own.
     pub(crate) fn step(&mut self, preferences: &mut Followed) {
         preferences.tell(&mut self.ui, &mut self.windows);
         self.app.step(&mut self.ui, &mut self.windows);
-        preferences.tell(&mut self.ui, &mut self.windows);
+        self.tell_after_the_step(preferences);
         self.settle_ending();
+    }
+
+    /// Gives the interface the `preferences` that the application chose in its step or since, and asks for another step
+    /// where they are others: the application reads them there, for its themes.
+    fn tell_after_the_step(&mut self, preferences: &mut Followed) {
+        if preferences.tell(&mut self.ui, &mut self.windows) {
+            self.ui.waker().wake_by_ref();
+        }
     }
 
     /// The person or the system asked `asked` to close: the application chooses. A window that
@@ -229,8 +237,7 @@ impl<A: App> Session<A> {
             self.windows.remove(target);
             self.app
                 .window_closed(&mut self.ui, &mut self.windows, target);
-            // No step comes before the frame.
-            preferences.tell(&mut self.ui, &mut self.windows);
+            self.tell_after_the_step(preferences);
             serve(&mut self.ui, target);
             self.ui.remove_target(target);
             closed.push(target);

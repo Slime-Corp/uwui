@@ -382,8 +382,8 @@ impl Windows {
 
     /// Sets the preferences that the person chose in the application, in a page of settings most often: each one comes before
     /// the system's, and one left unsaid follows the system. They reach the interface before its next frame,
-    /// [`Ui::preferences`] giving both together. The application keeps them from one run to the next, and
-    /// gives them as it starts.
+    /// [`Ui::preferences`] giving both together, and where that changes them, another [`App::step`] follows, which reads
+    /// them. The application keeps what they chose from one run to the next, and gives it as it starts.
     ///
     /// An application under this host never calls [`Ui::set_preferences`] itself: the system's next change would undo it.
     pub fn set_preferences(&mut self, chosen: Preferences) {
