@@ -12,7 +12,7 @@ use crate::model::{Declared, Description, Event, Meaning, Members, Request, Type
 use crate::names::{camel, capitals, is_name, snake};
 use body::{after, all, around, optional, put_start, read_header, structure, unnamed};
 use every::Every;
-use slots::{Slot, borrow};
+use slots::{Slot, borrow, is_wide_truth};
 
 /// What the code is to hold of a description.
 #[derive(Clone, Copy, Debug)]
@@ -321,7 +321,7 @@ impl<'l> Code<'l> {
                 put!(code, "/// The number of a `{name}` that the server holds.");
                 put!(code, "pub type {rust} = u32;");
             }
-            Type::Alias(_) if name == "BOOL32" => return Ok(()),
+            what if is_wide_truth(name, what) => return Ok(()),
             Type::Alias(held) => {
                 let shape = self.shape(held, of).map_err(within)?;
                 let life = if shape.borrows { "<'b>" } else { "" };

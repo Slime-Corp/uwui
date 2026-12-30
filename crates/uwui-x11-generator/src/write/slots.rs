@@ -180,13 +180,16 @@ pub(super) fn borrow(slots: &[Slot]) -> &'static str {
     }
 }
 
+/// Whether a type is the descriptions' own name for a truth of 4 bytes, which they give a number.
+pub(super) fn is_wide_truth(name: &str, what: &Type) -> bool {
+    name == "BOOL32" && matches!(what, Type::Alias(of) if of == "CARD32")
+}
+
 impl Code<'_> {
     /// What a type's name is in the code of `of`, whose own types it names without a path.
     pub(super) fn shape(&mut self, name: &str, of: &Description) -> Result<Shape, String> {
-        // The descriptions' name for a truth of 4 bytes, which they give a number.
-        if name == "BOOL32"
-            && let Found::Declared(_, declared) = self.library.type_named(name, of)?
-            && matches!(&declared.what, Type::Alias(of) if of == "CARD32")
+        if let Found::Declared(_, declared) = self.library.type_named(name, of)?
+            && is_wide_truth(&declared.name, &declared.what)
         {
             return Ok(Shape {
                 rust: "bool".to_owned(),

@@ -253,6 +253,20 @@ fn an_event_that_may_be_too_long_is_refused() {
         .replacen(moment, r#"<field type="S3" name="all" />"#, 1);
     let why = code(&text).unwrap_err();
     assert!(why.contains("32 bytes"), "{why}");
+    // The longest: with the number of a request, which takes 2 bytes, and without.
+    for (numbered, longest) in [("", 28), (r#" no-sequence-number="true""#, 30)] {
+        let event = |size: u32| {
+            let list = format!(r#"<list type="CARD8" name="all"><value>{size}</value></list>"#);
+            let text = DESCRIPTION.replacen(moment, &list, 1).replacen(
+                r#"<event name="Drawn""#,
+                &format!(r#"<event name="Drawn"{numbered}"#),
+                1,
+            );
+            code(&text)
+        };
+        event(longest).unwrap();
+        assert!(event(longest + 1).unwrap_err().contains("32 bytes"));
+    }
     // Of a size that its place changes, within a structure, alone or in a list.
     let aligned = r#"<struct name="ROW"><field type="CARD8" name="a" /><pad align="4" /></struct>"#;
     for row in [
@@ -338,13 +352,35 @@ fn what_a_name_says_is_found_where_it_stands() {
     ))
     .unwrap_err();
     assert!(why.contains("no number"), "{why}");
-    library(
-        r#"<struct name="CASES"><field type="POINT" name="n" /><field type="CARD32" name="on" />
-        <switch name="which"><fieldref>on</fieldref><bitcase><enumref ref="Parts">Left</enumref>
-        <field type="CARD8" name="n" /><list type="CARD8" name="all"><fieldref>n</fieldref></list>
-        </bitcase></switch></struct>"#,
-    )
-    .unwrap();
+    let list = r#"<list type="CARD8" name="n"><value>2</value></list>"#;
+    for around in [r#"<field type="POINT" name="n" />"#, list] {
+        library(&format!(
+            r#"<struct name="CASES">{around}<field type="CARD32" name="on" />
+            <switch name="which"><fieldref>on</fieldref><bitcase><enumref ref="Parts">Left</enumref>
+            <field type="CARD8" name="n" /><list type="CARD8" name="all"><fieldref>n</fieldref></list>
+            </bitcase></switch></struct>"#
+        ))
+        .unwrap();
+    }
+}
+
+/// `BOOL32` is a truth where it is a number of 4 bytes, and what it says elsewhere.
+#[test]
+fn a_wide_truth_is_one_only_where_it_is_said_so() {
+    let truth = |held: &str| {
+        let types = format!(r#"<typedef oldname="{held}" newname="BOOL32" /><request"#);
+        let text = DESCRIPTION.replacen("<request", &types, 1).replacen(
+            r#"<field type="MOMENT" name="moment" />"#,
+            r#"<field type="BOOL32" name="moment" />"#,
+            1,
+        );
+        code(&text).unwrap()
+    };
+    let wide = truth("CARD32");
+    assert!(wide.contains("pub moment: bool,"), "{wide}");
+    let other = truth("CARD8");
+    assert!(other.contains("pub moment: Bool32,"), "{other}");
+    assert!(other.contains("pub type Bool32 = u8;"), "{other}");
 }
 
 /// Types that each hold the next twice would double the work at each.
