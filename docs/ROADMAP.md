@@ -308,8 +308,8 @@ libraries of others; what it freezes does not show them. Refused by the owner: t
 wait 10 to 20 milestones for a gain hardly seen; and all of it before the 1.0.
 
 Parts that Yuna needs too are born here, under uwui's licences. It writes two of them first, X11's wire and the reader of the
-descriptions of Wayland's protocols ([its plan](https://github.com/Slime-Corp/Yuna/blob/6c10a91797507f678fe80f71116b2e111b2e64aa/docs/plan/README.md)); it waits
-for [the client of D-Bus](plan/1-beside-d-bus.md).
+descriptions of Wayland's protocols ([its plan](https://github.com/Slime-Corp/Yuna/blob/6c10a91797507f678fe80f71116b2e111b2e64aa/docs/plan/README.md)); it moves
+onto [the client of D-Bus](rules/dbus.md), written here from its own, in a task of its own.
 
 SlimeEngine takes modules from here too, each a crate without uwui's core
 ([its rule](https://github.com/Slime-Corp/SlimeEngine/blob/f905c389/docs/rules/engine/independence.md#the-boundary)). The first project that needs one writes it.
