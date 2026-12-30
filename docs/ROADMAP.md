@@ -212,7 +212,7 @@ judge SlimeEngine's code are [in its quality bar](https://github.com/Slime-Corp/
 
 | Scenario | It must leave true | Checked by | State |
 |---|---|---|---|
-| A new major version of parley, taffy, accesskit or rmcp | the change stays in the crate that wraps it: the text and layout in `uwui`, accesskit in `uwui-accesskit` and the two crates of the desktop, rmcp in `uwui-mcp` | `scripts/check.sh lint`, by `cargo tree`, for rmcp and for what the core depends on; review for the rest | contained; accesskit and rmcp, whose types cross to SlimeEngine, move on both sides, here first |
+| A new major version of parley, taffy, accesskit or rmcp | the change stays in the crate that wraps it: the text and layout in `uwui`, accesskit in `uwui-accesskit`, rmcp in `uwui-mcp` | `scripts/check.sh lint`, by `cargo tree`, for rmcp, accesskit and what the core depends on; review for the rest | contained; accesskit and rmcp, which SlimeEngine uses too, move on both sides, here first |
 | The GPU's device lost in the middle of a frame | the run goes on, on a new device, or stops with an error past its bound | `uwui-desktop`'s tests of losses, on lavapipe, WARP and Metal | met; that nothing holds the old device is not checked |
 | A document of an older version: a layout, a theme, a style sheet, a table of shortcuts | read, migrated, or refused and set aside; never lost | a fixture of each version, in CI | met |
 | A tool that floods the channel for agents | the program's frames within their budget, its memory bounded | `uwui-agent-channel`'s tests | met, within estimated bounds |

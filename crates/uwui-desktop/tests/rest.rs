@@ -1311,12 +1311,15 @@ fn a_panic_in_the_start_or_the_stop_ends_the_run_without_another_call() {
     );
     let reports = files(&crashes, "crash-");
     assert_eq!(reports.len(), 2, "a report for each panic: {reports:?}");
-    for (report, call) in reports.iter().zip(["start", "stop"]) {
-        let report = std::fs::read_to_string(report).expect("the report reads");
-        assert!(
-            report.contains(&format!("made to panic in its {call}")),
-            "the report of the panic in its {call}: {report}"
-        );
+    let reports: Vec<String> = reports
+        .iter()
+        .map(|report| std::fs::read_to_string(report).expect("the report reads"))
+        .collect();
+    // In no order: within one second, a report's name sorts by its process's number, as text.
+    for call in ["start", "stop"] {
+        let message = format!("made to panic in its {call}");
+        let told = reports.iter().filter(|report| report.contains(&message));
+        assert_eq!(told.count(), 1, "one report of {message:?}: {reports:?}");
     }
 }
 

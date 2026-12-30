@@ -42,15 +42,32 @@ fn is_whole(name: &str, bytes: &[u8]) -> bool {
     }
 }
 
-/// Whether the list that these bytes end with claims more elements than there are bytes.
+/// Whether a list whose count has 4 bytes claims more than there are bytes.
 ///
-/// x11rb reserves what a list claims before it reads it: up to 160 GiB where the count has 4 bytes, and the
-/// program ends where the system refuses. It is not asked then. Both of these have their count at the same place.
+/// x11rb reserves what a list claims before it reads it: up to 128 GiB, and the program ends where the system
+/// refuses. It is not asked then.
 fn claims_too_much(name: &str, bytes: &[u8]) -> bool {
-    ["ClientIdValue", "QueryClientIdsReply"].contains(&name)
-        && bytes.get(8..12).is_some_and(|count| {
-            u32::from_ne_bytes(count.try_into().unwrap()) as usize > bytes.len()
-        })
+    let number = |at: usize| {
+        let number = bytes.get(at..at + 4)?.try_into().unwrap();
+        Some(u32::from_ne_bytes(number) as usize)
+    };
+    // Where a `ClientIdValue` starts, and how many follow one another there: its length comes after 8 bytes.
+    let (mut at, count) = match name {
+        "ClientIdValue" => (0, 1),
+        "QueryClientIdsReply" => (32, number(8).unwrap_or(0)),
+        _ => return false,
+    };
+    if count > bytes.len() {
+        return true;
+    }
+    for _ in 0..count {
+        match number(at + 8) {
+            Some(length) if length > bytes.len() => return true,
+            Some(length) => at += 12 + length / 4 * 4,
+            None => return false,
+        }
+    }
+    false
 }
 
 /// Reads the same bytes with both.

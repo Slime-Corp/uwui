@@ -108,7 +108,6 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Waker;
 
-use accesskit::TreeUpdate;
 use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle,
 };
@@ -922,8 +921,8 @@ impl Run {
         };
         self.with_cover(|cover| cover.follow(id, hwnd));
         // Before the window shows, and as it is in the run, where a client that asks finds it; before
-        // it fills its display too, which may activate it: the adapter hears every focus told.
-        window.reader_opens(running::Platform::waker(&View(self)));
+        // it fills its display too, which may activate it: the bridge hears every focus told.
+        window.reader_opens(&opening.readers, running::Platform::waker(&View(self)));
         if opening.fullscreen {
             window.set_fullscreen(true);
         }
@@ -1304,12 +1303,6 @@ impl running::Platform for View<'_> {
             .map_or_else(|| Waker::noop().clone(), Asks::waker)
     }
 
-    fn update_reader(&mut self, window: WindowId, update: TreeUpdate) {
-        if let Some(window) = self.0.window(window) {
-            window.update_reader(update);
-        }
-    }
-
     fn set_title(&mut self, window: WindowId, title: &str) {
         let Some(window) = self.0.window(window) else {
             return;
@@ -1581,10 +1574,6 @@ impl running::Platform for Platform {
 
     fn waker(&self) -> Waker {
         View(&self.run).waker()
-    }
-
-    fn update_reader(&mut self, window: WindowId, update: TreeUpdate) {
-        View(&self.run).update_reader(window, update);
     }
 
     fn set_title(&mut self, window: WindowId, title: &str) {
