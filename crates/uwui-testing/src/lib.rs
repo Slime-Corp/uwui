@@ -12,6 +12,10 @@
 //! app.shows("Milk");
 //! ```
 //!
+//! A test fails too on what the program runs on with and that no call told it ([`Ui::problems`]): a token
+//! that no list declares, a text that no font draws, a shortcut that runs nothing. Each is told where it
+//! is written, then what to write instead; there is no other way to silence one.
+//!
 //! What a test does passes where a person's own input does: a press moves the pointer to the middle of
 //! what shows of the element and clicks there, and fails where something covers it, where it is out of
 //! sight or disabled. Time is simulated: a test never waits for an animation, and gives the same result on
@@ -127,6 +131,12 @@ pub struct Tested<P: Program> {
 
 impl<P: Program> Tested<P> {
     /// Drives `program`, started at `now`, once it is at rest.
+    ///
+    /// # Panics
+    ///
+    /// Where something is wrong in the program that it runs on with ([`Ui::problems`]), as after every
+    /// act: each problem says what to write instead.
+    #[track_caller]
     pub fn new(program: P, now: Instant) -> Self {
         let mut tested = Self { program, now };
         tested.settle();
@@ -162,16 +172,15 @@ impl<P: Program> Tested<P> {
     #[track_caller]
     pub fn shows(&self, text: &str) {
         let found = self.saying(text);
-        assert!(
-            !found.is_empty(),
-            "nothing says {text:?}{}",
-            self.near(text)
-        );
-        assert!(
-            found.iter().any(|each| each.bounds.is_some()),
-            "{} says {text:?} out of sight: scroll what holds it",
-            find::named(&found[0]),
-        );
+        let Some(first) = found.first() else {
+            fail(format!("nothing says {text:?}"), &self.near(text));
+        };
+        if found.iter().all(|each| each.bounds.is_none()) {
+            fail(
+                format!("{} says {text:?} out of sight", find::named(first)),
+                find::OUT_OF_SIGHT,
+            );
+        }
     }
 
     /// Asserts that no window shows `text` in sight, as [`Tested::shows`] reads it.
@@ -186,7 +195,10 @@ impl<P: Program> Tested<P> {
             .into_iter()
             .find(|each| each.bounds.is_some())
         {
-            panic!("{} says {text:?}, at {}", find::named(&shown), shown.path);
+            fail(
+                format!("{} says {text:?}, at {}", find::named(&shown), shown.path),
+                "do first what takes it away, or `wait` for as long as it stays",
+            );
         }
     }
 
@@ -238,6 +250,7 @@ impl<P: Program> Tested<P> {
     }
 
     /// Lets `time` pass, simulated: what waits for it comes, as a notification's end.
+    #[track_caller]
     pub fn wait(&mut self, time: Duration) {
         self.pass(time);
         self.settle();
@@ -252,17 +265,21 @@ impl<P: Program> Tested<P> {
     /// Where none does.
     #[track_caller]
     pub fn wait_for_wake(&mut self) {
-        assert!(
-            self.program.wait_for_wake(WAKES_WITHIN),
-            "no thread of the program woke its interface within {} s: a thread that has something for \
-             the program calls `wake` on a clone of `Ui::waker`",
-            WAKES_WITHIN.as_secs()
-        );
+        if !self.program.wait_for_wake(WAKES_WITHIN) {
+            fail(
+                format!(
+                    "no thread of the program woke its interface within {} s",
+                    WAKES_WITHIN.as_secs()
+                ),
+                "have the thread that has something for the program call `wake` on a clone of `Ui::waker`",
+            );
+        }
         self.settle();
     }
 
     /// Asks the window in use closed, as the person does by its button: the program chooses. The program
     /// ends with its last window: [`Tested::windows`] is then empty.
+    #[track_caller]
     pub fn close(&mut self) {
         let target = self.program.ui().active_target();
         self.program.ask_to_close(target);
@@ -283,7 +300,9 @@ impl<P: Program> Tested<P> {
         self.give(target, Input::Key(&event(ButtonState::Released)));
     }
 
-    /// Lets the program step and its windows draw until nothing moves, within [`SETTLES_WITHIN`].
+    /// Lets the program step and its windows draw until nothing moves, within [`SETTLES_WITHIN`], then
+    /// checks that nothing is wrong in it.
+    #[track_caller]
     fn settle(&mut self) {
         self.program.turn(self.now);
         let end = self.now + SETTLES_WITHIN;
@@ -291,6 +310,12 @@ impl<P: Program> Tested<P> {
             self.now += FRAME;
             self.program.turn(self.now);
         }
+        let problems: Vec<String> = self.ui().problems().map(ToString::to_string).collect();
+        assert!(
+            problems.is_empty(),
+            "the program runs on with what is wrong in it:\n{}",
+            problems.join("\n")
+        );
     }
 
     /// Lets `time` pass, with a turn for each frame of what moves and at each time that a window waits
@@ -353,4 +378,10 @@ fn text_of(key: &Key) -> Option<String> {
         Key::Named(NamedKey::Space) => Some(" ".to_owned()),
         _ => None,
     }
+}
+
+/// Ends the test at its own line, in the form of every error of uwui: what is wrong, then what to do.
+#[track_caller]
+fn fail(message: String, fix: &str) -> ! {
+    panic!("{message}\n  fix: {fix}")
 }

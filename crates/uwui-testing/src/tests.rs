@@ -209,7 +209,8 @@ fn what_is_out_of_sight_shows_once_scrolled_to() {
     let message = failure(|app| app.shows("Row 99"));
     assert_eq!(
         message,
-        "Label \"Row 99\" says \"Row 99\" out of sight: scroll what holds it"
+        "Label \"Row 99\" says \"Row 99\" out of sight\n  \
+         fix: scroll what holds it into sight first: `find` it, then `scroll`"
     );
     app.find(Role::ScrollView, "").scroll(1000.0);
     app.shows("Row 99");
@@ -246,27 +247,51 @@ fn a_failure_says_what_was_found_instead() {
     let missing = failure(|app| drop(app.find(Role::Button, "Ad")));
     assert_eq!(
         missing,
-        "no Button \"Ad\"; there is Button \"Add\", Button \"Never\""
+        "no Button \"Ad\"\n  fix: name one that is there: Button \"Add\", Button \"Never\"; `tree` tells \
+         them all"
     );
     let unsaid = failure(|app| app.shows("never"));
-    assert_eq!(unsaid, "nothing says \"never\"; near it, Button \"Never\"");
+    assert_eq!(
+        unsaid,
+        "nothing says \"never\"\n  fix: ask for all that one says: near it, Button \"Never\""
+    );
     let disabled = failure(|app| app.find(Role::Button, "Never").press());
-    assert_eq!(disabled, "Button \"Never\" is disabled");
+    assert_eq!(
+        disabled,
+        "Button \"Never\" is disabled\n  fix: do first what enables it, as a person would"
+    );
     let textless = failure(|app| app.find(Role::Button, "Add").write("a"));
-    assert_eq!(textless, "Button \"Add\" takes no text");
+    assert_eq!(
+        textless,
+        "Button \"Add\" takes no text\n  fix: write in a `TextInput`, or `press` this one"
+    );
     let ended = failure(|app| {
         app.close();
         drop(app.find(Role::Button, "Add"));
     });
     assert_eq!(
         ended,
-        "no Button \"Add\": the program ended, or has no window open"
+        "no Button \"Add\": the program ended, or has no window open\n  fix: look for it before the \
+         window closes, or open one"
     );
     let keys = failure(|app| app.press_keys("Hop+A"));
     assert!(
         keys.starts_with("no such keys: `Hop` is not a modifier"),
         "{keys}"
     );
+}
+
+#[test]
+fn a_program_that_runs_on_with_something_wrong_fails_its_test() {
+    let told = failure(|app| {
+        app.program.ui.set_style(&[], &[]).expect("no look at all");
+        app.wait(Duration::ZERO);
+    });
+    assert!(
+        told.starts_with("the program runs on with what is wrong in it:\n"),
+        "{told}"
+    );
+    assert!(told.contains("names no font\n  fix: "), "{told}");
 }
 
 #[test]
