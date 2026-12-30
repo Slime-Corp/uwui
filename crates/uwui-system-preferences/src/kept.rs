@@ -104,7 +104,8 @@ fn text(known: &SystemPreferences) -> String {
 }
 
 fn parse(text: &str) -> Option<SystemPreferences> {
-    let mut lines = text.lines();
+    // A line cut short may still read, as a bar without its buttons.
+    let mut lines = text.strip_suffix('\n')?.split('\n');
     if lines.next() != Some(HEADER) {
         return None;
     }
@@ -221,6 +222,12 @@ mod tests {
             let bad = good.replace(from, to);
             assert_ne!(bad, good);
             assert_eq!(parse(&bad), None, "{bad}");
+        }
+        for cut in 0..good.len() {
+            // Between two lines, what is left is good, and the rest unsaid.
+            if !good[..cut].ends_with('\n') {
+                assert_eq!(parse(&good[..cut]), None, "cut at {cut}");
+            }
         }
     }
 

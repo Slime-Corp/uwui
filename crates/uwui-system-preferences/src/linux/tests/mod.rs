@@ -474,3 +474,39 @@ fn the_reader_starts_on_what_the_run_before_kept() {
     let run = reader();
     assert_eq!(run.known(), &known);
 }
+
+/// Whether the last answer read counts, not whether one ever did.
+#[test]
+fn a_portal_that_replaces_another_and_whose_first_answer_does_not_read_is_asked_again() {
+    let bus = Bus::start("replaced-unread");
+    let mut old = dark(&bus).with(APPEARANCE, "contrast", Variant::new(1_u32));
+    let mut platform = Platform::on(bus.address.clone());
+    let said = first(&mut platform, &mut [&mut old]);
+    assert_eq!(said.preferences.contrast, Some(Contrast::More));
+    let mut new = Desktop::start(&bus).with(APPEARANCE, "contrast", Variant::new(0_u32));
+    new.answers = Answers::Nonsense;
+    called(&mut platform, &mut new);
+    settle(&mut platform, &mut [&mut new, &mut old]);
+    new.answers = Answers::Settings;
+    new.change(APPEARANCE, "color-scheme", Variant::new(2_u32));
+    let said = settle(&mut platform, &mut [&mut new]);
+    let last = &said.last().expect("said").preferences;
+    assert_eq!(last.color_scheme, Some(ColorScheme::Light));
+    assert_eq!(last.contrast, Some(Contrast::Normal));
+}
+
+#[test]
+fn a_portal_that_first_answers_an_error_then_tells_a_change_is_asked_again() {
+    let bus = Bus::start("error-first");
+    let mut late = dark(&bus).with(APPEARANCE, "contrast", Variant::new(1_u32));
+    late.answers = Answers::Error;
+    let mut platform = Platform::on(bus.address.clone());
+    let said = first(&mut platform, &mut [&mut late]);
+    assert_eq!(said, SystemPreferences::default());
+    late.answers = Answers::Settings;
+    late.change(APPEARANCE, "color-scheme", Variant::new(2_u32));
+    let said = settle(&mut platform, &mut [&mut late]);
+    let last = &said.last().expect("said").preferences;
+    assert_eq!(last.color_scheme, Some(ColorScheme::Light));
+    assert_eq!(last.contrast, Some(Contrast::More));
+}

@@ -19,10 +19,10 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 - **One crate reads them, `uwui-system-preferences`,** with a part for each system. uwui's hosts and SlimeEngine's platform layer call it; an
   application never names it.
 - **The first frame waits for none of them.** A desktop may hold an answer back 100 ms, all the budget of the start. It is drawn in the last values known,
-  which the host keeps for each application in a file of its own, and changes if the answer differs. A session without a bus or a portal says
-  nothing, and they are forgotten: nothing could change them again.
+  which the host keeps for each application in a file of its own, and changes if the answer differs. Without a bus,
+  a portal or settings in it, they are forgotten, or they would stay for ever; a bus too busy, or a portal that fails to answer, leaves them.
 - **Nothing runs while nothing changes.** The system tells each change; the host's loop is woken by it, without a thread on Linux. A bus too busy
-  to take a connection is tried again a few times, further and further apart, then left alone.
+  to connect is tried again a few times, further and further apart, then left alone.
 - **On Linux, the desktop's settings portal is read,** through [uwui's client of D-Bus](dbus.md). Its namespace that all desktops share comes first; GNOME's own
   settings, through the same portal, stand in for what an older one lacks. Less motion holds where any of its three settings asks for it: GNOME keeps an older
   switch, which turns animations off, beside the newer one.

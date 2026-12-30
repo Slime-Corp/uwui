@@ -61,7 +61,8 @@ impl Followed {
         }
     }
 
-    /// Gives `ui` the preferences, where the application, in `windows`, or the system changed one: whether they are others.
+    /// Gives `ui` the preferences, where the application, in `windows`, or the system changed one: whether they are
+    /// others than it last gave.
     pub(crate) fn tell(&mut self, ui: &mut Ui, windows: &mut Windows) -> bool {
         // Both are taken.
         if !(std::mem::take(&mut self.changed) | windows.take_preferences_chosen()) {
@@ -74,14 +75,15 @@ impl Followed {
             );
         }
         let chosen = windows.preferences().clone();
-        self.given = match self.known() {
+        let given = match self.known() {
             Some(known) => chosen.or(&known.preferences),
             None => chosen,
         };
-        let others = *ui.preferences() != self.given;
-        if others {
-            ui.set_preferences(self.given.clone());
+        if *ui.preferences() != given {
+            ui.set_preferences(given.clone());
         }
+        let others = given != self.given;
+        self.given = given;
         others
     }
 
@@ -127,7 +129,7 @@ mod tests {
         assert_eq!(ui.preferences(), &Preferences::default());
         let dark = Preferences::default().color_scheme(ColorScheme::Dark);
         windows.set_preferences(dark.clone());
-        followed.tell(&mut ui, &mut windows);
+        assert!(followed.tell(&mut ui, &mut windows));
         assert_eq!(ui.preferences(), &dark);
         // Set behind the host's back, they stay until something changes.
         let light = Preferences::default().color_scheme(ColorScheme::Light);
@@ -135,7 +137,8 @@ mod tests {
         followed.tell(&mut ui, &mut windows);
         assert_eq!(ui.preferences(), &light);
         followed.changed = true;
-        followed.tell(&mut ui, &mut windows);
+        // A step asked for each time would never end, for an application that sets its own at each.
+        assert!(!followed.tell(&mut ui, &mut windows));
         assert_eq!(ui.preferences(), &dark);
     }
 }

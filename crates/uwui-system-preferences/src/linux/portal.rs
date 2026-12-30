@@ -35,6 +35,8 @@ pub(super) struct Portal {
     asked: Option<Asked>,
     /// Whether the settings are whole: a change told before the first answer says nothing of the others.
     answered: bool,
+    /// Whether the last answer gave no settings.
+    unread: bool,
     settings: Settings,
 }
 
@@ -69,6 +71,7 @@ impl Portal {
             who,
             asked: Some(ask_all(bus)?),
             answered: false,
+            unread: false,
             settings: Settings::default(),
         })
     }
@@ -173,8 +176,8 @@ impl Portal {
             asked.changed.insert(setting);
         }
         self.settings.set(setting, value);
-        if !self.answered && self.asked.is_none() {
-            // Its first answer did not read: one that speaks may answer now.
+        if self.unread && self.asked.is_none() {
+            // One that speaks may answer now.
             self.ask_again(bus);
         }
         self.answered
@@ -182,6 +185,7 @@ impl Portal {
 
     /// The answer of the portal, or of the bus in its place, to the call for every setting.
     fn hear_all(&mut self, answer: &Message, asked: &Asked, from_bus: bool) -> bool {
+        self.unread = true;
         if answer.kind == Kind::Error {
             let error = answer.error_text();
             // Nothing serves the name, or what does has no settings: the desktop says nothing.
@@ -213,6 +217,7 @@ impl Portal {
             }
         }
         self.answered = true;
+        self.unread = false;
         true
     }
 }

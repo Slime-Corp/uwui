@@ -3061,8 +3061,8 @@ finishes. Measuring when an interface change appears on screen still awaits [liv
 
 ## The system's preferences read at the start (2026-12-30)
 
-Beside `51619f0`, on an AMD Ryzen 7 7800X3D, Linux 7.4.0. The reader started 2,000 times in release on a `dbus-daemon` of its own, with a portal played by the same program; the sizes, of the
-example `application` in release.
+At `11ff329`, beside `51619f0`, on an AMD Ryzen 7 7800X3D, Linux 7.4.0. The reader started 2,000 times in release on a `dbus-daemon` of its own, with a portal played by the same program, written for
+the measure and not kept: to take the times again is to write it again. The sizes, of the example `application` in release, stripped.
 
 **Disturbed:** other sessions built meanwhile, a load of 45 on 16 threads. The medians and the sizes hold; the 99th says what a machine that busy adds.
 
