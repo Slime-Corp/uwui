@@ -9,13 +9,13 @@ impl Ui {
         &self.fonts
     }
 
-    /// The fonts, to register more. The next frame then lays every text out again: one whose fonts were
+    /// The fonts, to register more, or to give others. The next frame then lays every text out again: one whose fonts were
     /// not there may show now.
     pub fn fonts_mut(&mut self) -> &mut Fonts {
         &mut self.fonts
     }
 
-    /// Styles, lays out and draws every element again where fonts were registered since the last frame.
+    /// Styles, lays out and draws every element again where fonts were given since the last frame.
     pub(super) fn settle_fonts(&mut self) {
         if !self.fonts.take_added() {
             return;
@@ -25,6 +25,8 @@ impl Ui {
         self.style_all_again();
         for root in self.roots.clone() {
             self.mark_all(root);
+            // A reader is told where each character of a field lies.
+            self.mark_meaning_below(root);
         }
     }
 }

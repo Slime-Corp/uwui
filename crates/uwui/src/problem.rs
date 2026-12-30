@@ -1,6 +1,6 @@
-//! What is wrong in a program that runs on with it: a token that no list declared, a text that no font
-//! draws, a shortcut that runs nothing. Nothing refuses it and the program is told nothing by a call:
-//! the interface keeps it ([`Ui::problems`](crate::tree::Ui::problems)), a test fails on it, the log
+//! What is wrong in a program that runs on with it: a token that no list declared, a text whose
+//! style names no font that is there, a shortcut that runs nothing. Nothing refuses it and the program is
+//! told nothing by a call: the interface keeps it ([`Ui::problems`](crate::tree::Ui::problems)), a test fails on it, the log
 //! holds it and an agent asks for it, everywhere in one form.
 //!
 //! ```text

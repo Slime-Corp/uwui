@@ -308,6 +308,14 @@ fn a_failure_says_what_was_found_instead() {
         "cannot press keys: the program ended, or has no window open\n  fix: do it before the window \
          closes, or open one"
     );
+    let ended = failure(|app| {
+        app.close();
+        app.wait_to_show("Read");
+    });
+    assert!(
+        ended.starts_with("cannot wait: the program ended"),
+        "{ended}"
+    );
     let late = failure(|app| app.wait_to_show("Read"));
     assert_eq!(
         late,

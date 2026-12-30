@@ -8,6 +8,7 @@ use uwui::dock::{self, Reading};
 use uwui::host::{Event, Input, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
 use uwui::shortcuts::Shortcuts;
+use uwui::style::Dimension;
 use uwui::text::Fonts;
 use uwui::theme::{Fallback, Length, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{EventTime, Instant};
@@ -281,6 +282,16 @@ fn a_text_s_that_no_font_draws() {
              fix: name the family of a font registered: write `Geist`"
         ]
     );
+    let mut mono = Fonts::new();
+    mono.register(include_bytes!("look/GeistMono.ttf"))
+        .expect("a font that reads");
+    assert_eq!(
+        problems(&shown(mono, "Geist", Element::label("a"))),
+        [
+            "the text of a `Label` shows nothing: there is no font of `Geist`\n  \
+             fix: name the family of a font registered: write `\"Geist Mono\"`"
+        ]
+    );
 }
 
 #[test]
@@ -297,6 +308,35 @@ fn a_font_registered_after_a_frame_draws_what_lacked_it() {
     let label = ui.element_by_path("main/element").expect("the label");
     let rect = ui.rect(label).expect("laid out");
     assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
+}
+
+#[test]
+fn fonts_given_in_place_of_the_others_draw_what_lacked_them() {
+    let mut ui = shown(Fonts::new(), "Geist", Element::label("a"));
+    *ui.fonts_mut() = geist();
+    assert!(ui.needs_frame(TargetId::MAIN));
+    ui.frame(TargetId::MAIN);
+    assert_eq!(problems(&ui), [""; 0]);
+}
+
+#[test]
+fn a_reader_is_told_of_a_field_whose_font_came() {
+    let field = Element::text_field("Milk").style(|s| {
+        s.width(Dimension::Pixels(200.0))
+            .height(Dimension::Pixels(30.0))
+    });
+    let mut ui = shown(Fonts::new(), "Geist", field);
+    let reader = ui
+        .add_meaning_reader(TargetId::MAIN)
+        .expect("room for a reader");
+    ui.take_meaning_changes(reader, false).expect("its own");
+    *ui.fonts_mut() = geist();
+    ui.frame(TargetId::MAIN);
+    let told = ui.take_meaning_changes(reader, false).expect("its own");
+    assert!(
+        told.nodes.iter().any(|node| node.text.is_some()),
+        "{told:?}"
+    );
 }
 
 #[test]

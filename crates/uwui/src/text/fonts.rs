@@ -40,7 +40,7 @@ pub struct Fonts {
     found: Option<Found>,
     /// The families named in a stack that these fonts do not have, warned of once.
     unknown: HashSet<String>,
-    /// Whether one was registered since [`Fonts::take_added`].
+    /// Whether these are new, or one was registered, since [`Fonts::take_added`].
     added: bool,
 }
 
@@ -159,7 +159,7 @@ impl Fonts {
             registered: Vec::new(),
             found: system.then(HashMap::new),
             unknown: HashSet::new(),
-            added: false,
+            added: true,
         }
     }
 
@@ -199,12 +199,13 @@ impl Fonts {
         Ok(names)
     }
 
-    /// Whether a font was registered since [`Fonts::take_added`]: what was laid out before may lack it.
+    /// Whether these are new, or one was registered, since [`Fonts::take_added`]: what was
+    /// laid out before may lack it.
     pub(crate) fn has_added(&self) -> bool {
         self.added
     }
 
-    /// Whether a font was registered since the last call.
+    /// Whether these are new, or one was registered, since the last call.
     pub(crate) fn take_added(&mut self) -> bool {
         std::mem::take(&mut self.added)
     }
@@ -273,7 +274,13 @@ impl Fonts {
             let named = named.join(", ");
             format!("the text of a `{kind:?}` shows nothing: there is no font of {named}")
         };
-        let registered = self.registered.iter().map(String::as_str);
+        // As a sheet writes them: a name of two words keeps its quotes.
+        let as_written = |family: &String| {
+            let mut written = String::new();
+            uwui_kdl::write_string(&mut written, family);
+            written
+        };
+        let registered: Vec<String> = self.registered.iter().map(as_written).collect();
         let fix = if self.registered.is_empty() {
             "register a font with `Fonts::register`, and name its family in a rule of a style sheet, \
              `everything { select; text { style { fonts Family; }; }; }`"
@@ -282,7 +289,7 @@ impl Fonts {
             let written = stack.first().map_or("", String::as_str);
             format!(
                 "name the family of a font registered: {}",
-                one_of(written, registered)
+                one_of(written, registered.iter().map(String::as_str))
             )
         };
         Fault::new(message, fix)

@@ -269,12 +269,13 @@ impl<P: Program> Tested<P> {
     ///
     /// # Panics
     ///
-    /// Where it does not show in time.
+    /// Where it does not show in time, or the program ended.
     #[track_caller]
     pub fn wait_to_show(&mut self, text: &str) {
         let start = std::time::Instant::now();
         let mut wakes = 0;
         while self.saying(text).iter().all(|each| each.bounds.is_none()) {
+            self.check_open("wait");
             let left = SHOWS_WITHIN.saturating_sub(start.elapsed());
             if left.is_zero() || !self.program.wait_for_wake(left) {
                 fail(
