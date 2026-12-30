@@ -3079,3 +3079,33 @@ The builds, by the debug part of `scripts/uwui-program.sh` with 6 jobs, took 57.
 machine at rest, it stays within the budget.
 
 A portal that answers at once has told everything 1 to 2 ms after the start, at the median: long before a first image, at some 40 ms. A desktop's own portal, and one that must start first, were not measured.
+
+## A message of X11's, beside x11rb's (2026-12-30)
+
+`uwui-x11` and x11rb 0.14.0, which Yuna runs, given the same bytes by the same server, played in memory: no system call is counted, nor a real server's work.
+
+- Machine: AMD Ryzen 7 7800X3D, 32 GB, Linux 7.4.0, Rust 1.101.0, at rest: a load of 1.2 to 1.4 on 16 threads.
+- Build: release, at `0a34a9b`.
+- Command: `nix shell --inputs-from . nixpkgs#valgrind -c nix develop -c scripts/x11-cost.sh`, twice: valgrind 3.28 counts the instructions and the heap, the same both times. The times are the second's, the median
+  of 21 runs; between the two, no median of either library moved by more than 6%.
+
+Each figure is of one message, the server's own part taken away:
+
+| | Instructions: uwui-x11 / x11rb | Time | Taken from the heap |
+|---|---|---|---|
+| An order, `ConfigureWindow`, 64 sent at once | 362 / 1,560 | 17 / 103 ns | nothing / 77 bytes in 3 blocks |
+| An event, `ConfigureNotify`, 64 come at once | 434 / 858 | 39 / 55 ns | nothing / 79 bytes in 1.1 |
+| A question, `InternAtom`, and its answer, one at a time | 795 / 2,110 | 42 / 427 ns | nothing / 136 bytes in 3 |
+| The same, 64 at once | 566 / 1,797 | 29 / 97 ns | nothing / 87 bytes in 2.1 |
+| A property of 64 KiB, asked and read | 11,040 / 189,763 | 0.9 / 2.4 µs | 197 KB in 2 / 131 KB in 5 |
+
+The most that the heap held at once, the server's bytes and a buffer of 4 KiB to read the stream among it: 5 to 12 KB with `uwui-x11`, 22 to 33 KB with x11rb, which keeps a buffer of 16 KiB to write; 202 and 219 KB
+for the property. For the orders, x11rb held 153 KB after 6,400 and 4.2 MB after 256,000: it remembers each until the program reads what the server says, which this one never does and a window manager
+does all the time.
+
+What they say:
+
+- `uwui-x11` takes fewer instructions and less time in every case, and holds less memory.
+- It takes more bytes in one case, a long property: its queue grows twice to hold it, then gives the memory back, so that the next long one takes it again. Not mended: a window manager is to read a property in pieces.
+- x11rb does more for it: it may be called from several threads, passes file descriptors, and keeps an answer until someone asks for it, which `uwui-x11` leaves to its caller.
+- The system calls that read and write the stream are not counted, and both need them. What Yuna would gain as a whole was not measured.
