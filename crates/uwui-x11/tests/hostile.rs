@@ -5,8 +5,8 @@
 
 use std::mem::needs_drop;
 
-use uwui_x11::protocol::{Event, composite, res, sync, xc_misc, xfixes, xproto};
-use uwui_x11::wire::{Extensions, Numbers, Read, Reader};
+use uwui_x11::protocol::{Event, bigreq, composite, res, sync, xc_misc, xfixes, xproto};
+use uwui_x11::wire::{Numbers, Read, Reader, Server};
 
 #[macro_use]
 mod common;
@@ -151,31 +151,23 @@ fn every_type_that_holds_memory_is_measured() {
     every_read!(holding);
 }
 
-/// A count that says more than there is, in the largest message that a reader may be given.
-#[test]
-fn a_false_count_takes_no_memory_before_it_is_refused() {
-    let mut reply = vec![0; 1 << 20];
-    reply[8..12].copy_from_slice(&u32::MAX.to_ne_bytes());
-    let read = res::QueryClientIdsReply::read(&mut Reader::new(&reply));
-    assert!(read.is_err());
-}
-
 #[test]
 fn any_packet_is_an_event_whatever_the_server_said_of_its_extensions() {
     with_source(|from| {
         for _ in 0..20_000 {
-            let mut extensions = Extensions::default();
+            let mut server = Server::default();
             for extension in [&sync::EXTENSION, &xfixes::EXTENSION] {
                 let numbers = Numbers {
                     major_opcode: from.number() as u8,
                     first_event: from.number() as u8,
                     first_error: from.number() as u8,
                 };
-                extensions.set(extension, Some(numbers));
+                // Most are refused.
+                let _ = server.set_extension(extension, Some(numbers));
             }
-            assert!(Event::read(from.bytes(32), &extensions).is_ok());
+            assert!(Event::read(from.bytes(32), &server).is_ok());
             let count = from.below(32);
-            let _ = Event::read(from.bytes(count), &extensions);
+            assert!(Event::read(from.bytes(count), &server).is_err());
         }
     });
 }

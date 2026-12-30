@@ -8,6 +8,8 @@
 //!
 //! A tool: no program holds it.
 
+#![warn(clippy::exhaustive_enums)]
+
 mod library;
 mod model;
 mod names;

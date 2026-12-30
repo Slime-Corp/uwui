@@ -11,6 +11,7 @@ use crate::wire;
 /// The extension, as servers know it.
 pub const EXTENSION: wire::Extension = wire::Extension {
     name: "Composite",
+    version: (0, 4),
     place: 0,
 };
 /// `QueryVersion`, request 0 of Composite.

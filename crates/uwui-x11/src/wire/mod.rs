@@ -10,7 +10,7 @@ use std::fmt;
 
 pub use reader::{Read, Reader};
 pub use writer::{Question, Request, Write, write_request};
-pub(crate) use writer::{fit, pad};
+pub(crate) use writer::{fit, pad, whole};
 
 /// A message that does not hold what it says: cut short, or of a length that cannot be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +31,8 @@ pub enum Unwritable {
     /// The value of this name does not fit the message: a number too large, a list too long, or a list that is
     /// not as long as the message's other values say.
     Unfit(&'static str),
+    /// The request is longer than the server takes.
+    TooLong,
     /// The server does not have the extension of this name.
     NoExtension(&'static str),
 }
@@ -39,6 +41,7 @@ impl fmt::Display for Unwritable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unfit(name) => write!(formatter, "`{name}` does not fit its message"),
+            Self::TooLong => formatter.write_str("the request is longer than the server takes"),
             Self::NoExtension(name) => write!(formatter, "the server has no extension {name}"),
         }
     }
@@ -51,6 +54,8 @@ impl std::error::Error for Unwritable {}
 pub struct Extension {
     /// The name that servers know it by.
     pub name: &'static str,
+    /// The version that these messages are of, which a client asks for.
+    pub version: (u32, u32),
     /// Its place in [`EXTENSIONS`](crate::protocol::EXTENSIONS).
     pub(crate) place: usize,
 }
@@ -67,30 +72,75 @@ pub struct Numbers {
     pub first_error: u8,
 }
 
-/// The extensions that a server has, with their numbers.
-#[derive(Clone, Debug, Default)]
-pub struct Extensions {
-    known: [Option<Numbers>; crate::protocol::EXTENSIONS.len()],
+/// What a server told of itself, which the bytes of a message depend on.
+#[derive(Clone, Debug)]
+pub struct Server {
+    extensions: [Option<Numbers>; crate::protocol::EXTENSIONS.len()],
+    longest_request: u32,
 }
 
-impl Extensions {
+/// The longest request that the usual length says, in units of 4 bytes.
+const USUAL: u32 = 0xffff;
+
+/// A server without extensions, that takes requests of the usual length.
+impl Default for Server {
+    fn default() -> Self {
+        Self {
+            extensions: Default::default(),
+            longest_request: USUAL,
+        }
+    }
+}
+
+impl Server {
     /// Keeps the numbers that the server gave to `extension`, or that it does not have it.
-    pub fn set(&mut self, extension: &Extension, numbers: Option<Numbers>) {
-        self.known[extension.place] = numbers;
+    ///
+    /// # Errors
+    ///
+    /// Where they are among those of the core protocol: its requests would be taken for others. The extension
+    /// is then one that the server does not have.
+    pub fn set_extension(
+        &mut self,
+        extension: &Extension,
+        numbers: Option<Numbers>,
+    ) -> Result<(), Malformed> {
+        // From the protocol's specification. An extension without events or errors has 0.
+        let is_free = |numbers: &Numbers| {
+            numbers.major_opcode >= 128
+                && matches!(numbers.first_event, 0 | 64..=127)
+                && matches!(numbers.first_error, 0 | 128..)
+        };
+        let kept = numbers.filter(is_free);
+        self.extensions[extension.place] = kept;
+        if kept == numbers {
+            Ok(())
+        } else {
+            Err(Malformed)
+        }
     }
 
     /// The numbers of `extension`. None where the server does not have it, or was not asked.
     #[must_use]
-    pub fn get(&self, extension: &Extension) -> Option<Numbers> {
-        self.known[extension.place]
+    pub fn extension(&self, extension: &Extension) -> Option<Numbers> {
+        self.extensions[extension.place]
+    }
+
+    /// Keeps the longest request that the server takes, in units of 4 bytes: what its
+    /// [`Setup`](crate::protocol::xproto::Setup) says, then its answer to
+    /// [`Enable`](crate::protocol::bigreq::Enable), if it was asked.
+    ///
+    /// Never more than 65,535 without that answer: a server that did not give it reads what a longer request
+    /// holds as requests of their own.
+    pub fn set_longest_request(&mut self, units: u32) {
+        self.longest_request = units;
     }
 
     /// The number that `code`, an event's, has among those of `extension`.
     pub(crate) fn event_of(&self, extension: &Extension, code: u8) -> Option<u8> {
-        // Those below are the core protocol's, whatever a server says.
-        const FIRST: u8 = 64;
-        let first = self.get(extension)?.first_event;
-        (first >= FIRST).then(|| code.checked_sub(first))?
+        match self.extension(extension)?.first_event {
+            0 => None,
+            first => code.checked_sub(first),
+        }
     }
 }
 

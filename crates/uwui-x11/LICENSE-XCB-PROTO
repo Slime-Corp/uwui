@@ -1,8 +1,9 @@
 The names and the numbers of X11's messages in `src/protocol` come from the descriptions of xcb-proto 1.17.0
-(https://xcb.freedesktop.org): `xproto.xml`, `composite.xml`, `res.xml`, `sync.xml`, `xc_misc.xml` and
-`xfixes.xml`. Their notices:
+(https://xcb.freedesktop.org): `xproto.xml`, `bigreq.xml`, `composite.xml`, `res.xml`, `sync.xml`,
+`xc_misc.xml` and `xfixes.xml`. Their notices, and that of its file `COPYING`, to which some of them refer:
 
-Copyright (C) 2001-2004 Bart Massey, Jamey Sharp, and Josh Triplett. (xproto)
+Copyright (C) 2001-2006 Bart Massey, Jamey Sharp, and Josh Triplett. (COPYING)
+Copyright (C) 2001-2004 Bart Massey, Jamey Sharp, and Josh Triplett. (xproto, bigreq)
 Copyright (C) 2004 Josh Triplett. (composite, xfixes)
 Copyright (C) 2004 Mikko Torni and Josh Triplett. (sync, xc_misc)
 Copyright (C) 2006 Jeremy Kolb. (res)

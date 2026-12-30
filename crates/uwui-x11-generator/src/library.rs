@@ -12,6 +12,7 @@ pub struct Library {
 
 /// What a type's name leads to.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Found<'l> {
     /// A number or a letter of X11's own, by its name: `CARD16`.
     Plain(Plain),
@@ -21,6 +22,7 @@ pub enum Found<'l> {
 
 /// The types that X11's encoding defines, which no description declares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Plain {
     /// `BOOL`: a byte, 0 or 1.
     Bool,
@@ -178,6 +180,11 @@ impl Library {
         distinct("request", &it.requests)?;
         distinct("event", &it.events)?;
         distinct("error", &it.errors)?;
+        distinct_numbers("request", &it.requests, |it| {
+            Some((false, it.number.into()))
+        })?;
+        distinct_numbers("event", &it.events, |it| Some((it.is_generic, it.number)))?;
+        distinct_numbers("error", &it.errors, |it| Some((false, it.number?.into())))?;
         for declared in &it.enumerations {
             let mut names: Vec<_> = declared.what.iter().map(|meaning| &meaning.name).collect();
             names.sort();
@@ -190,9 +197,21 @@ impl Library {
             let within = |why| format!("{}: {why}", declared.name);
             match &declared.what {
                 Type::Id | Type::AnyEvent => {}
+                Type::OneOf(names) => {
+                    for name in names {
+                        let found = self.type_named(name, it).map_err(within)?;
+                        if !matches!(found, Found::Declared(_, of) if of.what.is_id()) {
+                            return Err(within(format!("`{name}` is no id")));
+                        }
+                    }
+                }
                 Type::Alias(of) => drop(self.type_named(of, it).map_err(within)?),
                 Type::Structure(members) | Type::Union(members) => {
-                    self.members(members, &[], it).map_err(within)?;
+                    let scope = Scope {
+                        may_ask: true,
+                        ..Scope::default()
+                    };
+                    self.members(members, &scope, it).map_err(within)?;
                 }
             }
             self.ends(it, declared, &mut Vec::new(), &mut ended)
@@ -200,14 +219,18 @@ impl Library {
         }
         for declared in &it.requests {
             let within = |why| format!("{}: {why}", declared.name);
-            self.members(&declared.what.members, &[], it)
+            self.members(&declared.what.members, &Scope::default(), it)
                 .map_err(within)?;
             if let Some(reply) = &declared.what.reply {
                 // Every reply says how long it is.
-                self.members(reply, &["length"], it).map_err(within)?;
+                let mut scope = Scope::default();
+                scope.knows("length");
+                self.members(reply, &scope, it).map_err(within)?;
             }
         }
         for declared in &it.errors {
+            self.members(&declared.what.members, &Scope::default(), it)
+                .map_err(|why| format!("{}: {why}", declared.name))?;
             if let Some(like) = &declared.what.like
                 && !(self.reach(it).iter()).any(|it| it.errors.iter().any(|it| it.name == *like))
             {
@@ -215,7 +238,11 @@ impl Library {
             }
         }
         for declared in &it.events {
-            self.members(&declared.what.members, &[], it)
+            // The highest bit of the first byte says that another client sent it.
+            if !declared.what.is_generic && declared.what.number > 0x7f {
+                return Err(format!("{}: no event has this number", declared.name));
+            }
+            self.members(&declared.what.members, &Scope::default(), it)
                 .map_err(|why| format!("{}: {why}", declared.name))?;
         }
         Ok(())
@@ -240,7 +267,7 @@ impl Library {
         path.push(place);
         let mut names = Vec::new();
         match &declared.what {
-            Type::Id | Type::AnyEvent => {}
+            Type::Id | Type::OneOf(_) | Type::AnyEvent => {}
             Type::Alias(of) => names.push(of),
             Type::Structure(members) | Type::Union(members) => named_types(members, &mut names),
         }
@@ -254,21 +281,29 @@ impl Library {
         Ok(())
     }
 
-    /// Checks what members say of each other. `around`: the names that they may use of what holds them.
-    fn members(&self, members: &Members, around: &[&str], it: &Description) -> Result<(), String> {
-        let mut known = around.to_vec();
+    /// Checks what members say of each other. `around`: what they may name of what holds them.
+    fn members<'l>(
+        &'l self,
+        members: &'l Members,
+        around: &Scope<'l>,
+        it: &'l Description,
+    ) -> Result<(), String> {
+        let mut known = around.clone();
         for member in members {
             let name = match member {
                 Member::Padding(_) => continue,
                 Member::Length(length) => {
                     // It may name members that come after it.
                     let mut all = known.clone();
-                    all.extend(members.iter().filter_map(name_of));
-                    self.expression(length, &all, false)?;
+                    members
+                        .iter()
+                        .filter_map(name_of)
+                        .for_each(|it| all.knows(it));
+                    self.expression(length, &all)?;
                     continue;
                 }
                 Member::Field { name, of, meaning } => {
-                    self.type_named(of, it)?;
+                    self.held(of, &known, it)?;
                     self.meaning(meaning.as_ref(), it)?;
                     name
                 }
@@ -278,30 +313,29 @@ impl Library {
                     count,
                     meaning,
                 } => {
-                    self.type_named(of, it)?;
+                    self.held(of, &known, it)?;
                     self.meaning(meaning.as_ref(), it)?;
                     if let Some(count) = count {
-                        self.expression(count, &known, false)?;
+                        self.expression(count, &known)?;
                     }
                     name
                 }
                 Member::Descriptor { name, count } => {
                     if let Some(count) = count {
-                        self.expression(count, &known, false)?;
+                        self.expression(count, &known)?;
                     }
                     name
                 }
                 Member::Computed { name, of, value } => {
-                    self.type_named(of, it)?;
+                    self.held(of, &known, it)?;
                     // It may name the count of a list that comes after it.
                     let mut all = known.clone();
-                    let counts: Vec<_> = members.iter().filter_map(counted).collect();
-                    all.extend(counts.iter().map(String::as_str));
-                    self.expression(value, &all, false)?;
+                    all.counts(members);
+                    self.expression(value, &all)?;
                     name
                 }
                 Member::Switch { name, on, cases } => {
-                    self.expression(on, &known, false)?;
+                    self.expression(on, &known)?;
                     for case in cases {
                         for (of, meaning) in &case.values {
                             let (_, enumeration) = self.enumeration_named(of, it)?;
@@ -314,10 +348,27 @@ impl Library {
                     name
                 }
             };
-            if known[around.len()..].contains(&&**name) {
+            if known.names[around.names.len()..].contains(name) {
                 return Err(format!("two members `{name}`"));
             }
-            known.push(name);
+            known.knows(name);
+            if let Member::List { name, of, .. } = member {
+                known.lists.push((name, of, it));
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks the type of a member, and that what it asks of what holds it is known there.
+    fn held(&self, of: &str, known: &Scope, it: &Description) -> Result<(), String> {
+        if let Found::Declared(_, declared) = self.type_named(of, it)?
+            && let Type::Structure(members) = &declared.what
+        {
+            let mut asked = Vec::new();
+            parameters(members, &mut asked);
+            if let Some(name) = asked.iter().find(|name| !known.names.contains(name)) {
+                return Err(format!("`{of}` asks for `{name}`, which is not before it"));
+            }
         }
         Ok(())
     }
@@ -329,36 +380,140 @@ impl Library {
         Ok(())
     }
 
-    fn expression(
-        &self,
-        expression: &Expression,
-        known: &[&str],
-        in_sum: bool,
+    fn expression<'l>(
+        &'l self,
+        expression: &'l Expression,
+        known: &Scope<'l>,
     ) -> Result<(), String> {
+        let is_known = |name: &String| {
+            let found = known.names.contains(name).then_some(());
+            found.ok_or_else(|| format!("no member `{name}` before it is named"))
+        };
         match expression {
-            Expression::Value(_) | Expression::Parameter(_) => Ok(()),
-            // Within a sum, a name is of the element's own members, which its type says.
-            Expression::Field(_) if in_sum => Ok(()),
-            Expression::Field(name) | Expression::Sum(name, None) => known
-                .contains(&&**name)
-                .then_some(())
-                .ok_or_else(|| format!("no member `{name}` before it is named")),
+            Expression::Value(_) => Ok(()),
+            // What holds the structure is asked for it: `held`.
+            Expression::Parameter(_) if known.may_ask => Ok(()),
+            Expression::Parameter(name) => Err(format!("nothing holds what asks for `{name}`")),
+            Expression::Field(name) | Expression::Sum(name, None) => is_known(name),
             Expression::Sum(name, Some(each)) => {
-                self.expression(&Expression::Sum(name.clone(), None), known, false)?;
-                self.expression(each, known, true)
+                is_known(name)?;
+                let list = known.lists.iter().rfind(|(list, ..)| list == name);
+                let Some((_, of, it)) = list else {
+                    return Err(format!("a sum over `{name}`, which is no list"));
+                };
+                // Within a sum, a name is of the element's own members.
+                let mut own = Scope {
+                    in_sum: true,
+                    ..Scope::default()
+                };
+                if let Found::Declared(it, declared) = self.type_named(of, it)?
+                    && let Type::Structure(members) = &declared.what
+                {
+                    for member in members {
+                        name_of(member).into_iter().for_each(|name| own.knows(name));
+                        if let Member::List { name, of, .. } = member {
+                            own.lists.push((name, of, it));
+                        }
+                    }
+                }
+                self.expression(each, &own)
             }
             Expression::Operation(operator, left, right) => {
                 if *operator == Operator::Divide && **right == Expression::Value(0) {
                     return Err("a division by zero".to_owned());
                 }
-                self.expression(left, known, in_sum)?;
-                self.expression(right, known, in_sum)
+                self.expression(left, known)?;
+                self.expression(right, known)
             }
-            Expression::Complement(of) | Expression::Bits(of) => self.expression(of, known, in_sum),
-            Expression::Element if in_sum => Ok(()),
+            Expression::Complement(of) | Expression::Bits(of) => self.expression(of, known),
+            Expression::Element if known.in_sum => Ok(()),
             Expression::Element => Err("an element out of a sum".to_owned()),
         }
     }
+}
+
+/// What an expression may name where it stands.
+#[derive(Clone, Default)]
+struct Scope<'l> {
+    names: Vec<String>,
+    /// The lists among them, with the type of their elements and the description that says it.
+    lists: Vec<(&'l str, &'l str, &'l Description)>,
+    /// Whether it stands in a structure, which may ask what holds it for a value.
+    may_ask: bool,
+    in_sum: bool,
+}
+
+impl Scope<'_> {
+    fn knows(&mut self, name: &str) {
+        self.names.push(name.to_owned());
+    }
+
+    /// The names that the counts of lists without one go by.
+    fn counts(&mut self, members: &Members) {
+        self.names.extend(members.iter().filter_map(counted));
+    }
+}
+
+/// The names that a structure's members ask of what holds it.
+fn parameters<'l>(members: &'l Members, asked: &mut Vec<&'l String>) {
+    fn of<'l>(expression: &'l Expression, asked: &mut Vec<&'l String>) {
+        match expression {
+            Expression::Parameter(name) => asked.push(name),
+            Expression::Operation(_, left, right) => {
+                of(left, asked);
+                of(right, asked);
+            }
+            Expression::Complement(it) | Expression::Bits(it) | Expression::Sum(_, Some(it)) => {
+                of(it, asked);
+            }
+            Expression::Value(_)
+            | Expression::Field(_)
+            | Expression::Sum(_, None)
+            | Expression::Element => {}
+        }
+    }
+    for member in members {
+        match member {
+            Member::List {
+                count: Some(it), ..
+            }
+            | Member::Descriptor {
+                count: Some(it), ..
+            }
+            | Member::Computed { value: it, .. }
+            | Member::Length(it) => of(it, asked),
+            Member::Switch { on, cases, .. } => {
+                of(on, asked);
+                for case in cases {
+                    parameters(&case.members, asked);
+                }
+            }
+            Member::Field { .. }
+            | Member::Padding(_)
+            | Member::List { count: None, .. }
+            | Member::Descriptor { count: None, .. } => {}
+        }
+    }
+}
+
+/// Checks that no two of `all` have the same number, for those that have one.
+fn distinct_numbers<T>(
+    what: &str,
+    all: &[Declared<T>],
+    number: impl Fn(&T) -> Option<(bool, u16)>,
+) -> Result<(), String> {
+    let mut numbers = std::collections::BTreeMap::new();
+    for it in all {
+        if let Some(number) = number(&it.what)
+            && let Some(other) = numbers.insert(number, &it.name)
+        {
+            return Err(format!(
+                "`{other}` and `{}`, two {what}s of one number",
+                it.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn distinct<T>(what: &str, all: &[Declared<T>]) -> Result<(), String> {

@@ -3,6 +3,7 @@
 //! Written by `crates/uwui-x11-generator`: change the generator, never this file.
 use crate::wire;
 
+pub mod bigreq;
 pub mod composite;
 pub mod res;
 pub mod sync;
@@ -11,10 +12,11 @@ pub mod xfixes;
 pub mod xproto;
 
 /// The extensions that this crate has messages of.
-pub const EXTENSIONS: [&wire::Extension; 5] = [
+pub const EXTENSIONS: &[&wire::Extension] = &[
     &composite::EXTENSION,
     &res::EXTENSION,
     &sync::EXTENSION,
+    &bigreq::EXTENSION,
     &xc_misc::EXTENSION,
     &xfixes::EXTENSION,
 ];
@@ -65,12 +67,16 @@ pub enum Event {
 impl Event {
     /// Reads an event from its whole packet, whether the server or another client sent it.
     ///
+    /// The highest bit of the packet's first byte says that another client did.
+    ///
     /// # Errors
     ///
-    /// Where the packet is shorter than its event.
-    pub fn read(packet: &[u8], extensions: &wire::Extensions) -> Result<Self, wire::Malformed> {
+    /// Where the packet is shorter than 32 bytes, which every event takes.
+    pub fn read(packet: &[u8], server: &wire::Server) -> Result<Self, wire::Malformed> {
+        if packet.len() < 32 {
+            return Err(wire::Malformed);
+        }
         let reader = &mut wire::Reader::new(packet);
-        // The highest bit says that another client sent it.
         let code = packet.first().ok_or(wire::Malformed)? & 0x7f;
         Ok(match code {
             11 => Self::KeymapNotify(wire::Read::read(reader)?),
@@ -89,10 +95,10 @@ impl Event {
             30 => Self::SelectionRequest(wire::Read::read(reader)?),
             31 => Self::SelectionNotify(wire::Read::read(reader)?),
             33 => Self::ClientMessage(wire::Read::read(reader)?),
-            _ if extensions.event_of(&sync::EXTENSION, code) == Some(1) => {
+            _ if server.event_of(&sync::EXTENSION, code) == Some(1) => {
                 Self::SyncAlarmNotify(wire::Read::read(reader)?)
             }
-            _ if extensions.event_of(&xfixes::EXTENSION, code) == Some(0) => {
+            _ if server.event_of(&xfixes::EXTENSION, code) == Some(0) => {
                 Self::XfixesSelectionNotify(wire::Read::read(reader)?)
             }
 

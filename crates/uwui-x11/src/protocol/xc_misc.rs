@@ -11,7 +11,8 @@ use crate::wire;
 /// The extension, as servers know it.
 pub const EXTENSION: wire::Extension = wire::Extension {
     name: "XC-MISC",
-    place: 3,
+    version: (1, 1),
+    place: 4,
 };
 /// `GetVersion`, request 0 of XC-MISC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

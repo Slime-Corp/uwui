@@ -75,6 +75,13 @@ pub const CHOSEN: &[Chosen] = &[
         requests: &["Initialize", "SetCounter", "CreateAlarm", "DestroyAlarm"],
         events: &["AlarmNotify"],
     },
+    // Without it, a server takes the length of a longer request for 0, and its data for requests.
+    Chosen {
+        description: "bigreq",
+        types: &[],
+        requests: &["Enable"],
+        events: &[],
+    },
     // The ids that a client may take again, once it has used all of its own.
     Chosen {
         description: "xc_misc",

@@ -11,6 +11,7 @@ use crate::wire;
 /// The extension, as servers know it.
 pub const EXTENSION: wire::Extension = wire::Extension {
     name: "SYNC",
+    version: (3, 1),
     place: 2,
 };
 /// The errors, by their numbers from the first of this module.

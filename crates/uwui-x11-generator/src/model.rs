@@ -7,6 +7,8 @@ pub struct Description {
     pub name: String,
     /// The name that a server knows the extension by, such as `XFIXES`. None for the core protocol.
     pub extension: Option<String>,
+    /// The version of the extension that it describes.
+    pub version: Option<(u32, u32)>,
     /// The descriptions whose types this one names.
     pub imports: Vec<String>,
     /// The types of values, in the file's order.
@@ -32,9 +34,12 @@ pub struct Declared<T> {
 
 /// A type of values.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum Type {
     /// The number of something that the server holds, a window or an atom.
     Id,
+    /// The number of one of several things, each of a type of this name.
+    OneOf(Vec<String>),
     /// Another name of a type.
     Alias(String),
     /// Members one after the other.
@@ -43,6 +48,13 @@ pub enum Type {
     Union(Members),
     /// Any event of those that some extensions have.
     AnyEvent,
+}
+
+impl Type {
+    /// Whether it is the number of something that the server holds.
+    pub(crate) fn is_id(&self) -> bool {
+        matches!(self, Self::Id | Self::OneOf(_))
+    }
 }
 
 /// What one meaning of a number is called, and the number.
@@ -80,13 +92,15 @@ pub struct Event {
     pub members: Members,
 }
 
-/// An error. What each carries is the same for all: the number at fault, and the request.
+/// An error.
 #[derive(Clone, Debug)]
 pub struct Error {
     /// Its number, from the extension's first. None for one that no server sends, whose shape others take.
     pub number: Option<u8>,
     /// The error whose shape it takes.
     pub like: Option<String>,
+    /// What it carries, where it does not take another's shape. Every error carries the same.
+    pub members: Members,
 }
 
 /// What a message, a structure or a case carries, in order.
@@ -94,6 +108,7 @@ pub type Members = Vec<Member>;
 
 /// One thing that a message carries.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum Member {
     /// A value.
     Field {
@@ -148,6 +163,7 @@ pub enum Member {
 
 /// Bytes that say nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Padding {
     /// So many.
     Bytes(u32),
@@ -157,6 +173,7 @@ pub enum Padding {
 
 /// The enumeration that says what a number means.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Meant {
     /// The number is one of its meanings, or several of its bits.
     Always(String),
@@ -177,6 +194,7 @@ pub struct Case {
 
 /// A number that a message's other values give.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Expression {
     /// This number.
     Value(u32),
@@ -198,6 +216,7 @@ pub enum Expression {
 
 /// What is done with two numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Operator {
     /// `+`
     Add,

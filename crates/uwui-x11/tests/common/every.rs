@@ -7,6 +7,7 @@
 macro_rules! every_read {
     ($does:ident) => {
         $does! {
+        bigreq::EnableReply,
         composite::QueryVersionReply,
         res::ClientIdSpec,
         res::ClientIdValue,
@@ -54,10 +55,31 @@ macro_rules! every_read {
     };
 }
 
+/// Gives the macro of this name every type of these that is written too.
+macro_rules! every_written {
+    ($does:ident) => {
+        $does! {
+        res::ClientIdSpec,
+        res::ClientIdValue,
+        sync::Int64,
+        xproto::ClientMessageData,
+        xproto::Depth,
+        xproto::Format,
+        xproto::Screen,
+        xproto::Setup,
+        xproto::SetupAuthenticate,
+        xproto::SetupFailed,
+        xproto::SetupRequest,
+        xproto::Visualtype,
+        }
+    };
+}
+
 /// Gives the macro of this name every type of a request.
 macro_rules! every_request {
     ($does:ident) => {
         $does! {
+        bigreq::Enable,
         composite::QueryVersion,
         composite::RedirectSubwindows,
         res::QueryClientIds,
@@ -92,6 +114,80 @@ macro_rules! every_request {
         xproto::UnmapWindow,
         }
     };
+}
+
+/// Gives the macro of this name every type of a request that has an answer.
+macro_rules! every_question {
+    ($does:ident) => {
+        $does! {
+        bigreq::Enable,
+        composite::QueryVersion,
+        res::QueryClientIds,
+        res::QueryVersion,
+        sync::Initialize,
+        xc_misc::GetVersion,
+        xc_misc::GetXidRange,
+        xfixes::QueryVersion,
+        xproto::GetAtomName,
+        xproto::GetInputFocus,
+        xproto::GetProperty,
+        xproto::GetSelectionOwner,
+        xproto::InternAtom,
+        xproto::QueryExtension,
+        }
+    };
+}
+
+/// Gives the macro of this name every type of a request that has none.
+macro_rules! every_order {
+    ($does:ident) => {
+        $does! {
+        composite::RedirectSubwindows,
+        sync::CreateAlarm,
+        sync::DestroyAlarm,
+        sync::SetCounter,
+        xfixes::SelectSelectionInput,
+        xfixes::SetClientDisconnectMode,
+        xproto::ChangeProperty,
+        xproto::ChangeWindowAttributes,
+        xproto::ConfigureWindow,
+        xproto::ConvertSelection,
+        xproto::CreateWindow,
+        xproto::DeleteProperty,
+        xproto::DestroyWindow,
+        xproto::KillClient,
+        xproto::MapWindow,
+        xproto::SendEvent,
+        xproto::SetInputFocus,
+        xproto::SetSelectionOwner,
+        xproto::UnmapWindow,
+        }
+    };
+}
+
+/// Gives the macro of this name every module of an extension.
+macro_rules! every_extension {
+    ($does:ident) => {
+        $does! {
+        bigreq,
+        composite,
+        res,
+        sync,
+        xc_misc,
+        xfixes,
+        }
+    };
+}
+
+/// Gives the macro of this name every module that has errors, with their names.
+macro_rules! every_error {
+($does:ident) => {
+$does! {
+sync: COUNTER ALARM,
+xfixes: BAD_REGION,
+xproto: REQUEST VALUE WINDOW PIXMAP ATOM CURSOR FONT MATCH DRAWABLE ACCESS ALLOC COLORMAP G_CONTEXT ID_CHOICE NAME LENGTH IMPLEMENTATION,
+}
+};
 }
 
 /// Gives the macro of this name every enumeration that is a type, with its values.

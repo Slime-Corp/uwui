@@ -1,4 +1,4 @@
-use super::{Extension, Extensions, Read, Unwritable};
+use super::{Extension, Read, Server, USUAL, Unwritable};
 
 /// What a message holds: written as its bytes.
 pub trait Write {
@@ -32,24 +32,28 @@ pub trait Request {
 /// A request that the server answers.
 pub trait Question: Request {
     /// The answer, read from its whole packet.
+    ///
+    /// It does not look at the packet's first byte, which is 1 for an answer and 0 for an error: whoever cuts
+    /// the packets does, or an error would be read as an answer.
     type Reply<'b>: Read<'b>;
 }
 
 /// Writes a request at the end of `to`, whole: its number, its length, what it says and its padding.
 ///
-/// Past 65,535 units of 4 bytes, it takes the longer form of the extension BIG-REQUESTS, which a server
-/// understands once it was asked to: the caller knows how long a request its server takes.
+/// Past 65,535 units of 4 bytes, it takes the longer form of the extension BIG-REQUESTS, once
+/// [`Server::set_longest_request`] said that the server takes it.
 ///
 /// # Errors
 ///
-/// Where the request has no bytes, or the server does not have its extension. `to` is then as it was.
+/// Where the request has no bytes, where the server does not have its extension, or where it is longer than
+/// the server takes. `to` is then as it was.
 pub fn write_request<R: Request>(
     request: &R,
-    extensions: &Extensions,
+    server: &Server,
     to: &mut Vec<u8>,
 ) -> Result<(), Unwritable> {
     let start = to.len();
-    let written = write_whole(request, extensions, start, to);
+    let written = write_whole(request, server, start, to);
     if written.is_err() {
         to.truncate(start);
     }
@@ -58,14 +62,14 @@ pub fn write_request<R: Request>(
 
 fn write_whole<R: Request>(
     request: &R,
-    extensions: &Extensions,
+    server: &Server,
     start: usize,
     to: &mut Vec<u8>,
 ) -> Result<(), Unwritable> {
     let major = match R::EXTENSION {
         None => R::NUMBER,
         Some(extension) => {
-            let numbers = extensions.get(extension);
+            let numbers = server.extension(extension);
             let numbers = numbers.ok_or(Unwritable::NoExtension(extension.name))?;
             numbers.major_opcode
         }
@@ -73,13 +77,18 @@ fn write_whole<R: Request>(
     to.push(major);
     request.write_body(to)?;
     pad(to, start, 4);
-    let units = (to.len() - start) / 4;
-    if let Ok(units) = u16::try_from(units) {
-        to[start + 2..start + 4].copy_from_slice(&units.to_ne_bytes());
-    } else {
-        // The length of 4 bytes counts itself; the usual one is left at 0.
-        let units: u32 = fit(units + 1, "length")?;
+    // The longer form counts the length that it adds.
+    let is_longer = (to.len() - start) / 4 > USUAL as usize;
+    let units = (to.len() - start) / 4 + usize::from(is_longer);
+    let units = u32::try_from(units).map_err(|_| Unwritable::TooLong)?;
+    if units > server.longest_request {
+        return Err(Unwritable::TooLong);
+    }
+    if is_longer {
+        // The usual length stays 0.
         to.splice(start + 4..start + 4, units.to_ne_bytes());
+    } else {
+        to[start + 2..start + 4].copy_from_slice(&fit::<_, u16>(units, "length")?.to_ne_bytes());
     }
     Ok(())
 }
@@ -92,6 +101,15 @@ pub(crate) fn pad(to: &mut Vec<u8>, start: usize, size: usize) {
 /// `value` as the number that the message has room for, under this name.
 pub(crate) fn fit<V, T: TryFrom<V>>(value: V, name: &'static str) -> Result<T, Unwritable> {
     T::try_from(value).map_err(|_| Unwritable::Unfit(name))
+}
+
+/// How many times `by` is in `count`, the length of the list of this name, which must hold nothing over.
+pub(crate) fn whole(count: usize, by: usize, name: &'static str) -> Result<usize, Unwritable> {
+    if count.is_multiple_of(by) {
+        Ok(count / by)
+    } else {
+        Err(Unwritable::Unfit(name))
+    }
 }
 
 macro_rules! numbers {

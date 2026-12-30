@@ -462,7 +462,6 @@ impl wire::Write for Setup<'_> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetupAuthenticate<'b> {
     pub status: u8,
-    pub length: u16,
     pub reason: &'b [u8],
 }
 impl<'b> wire::Read<'b> for SetupAuthenticate<'b> {
@@ -470,26 +469,18 @@ impl<'b> wire::Read<'b> for SetupAuthenticate<'b> {
         let status: u8 = wire::Read::read(reader)?;
         reader.take(5)?;
         let length: u16 = wire::Read::read(reader)?;
-        let reason = reader.take(
-            wire::length::multiply(Some(u64::from(length)), Some(4)).ok_or(wire::Malformed)?,
-        )?;
-        Ok(Self {
-            status,
-            length,
-            reason,
-        })
+        let reason = reader.take(u64::from(length) * 4)?;
+        Ok(Self { status, reason })
     }
 }
 impl wire::Write for SetupAuthenticate<'_> {
     fn write(&self, to: &mut Vec<u8>) -> Result<(), wire::Unwritable> {
         wire::Write::write(&self.status, to)?;
         to.extend_from_slice(&[0; 5]);
-        wire::Write::write(&self.length, to)?;
-        if wire::length::multiply(Some(u64::from(self.length)), Some(4))
-            != Some(self.reason.len() as u64)
-        {
-            return Err(wire::Unwritable::Unfit("reason"));
-        }
+        wire::Write::write(
+            &wire::fit::<_, u16>(wire::whole(self.reason.len(), 4, "reason")?, "reason")?,
+            to,
+        )?;
         to.extend_from_slice(self.reason);
         Ok(())
     }

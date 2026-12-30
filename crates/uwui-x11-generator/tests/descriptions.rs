@@ -113,6 +113,42 @@ fn what_leads_nowhere_is_refused() {
             "<import>elsewhere</import><xidtype",
             "elsewhere",
         ),
+        (
+            "<xidtype",
+            r#"<xidunion name="ANY"><type>NOWHERE</type></xidunion><xidtype"#,
+            "NOWHERE",
+        ),
+        (
+            "<xidtype",
+            r#"<xidunion name="ANY"><type>POINT</type></xidunion><xidtype"#,
+            "POINT",
+        ),
+        (
+            r#"type="CARD32" name="bad_value""#,
+            r#"type="NONE" name="bad_value""#,
+            "NONE",
+        ),
+        (
+            "<fieldref>count</fieldref>",
+            r#"<sumof ref="count"><fieldref>x</fieldref></sumof>"#,
+            "no list",
+        ),
+        (
+            r#"<fieldref>count</fieldref></list>"#,
+            r#"<fieldref>count</fieldref></list>
+            <list type="CARD8" name="rest"><sumof ref="lines"><fieldref>z</fieldref></sumof></list>"#,
+            "`z`",
+        ),
+        (
+            "<fieldref>points_len</fieldref>",
+            r#"<paramref type="CARD8">asked</paramref>"#,
+            "asked",
+        ),
+        (
+            "<fieldref>count</fieldref>",
+            r#"<paramref type="CARD8">count</paramref>"#,
+            "count",
+        ),
     ] {
         let why = refused(what, by);
         assert!(why.contains(named), "{why}");
@@ -130,6 +166,22 @@ fn what_makes_no_sense_is_refused() {
         r#"<field type="LINE" name="x" />"#,
     );
     assert!(why.contains("holds itself"), "{why}");
+    let why = refused("<bit>4</bit>", "<bit>0</bit>");
+    assert!(why.contains("one bit"), "{why}");
+    let why = refused("<event", r#"<event name="Other" number="0" /><event"#);
+    assert!(why.contains("one number"), "{why}");
+    let why = refused(r#"name="Drawn" number="0""#, r#"name="Drawn" number="300""#);
+    assert!(why.contains("number"), "{why}");
+    let start = |attributes: &str| {
+        let member = r#"<field type="CARD8" name="a" />"#;
+        let starts = format!("<required_start_align {attributes}/>");
+        refused(
+            "<xidtype",
+            &format!(r#"<struct name="S">{member}{starts}</struct><xidtype"#),
+        )
+    };
+    assert!(start("").contains("align"));
+    assert!(start(r#"align="banana" "#).contains("banana"));
     let divided = r#"<op op="/"><fieldref>count</fieldref><value>0</value></op>"#;
     let why = refused("<fieldref>count</fieldref>", divided);
     assert!(why.contains("zero"), "{why}");
@@ -146,6 +198,20 @@ fn what_has_no_name_in_rust_is_refused() {
     assert!(code(&text).is_err());
     refused(r#"name="x""#, r#"name="x; y""#);
     refused(r#"<item name="Large">"#, r#"<item name="Very large">"#);
+    refused(r#"<error name="BadThing""#, r#"<error name="Bad Thing""#);
+}
+
+/// An event whose size changes would be cut to its 32 bytes in silence.
+#[test]
+fn an_event_that_may_be_too_long_is_refused() {
+    let moment = r#"<field type="MOMENT" name="moment" />"#;
+    let why = refused(moment, r#"<field type="LINE" name="line" />"#);
+    assert!(why.contains("fixed size"), "{why}");
+    let why = refused(
+        moment,
+        r#"<list type="POINT" name="points"><value>9</value></list>"#,
+    );
+    assert!(why.contains("32 bytes"), "{why}");
 }
 
 /// Types that each hold the next twice would double the work at each.

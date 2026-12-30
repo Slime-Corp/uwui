@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::put;
-use super::slots::{Count, Optional, Slot, borrow, number_name};
+use super::slots::{Count, Optional, Scale, Slot, borrow, number_name};
 use crate::library::Plain;
 
 /// The lifetime of what is written, where nothing names it.
@@ -207,7 +207,10 @@ fn read_slot(code: &mut String, slot: &Slot) {
         }
         Slot::List { name, shape, count } => {
             let count = match count {
-                Count::Of(count) => format!("{count}.into()"),
+                Count::Of(count, Scale::One) => format!("{count}.into()"),
+                // What is over whole values is left out, as the description's division has it.
+                Count::Of(count, Scale::Finer(by)) => format!("u64::from({count}) / {by}"),
+                Count::Of(count, Scale::Coarser(by)) => format!("u64::from({count}) * {by}"),
                 Count::Worked(worked) => format!("{worked}.ok_or(wire::Malformed)?"),
             };
             let does = if shape.is_byte() { "take" } else { "list" };
@@ -224,11 +227,19 @@ fn write_slot(code: &mut String, slot: &Slot) {
         Slot::Value { name, .. } | Slot::Meant { name, .. } => {
             write_value(code, slot, &format!("self.{name}"));
         }
-        Slot::Count { plain, list, .. } => {
+        Slot::Count {
+            plain, list, scale, ..
+        } => {
             let of = number_name(*plain);
+            let said = match scale {
+                Scale::One => format!("self.{list}.len()"),
+                // Past the largest number, it does not fit either.
+                Scale::Finer(by) => format!("self.{list}.len().saturating_mul({by})"),
+                Scale::Coarser(by) => format!("wire::whole(self.{list}.len(), {by}, \"{list}\")?"),
+            };
             put!(
                 code,
-                "wire::Write::write(&wire::fit::<_, {of}>(self.{list}.len(), \"{list}\")?, to)?;"
+                "wire::Write::write(&wire::fit::<_, {of}>({said}, \"{list}\")?, to)?;"
             );
         }
         Slot::Mask {

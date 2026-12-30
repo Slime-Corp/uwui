@@ -8,7 +8,16 @@ use super::put;
 pub(super) struct Every {
     /// The types that are read from bytes.
     pub(super) read: BTreeSet<String>,
+    /// Those among them that are written too.
+    pub(super) written: BTreeSet<String>,
     pub(super) requests: BTreeSet<String>,
+    /// The requests that have an answer, then those that have none.
+    pub(super) questions: BTreeSet<String>,
+    pub(super) orders: BTreeSet<String>,
+    /// The modules of the extensions.
+    pub(super) extensions: BTreeSet<String>,
+    /// The names of the errors, by module.
+    pub(super) errors: BTreeMap<String, Vec<String>>,
     /// The enumerations that are types, then those that are modules, with the names of their numbers.
     pub(super) types: BTreeMap<String, Vec<String>>,
     pub(super) modules: BTreeMap<String, Vec<String>>,
@@ -44,7 +53,32 @@ impl Every {
                 "type that is read from bytes",
                 plain(&self.read),
             ),
+            (
+                "every_written",
+                "type of these that is written too",
+                plain(&self.written),
+            ),
             ("every_request", "type of a request", plain(&self.requests)),
+            (
+                "every_question",
+                "type of a request that has an answer",
+                plain(&self.questions),
+            ),
+            (
+                "every_order",
+                "type of a request that has none",
+                plain(&self.orders),
+            ),
+            (
+                "every_extension",
+                "module of an extension",
+                plain(&self.extensions),
+            ),
+            (
+                "every_error",
+                "module that has errors, with their names",
+                with_names(&self.errors),
+            ),
             (
                 "every_enumeration",
                 "enumeration that is a type, with its values",

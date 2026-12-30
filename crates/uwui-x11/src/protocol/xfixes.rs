@@ -11,7 +11,8 @@ use crate::wire;
 /// The extension, as servers know it.
 pub const EXTENSION: wire::Extension = wire::Extension {
     name: "XFIXES",
-    place: 4,
+    version: (6, 0),
+    place: 5,
 };
 /// The errors, by their numbers from the first of this module.
 pub mod error {

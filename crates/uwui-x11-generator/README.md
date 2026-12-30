@@ -11,9 +11,9 @@ cargo run -p uwui-x11-generator     # in the development shell, which names the 
 
 - `read` reads a description whole, and refuses what it does not know, at its line: a part of the protocol is never left out in
   silence.
-- `Library` puts the descriptions together, and checks that each name leads somewhere.
+- `Library` puts the descriptions together, and checks that each name leads somewhere and that no two things share a name or a number.
 - `write` gives the Rust code of what is chosen, or says what it does not know how to write yet: file descriptors, events of
-  more than 32 bytes, and replies whose members depend on a mask.
+  more than 32 bytes or of no fixed size, and replies whose members depend on a mask.
 - `CHOSEN`, in `src/official.rs`, says what uwui-x11 has. To add a message, name it there, run the generator, and give it to the
   judge, [`references/x11`](../../references/x11/README.md), which does not build without it.
 

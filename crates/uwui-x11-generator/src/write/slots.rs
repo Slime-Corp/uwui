@@ -46,6 +46,7 @@ pub(super) enum Slot {
         name: String,
         plain: Plain,
         list: String,
+        scale: Scale,
     },
     /// Which values are there, which they say.
     Mask {
@@ -73,10 +74,21 @@ pub(super) enum Slot {
     },
 }
 
+/// What a member that says how long a list is counts.
+#[derive(Clone, Copy)]
+pub(super) enum Scale {
+    /// The list's values.
+    One,
+    /// So many for each value, as a length in bytes of numbers of 4 bytes.
+    Finer(u32),
+    /// One for so many values, as a length in units of 4 bytes.
+    Coarser(u32),
+}
+
 /// How many values a list has.
 pub(super) enum Count {
     /// What the member of this name says, which holds nothing else.
-    Of(String),
+    Of(String, Scale),
     /// What an expression over the other members gives.
     Worked(String),
 }
@@ -186,7 +198,7 @@ impl Code<'_> {
             rust = format!("super::{}::{rust}", module_name(&from.name)?);
         }
         let held = match &declared.what {
-            Type::Id => Shape {
+            Type::Id | Type::OneOf(_) => Shape {
                 rust: String::new(),
                 plain: Some(Plain::U32),
                 borrows: false,
@@ -276,7 +288,11 @@ impl Code<'_> {
                 let mut each = Vec::new();
                 for case in cases {
                     let value = self.optional(case, of);
-                    each.push(value.map_err(|why| format!("`{name}`: {why}"))?);
+                    let value = value.map_err(|why| format!("`{name}`: {why}"))?;
+                    if each.iter().any(|other: &Optional| other.bit == value.bit) {
+                        return Err(format!("`{name}`: two values of one bit"));
+                    }
+                    each.push(value);
                 }
                 Slot::Values {
                     name: snake(name),
@@ -305,11 +321,12 @@ impl Code<'_> {
         let shape = self.shape(type_name, of)?;
         let name = snake(said);
         match (told_by(said, members), shape.plain) {
-            (Some(Teller::List(list)), Some(plain)) if meaning.is_none() => {
+            (Some(Teller::List(list, scale)), Some(plain)) if meaning.is_none() => {
                 return Ok(Slot::Count {
                     name,
                     plain,
                     list: snake(list),
+                    scale,
                 });
             }
             (Some(Teller::Switch(switch)), Some(plain)) => {
@@ -364,20 +381,18 @@ impl Code<'_> {
                 shape,
                 count: *count,
             },
-            Some(Expression::Field(count))
-                if matches!(told_by(count, members), Some(Teller::List(_)))
-                    && is_unmeant(count, members) =>
-            {
-                Slot::List {
-                    name,
-                    shape,
-                    count: Count::Of(snake(count)),
-                }
-            }
             Some(count) => Slot::List {
                 name,
                 shape,
-                count: Count::Worked(worked(count)?),
+                count: match only(count) {
+                    Some((of, scale))
+                        if matches!(told_by(of, members), Some(Teller::List(..)))
+                            && is_unmeant(of, members) =>
+                    {
+                        Count::Of(snake(of), scale)
+                    }
+                    _ => Count::Worked(worked(count)?),
+                },
             },
         })
     }
@@ -445,7 +460,7 @@ fn plain_name(plain: Plain) -> Result<&'static str, String> {
 
 /// What says a number by itself, so that the code does not ask for it.
 enum Teller<'m> {
-    List(&'m str),
+    List(&'m str, Scale),
     Switch(&'m str),
 }
 
@@ -461,8 +476,10 @@ fn told_by<'m>(name: &str, members: &'m Members) -> Option<Teller<'m>> {
                 count: Some(count),
                 ..
             } => {
-                if is_it(count) {
-                    teller = Some(Teller::List(list));
+                if let Some((of, scale)) = only(count)
+                    && of == name
+                {
+                    teller = Some(Teller::List(list, scale));
                 }
                 count
             }
@@ -484,6 +501,24 @@ fn told_by<'m>(name: &str, members: &'m Members) -> Option<Teller<'m>> {
         mentions += mentions_of(name, expression);
     }
     teller.filter(|_| mentions == 1)
+}
+
+/// The one member that a list's count comes from, and what that member counts.
+fn only(count: &Expression) -> Option<(&str, Scale)> {
+    Some(match count {
+        Expression::Field(name) => (name, Scale::One),
+        Expression::Operation(operator, left, right) => match (operator, &**left, &**right) {
+            (_, _, Expression::Value(0)) => return None,
+            (Operator::Divide, Expression::Field(name), Expression::Value(by)) => {
+                (name, Scale::Finer(*by))
+            }
+            (Operator::Multiply, Expression::Field(name), Expression::Value(by)) => {
+                (name, Scale::Coarser(*by))
+            }
+            _ => return None,
+        },
+        _ => return None,
+    })
 }
 
 fn mentions_of(name: &str, expression: &Expression) -> usize {

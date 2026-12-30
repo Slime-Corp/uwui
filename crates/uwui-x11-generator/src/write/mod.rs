@@ -48,6 +48,17 @@ pub fn write(library: &Library, chosen_all: &[Chosen]) -> Result<Vec<(String, St
         code.declare(&module, &name)?;
     }
     code.enumerations()?;
+    for chosen in chosen_all {
+        let of = code.described(chosen.description)?;
+        let module = module_name(&of.name)?;
+        if of.extension.is_some() {
+            code.every.extensions.insert(module.clone());
+        }
+        let names: Vec<_> = errors(of)?.into_iter().map(|(name, _)| name).collect();
+        if !names.is_empty() {
+            code.every.errors.insert(module, names);
+        }
+    }
 
     let mut files = vec![("mod".to_owned(), code.whole(chosen_all)?)];
     for (at, chosen) in chosen_all.iter().enumerate() {
@@ -211,6 +222,10 @@ impl<'l> Code<'l> {
             }
         }
         self.every.requests.insert(path(of, &rust)?);
+        match reply {
+            Some(_) => self.every.questions.insert(path(of, &rust)?),
+            None => self.every.orders.insert(path(of, &rust)?),
+        };
         self.add(of, Part::Requests, &rust, code)?;
 
         let Some(members) = reply else { return Ok(()) };
@@ -239,10 +254,16 @@ impl<'l> Code<'l> {
         }
         let rust = camel(&declared.name);
         let slots = self.slots(&event.members, of, "")?;
-        let sizes = slots.iter().map(Slot::size);
-        let size: u64 = sizes.map(|(least, _)| least).sum();
+        // Without a list nor a padding by place, its size is always the same.
+        if slots
+            .iter()
+            .any(|slot| !slot.copies() || matches!(slot, Slot::Align(_)))
+        {
+            return Err("an event of no fixed size is not written yet".to_owned());
+        }
+        let size: u64 = slots.iter().map(|slot| slot.size().0).sum();
         if size + if event.has_sequence { 3 } else { 1 } > 32 {
-            return Err("an event of more than 32 bytes".to_owned());
+            return Err("an event of more than 32 bytes is not written yet".to_owned());
         }
         // After the first member, the number of the last request that the server had handled.
         let pieces = if event.has_sequence {
@@ -299,7 +320,7 @@ impl<'l> Code<'l> {
         let within = |why: String| format!("{description}.{name}: {why}");
         let mut code = String::new();
         match &declared.what {
-            Type::Id => {
+            Type::Id | Type::OneOf(_) => {
                 put!(code, "/// The number of a `{name}` that the server holds.");
                 put!(code, "pub type {rust} = u32;");
             }
@@ -334,6 +355,7 @@ impl<'l> Code<'l> {
         }
         if matches!(declared.what, Type::Structure(_) | Type::Union(_)) {
             self.every.read.insert(path(of, &rust)?);
+            self.every.written.insert(path(of, &rust)?);
         }
         self.add(of, Part::Types, &rust, code)
     }
@@ -504,11 +526,7 @@ impl<'l> Code<'l> {
             code,
             "\n/// The extensions that this crate has messages of."
         );
-        put!(
-            code,
-            "pub const EXTENSIONS: [&wire::Extension; {}] = [",
-            extensions.len()
-        );
+        put!(code, "pub const EXTENSIONS: &[&wire::Extension] = &[");
         for extension in &extensions {
             put!(code, "&{}::EXTENSION,", module_name(&extension.name)?);
         }
@@ -535,7 +553,7 @@ impl<'l> Code<'l> {
                 put!(cases, "{case}({module}::{rust}),");
                 let is_read = format!("Self::{case}(wire::Read::read(reader)?),");
                 if of.extension.is_some() {
-                    let known = format!("extensions.event_of(&{module}::EXTENSION, code)");
+                    let known = format!("server.event_of(&{module}::EXTENSION, code)");
                     put!(arms.1, "_ if {known} == Some({number}) => {is_read}");
                 } else {
                     put!(arms.0, "{number} => {is_read}");
@@ -560,14 +578,24 @@ impl<'l> Code<'l> {
             code,
             "/// Reads an event from its whole packet, whether the server or another client sent it."
         );
-        put!(code, "///\n/// # Errors\n///");
-        put!(code, "/// Where the packet is shorter than its event.");
         put!(
             code,
-            "pub fn read(packet: &[u8], extensions: &wire::Extensions) -> Result<Self, wire::Malformed> {{"
+            "///\n/// The highest bit of the packet's first byte says that another client did."
+        );
+        put!(code, "///\n/// # Errors\n///");
+        put!(
+            code,
+            "/// Where the packet is shorter than 32 bytes, which every event takes."
+        );
+        put!(
+            code,
+            "pub fn read(packet: &[u8], server: &wire::Server) -> Result<Self, wire::Malformed> {{"
+        );
+        put!(
+            code,
+            "if packet.len() < 32 {{\nreturn Err(wire::Malformed);\n}}"
         );
         put!(code, "let reader = &mut wire::Reader::new(packet);");
-        put!(code, "// The highest bit says that another client sent it.");
         put!(
             code,
             "let code = packet.first().ok_or(wire::Malformed)? & 0x7f;"
@@ -592,10 +620,11 @@ impl<'l> Code<'l> {
             put!(code, "use crate::wire;\n");
         }
         if let Some(name) = &of.extension {
+            let (major, minor) = of.version.unwrap_or_default();
             put!(code, "/// The extension, as servers know it.");
             put!(
                 code,
-                "pub const EXTENSION: wire::Extension = wire::Extension {{ name: {name:?}, place: {place} }};"
+                "pub const EXTENSION: wire::Extension = wire::Extension {{ name: {name:?}, version: ({major}, {minor}), place: {place} }};"
             );
         }
         if !of.errors.is_empty() {
@@ -604,10 +633,8 @@ impl<'l> Code<'l> {
                 "/// The errors, by their numbers from the first of this module."
             );
             put!(code, "pub mod error {{");
-            for error in &of.errors {
-                if let Some(number) = error.what.number {
-                    put!(code, "pub const {}: u8 = {number};", capitals(&error.name));
-                }
+            for (name, number) in errors(of)? {
+                put!(code, "pub const {name}: u8 = {number};");
             }
             put!(code, "}}");
         }
@@ -666,6 +693,22 @@ fn find<'l, T>(all: &'l [Declared<T>], name: &str) -> Result<&'l Declared<T>, St
     all.iter()
         .find(|it| it.name == name)
         .ok_or_else(|| format!("no `{name}`"))
+}
+
+/// The errors of a description that a server sends, by their names in Rust, with their numbers.
+fn errors(of: &Description) -> Result<Vec<(String, u8)>, String> {
+    let mut errors: Vec<(String, u8)> = Vec::new();
+    for error in &of.errors {
+        let Some(number) = error.what.number else {
+            continue;
+        };
+        let name = capitals(&error.name);
+        if !is_name(&name) || errors.iter().any(|(known, _)| *known == name) {
+            return Err(format!("{}: `{name}` cannot name an error", of.name));
+        }
+        errors.push((name, number));
+    }
+    Ok(errors)
 }
 
 /// Where a type is among uwui-x11's messages.

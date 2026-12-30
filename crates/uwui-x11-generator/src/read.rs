@@ -112,9 +112,15 @@ impl<'t> Reader<'t> {
             Some(_) => Some(self.attribute(root, "extension-xname")?.into_owned()),
             None => None,
         };
+        let version = |name| self.number(root, &self.attribute(root, name)?);
+        let version = match extension {
+            Some(_) => Some((version("major-version")?, version("minor-version")?)),
+            None => None,
+        };
         let mut description = Description {
             name: self.attribute(root, "header")?.into_owned(),
             extension,
+            version,
             imports: Vec::new(),
             types: Vec::new(),
             enumerations: Vec::new(),
@@ -139,13 +145,14 @@ impl<'t> Reader<'t> {
             }
             "xidunion" => {
                 self.check(node, &["name"])?;
+                let mut one_of = Vec::new();
                 for held in node.elements() {
                     if held.name() != "type" {
                         return self.unknown(held);
                     }
-                    self.words(held, &[])?;
+                    one_of.push(self.words(held, &[])?);
                 }
-                declare(self.named(node)?, Type::Id);
+                declare(self.named(node)?, Type::OneOf(one_of));
             }
             "typedef" => {
                 self.check(node, &["oldname", "newname"])?;
@@ -272,21 +279,25 @@ impl<'t> Reader<'t> {
     }
 
     fn error(&self, node: Node<'_, 't>) -> Result<model::Error, Error> {
-        let like = if node.name() == "errorcopy" {
+        let (like, members) = if node.name() == "errorcopy" {
             self.check(node, &["name", "number", "ref"])?;
             self.check_alone(node)?;
-            Some(self.attribute(node, "ref")?.into_owned())
+            let like = self.attribute(node, "ref")?.into_owned();
+            (Some(like), Vec::new())
         } else {
             self.check(node, &["name", "number"])?;
-            self.members(node)?;
-            None
+            (None, self.members(node)?)
         };
         // GLX's own first error, whose shape its others take.
         let number = match &*self.attribute(node, "number")? {
             "-1" => None,
             number => Some(self.number(node, number)?),
         };
-        Ok(model::Error { number, like })
+        Ok(model::Error {
+            number,
+            like,
+            members,
+        })
     }
 
     fn is_true(&self, node: Node<'_, 't>, name: &str) -> Result<bool, Error> {
@@ -387,6 +398,10 @@ impl<'t> Reader<'t> {
     /// Where what follows starts, as the members before it already place it: it adds no byte.
     fn start(&self, node: Node<'_, 't>) -> Result<(), Error> {
         self.check(node, &["align", "offset"])?;
+        self.number::<u32>(node, &self.attribute(node, "align")?)?;
+        if let Some(offset) = node.attribute("offset") {
+            self.number::<u32>(node, &offset)?;
+        }
         self.check_alone(node)
     }
 

@@ -11,6 +11,7 @@ use crate::wire;
 /// The extension, as servers know it.
 pub const EXTENSION: wire::Extension = wire::Extension {
     name: "X-Resource",
+    version: (1, 2),
     place: 1,
 };
 /// The meanings of a number, `ClientIdMask`. Another number may come.
@@ -47,31 +48,23 @@ impl wire::Write for ClientIdSpec {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClientIdValue {
     pub spec: ClientIdSpec,
-    pub length: u32,
     pub value: Vec<u32>,
 }
 impl wire::Read<'_> for ClientIdValue {
     fn read(reader: &mut wire::Reader<'_>) -> Result<Self, wire::Malformed> {
         let spec: ClientIdSpec = wire::Read::read(reader)?;
         let length: u32 = wire::Read::read(reader)?;
-        let value = reader
-            .list(wire::length::divide(Some(u64::from(length)), Some(4)).ok_or(wire::Malformed)?)?;
-        Ok(Self {
-            spec,
-            length,
-            value,
-        })
+        let value = reader.list(u64::from(length) / 4)?;
+        Ok(Self { spec, value })
     }
 }
 impl wire::Write for ClientIdValue {
     fn write(&self, to: &mut Vec<u8>) -> Result<(), wire::Unwritable> {
         wire::Write::write(&self.spec, to)?;
-        wire::Write::write(&self.length, to)?;
-        if wire::length::divide(Some(u64::from(self.length)), Some(4))
-            != Some(self.value.len() as u64)
-        {
-            return Err(wire::Unwritable::Unfit("value"));
-        }
+        wire::Write::write(
+            &wire::fit::<_, u32>(self.value.len().saturating_mul(4), "value")?,
+            to,
+        )?;
         wire::Write::write(&self.value[..], to)?;
         Ok(())
     }
