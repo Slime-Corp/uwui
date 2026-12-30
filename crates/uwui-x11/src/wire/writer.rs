@@ -29,8 +29,14 @@ pub trait Request {
     fn write_body(&self, to: &mut Vec<u8>) -> Result<(), Unwritable>;
 }
 
+/// A request that the server does not answer: it tells an error alone, if there is one.
+pub trait Order: Request {}
+
 /// A request that the server answers.
 pub trait Question: Request {
+    /// The same request whatever it borrows, by which its answer is known once the request is gone.
+    type Lasting: Question + 'static;
+
     /// The answer, read from its whole packet.
     ///
     /// It does not look at the packet's first byte, which is 1 for an answer and 0 for an error: whoever cuts

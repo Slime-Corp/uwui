@@ -32,6 +32,7 @@ impl wire::Request for GetVersion {
 }
 
 impl wire::Question for GetVersion {
+    type Lasting = GetVersion;
     type Reply<'b> = GetVersionReply;
 }
 /// The answer to a [`GetVersion`].
@@ -65,6 +66,7 @@ impl wire::Request for GetXidRange {
 }
 
 impl wire::Question for GetXidRange {
+    type Lasting = GetXidRange;
     type Reply<'b> = GetXidRangeReply;
 }
 /// The answer to a [`GetXidRange`].

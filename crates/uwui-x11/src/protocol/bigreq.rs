@@ -27,6 +27,7 @@ impl wire::Request for Enable {
 }
 
 impl wire::Question for Enable {
+    type Lasting = Enable;
     type Reply<'b> = EnableReply;
 }
 /// The answer to a [`Enable`].

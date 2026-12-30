@@ -43,6 +43,7 @@ impl wire::Request for ChangeProperty<'_> {
         Ok(())
     }
 }
+impl wire::Order for ChangeProperty<'_> {}
 
 /// `ChangeWindowAttributes`, request 2 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +152,7 @@ impl ChangeWindowAttributesValues {
         Ok(())
     }
 }
+impl wire::Order for ChangeWindowAttributes {}
 
 /// `ConfigureWindow`, request 12 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,6 +222,7 @@ impl ConfigureWindowValues {
         Ok(())
     }
 }
+impl wire::Order for ConfigureWindow {}
 
 /// `ConvertSelection`, request 24 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,6 +246,7 @@ impl wire::Request for ConvertSelection {
         Ok(())
     }
 }
+impl wire::Order for ConvertSelection {}
 
 /// `CreateWindow`, request 1 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -369,6 +373,7 @@ impl CreateWindowValues {
         Ok(())
     }
 }
+impl wire::Order for CreateWindow {}
 
 /// `DeleteProperty`, request 19 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -386,6 +391,7 @@ impl wire::Request for DeleteProperty {
         Ok(())
     }
 }
+impl wire::Order for DeleteProperty {}
 
 /// `DestroyWindow`, request 4 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,6 +407,7 @@ impl wire::Request for DestroyWindow {
         Ok(())
     }
 }
+impl wire::Order for DestroyWindow {}
 
 /// `GetAtomName`, request 17 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -418,6 +425,7 @@ impl wire::Request for GetAtomName {
 }
 
 impl wire::Question for GetAtomName {
+    type Lasting = GetAtomName;
     type Reply<'b> = GetAtomNameReply<'b>;
 }
 /// The answer to a [`GetAtomName`].
@@ -448,6 +456,7 @@ impl wire::Request for GetInputFocus {
 }
 
 impl wire::Question for GetInputFocus {
+    type Lasting = GetInputFocus;
     type Reply<'b> = GetInputFocusReply;
 }
 /// The answer to a [`GetInputFocus`].
@@ -492,6 +501,7 @@ impl wire::Request for GetProperty {
 }
 
 impl wire::Question for GetProperty {
+    type Lasting = GetProperty;
     type Reply<'b> = GetPropertyReply<'b>;
 }
 /// The answer to a [`GetProperty`].
@@ -545,6 +555,7 @@ impl wire::Request for GetSelectionOwner {
 }
 
 impl wire::Question for GetSelectionOwner {
+    type Lasting = GetSelectionOwner;
     type Reply<'b> = GetSelectionOwnerReply;
 }
 /// The answer to a [`GetSelectionOwner`].
@@ -580,6 +591,7 @@ impl wire::Request for InternAtom<'_> {
 }
 
 impl wire::Question for InternAtom<'_> {
+    type Lasting = InternAtom<'static>;
     type Reply<'b> = InternAtomReply;
 }
 /// The answer to a [`InternAtom`].
@@ -609,6 +621,7 @@ impl wire::Request for KillClient {
         Ok(())
     }
 }
+impl wire::Order for KillClient {}
 
 /// `MapWindow`, request 8 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -624,6 +637,7 @@ impl wire::Request for MapWindow {
         Ok(())
     }
 }
+impl wire::Order for MapWindow {}
 
 /// `QueryExtension`, request 98 of the core protocol.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -643,6 +657,7 @@ impl wire::Request for QueryExtension<'_> {
 }
 
 impl wire::Question for QueryExtension<'_> {
+    type Lasting = QueryExtension<'static>;
     type Reply<'b> = QueryExtensionReply;
 }
 /// The answer to a [`QueryExtension`].
@@ -689,6 +704,7 @@ impl wire::Request for SendEvent {
         Ok(())
     }
 }
+impl wire::Order for SendEvent {}
 
 /// `SetInputFocus`, request 42 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -708,6 +724,7 @@ impl wire::Request for SetInputFocus {
         Ok(())
     }
 }
+impl wire::Order for SetInputFocus {}
 
 /// `SetSelectionOwner`, request 22 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -727,6 +744,7 @@ impl wire::Request for SetSelectionOwner {
         Ok(())
     }
 }
+impl wire::Order for SetSelectionOwner {}
 
 /// `UnmapWindow`, request 10 of the core protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -742,3 +760,4 @@ impl wire::Request for UnmapWindow {
         Ok(())
     }
 }
+impl wire::Order for UnmapWindow {}
