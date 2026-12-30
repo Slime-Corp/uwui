@@ -170,7 +170,8 @@ fn random_streams_give_each_message_its_own_descriptors() {
             while !rest.is_empty() {
                 let (piece, after) = rest.split_at(match next(3) {
                     0 => 1 + next(rest.len().min(100)),
-                    _ => rest.len().min(100_000),
+                    // Less than a socket holds, since nobody reads while this writes.
+                    _ => rest.len().min(50_000),
                 });
                 send_with(&bus.stream, piece, &vec![pipe.given.as_fd(); beside]);
                 (rest, beside) = (after, 0);
