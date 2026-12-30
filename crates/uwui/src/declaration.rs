@@ -37,6 +37,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::action::Origin;
+use crate::document::{Fault, near_or};
 
 /// A text of a declaration: written in the program's code, or made as it starts.
 type Text = Cow<'static, str>;
@@ -722,6 +723,39 @@ impl Actions {
     /// As [`Actions::call`].
     pub fn bare_call(&self, name: &str) -> Result<Call, CallError> {
         self.call(name, std::iter::empty::<(&str, Value)>())
+    }
+
+    /// Whether a chord of a table of shortcuts may name the action `name`, which it runs by
+    /// [`Actions::bare_call`], or why it may not.
+    pub(crate) fn bindable(&self, name: &str) -> Result<(), Fault> {
+        self.bare_call(name).map(drop).map_err(|refused| {
+            let fix = match &refused {
+                CallError::Undeclared(name) => self.near(name),
+                _ => "name an action without parameters: a chord gives none".to_owned(),
+            };
+            Fault::new(refused.to_string(), fix)
+        })
+    }
+
+    /// What is wrong with `what`, a shortcut or an element, which runs the action `name`: these actions
+    /// have none of that name, or one that takes other parameters.
+    pub(crate) fn runs_nothing(&self, name: &str, what: &str) -> Fault {
+        if self.get(name).is_some() {
+            return Fault::new(
+                format!("{what} runs `{name}` with other parameters than the program declares"),
+                format!("make its call by the `Actions` that declare `{name}` now"),
+            );
+        }
+        Fault::new(
+            format!("{what} runs `{name}`, an action that the program does not declare"),
+            self.near(name),
+        )
+    }
+
+    /// The fix of `name`, which names none of these actions.
+    pub(crate) fn near(&self, name: &str) -> String {
+        let declare = format!("declare `{name}` with `Ui::set_actions`");
+        near_or(name, self.iter().map(Declaration::name), &declare)
     }
 
     /// The call of the action `name` with `arguments`, each its parameter's name and its value, in

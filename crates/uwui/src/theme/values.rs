@@ -14,7 +14,7 @@ use crate::color::Color;
 use uwui_kdl::{Entry, Node, Value as Kdl};
 
 use super::{Theme, call, lighten, mix, srgb};
-use crate::document::{DocumentError, DocumentErrors};
+use crate::document::{DocumentError, DocumentErrors, Fault, closest, one_of};
 
 /// The most names that a chain of names follows, each naming the next, before it is refused.
 const CHAIN: usize = 64;
@@ -63,6 +63,57 @@ impl Group {
             Self::Text => "a text",
         }
     }
+
+    /// How a value of its kind is written, in a theme or a sheet, as an error's fix says it.
+    fn how(self) -> &'static str {
+        match self {
+            Self::Color => {
+                "write `\"#rrggbb\"`, a color's name, `$name`, or a function, `\"mix($a, $b, 20%)\"`"
+            }
+            Self::Length => "write a number of logical pixels, `8`, or a length's name, `$name`",
+            Self::Duration => {
+                "write a number with its unit, `(ms)120` or `(s)0.12`, or a duration's name, `$name`"
+            }
+            Self::Number => "write a number, `0.5`, or a number's name, `$name`",
+            Self::Text => "write a text, in quotes if it holds a space, or a text's name, `$name`",
+        }
+    }
+}
+
+/// What is wrong with the name `name`, which no theme gives where a value of `group` goes, `known`
+/// being the names of that group that they give.
+pub(super) fn given_by_none<'a>(
+    name: &str,
+    group: Group,
+    known: impl IntoIterator<Item = &'a str>,
+) -> Fault {
+    let give = format!(
+        "give `{name}` a value in a theme's block `{}`",
+        group.name()
+    );
+    Fault::new(
+        format!("no theme gives `{name}`, {}", group.a()),
+        match closest(name, known) {
+            Some(likely) => format!("write `${likely}`, or {give}"),
+            None => give,
+        },
+    )
+}
+
+/// What is wrong with what `entry` writes where a value of `group` goes.
+pub(super) fn not_of(entry: &Entry<'_, '_>, group: Group) -> Fault {
+    Fault::new(
+        format!("{} is not {}", shown(entry), group.a()),
+        group.how(),
+    )
+}
+
+/// What is wrong with the unit `unit` written on a value of `group`, which does not take it.
+pub(super) fn no_unit(group: Group, unit: &str) -> Fault {
+    Fault::new(
+        format!("{} takes no unit `({unit})`", group.a()),
+        group.how(),
+    )
 }
 
 /// A theme's value, worked out.
@@ -135,6 +186,9 @@ pub(crate) struct Values {
     /// The theme that gives each name, the last that gives it, and where in its text: what an
     /// error about a token's value names.
     places: HashMap<String, (usize, usize)>,
+    /// The block of each group, by its name, in the last theme that has one, and where: where a value
+    /// that no theme gives is to be written.
+    blocks: HashMap<&'static str, (usize, usize)>,
 }
 
 impl Values {
@@ -143,9 +197,20 @@ impl Values {
         self.values.get(name)
     }
 
+    /// The names of the values of `group`.
+    pub(super) fn names(&self, group: Group) -> impl Iterator<Item = &str> {
+        of(&self.values, group)
+    }
+
     /// The theme that gives `name`, by its place in the stack, and the byte where its value lies.
     pub(crate) fn place(&self, name: &str) -> Option<(usize, usize)> {
         self.places.get(name).copied()
+    }
+
+    /// The theme that a value of the group named `group` is to be added to, by its place in the stack,
+    /// and the byte of its block of that group; none where no theme has one.
+    pub(super) fn block(&self, group: &str) -> Option<(usize, usize)> {
+        self.blocks.get(group).copied()
     }
 }
 
@@ -172,6 +237,7 @@ pub(crate) fn read(themes: &[(&str, &str)]) -> Result<Values, DocumentErrors> {
     // Whether a theme is not read, not KDL or of a later version: the names that it gives are
     // unknown, and what names them is not told that no theme gives them.
     let mut unreadable = false;
+    let mut blocks = HashMap::new();
     for (index, &(name, text)) in themes.iter().enumerate() {
         let document = match uwui_kdl::read(text) {
             Ok(document) => document,
@@ -185,41 +251,26 @@ pub(crate) fn read(themes: &[(&str, &str)]) -> Result<Values, DocumentErrors> {
             unreadable = true;
             continue;
         };
-        let fault = |offset: usize, message: String| DocumentError::at(name, text, offset, message);
+        let fault = |offset: usize, fault: Fault| DocumentError::at(name, text, offset, fault);
         let mut in_this: HashMap<String, usize> = HashMap::new();
         let mut groups: Vec<(Group, usize)> = Vec::new();
         for group_node in nodes {
             let group_name = group_node.name().text();
             let Some(group) = Group::ALL.into_iter().find(|g| g.name() == group_name) else {
-                errors.push_with(|| {
-                    fault(
-                        group_node.span().start,
-                        format!(
-                            "`{group_name}` is not a group: a theme holds `color`, `length`, \
-                         `duration`, `number` and `text`, each a list of values"
-                        ),
-                    )
-                });
+                errors.push_with(|| fault(group_node.span().start, no_group(&group_name)));
                 continue;
             };
             if let Some(&(_, first)) = groups.iter().find(|(given, _)| *given == group) {
                 errors.push_with(|| {
                     let (line, _) = line(text, first);
-                    fault(
-                        group_node.span().start,
-                        format!("the group `{group_name}` is given twice, first at line {line}"),
-                    )
+                    fault(group_node.span().start, group_twice(group, line))
                 });
                 continue;
             }
             groups.push((group, group_node.span().start));
+            blocks.insert(group.name(), (index, group_node.span().start));
             if group_node.annotation().is_some() || group_node.entries().len() > 0 {
-                errors.push_with(|| {
-                    fault(
-                        group_node.span().start,
-                        format!("the group `{group_name}` holds its values in a block alone"),
-                    )
-                });
+                errors.push_with(|| fault(group_node.span().start, not_in_a_block(group)));
                 continue;
             }
             for node in group_node.children() {
@@ -228,12 +279,7 @@ pub(crate) fn read(themes: &[(&str, &str)]) -> Result<Values, DocumentErrors> {
                 if let Some(&first) = in_this.get(&value_name) {
                     errors.push_with(|| {
                         let (line, _) = line(text, first);
-                        fault(
-                            start,
-                            format!(
-                                "`{value_name}` is given twice in this theme, first at line {line}"
-                            ),
-                        )
+                        fault(start, value_twice(&value_name, line))
                     });
                     continue;
                 }
@@ -244,15 +290,8 @@ pub(crate) fn read(themes: &[(&str, &str)]) -> Result<Values, DocumentErrors> {
                     errors.push_with(|| {
                         let (first_name, first_text) = themes[theme];
                         let (line, _) = line(first_text, at);
-                        fault(
-                            start,
-                            format!(
-                                "`{value_name}` is {} here, but {} in `{first_name}`, at line \
-                                 {line}: the first theme to give a name sets its kind",
-                                group.a(),
-                                kind.a()
-                            ),
-                        )
+                        let first = (kind, first_name, line);
+                        fault(start, of_two_groups(&value_name, group, first))
                     });
                     continue;
                 }
@@ -272,9 +311,10 @@ pub(crate) fn read(themes: &[(&str, &str)]) -> Result<Values, DocumentErrors> {
                             },
                         );
                     }
-                    Err((offset, message)) => {
+                    Err((offset, told)) => {
                         given.remove(&value_name);
-                        errors.push_with(|| fault(offset, format!("`{value_name}`: {message}")));
+                        let message = format!("`{value_name}`: {}", told.message);
+                        errors.push_with(|| fault(offset, Fault::new(message, told.fix)));
                         wrong.insert(value_name);
                     }
                 }
@@ -290,15 +330,90 @@ pub(crate) fn read(themes: &[(&str, &str)]) -> Result<Values, DocumentErrors> {
             .iter()
             .map(|(name, given)| (name.clone(), (given.theme, given.span.start)))
             .collect();
-        Ok(Values { values, places })
+        Ok(Values {
+            values,
+            places,
+            blocks,
+        })
     } else {
         Err(errors)
     }
 }
 
+/// A block of a theme named `name`, which is no group.
+fn no_group(name: &str) -> Fault {
+    Fault::new(
+        format!("`{name}` is no group of a theme"),
+        one_of(name, Group::ALL.map(Group::name)),
+    )
+}
+
+/// The block of `group` written again, after the one at `line`.
+fn group_twice(group: Group, line: u32) -> Fault {
+    Fault::new(
+        format!(
+            "the group `{}` is given twice, first at line {line}",
+            group.name()
+        ),
+        format!("write its values in the block at line {line}"),
+    )
+}
+
+/// The node of `group` with values on its own line.
+fn not_in_a_block(group: Group) -> Fault {
+    let name = group.name();
+    Fault::new(
+        format!("the group `{name}` holds its values in a block alone"),
+        format!("write `{name} {{` alone on its line, its values below"),
+    )
+}
+
+/// The value `name` written again in a theme, after `line`.
+fn value_twice(name: &str, line: u32) -> Fault {
+    Fault::new(
+        format!("`{name}` is given twice in this theme, first at line {line}"),
+        "keep one of the two",
+    )
+}
+
+/// The value `name` written in `group`, when the theme and the line of `first` gave it in another.
+fn of_two_groups(name: &str, group: Group, (first, theme, line): (Group, &str, u32)) -> Fault {
+    Fault::new(
+        format!(
+            "`{name}` is {} here, but {} in `{theme}`, at line {line}, which sets its kind",
+            group.a(),
+            first.a()
+        ),
+        format!(
+            "write it in the block `{}`, or under another name",
+            first.name()
+        ),
+    )
+}
+
+/// The value `name` that names `other`, of the group `is`, where one of `wanted` goes.
+fn names_another_group(name: &str, other: &str, is: Group, wanted: Group) -> Fault {
+    Fault::new(
+        format!(
+            "`{name}` names `{other}`, which is {}, not {}",
+            is.a(),
+            wanted.a()
+        ),
+        format!("name {}, or write one", wanted.a()),
+    )
+}
+
+/// The values `name` and `other`, each given by the other.
+fn names_it_back(name: &str, other: &str) -> Fault {
+    Fault::new(
+        format!("`{name}` names `{other}`, which names it back"),
+        "give one of the two a value that names neither",
+    )
+}
+
 /// The line and the column of the byte `offset` of `text`, as the reader counts them.
-fn line(text: &str, offset: usize) -> (u32, u32) {
-    let error = uwui_kdl::Error::at(text, offset, "");
+pub(super) fn line(text: &str, offset: usize) -> (u32, u32) {
+    let error = uwui_kdl::Error::at(text, offset, Fault::new("", ""));
     (error.line, error.column)
 }
 
@@ -307,32 +422,47 @@ fn line(text: &str, offset: usize) -> (u32, u32) {
 fn written(group: Group, node: &Node<'_, '_>) -> Result<Written, Refusal> {
     let at = node.span().start;
     if node.annotation().is_some() {
-        return Err((at, "a value's name takes no type".to_owned()));
+        return Err((
+            at,
+            Fault::new(
+                "a value's name takes no type",
+                "write the unit before the value, `fast (ms)120`",
+            ),
+        ));
     }
     if node.children().len() > 0 {
-        return Err((at, "a value holds no block".to_owned()));
+        return Err((at, Fault::new("a value holds no block", group.how())));
     }
     let mut entries = node.entries();
     let (Some(entry), None) = (entries.next(), entries.next()) else {
-        return Err((at, format!("a value is one argument, {}", group.a())));
+        let count = node.entries().len();
+        return Err((
+            at,
+            Fault::new(format!("{count} values, where one goes"), group.how()),
+        ));
     };
     let at = entry.span().start;
     if entry.name().is_some() {
         return Err((
             at,
-            format!("a value is one argument, {}, not a property", group.a()),
+            Fault::new(
+                "a value is written alone, not as a property",
+                "write it without its `name=`",
+            ),
         ));
     }
     if let Some(name) = theme_name(&entry)? {
         return Ok(Written::Name(name));
     }
     let unit = entry.annotation().map(|unit| unit.text());
-    let unit_refused = |unit: &str| Err((at, format!("{} takes no unit `({unit})`", group.a())));
+    let unit_refused = |unit: &str| Err((at, no_unit(group, unit)));
     match (group, entry.value()) {
         (_, Kdl::Null) => Err((
             at,
-            "`#null` removes no value: a theme gives a value, or leaves it to the themes below"
-                .to_owned(),
+            Fault::new(
+                "`#null` removes no value",
+                "write a value, or leave the name out for the themes below to give it",
+            ),
         )),
         (Group::Color, Kdl::String(string)) => {
             if let Some(unit) = &unit {
@@ -342,7 +472,7 @@ fn written(group: Group, node: &Node<'_, '_>) -> Result<Written, Refusal> {
                 Ok(Expression::Color(color)) => Ok(Written::Value(ThemeValue::Color(color))),
                 Ok(Expression::Name(name)) => Ok(Written::Name(name)),
                 Ok(expression) => Ok(Written::Function(expression)),
-                Err(message) => Err((at, message)),
+                Err(fault) => Err((at, fault)),
             }
         }
         (Group::Text, Kdl::String(string)) => {
@@ -359,15 +489,12 @@ fn written(group: Group, node: &Node<'_, '_>) -> Result<Written, Refusal> {
             number(&entry, group).map(|n| Written::Value(ThemeValue::Duration(n)))
         }
         (Group::Number, _) => number(&entry, group).map(|n| Written::Value(ThemeValue::Number(n))),
-        (group, _) => Err((
-            at,
-            format!("{} goes here, not {}", group.a(), shown(&entry)),
-        )),
+        (group, _) => Err((at, not_of(&entry, group))),
     }
 }
 
-/// What is wrong at a byte of a document: the byte, and what is wrong.
-pub(crate) type Refusal = (usize, String);
+/// What is wrong at a byte of a document: the byte, then what is wrong and its fix.
+pub(crate) type Refusal = (usize, Fault);
 
 /// The value of `entry` as its document writes it, its type and a string's quotes kept, as an error
 /// shows it: `"4"`, `(px)Auto`.
@@ -401,15 +528,26 @@ pub(crate) fn theme_name(entry: &Entry<'_, '_>) -> Result<Option<String>, Refusa
     }
     let at = entry.span().start;
     if name.is_empty() {
-        return Err((at, "`$` names no value: `$name`".to_owned()));
+        return Err((at, names_nothing()));
     }
     if entry.annotation().is_some() {
         return Err((
             at,
-            "a name takes the unit of its value's group: it writes none".to_owned(),
+            Fault::new(
+                format!("a unit on `{text}`, which has its value's own"),
+                format!("write `{text}` alone"),
+            ),
         ));
     }
     Ok(Some(name.to_owned()))
+}
+
+/// What is wrong with a lone `$`.
+fn names_nothing() -> Fault {
+    Fault::new(
+        "`$` names no value",
+        "write `$name`, or `$$` for the text `$`",
+    )
 }
 
 /// The longest length that a theme or a sheet writes, in logical pixels, some hundred screens: past
@@ -428,7 +566,7 @@ pub(crate) const LONGEST: f32 = 1_000_000.0;
 pub(crate) fn number(entry: &Entry<'_, '_>, group: Group) -> Result<f32, Refusal> {
     let at = entry.span().start;
     let Kdl::Number(number) = entry.value() else {
-        return Err((at, format!("{} goes here, not {}", group.a(), shown(entry))));
+        return Err((at, not_of(entry, group)));
     };
     let number = number.to_f64();
     // A length or a number is held in an `f32`: one past its range is refused, not taken as
@@ -437,14 +575,23 @@ pub(crate) fn number(entry: &Entry<'_, '_>, group: Group) -> Result<f32, Refusal
     if !number.is_finite() || (group != Group::Duration && !held.is_finite()) {
         return Err((
             at,
-            "a number that is not finite, or past what an `f32` holds".to_owned(),
+            Fault::new(
+                format!(
+                    "{} is not finite, or past what an `f32` holds",
+                    shown(entry)
+                ),
+                "write a smaller number",
+            ),
         ));
     }
     let unit = entry.annotation().map(|unit| unit.text());
     match (group, unit.as_deref()) {
         (Group::Length, None | Some("px")) if held.abs() > LONGEST => Err((
             at,
-            format!("a length of more than {LONGEST} logical pixels"),
+            Fault::new(
+                format!("a length of more than {LONGEST} logical pixels"),
+                format!("write {LONGEST} at most"),
+            ),
         )),
         (Group::Length, None | Some("px")) | (Group::Number, None) => Ok(held),
         (Group::Duration, Some(unit @ ("ms" | "s"))) => {
@@ -454,41 +601,37 @@ pub(crate) fn number(entry: &Entry<'_, '_>, group: Group) -> Result<f32, Refusal
                 number
             };
             if seconds < 0.0 {
-                return Err((at, "a duration is never negative".to_owned()));
+                return Err((at, Fault::new("a duration below zero", "write 0 or more")));
             }
             let seconds = seconds as f32;
             if std::time::Duration::try_from_secs_f32(seconds).is_err() {
-                return Err((at, "a duration too long to hold".to_owned()));
+                return Err((
+                    at,
+                    Fault::new("a duration too long to hold", "write a shorter one"),
+                ));
             }
             Ok(seconds)
         }
         (Group::Duration, None) => Err((
             at,
-            "a duration writes its unit, `(ms)120` or `(s)0.12`".to_owned(),
+            Fault::new(
+                format!("the duration {} without its unit", shown(entry)),
+                "write `(ms)` before it for milliseconds, or `(s)` for seconds",
+            ),
         )),
-        (Group::Duration, Some(unit)) => Err((
-            at,
-            format!("a duration is in `(ms)` or `(s)`, not `({unit})`"),
-        )),
-        (Group::Length, Some(unit)) => Err((
-            at,
-            format!("a length is in logical pixels, bare or `(px)`, not `({unit})`"),
-        )),
-        (_, Some(unit)) => Err((at, format!("{} takes no unit `({unit})`", group.a()))),
-        (Group::Color | Group::Text, None) => {
-            Err((at, format!("{} goes here, not {}", group.a(), shown(entry))))
-        }
+        (_, Some(unit)) => Err((at, no_unit(group, unit))),
+        (Group::Color | Group::Text, None) => Err((at, not_of(entry, group))),
     }
 }
 
 /// What `text` writes in a place that takes a value of `wanted`, a color or a share, a number:
 /// read into its expression, at `depth` functions within others. A parser of bounded depth, which
 /// recurses at most [`NESTING`] times.
-fn expression(text: &str, wanted: Group, depth: usize) -> Result<Expression, String> {
+fn expression(text: &str, wanted: Group, depth: usize) -> Result<Expression, Fault> {
     let text = text.trim();
     if let Some(name) = text.strip_prefix('$') {
         return if name.is_empty() {
-            Err("`$` names no value: `$name`".to_owned())
+            Err(names_nothing())
         } else {
             Ok(Expression::Name(name.to_owned()))
         };
@@ -497,19 +640,23 @@ fn expression(text: &str, wanted: Group, depth: usize) -> Result<Expression, Str
         return share(text).map(Expression::Share);
     }
     if let Some(hex) = text.strip_prefix('#') {
-        return srgb(hex)
-            .map(Expression::Color)
-            .ok_or_else(|| format!("`{text}` is not a color: `#rrggbb` or `#rrggbbaa`"));
+        return srgb(hex).map(Expression::Color).ok_or_else(|| {
+            Fault::new(
+                format!("`{text}` is not a color"),
+                "write six hexadecimal digits after the `#`, `#rrggbb`, or eight, `#rrggbbaa`",
+            )
+        });
     }
     let Some((name, arguments)) = call(text) else {
-        return Err(format!(
-            "`{text}` is no color: `#rrggbb`, a value's name, `$name`, or a function such as \
-             `mix($a, $b, 20%)`"
+        return Err(Fault::new(
+            format!("`{text}` is not a color"),
+            Group::Color.how(),
         ));
     };
     if depth >= NESTING {
-        return Err(format!(
-            "colour functions nested deeper than {NESTING}, one within another"
+        return Err(Fault::new(
+            format!("color functions nested deeper than {NESTING}, one within another"),
+            "give the inner ones a name of their own in a theme, and name it",
         ));
     }
     let function = match name {
@@ -518,8 +665,9 @@ fn expression(text: &str, wanted: Group, depth: usize) -> Result<Expression, Str
         "darken" => Function::Darken,
         "alpha" => Function::Alpha,
         _ => {
-            return Err(format!(
-                "no color function `{name}`: `mix`, `lighten`, `darken` or `alpha`"
+            return Err(Fault::new(
+                format!("`{name}` is no color function"),
+                one_of(name, ["mix", "lighten", "darken", "alpha"]),
             ));
         }
     };
@@ -538,23 +686,32 @@ fn expression(text: &str, wanted: Group, depth: usize) -> Result<Expression, Str
     Ok(Expression::Call(function, arguments))
 }
 
-/// How `function` is called, as an error tells it.
-fn usage(function: Function) -> String {
-    match function {
-        Function::Mix => "`mix` takes two colors and a share: `mix($a, $b, 20%)`".to_owned(),
-        Function::Lighten => {
-            "`lighten` takes a color and a share of lightness: `lighten($a, 0.08)`".to_owned()
-        }
-        Function::Darken => {
-            "`darken` takes a color and a share of lightness: `darken($a, 0.08)`".to_owned()
-        }
-        Function::Alpha => "`alpha` takes a color and its opacity: `alpha($a, 40%)`".to_owned(),
-    }
+/// What is wrong with a call of `function` that gives it something else than it takes.
+fn usage(function: Function) -> Fault {
+    let (takes, fix) = match function {
+        Function::Mix => (
+            "`mix` takes two colors and a share",
+            "write `mix($a, $b, 20%)`",
+        ),
+        Function::Lighten => (
+            "`lighten` takes a color and a share of lightness",
+            "write `lighten($a, 0.08)`",
+        ),
+        Function::Darken => (
+            "`darken` takes a color and a share of lightness",
+            "write `darken($a, 0.08)`",
+        ),
+        Function::Alpha => (
+            "`alpha` takes a color and its opacity",
+            "write `alpha($a, 40%)`",
+        ),
+    };
+    Fault::new(takes, fix)
 }
 
 /// The share that `text` writes: a number, `0.2`, or a percentage, `20%`, read as `f32` and the
 /// percentage scaled in `f32`, as the colour functions always read it.
-fn share(text: &str) -> Result<f32, String> {
+fn share(text: &str) -> Result<f32, Fault> {
     let text = text.trim();
     let (number, scale) = match text.strip_suffix('%') {
         Some(number) => (number, 0.01),
@@ -566,7 +723,12 @@ fn share(text: &str) -> Result<f32, String> {
         .ok()
         .filter(|share| share.is_finite())
         .map(|share| share * scale)
-        .ok_or_else(|| format!("`{text}` is no share: a number, `0.2`, or a percentage, `20%`"))
+        .ok_or_else(|| {
+            Fault::new(
+                format!("`{text}` is no share"),
+                "write a number, `0.2`, or a percentage, `20%`",
+            )
+        })
 }
 
 /// The names that `expression` names, at any depth, each with the group it must be of.
@@ -617,9 +779,9 @@ fn resolve(
     let mut depths: HashMap<&str, usize> = HashMap::new();
     // The names whose value is wrong, or names what is wrong, already told.
     let mut failed: HashSet<&str> = wrong.iter().map(String::as_str).collect();
-    let fault = |given: &Given, message: String| {
+    let fault = |given: &Given, fault: Fault| {
         let (name, text) = themes[given.theme];
-        DocumentError::at(name, text, given.span.start, message)
+        DocumentError::at(name, text, given.span.start, fault)
     };
     let mut names_sorted: Vec<&String> = given.keys().collect();
     names_sorted.sort();
@@ -639,15 +801,16 @@ fn resolve(
                     break;
                 }
                 let Some((other, other_given)) = given.get_key_value(other.as_str()) else {
-                    wrong = Some(Some(format!("no theme gives a value named `{other}`")));
+                    let known = given
+                        .iter()
+                        .filter(|(known, given)| *known != name && given.group == *group)
+                        .map(|(known, _)| known.as_str());
+                    wrong = Some(Some(given_by_none(other, *group, known)));
                     break;
                 };
                 if other_given.group != *group {
-                    wrong = Some(Some(format!(
-                        "`{name}` names `{other}`, which is {}, not {}",
-                        other_given.group.a(),
-                        group.a()
-                    )));
+                    let is = other_given.group;
+                    wrong = Some(Some(names_another_group(name, other, is, *group)));
                     break;
                 }
                 if let Some(&below) = depths.get(other.as_str()) {
@@ -655,24 +818,23 @@ fn resolve(
                     continue;
                 }
                 if stack.contains(&other.as_str()) {
-                    wrong = Some(Some(format!(
-                        "`{name}` names `{other}`, which names it back through other values"
-                    )));
+                    wrong = Some(Some(names_it_back(name, other)));
                     break;
                 }
                 waiting = Some(other.as_str());
                 break;
             }
             if wrong.is_none() && (depth > CHAIN || stack.len() > CHAIN) {
-                wrong = Some(Some(format!(
-                    "a chain of more than {CHAIN} names, each naming the next"
+                wrong = Some(Some(Fault::new(
+                    format!("a chain of more than {CHAIN} names, each naming the next"),
+                    "write the value itself in place of a name of the chain",
                 )));
             }
-            if let Some(message) = wrong {
+            if let Some(told) = wrong {
                 // Every name on the stack names what is wrong: the one that does is told, the
                 // others left out.
-                if let Some(message) = message {
-                    errors.push_with(|| fault(value, message));
+                if let Some(told) = told {
+                    errors.push_with(|| fault(value, told));
                 }
                 failed.extend(stack.drain(..));
                 break;
@@ -694,8 +856,8 @@ fn resolve(
                     depths.insert(name, depth);
                     stack.pop();
                 }
-                Err(message) => {
-                    errors.push_with(|| fault(value, message));
+                Err(wrong) => {
+                    errors.push_with(|| fault(value, wrong));
                     failed.extend(stack.drain(..));
                 }
             }
@@ -709,21 +871,36 @@ fn resolve(
 fn evaluate_color(
     expression: &Expression,
     values: &HashMap<String, ThemeValue>,
-) -> Result<Color, String> {
+) -> Result<Color, Fault> {
     match expression {
         Expression::Color(color) => Ok(*color),
         Expression::Name(name) => match values.get(name) {
             Some(ThemeValue::Color(color)) => Ok(*color),
-            _ => Err(format!("the value `{name}` is no color")),
+            Some(value) => Err(Fault::new(
+                format!("`${name}` is {}, where a color goes", value.group().a()),
+                Group::Color.how(),
+            )),
+            None => Err(given_by_none(name, Group::Color, of(values, Group::Color))),
         },
-        Expression::Share(_) => Err("a share where a color goes".to_owned()),
+        Expression::Share(share) => Err(Fault::new(
+            format!("the share {share}, where a color goes"),
+            Group::Color.how(),
+        )),
         Expression::Call(function, arguments) => {
             let color = |place: usize| evaluate_color(&arguments[place], values);
             let share = |place: usize| match &arguments[place] {
                 Expression::Share(share) => Ok(*share),
                 Expression::Name(name) => match values.get(name) {
                     Some(ThemeValue::Number(share)) => Ok(*share),
-                    _ => Err(format!("the value `{name}` is no number")),
+                    Some(value) => Err(Fault::new(
+                        format!("`${name}` is {}, where a share goes", value.group().a()),
+                        Group::Number.how(),
+                    )),
+                    None => Err(given_by_none(
+                        name,
+                        Group::Number,
+                        of(values, Group::Number),
+                    )),
                 },
                 _ => Err(usage(*function)),
             };
@@ -740,20 +917,31 @@ fn evaluate_color(
     }
 }
 
+/// The names of the values of `group` among `values`.
+fn of(values: &HashMap<String, ThemeValue>, group: Group) -> impl Iterator<Item = &str> {
+    values
+        .iter()
+        .filter(move |(_, value)| value.group() == group)
+        .map(|(name, _)| name.as_str())
+}
+
 /// The color that `text`, a color written in a style sheet, gives: `#rrggbb`, a value's name or a
 /// colour function, the names it holds taken from `values`.
-pub(crate) fn color(text: &str, values: &Values) -> Result<Color, String> {
+pub(crate) fn color(text: &str, values: &Values) -> Result<Color, Fault> {
     let expression = expression(text, Group::Color, 0)?;
     evaluate_color(&expression, &values.values)
 }
 
 /// `color`, if each of its channels is a finite number: a function given a share without bounds
 /// computes one that is not, which would reach every element that names it.
-fn finite(color: Color) -> Result<Color, String> {
+fn finite(color: Color) -> Result<Color, Fault> {
     if color.to_linear().iter().all(|channel| channel.is_finite()) {
         Ok(color)
     } else {
-        Err("a color with a channel that is no finite number: a share past its bounds".to_owned())
+        Err(Fault::new(
+            "a color with a channel that is no finite number",
+            "write its share between 0 and 1",
+        ))
     }
 }
 

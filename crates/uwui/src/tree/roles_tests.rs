@@ -82,7 +82,7 @@ fn styled_by_sentinels(fonts: Fonts) -> Ui {
             "the role read under `{name}`"
         );
     }
-    assert!(ui.warned.is_empty(), "the sentinels give every role");
+    assert_eq!(ui.problems().count(), 0, "the sentinels give every role");
     ui
 }
 
@@ -320,7 +320,7 @@ fn an_interface_given_no_theme_takes_the_fallbacks_and_is_warned_of_nothing() {
         field.text.selection,
         Color::linear(0.2, 0.4, 0.9).with_alpha(0.4)
     );
-    assert!(ui.warned.is_empty(), "no theme given, no warning");
+    assert_eq!(ui.problems().count(), 0, "no theme given, no warning");
 }
 
 #[test]
@@ -341,9 +341,18 @@ fn a_role_that_the_themes_lack_takes_its_fallback_and_is_warned_of_once() {
         .filter(|&role| role != "accent")
         .chain(others())
         .collect();
-    assert_eq!(ui.warned, lacking, "each role lacking, told once");
+    let told = |ui: &Ui| -> Vec<String> { ui.problems().map(ToString::to_string).collect() };
+    let first = told(&ui);
+    assert_eq!(first.len(), lacking.len(), "{first:?}");
+    for (problem, role) in first.iter().zip(&lacking) {
+        let said = format!("no theme gives the token `{role}`, a color");
+        assert!(
+            problem.starts_with("accent.theme:1:1: ") && problem.contains(&said),
+            "{problem}"
+        );
+    }
     ui.set_style(&[], &[accent]).expect("the same theme");
-    assert_eq!(ui.warned, lacking, "not told again");
+    assert_eq!(told(&ui), first, "each told once");
 }
 
 #[test]
@@ -366,7 +375,7 @@ fn a_role_given_a_value_of_another_type_refuses_the_themes() {
         (
             "color {\n    accent twelve\n}\n",
             "a text that is no color",
-            "`accent`: `twelve` is no color",
+            "`accent`: `twelve` is not a color",
         ),
         (
             "color {\n    accent \"mix(#ff0000, #00ff00, 3e38)\"\n}\n",

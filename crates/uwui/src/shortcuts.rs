@@ -73,7 +73,7 @@ use std::collections::HashMap;
 use crate::input::{Key, KeyEvent, Modifiers, MouseButton, NamedKey};
 use uwui_kdl::{Node, Value};
 
-use crate::document::{DocumentError, DocumentErrors, Format};
+use crate::document::{DocumentError, DocumentErrors, Fault, Format, near_or, one_of};
 use crate::theme::values::shown as entry_text;
 
 #[cfg(test)]
@@ -256,7 +256,7 @@ const MAC_SYMBOLS: [(NamedKey, &str); 8] = [
 
 impl Chord {
     /// The chord that `text` writes, `Primary+Shift+Z`, or why it writes none.
-    pub(crate) fn parse(text: &str) -> Result<Self, String> {
+    pub(crate) fn parse(text: &str) -> Result<Self, Fault> {
         // The key comes last, and may itself be `+`: `Primary++`.
         let (modifiers, key) = match text.strip_suffix("++") {
             Some(modifiers) => (modifiers, "+"),
@@ -265,15 +265,16 @@ impl Chord {
         };
         // A `+` joins a modifier to what follows it: `+Z`, `Ctrl++Z` and `++` name none.
         if key != text && modifiers.split('+').any(str::is_empty) {
-            return Err(format!(
-                "`{text}` joins no modifier by a `+`: modifiers and a key joined by `+`, \
-                 `Primary+Shift+Z`, or `Primary++` for the key `+`"
+            return Err(Fault::new(
+                format!("`{text}` has a `+` that joins nothing"),
+                "join modifiers and a key by `+`, `Primary+Shift+Z`, or write `Primary++` for the \
+                 key `+`",
             ));
         }
         if NamedKey::from_name(key).is_some_and(|named| MODIFIER_KEYS.contains(&named)) {
-            return Err(format!(
-                "`{text}` ends with a modifier, `{key}`, which is held with a key, not pressed for \
-                 a command"
+            return Err(Fault::new(
+                format!("`{text}` ends with a modifier, `{key}`, which is held with a key"),
+                format!("write the key after it, `{text}+Z`"),
             ));
         }
         let mut chord = Self {
@@ -290,11 +291,11 @@ impl Chord {
                 (None, Some(&(_, button))) => ChordKey::Button(button),
                 (None, None) if key.chars().count() == 1 => ChordKey::Character(key.to_lowercase()),
                 (None, None) => {
-                    return Err(format!(
-                        "`{text}` does not end with a key: a character, the name of a key, as \
-                         `Delete` or `F2`, or of a button, as `LeftButton`; a chord whose key KDL \
-                         does not take bare, as `;` or `=`, is written in quotes, \
-                         `\"Primary+;\"`"
+                    return Err(Fault::new(
+                        format!("`{key}` is no key, at the end of `{text}`"),
+                        "end it with a character, a key's name, `Delete` or `F2`, or a button's, \
+                         `LeftButton`; in quotes for a key that KDL does not take bare, \
+                         `\"Primary+;\"`",
                     ));
                 }
             },
@@ -307,33 +308,41 @@ impl Chord {
                 "Shift" => &mut chord.shift,
                 "Super" => &mut chord.super_key,
                 _ => {
-                    return Err(format!(
-                        "`{modifier}` is not a modifier: `Primary`, `Ctrl`, `Alt`, `Shift` or \
-                         `Super`"
+                    return Err(Fault::new(
+                        format!("`{modifier}` is not a modifier"),
+                        one_of(modifier, ["Primary", "Ctrl", "Alt", "Shift", "Super"]),
                     ));
                 }
             };
             if *held {
-                return Err(format!("`{text}` names `{modifier}` twice"));
+                return Err(Fault::new(
+                    format!("`{text}` names `{modifier}` twice"),
+                    "keep one of the two",
+                ));
             }
             *held = true;
         }
         if chord.primary && (chord.control || chord.super_key) {
-            return Err(format!(
-                "`{text}` names `Primary` with `{}`, which it is on {}: name the keys apart, \
-                 `Ctrl+Super`, or `Primary` alone",
-                if chord.control { "Ctrl" } else { "Super" },
-                if chord.control {
-                    "Linux and Windows"
-                } else {
-                    "macOS"
-                },
+            return Err(Fault::new(
+                format!(
+                    "`{text}` names `Primary` with `{}`, which it is on {}",
+                    if chord.control { "Ctrl" } else { "Super" },
+                    if chord.control {
+                        "Linux and Windows"
+                    } else {
+                        "macOS"
+                    },
+                ),
+                "write `Primary` alone, or the two keys by their names, `Ctrl+Super`",
             ));
         }
         if chord.shift && chord.caseless() {
-            return Err(format!(
-                "`{key}` has no case: Shift is how a layout types it, if it needs it, and a chord \
-                 of it does not name Shift"
+            return Err(Fault::new(
+                format!(
+                    "`{text}` names Shift with `{key}`, which has no case: some layouts type it with \
+                     Shift, others without"
+                ),
+                "leave `Shift` out",
             ));
         }
         Ok(chord)
@@ -480,7 +489,8 @@ impl Chord {
 /// Why `chord` writes no keys: it does not read as a chord, or it names a button of the mouse.
 #[cfg(feature = "test-input")]
 pub fn keys(chord: &str, platform: Platform) -> Result<(Modifiers, Key), String> {
-    let read = Chord::parse(chord)?;
+    let read =
+        Chord::parse(chord).map_err(|Fault { message, fix }| format!("{message}\n  fix: {fix}"))?;
     let held = read.held(platform);
     let mut modifiers = Modifiers::default();
     modifiers.shift = held.shift;
@@ -492,7 +502,9 @@ pub fn keys(chord: &str, platform: Platform) -> Result<(Modifiers, Key), String>
         ChordKey::Character(character) => Key::Character(character),
         ChordKey::Named(named) => Key::Named(named),
         ChordKey::Button(_) => {
-            return Err(format!("`{chord}` is a button of the mouse, not a key"));
+            return Err(format!(
+                "`{chord}` is a button of the mouse, not a key\n  fix: press the element itself"
+            ));
         }
     };
     Ok((modifiers, key))
@@ -558,7 +570,7 @@ pub(crate) fn letter(event: &KeyEvent) -> String {
 /// starts with `$`.
 pub(crate) fn bindings(
     tables: &[Shortcuts],
-    takes: impl Fn(&str, bool) -> Result<(), String>,
+    takes: impl Fn(&str, bool) -> Result<(), Fault>,
 ) -> Result<Vec<Binding>, DocumentErrors> {
     let mut errors = DocumentErrors::new();
     let mut bindings = Vec::new();
@@ -574,8 +586,8 @@ pub(crate) fn bindings(
         else {
             continue;
         };
-        let mut fail = |offset: usize, message: String| {
-            errors.push_with(|| DocumentError::at(&table.name, &table.text, offset, message));
+        let mut fail = |offset: usize, fault: Fault| {
+            errors.push_with(|| DocumentError::at(&table.name, &table.text, offset, fault));
         };
         // The scopes of this table, and the keys that a scope's chords are on each platform, with
         // the line where each was first given, to refuse one given twice in time linear in the
@@ -591,8 +603,11 @@ pub(crate) fn bindings(
             if let Some(&first) = scopes.get(&scope) {
                 fail(
                     node.span().start,
-                    format!(
-                        "the scope `{scope}` is given twice in the table, first at line {first}"
+                    Fault::new(
+                        format!(
+                            "the scope `{scope}` is given twice in the table, first at line {first}"
+                        ),
+                        format!("write its chords in the block at line {first}"),
                     ),
                 );
                 continue;
@@ -607,7 +622,8 @@ pub(crate) fn bindings(
                 let here = lines.at(&table.text, at);
                 if let Err(reason) = takes(&command, chord.is_button()) {
                     let chord = child.name().text();
-                    fail(at, format!("the chord `{chord}` gives nothing: {reason}"));
+                    let message = format!("the chord `{chord}` gives nothing: {}", reason.message);
+                    fail(at, Fault::new(message, reason.fix));
                     continue;
                 }
                 let twice = Platform::ALL.into_iter().find_map(|platform| {
@@ -617,16 +633,19 @@ pub(crate) fn bindings(
                 if let Some((platform, first)) = twice {
                     fail(
                         at,
-                        format!(
-                            "`{}` is the same keys on {} as the chord at line {} of the scope \
-                             `{scope}`",
-                            child.name().text(),
-                            match platform {
-                                Platform::Linux => "Linux",
-                                Platform::Windows => "Windows",
-                                Platform::Mac => "macOS",
-                            },
-                            first
+                        Fault::new(
+                            format!(
+                                "`{}` is the same keys on {} as the chord at line {} of the scope \
+                                 `{scope}`",
+                                child.name().text(),
+                                match platform {
+                                    Platform::Linux => "Linux",
+                                    Platform::Windows => "Windows",
+                                    Platform::Mac => "macOS",
+                                },
+                                first
+                            ),
+                            "give one of the two other keys, or leave it out",
                         ),
                     );
                     continue;
@@ -650,19 +669,37 @@ pub(crate) fn bindings(
     }
 }
 
+/// What is wrong with the gesture `command`, which is none of those that the program names, `known`.
+pub(crate) fn no_gesture<'a>(command: &str, known: impl Iterator<Item = &'a String>) -> Fault {
+    let name = format!("name `{command}` in `Ui::set_gestures`");
+    Fault::new(
+        format!("the program names no gesture `{command}`"),
+        near_or(command, known.map(String::as_str), &name),
+    )
+}
+
 /// The name of the scope that `node` writes, `scope global`; none where it writes none, why told
 /// to `fail`.
-fn scope_name(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Option<String> {
+fn scope_name(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Option<String> {
     let at = node.span().start;
     let name = node.name().text();
     if node.annotation().is_some() {
-        fail(at, "a scope takes no type".to_owned());
+        fail(
+            at,
+            Fault::new(
+                "a scope takes no type",
+                "leave the parentheses before it out",
+            ),
+        );
         return None;
     }
     if name != "scope" {
         fail(
             at,
-            format!("`{name}` is not a scope: a table holds scopes, `scope global {{ … }}`"),
+            Fault::new(
+                format!("`{name}` is not a scope, which is all that a table holds"),
+                "write the chords in the block of a scope, `scope global { Primary+Z edit.undo; }`",
+            ),
         );
         return None;
     }
@@ -676,7 +713,10 @@ fn scope_name(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Opti
         let found = first.as_ref().map_or("nothing".to_owned(), entry_text);
         fail(
             first.map_or(at, |entry| entry.span().start),
-            format!("a scope is named by a name, `scope global`, not {found}"),
+            Fault::new(
+                format!("a scope named by {found}"),
+                "write its name after `scope`, `scope global`",
+            ),
         );
         return None;
     };
@@ -686,12 +726,21 @@ fn scope_name(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Opti
     {
         fail(
             extra.span().start,
-            format!("a scope takes its name alone, not {}", entry_text(&extra)),
+            Fault::new(
+                format!("a scope takes its name alone, not {}", entry_text(&extra)),
+                format!("write `scope {scope}`"),
+            ),
         );
         return None;
     }
     if scope.is_empty() {
-        fail(at, "a scope's name is not empty".to_owned());
+        fail(
+            at,
+            Fault::new(
+                "a scope whose name is empty",
+                "write its name after `scope`, `scope global`",
+            ),
+        );
         return None;
     }
     if scope.starts_with('$') {
@@ -703,11 +752,17 @@ fn scope_name(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Opti
 
 /// The chord and the command that `node`, a child of a scope, writes, `Primary+Z edit.undo`; none
 /// where it writes none, why told to `fail`.
-fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Option<(Chord, String)> {
+fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, Fault)) -> Option<(Chord, String)> {
     let at = node.span().start;
     let text = node.name().text();
     if node.annotation().is_some() {
-        fail(at, format!("the chord `{text}` takes no type"));
+        fail(
+            at,
+            Fault::new(
+                format!("the chord `{text}` takes no type"),
+                "leave the parentheses before it out",
+            ),
+        );
         return None;
     }
     if text.starts_with('$') {
@@ -724,7 +779,10 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Option<
     if let Some(child) = node.children().next() {
         fail(
             child.span().start,
-            format!("the chord `{text}` takes no child: it names one command"),
+            Fault::new(
+                format!("the chord `{text}` takes no block"),
+                format!("write the one command that it runs after it, `{text} edit.undo`"),
+            ),
         );
         return None;
     }
@@ -749,16 +807,22 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Option<
         });
         fail(
             first.map_or(at, |entry| entry.span().start),
-            format!("the chord `{text}` names a command by its name, not {found}"),
+            Fault::new(
+                format!("the chord `{text}` runs {found}, which is no command"),
+                format!("write a command's name after it, `{text} edit.undo`"),
+            ),
         );
         return None;
     };
     if let Some(extra) = entries.next() {
         fail(
             extra.span().start,
-            format!(
-                "the chord `{text}` names one command, not {}",
-                entry_text(&extra)
+            Fault::new(
+                format!(
+                    "the chord `{text}` names one command, and {} is written after it",
+                    entry_text(&extra)
+                ),
+                format!("write `{text} {command}`"),
             ),
         );
         return None;
@@ -766,7 +830,10 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Option<
     if command.is_empty() {
         fail(
             at,
-            format!("the chord `{text}` names a command by its name, not by an empty text"),
+            Fault::new(
+                format!("the chord `{text}` runs a command whose name is empty"),
+                format!("write a command's name after it, `{text} edit.undo`"),
+            ),
         );
         return None;
     }
@@ -778,9 +845,10 @@ fn binding(node: &Node<'_, '_>, fail: &mut impl FnMut(usize, String)) -> Option<
 }
 
 /// Why the name `name`, which starts with `$`, is refused.
-fn dollar(name: &str) -> String {
-    format!(
-        "`{name}`: a name never starts with `$`, which names a theme's value where a value goes"
+fn dollar(name: &str) -> Fault {
+    Fault::new(
+        format!("`{name}` starts with `$`, which names a theme's value, never a name"),
+        "write it without its `$`",
     )
 }
 
@@ -800,7 +868,7 @@ impl Lines {
     fn at(&mut self, text: &str, offset: usize) -> u32 {
         let offset = offset.min(text.len()).max(self.offset);
         let between = &text[self.offset..offset];
-        self.newlines += uwui_kdl::Error::at(between, between.len(), "").line - 1;
+        self.newlines += uwui_kdl::Error::at(between, between.len(), Fault::new("", "")).line - 1;
         self.offset = offset;
         self.newlines + 1
     }

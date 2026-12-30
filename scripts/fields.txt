@@ -18,9 +18,7 @@ Ui.tokens
 Ui.spare_tokens
 Ui.bases
 Ui.base_of
-Ui.warned
-Ui.undeclared
-Ui.vain_states
+Ui.problems: what is wrong in the program, told to tests, agents and the log in one form, in place of three lists of what was warned of
 Ui.styles
 Ui.selected
 Ui.next_number

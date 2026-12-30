@@ -64,7 +64,7 @@ How an application on uwui alone is run in windows of its own, on Linux, Windows
   nothing; Quit ends it. On Linux and Windows, the answer changes nothing: nothing there would lead a person back.
   ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md))
 - **A termination signal is asked once, for the whole program:** SIGTERM, SIGINT, SIGHUP, or the console's Ctrl+C or Ctrl+Break on
-  Windows. Allowed, the run ends; refused, every window stays open. [A second signal](errors.md) ends the process at once.
+  Windows. Allowed, the run ends; refused, every window stays open. [A second signal](crashes.md) ends the process at once.
   ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md))
 - **What the application asks of a window is a wish:** full screen, maximized, minimized, brought to the front. The system may refuse
   it, as a window manager on X11 may; the window's state tells what it chose.

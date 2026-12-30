@@ -51,6 +51,7 @@
 use std::fmt;
 
 use crate::color::Color;
+use crate::document::Fault;
 
 /// The kind of a token: what its value is, and how a theme writes it. Implemented by [`Color`],
 /// [`Length`], [`Duration`] and [`Number`] alone.
@@ -347,6 +348,15 @@ pub enum ErasedFallback {
 }
 
 impl Erased {
+    /// What is wrong where an own style names it and no list declared it.
+    pub(crate) fn undeclared(&self) -> Fault {
+        let (name, kind) = (self.name, self.kind.name());
+        Fault::new(
+            format!("no list declares the token `{name}`, a {kind}: its fallback is taken"),
+            "add it to the list of tokens that the program gives to `Ui::declare_tokens`",
+        )
+    }
+
     /// Whether `other` is the same token: of its name, its kind and its fallback, its value
     /// compared by its bits, a token that it names by that token's name and kind.
     pub(crate) fn same(&self, other: &Self) -> bool {

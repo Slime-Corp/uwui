@@ -36,7 +36,7 @@ grants something, and what becomes of a fault on either side.
 | What fails | What happens |
 |---|---|
 | A panic in uwui or an interface | Caught inside the call, inline too. That interface closes, the GPU half is made again, the others keep their state |
-| A panic as an interface is dropped | uwui [still drops the rest](errors.md#not-built-yet), and tells how many panicked |
+| A panic as an interface is dropped | uwui [still drops the rest](crashes.md#not-built-yet), and tells how many panicked |
 | The device lost or replaced, a submission refused, memory lacking | `release`, then lent again; states kept. A second lack of memory in a row closes the interface |
 | A call past its limit, which the host sets, longer for `prepare` and on a software device | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
 | The guest stuck inside the driver; a second panic while the first unwinds, an abort, a stack overflow, undefined behaviour | *Not contained:* Yuna's keeper, which comes with its Stage 2b, restarts it |

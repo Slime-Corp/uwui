@@ -643,7 +643,7 @@ fn shortcuts_name_commands_by_the_key_s_meaning_in_the_scopes_of_the_focus() {
     );
     for (wrong, problem) in [
         ("scope global { Cmd+Z undo; }\n", "is not a modifier"),
-        ("scope global { Del delete; }\n", "does not end with a key"),
+        ("scope global { Del delete; }\n", "`Del` is no key"),
         ("undo Primary+Z\n", "is not a scope"),
         (
             "scope global { \"Primary+Shift+1\" first; }\n",
@@ -655,7 +655,7 @@ fn shortcuts_name_commands_by_the_key_s_meaning_in_the_scopes_of_the_focus() {
             .unwrap_err()
             .to_string();
         assert!(
-            error.starts_with("wrong.keys: line ") && error.contains(problem),
+            error.starts_with("wrong.keys:") && error.contains(problem),
             "{error}"
         );
     }

@@ -1,6 +1,8 @@
 //! KDL's classes of characters: whitespace, newlines, the characters a document may not hold, and
 //! those an identifier, a string written without quotes, is made of.
 
+use crate::Fault;
+
 /// Whether `c` is whitespace that ends no line: KDL's `unicode-space`.
 pub(crate) fn is_space(c: char) -> bool {
     matches!(
@@ -44,11 +46,12 @@ pub(crate) fn is_disallowed(c: char) -> bool {
     )
 }
 
-/// The error's message for `c`, which [`is_disallowed`].
-pub(crate) fn not_allowed(c: char) -> String {
-    format!(
-        "the character U+{:04X} is not allowed in a document",
-        u32::from(c)
+/// What is wrong with `c`, which [`is_disallowed`].
+pub(crate) fn not_allowed(c: char) -> Fault {
+    let code = u32::from(c);
+    Fault::new(
+        format!("the character U+{code:04X} is not allowed in a document"),
+        format!("leave it out, or write it `\\u{{{code:X}}}` in a string"),
     )
 }
 

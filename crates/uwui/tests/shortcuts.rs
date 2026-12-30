@@ -192,13 +192,13 @@ fn a_table_is_refused_at_its_line_for_each_thing_wrong_on_any_platform() {
             "ends with a modifier, `Shift`",
         ),
         ("scope a { Alt undo; }\n", 1, "ends with a modifier"),
-        ("scope a { +Z undo; }\n", 1, "joins no modifier by a `+`"),
+        ("scope a { +Z undo; }\n", 1, "has a `+` that joins nothing"),
         (
             "scope a { Ctrl++Z undo; }\n",
             1,
-            "joins no modifier by a `+`",
+            "has a `+` that joins nothing",
         ),
-        ("scope a { ++ undo; }\n", 1, "joins no modifier by a `+`"),
+        ("scope a { ++ undo; }\n", 1, "has a `+` that joins nothing"),
         // A modifier that a platform makes twice the same key.
         (
             "scope global { Primary+Ctrl+Z undo; }\n",
@@ -223,51 +223,87 @@ fn a_table_is_refused_at_its_line_for_each_thing_wrong_on_any_platform() {
         ),
         ("global { Z undo; }\n", 1, "`global` is not a scope"),
         ("(t)scope global { Z undo; }\n", 1, "a scope takes no type"),
-        ("scope (t)a { Z undo; }\n", 1, "a scope is named by a name"),
-        ("scope \"\" { Z undo; }\n", 1, "a scope's name is not empty"),
-        ("scope a { Z \"\"; }\n", 1, "not by an empty text"),
-        ("scope { Z undo; }\n", 1, "a scope is named by a name"),
-        ("scope 3 { Z undo; }\n", 1, "not `3`"),
+        ("scope (t)a { Z undo; }\n", 1, "a scope named by"),
+        ("scope \"\" { Z undo; }\n", 1, "a scope whose name is empty"),
+        (
+            "scope a { Z \"\"; }\n",
+            1,
+            "runs a command whose name is empty",
+        ),
+        ("scope { Z undo; }\n", 1, "a scope named by"),
+        ("scope 3 { Z undo; }\n", 1, "a scope named by `3`"),
         ("scope a b { Z undo; }\n", 1, "takes its name alone"),
         ("scope a x=1 { Z undo; }\n", 1, "takes its name alone"),
-        ("scope \"$a\" { Z undo; }\n", 1, "never starts with `$`"),
+        (
+            "scope \"$a\" { Z undo; }\n",
+            1,
+            "starts with `$`, which names a theme's value",
+        ),
         // A chord and its command.
         (
             "scope a {\n    Z\n}\n",
             2,
-            "names a command by its name, not nothing",
+            "runs nothing, which is no command",
         ),
-        ("scope a { Z #null; }\n", 1, "not `#null`"),
-        ("scope a { Z 3; }\n", 1, "not `3`"),
-        ("scope a { Z (t)undo; }\n", 1, "names a command by its name"),
-        ("scope a { Z x=undo; }\n", 1, "not a property, `x`"),
+        (
+            "scope a { Z #null; }\n",
+            1,
+            "runs `#null`, which is no command",
+        ),
+        ("scope a { Z 3; }\n", 1, "runs `3`, which is no command"),
+        (
+            "scope a { Z (t)undo; }\n",
+            1,
+            "runs `(t)`\"undo\", which is no command",
+        ),
+        (
+            "scope a { Z x=undo; }\n",
+            1,
+            "runs a property, `x`, which is no command",
+        ),
         (
             "scope a { Z undo redo; }\n",
             1,
-            "names one command, not \"redo\"",
+            "names one command, and \"redo\" is written after it",
         ),
         ("scope a { Z undo x=1; }\n", 1, "names one command"),
-        ("scope a { Z undo { X; }; }\n", 1, "takes no child"),
+        ("scope a { Z undo { X; }; }\n", 1, "takes no block"),
         ("scope a { (t)Z undo; }\n", 1, "takes no type"),
-        ("scope a { Z \"$undo\"; }\n", 1, "never starts with `$`"),
-        ("scope a { \"$\" undo; }\n", 1, "never starts with `$`"),
-        ("scope a { \"$Z\" undo; }\n", 1, "never starts with `$`"),
+        (
+            "scope a { Z \"$undo\"; }\n",
+            1,
+            "starts with `$`, which names a theme's value",
+        ),
+        (
+            "scope a { \"$\" undo; }\n",
+            1,
+            "starts with `$`, which names a theme's value",
+        ),
+        (
+            "scope a { \"$Z\" undo; }\n",
+            1,
+            "starts with `$`, which names a theme's value",
+        ),
         // A key that KDL does not take bare: the reader of KDL ends the name before it.
-        ("scope a { Primary+; undo; }\n", 1, "is written in quotes"),
+        (
+            "scope a { Primary+; undo; }\n",
+            1,
+            "in quotes for a key that KDL does not take bare",
+        ),
         (
             "scope a {\n    Hyper+Z undo\n}\n",
             2,
             "`Hyper` is not a modifier",
         ),
         // Not KDL.
-        ("scope a {\n", 2, "line 2"),
+        ("scope a {\n", 2, "is not closed"),
     ] {
         let error = declaring()
             .set_shortcuts(&[Shortcuts::from_text("wrong.keys.kdl", table)])
             .expect_err(table)
             .to_string();
         assert!(
-            error.starts_with(&format!("wrong.keys.kdl: line {line},")) && error.contains(problem),
+            error.starts_with(&format!("wrong.keys.kdl:{line}:")) && error.contains(problem),
             "{table}: {error}"
         );
     }
@@ -282,7 +318,7 @@ fn a_table_is_refused_at_its_line_for_each_thing_wrong_on_any_platform() {
     assert_eq!(lines.len(), 3, "{lines:?}");
     for (error, line) in lines.iter().zip([2, 4, 6]) {
         assert!(
-            error.starts_with(&format!("wrong.keys.kdl: line {line},")),
+            error.starts_with(&format!("wrong.keys.kdl:{line}:")),
             "{error}"
         );
     }
@@ -317,7 +353,7 @@ fn the_errors_of_a_table_are_gathered_up_to_their_cap_in_time_linear_in_the_tabl
     assert!(
         error.errors()[0]
             .to_string()
-            .starts_with("wrong.keys.kdl: line 3,"),
+            .starts_with("wrong.keys.kdl:3:"),
         "{error}"
     );
 }
@@ -361,15 +397,16 @@ fn a_keys_chord_gives_an_action_that_the_program_declares_without_parameters() {
     let errors: Vec<String> = error.errors().iter().map(ToString::to_string).collect();
     assert_eq!(errors.len(), 3, "{errors:?}");
     assert!(
-        errors[2].starts_with("wrong: line 6,") && errors[2].contains("no gesture `save`"),
+        errors[2].starts_with("wrong:6:") && errors[2].contains("no gesture `save`"),
         "{errors:?}"
     );
     assert!(
-        errors[0].starts_with("wrong: line 3,") && errors[0].contains("`saev`"),
+        errors[0].starts_with("wrong:3:")
+            && errors[0].contains("fix: write `save`, or declare `saev`"),
         "{errors:?}"
     );
     assert!(
-        errors[1].starts_with("wrong: line 4,") && errors[1].contains("`path`"),
+        errors[1].starts_with("wrong:4:") && errors[1].contains("`path`"),
         "{errors:?}"
     );
     // The shortcuts before stay; once the program declares other actions, their keys give nothing.

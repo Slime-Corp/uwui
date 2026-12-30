@@ -44,7 +44,7 @@ session ends: a restart, a shutdown, a log-off. Its [layer](desktop.md), `uwui-w
   ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md),
   [ADR-0342](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md))
 - **The host makes its last call within the system's own,** `Handler::session_ends`, once: it calls `App::stop`, the windows still open,
-  and ends its [crash record](errors.md). The layer then ends the process at once, with the host's status. On Windows, no library's
+  and ends its [crash record](crashes.md). The layer then ends the process at once, with the host's status. On Windows, no library's
   handler of a process's exit runs: one could wait for a thread that Windows already stopped.
   ([ADR-0320](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0320-m6d7c3-cut-in-three-a-windows-window-held-while-hidden-its-resume-told-at-once-its-sessions-end-never-held-back.md),
   [ADR-0342](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md))

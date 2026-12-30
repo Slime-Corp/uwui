@@ -115,29 +115,53 @@ pub struct Error {
     pub offset: usize,
     /// What is wrong.
     pub message: String,
+    /// What to write instead.
+    pub fix: String,
+}
+
+/// What is wrong at a place of a document, and what to write there instead: no error is told without
+/// its fix.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    /// What is wrong.
+    pub message: String,
+    /// What to write instead.
+    pub fix: String,
+}
+
+impl Fault {
+    /// The fault `message`, which `fix` mends.
+    pub fn new(message: impl Into<String>, fix: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            fix: fix.into(),
+        }
+    }
 }
 
 impl Error {
-    /// An error at the byte `offset` of `text`, placed by its line and column as the reader places
-    /// its own: what a reader of what a document means, above this one, gives at an item's
+    /// The error `fault` at the byte `offset` of `text`, placed by its line and column as the reader
+    /// places its own: what a reader of what a document means, above this one, gives at an item's
     /// [span](Node::span). An offset past the text is taken at its end; one inside a character, at
     /// that character's first byte.
     #[must_use]
-    pub fn at(text: &str, offset: usize, message: impl Into<String>) -> Self {
+    pub fn at(text: &str, offset: usize, fault: Fault) -> Self {
         let mut offset = offset.min(text.len());
         while !text.is_char_boundary(offset) {
             offset -= 1;
         }
-        read::error_at(text, offset, message)
+        read::error_at(text, offset, fault)
     }
 }
 
+/// `2:4: what is wrong`, then `fix: what to write` on a line of its own, as uwui tells every error:
+/// who knows the file writes its name and a `:` before.
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "line {}, column {}: {}",
-            self.line, self.column, self.message
+            "{}:{}: {}\n  fix: {}",
+            self.line, self.column, self.message, self.fix
         )
     }
 }

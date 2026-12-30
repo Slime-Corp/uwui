@@ -4,14 +4,22 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use crate::Form;
 use crate::chars;
+use crate::{Fault, Form};
 
 /// What is wrong in a string's body, and where: a byte from the body's start.
 #[derive(Clone, Debug)]
-pub(crate) struct Fault {
+pub(crate) struct Wrong {
     pub(crate) at: usize,
-    pub(crate) message: String,
+    pub(crate) fault: Fault,
+}
+
+/// What is wrong with a multi-line string that holds text on its first line.
+pub(crate) fn starts_a_line() -> Fault {
+    Fault::new(
+        "a multi-line string holds nothing on the line of its opening quotes",
+        "write a new line right after `\"\"\"`",
+    )
 }
 
 /// A piece of a string's body.
@@ -34,12 +42,12 @@ pub(crate) enum Piece {
 ///
 /// What is wrong: an escape KDL does not know, a character a document may not hold, or an empty
 /// `rest`, which holds no piece.
-pub(crate) fn piece(rest: &str, escapes: bool) -> Result<(Piece, usize), String> {
+pub(crate) fn piece(rest: &str, escapes: bool) -> Result<(Piece, usize), Fault> {
     if let Some(length) = chars::newline_len(rest) {
         return Ok((Piece::Newline, length));
     }
     match rest.chars().next() {
-        None => Err("a string cut short".to_owned()),
+        None => Err(Fault::new("a string cut short", "write its end")),
         Some('\\') if escapes => escape(rest),
         Some(c) if chars::is_disallowed(c) => Err(chars::not_allowed(c)),
         Some(c) => Ok((Piece::Char(c), c.len_utf8())),
@@ -48,11 +56,16 @@ pub(crate) fn piece(rest: &str, escapes: bool) -> Result<(Piece, usize), String>
 
 /// The escape that starts `rest`, at its `\`, and its length in bytes: KDL's `string-character`
 /// that starts with `\`.
-fn escape(rest: &str) -> Result<(Piece, usize), String> {
+fn escape(rest: &str) -> Result<(Piece, usize), Fault> {
     let after = &rest[1..];
     let escaped = match after.chars().next() {
         // A `\` that ends the text: the string never closes.
-        None => return Err("a string not closed: it ends after a `\\`".to_owned()),
+        None => {
+            return Err(Fault::new(
+                "a string not closed: it ends after a `\\`",
+                "write `\\\\` for a `\\`, then close it with `\"`",
+            ));
+        }
         Some('"') => '"',
         Some('\\') => '\\',
         Some('b') => '\u{8}',
@@ -66,12 +79,12 @@ fn escape(rest: &str) -> Result<(Piece, usize), String> {
             let length = after.find(|c| !is_whitespace(c)).unwrap_or(after.len());
             return Ok((Piece::WhitespaceEscape, 1 + length));
         }
-        _ => {
-            return Err(
-                "an escape KDL does not know: a string's escapes are \\n, \\r, \\t, \\\\, \\\", \
-                 \\b, \\f, \\s, \\u{…}, and \\ before whitespace"
-                    .to_owned(),
-            );
+        Some(c) => {
+            return Err(Fault::new(
+                format!("`\\{c}` is no escape"),
+                "write `\\\\` for a `\\`, or one of `\\n`, `\\r`, `\\t`, `\\\"`, `\\b`, `\\f`, `\\s`, \
+                 `\\u{…}`",
+            ));
         }
     };
     Ok((Piece::Escaped(escaped), 2))
@@ -83,8 +96,13 @@ fn is_whitespace(c: char) -> bool {
 }
 
 /// The escape `\u{…}` that starts `rest`, and its length in bytes.
-fn unicode_escape(rest: &str) -> Result<(Piece, usize), String> {
-    let wrong_form = || "a \\u{…} escape holds one to six hexadecimal digits in braces".to_owned();
+fn unicode_escape(rest: &str) -> Result<(Piece, usize), Fault> {
+    let wrong_form = || {
+        Fault::new(
+            "a `\\u` escape without one to six hexadecimal digits in braces",
+            "write it as `\\u{E9}`",
+        )
+    };
     let digits = rest.strip_prefix("\\u{").ok_or_else(wrong_form)?;
     let length = digits
         .find(|c: char| !c.is_ascii_hexdigit())
@@ -94,9 +112,10 @@ fn unicode_escape(rest: &str) -> Result<(Piece, usize), String> {
     }
     let value = u32::from_str_radix(&digits[..length], 16).map_err(|_| wrong_form())?;
     let c = char::from_u32(value).ok_or_else(|| {
-        "a \\u{…} escape names a Unicode scalar value: not a surrogate, D800 to DFFF, and at most \
-         10FFFF"
-            .to_owned()
+        Fault::new(
+            format!("`\\u{{{}}}` names no character", &digits[..length]),
+            "write the number of a character: at most 10FFFF, and none from D800 to DFFF",
+        )
     })?;
     Ok((Piece::Escaped(c), "\\u{".len() + length + "}".len()))
 }
@@ -107,7 +126,7 @@ fn pieces(
     body: &str,
     from: usize,
     escapes: bool,
-) -> impl Iterator<Item = Result<(usize, Piece, usize), Fault>> + '_ {
+) -> impl Iterator<Item = Result<(usize, Piece, usize), Wrong>> + '_ {
     let mut at = from;
     std::iter::from_fn(move || {
         if at >= body.len() {
@@ -119,9 +138,9 @@ fn pieces(
                 at += length;
                 Some(Ok((start, piece, length)))
             }
-            Err(message) => {
+            Err(fault) => {
                 at = body.len();
-                Some(Err(Fault { at: start, message }))
+                Some(Err(Wrong { at: start, fault }))
             }
         }
     })
@@ -145,7 +164,7 @@ pub(crate) fn decode<'t>(text: &'t str, span: &Range<u32>, form: Form) -> Cow<'t
 /// `body` decoded by `decode`.
 fn decoded<'t>(
     body: &'t str,
-    decode: impl FnOnce(&str, &mut String) -> Result<(), Fault>,
+    decode: impl FnOnce(&str, &mut String) -> Result<(), Wrong>,
 ) -> Cow<'t, str> {
     let mut text = String::with_capacity(body.len());
     let decoding = decode(body, &mut text);
@@ -164,15 +183,15 @@ fn decoded<'t>(
 /// # Errors
 ///
 /// The first fault of `body`: an escape KDL does not know, or a newline.
-fn quoted(body: &str, text: &mut String) -> Result<(), Fault> {
+fn quoted(body: &str, text: &mut String) -> Result<(), Wrong> {
     for piece in pieces(body, 0, true) {
         match piece? {
             (_, Piece::Char(c) | Piece::Escaped(c), _) => text.push(c),
             (_, Piece::WhitespaceEscape, _) => {}
             (at, Piece::Newline, _) => {
-                return Err(Fault {
+                return Err(Wrong {
                     at,
-                    message: "a quoted string holds no newline".to_owned(),
+                    fault: Fault::new("a quoted string holds no newline", "write it `\\n`"),
                 });
             }
         }
@@ -194,12 +213,11 @@ fn quoted(body: &str, text: &mut String) -> Result<(), Fault> {
 /// The first fault of `body`: no newline after the opening quotes, something other than whitespace
 /// before the closing quotes, a line that does not start with their indentation, an escape KDL
 /// does not know.
-pub(crate) fn multi_line(body: &str, escapes: bool, text: &mut String) -> Result<(), Fault> {
+pub(crate) fn multi_line(body: &str, escapes: bool, text: &mut String) -> Result<(), Wrong> {
     let Some(first_newline) = chars::newline_len(body) else {
-        return Err(Fault {
+        return Err(Wrong {
             at: 0,
-            message: "a multi-line string starts a new line right after its opening quotes"
-                .to_owned(),
+            fault: starts_a_line(),
         });
     };
     let mut last_line = first_newline;
@@ -217,11 +235,12 @@ pub(crate) fn multi_line(body: &str, escapes: bool, text: &mut String) -> Result
         }
         if !blank {
             if !body[line..end].starts_with(indentation) {
-                return Err(Fault {
+                return Err(Wrong {
                     at: line,
-                    message: "a line of a multi-line string does not start with the whitespace \
-                              before its closing quotes"
-                        .to_owned(),
+                    fault: Fault::new(
+                        "a line of a multi-line string starts further left than its closing quotes",
+                        "indent it with the same whitespace as the closing quotes, or move them left",
+                    ),
                 });
             }
             for piece in pieces(&body[..end], line + indentation.len(), escapes) {
@@ -237,7 +256,7 @@ pub(crate) fn multi_line(body: &str, escapes: bool, text: &mut String) -> Result
 
 /// The indentation of a multi-line string's closing quotes: the whitespace of its last line, which
 /// starts at `last_line` in `body`, and which holds nothing else.
-fn indentation(body: &str, last_line: usize, escapes: bool) -> Result<&str, Fault> {
+fn indentation(body: &str, last_line: usize, escapes: bool) -> Result<&str, Wrong> {
     // A whitespace escape takes all the whitespace after it: none is left after one.
     let mut end = body.len();
     for piece in pieces(body, last_line, escapes) {
@@ -245,11 +264,12 @@ fn indentation(body: &str, last_line: usize, escapes: bool) -> Result<&str, Faul
             (_, Piece::Char(c), _) if chars::is_space(c) => {}
             (at, Piece::WhitespaceEscape, _) => end = end.min(at),
             (at, ..) => {
-                return Err(Fault {
+                return Err(Wrong {
                     at,
-                    message: "a multi-line string's closing quotes are on a line of their own, \
-                              after whitespace alone"
-                        .to_owned(),
+                    fault: Fault::new(
+                        "text before a multi-line string's closing quotes, on their line",
+                        "write a new line before the closing quotes",
+                    ),
                 });
             }
         }
@@ -259,7 +279,7 @@ fn indentation(body: &str, last_line: usize, escapes: bool) -> Result<&str, Faul
 
 /// Where the line that starts at `line` in `body` ends: the start of its newline, and the start of
 /// the next line; and whether it holds whitespace alone.
-fn line_end(body: &str, line: usize, escapes: bool) -> Result<(usize, usize, bool), Fault> {
+fn line_end(body: &str, line: usize, escapes: bool) -> Result<(usize, usize, bool), Wrong> {
     let mut blank = true;
     for piece in pieces(body, line, escapes) {
         match piece? {
@@ -279,7 +299,7 @@ mod tests {
     /// `body` of a multi-line string decoded.
     fn decoded(body: &str, escapes: bool) -> Result<String, usize> {
         let mut text = String::new();
-        multi_line(body, escapes, &mut text).map_err(|fault| fault.at)?;
+        multi_line(body, escapes, &mut text).map_err(|wrong| wrong.at)?;
         Ok(text)
     }
 
