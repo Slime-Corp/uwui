@@ -12,6 +12,7 @@ use uwui_types::preferences::{ColorScheme, Contrast, TextSize};
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Color;
 use windows::UI::ViewManagement::{AccessibilitySettings, UIColorType, UISettings};
+use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::core::Result;
 
 use crate::SystemPreferences;
@@ -120,6 +121,7 @@ impl Shared {
 
 impl System {
     fn follow(shared: &Weak<Shared>) -> Result<Self> {
+        keep_the_apartment();
         let settings = UISettings::new()?;
         // High contrast changes the colours too: `AccessibilitySettings` tells its own change to a window of the Windows
         // Runtime alone.
@@ -175,6 +177,18 @@ impl System {
             preferences.reduced_transparency = Some(!full);
         }
         said
+    }
+}
+
+/// Keeps COM's multithreaded apartment, in which the settings live, as long as the program runs. `windows-core` does so where
+/// there is none; where another thread of the program holds one, it would go with that thread, and the settings outlive it.
+fn keep_the_apartment() {
+    #[expect(unsafe_code, reason = "a call of COM")]
+    // SAFETY: any thread may make the call, which reads nothing of the program's. What it gives, which would let the apartment
+    // go, is never used.
+    let kept = unsafe { CoIncrementMTAUsage() };
+    if let Err(error) = kept {
+        tracing::warn!(%error, "Windows does not promise to keep what its settings live in");
     }
 }
 
