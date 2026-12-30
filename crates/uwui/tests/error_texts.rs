@@ -311,15 +311,6 @@ fn a_font_registered_after_a_frame_draws_what_lacked_it() {
 }
 
 #[test]
-fn fonts_given_in_place_of_the_others_draw_what_lacked_them() {
-    let mut ui = shown(Fonts::new(), "Geist", Element::label("a"));
-    *ui.fonts_mut() = geist();
-    assert!(ui.needs_frame(TargetId::MAIN));
-    ui.frame(TargetId::MAIN);
-    assert_eq!(problems(&ui), [""; 0]);
-}
-
-#[test]
 fn a_reader_is_told_of_a_field_whose_font_came() {
     let field = Element::text_field("Milk").style(|s| {
         s.width(Dimension::Pixels(200.0))
@@ -330,7 +321,9 @@ fn a_reader_is_told_of_a_field_whose_font_came() {
         .add_meaning_reader(TargetId::MAIN)
         .expect("room for a reader");
     ui.take_meaning_changes(reader, false).expect("its own");
-    *ui.fonts_mut() = geist();
+    ui.fonts_mut()
+        .register(include_bytes!("look/Geist.ttf"))
+        .expect("a font that reads");
     ui.frame(TargetId::MAIN);
     let told = ui.take_meaning_changes(reader, false).expect("its own");
     assert!(

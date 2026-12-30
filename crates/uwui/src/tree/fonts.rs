@@ -9,13 +9,13 @@ impl Ui {
         &self.fonts
     }
 
-    /// The fonts, to register more, or to give others. The next frame then lays every text out again: one whose fonts were
-    /// not there may show now.
+    /// The fonts, to register more, never to put others in their place: who draws keeps their glyphs.
+    /// The next frame then lays every text out again: one whose fonts were not there may show now.
     pub fn fonts_mut(&mut self) -> &mut Fonts {
         &mut self.fonts
     }
 
-    /// Styles, lays out and draws every element again where fonts were given since the last frame.
+    /// Styles, lays out and draws every element again where fonts were registered since the last frame.
     pub(super) fn settle_fonts(&mut self) {
         if !self.fonts.take_added() {
             return;

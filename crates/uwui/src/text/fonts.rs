@@ -40,7 +40,7 @@ pub struct Fonts {
     found: Option<Found>,
     /// The families named in a stack that these fonts do not have, warned of once.
     unknown: HashSet<String>,
-    /// Whether these are new, or one was registered, since [`Fonts::take_added`].
+    /// Whether one was registered since [`Fonts::take_added`].
     added: bool,
 }
 
@@ -159,7 +159,7 @@ impl Fonts {
             registered: Vec::new(),
             found: system.then(HashMap::new),
             unknown: HashSet::new(),
-            added: true,
+            added: false,
         }
     }
 
@@ -199,13 +199,12 @@ impl Fonts {
         Ok(names)
     }
 
-    /// Whether these are new, or one was registered, since [`Fonts::take_added`]: what was
-    /// laid out before may lack it.
+    /// Whether a font was registered since [`Fonts::take_added`]: what was laid out before may lack it.
     pub(crate) fn has_added(&self) -> bool {
         self.added
     }
 
-    /// Whether these are new, or one was registered, since the last call.
+    /// Whether a font was registered since the last call.
     pub(crate) fn take_added(&mut self) -> bool {
         std::mem::take(&mut self.added)
     }
