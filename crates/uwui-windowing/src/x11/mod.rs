@@ -720,6 +720,8 @@ impl Platform {
             match place(connection, root, window.window) {
                 Ok(at) => window.readers.place(at, window.size),
                 Err(error) => {
+                    // Asked again at the next event: a window that lies still tells no other.
+                    window.place_stale = true;
                     tracing::warn!(%error, "where the window lies could not be read");
                 }
             }
