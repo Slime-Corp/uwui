@@ -13,8 +13,8 @@
 //! ```
 //!
 //! A test fails too on what the program runs on with and that no call told it ([`Ui::problems`]): a token
-//! that no list declares, a text that no font draws, a shortcut that runs nothing. Each is told where it
-//! is written, then what to write instead; there is no other way to silence one.
+//! that no list declares, a text whose style names no font that is there, a shortcut that runs nothing. Each
+//! is told where it is written, then what to write instead; there is no other way to silence one.
 //!
 //! What a test does passes where a person's own input does: a press moves the pointer to the middle of
 //! what shows of the element and clicks there, and fails where something covers it, where it is out of
@@ -58,8 +58,8 @@ const SETTLES_WITHIN: Duration = Duration::from_secs(1);
 /// what it covered.
 const BEFORE_A_PRESS: Duration = Duration::from_millis(600);
 
-/// How long, on the machine's clock, a test waits for a thread of the program to wake it.
-const WAKES_WITHIN: Duration = Duration::from_secs(10);
+/// How long, on the machine's clock, a test waits for what a thread of the program does to show.
+const SHOWS_WITHIN: Duration = Duration::from_secs(10);
 
 /// A window that a program has open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +105,7 @@ pub trait Program {
     fn turn_asked(&self) -> bool;
 
     /// Waits at most `limit`, on the machine's clock, for a wake of the interface's waker by a thread of
-    /// the program: whether one came.
+    /// the program: whether one came since the last turn began, at once where it did already.
     fn wait_for_wake(&mut self, limit: Duration) -> bool;
 
     /// The person asks the window of `target` closed, as by its button.
@@ -164,7 +164,9 @@ impl<P: Program> Tested<P> {
         Found::below(self, None, role, name)
     }
 
-    /// Asserts that a window shows `text`, in sight: the whole of an element's name or of its value.
+    /// Asserts that a window shows `text`, in sight: the whole of an element's name or of its value, within
+    /// its window and what scrolls it. What another root draws over it is not looked at: a
+    /// [`picture`](Tested::picture) tells it, and a press there fails.
     ///
     /// # Panics
     ///
@@ -230,9 +232,10 @@ impl<P: Program> Tested<P> {
     ///
     /// # Panics
     ///
-    /// Where `chord` writes no keys.
+    /// Where `chord` writes no keys, or the program ended.
     #[track_caller]
     pub fn press_keys(&mut self, chord: &str) {
+        self.check_open("press keys");
         let platform = self.program.ui().platform();
         let (modifiers, key) = match shortcuts::keys(chord, platform) {
             Ok(keys) => keys,
@@ -260,34 +263,58 @@ impl<P: Program> Tested<P> {
         self.settle();
     }
 
-    /// Waits for a thread of the program to wake the interface ([`Ui::waker`]), ten seconds at most of
-    /// the machine's own clock, then lets the program step: for what the program does aside, as a file
-    /// that it reads.
+    /// Waits for `text` to show, as [`Tested::shows`] reads it, ten seconds at most of the machine's own
+    /// clock: for what a thread of the program does aside, as a file that it reads. The program steps
+    /// each time that a thread wakes the interface ([`Ui::waker`]).
     ///
     /// # Panics
     ///
-    /// Where none does.
+    /// Where it does not show in time.
     #[track_caller]
-    pub fn wait_for_wake(&mut self) {
-        if !self.program.wait_for_wake(WAKES_WITHIN) {
-            fail(
-                format!(
-                    "no thread of the program woke its interface within {} s",
-                    WAKES_WITHIN.as_secs()
-                ),
-                "have the thread that has something for the program call `wake` on a clone of `Ui::waker`",
-            );
+    pub fn wait_to_show(&mut self, text: &str) {
+        let start = std::time::Instant::now();
+        let mut wakes = 0;
+        while self.saying(text).iter().all(|each| each.bounds.is_none()) {
+            let left = SHOWS_WITHIN.saturating_sub(start.elapsed());
+            if left.is_zero() || !self.program.wait_for_wake(left) {
+                fail(
+                    format!(
+                        "{text:?} did not show within {} s; wakes of the interface by the program's \
+                         threads meanwhile: {wakes}",
+                        SHOWS_WITHIN.as_secs()
+                    ),
+                    "have the thread that has something for the program call `wake` on a clone of \
+                     `Ui::waker`, and the program show it as it steps; `tree` tells what shows",
+                );
+            }
+            wakes += 1;
+            self.settle();
         }
-        self.settle();
     }
 
     /// Asks the window in use closed, as the person does by its button: the program chooses. The program
     /// ends with its last window: [`Tested::windows`] is then empty.
+    ///
+    /// # Panics
+    ///
+    /// Where the program ended.
     #[track_caller]
     pub fn close(&mut self) {
+        self.check_open("close a window");
         let target = self.program.ui().active_target();
         self.program.ask_to_close(target);
         self.settle();
+    }
+
+    /// Checks that a window is open, to `act` in.
+    #[track_caller]
+    fn check_open(&self, act: &str) {
+        if self.program.windows().is_empty() {
+            fail(
+                format!("cannot {act}: the program ended, or has no window open"),
+                "do it before the window closes, or open one",
+            );
+        }
     }
 
     /// Gives the interface one event of the person's on `target`, now.

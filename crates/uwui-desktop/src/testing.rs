@@ -390,3 +390,89 @@ impl<A: App> Program for Windowless<A> {
             .map_err(|error| error.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::thread::JoinHandle;
+
+    use uwui::text::Fonts;
+    use uwui::tree::{Element, ElementId, RootSettings};
+
+    use super::*;
+
+    /// A program whose thread reads something aside, once told to, then wakes the interface.
+    struct Reader {
+        go: Option<Receiver<()>>,
+        read: Arc<Mutex<Option<&'static str>>>,
+        thread: Arc<Mutex<Option<JoinHandle<()>>>>,
+        root: Option<ElementId>,
+        shows: u64,
+    }
+
+    impl App for Reader {
+        fn start(&mut self, ui: &mut Ui, _: &mut Windows) -> Result<(), Box<dyn Error>> {
+            self.root = Some(ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s));
+            let (go, read) = (
+                self.go.take().expect("started once"),
+                Arc::clone(&self.read),
+            );
+            let waker = ui.waker().clone();
+            let thread = std::thread::spawn(move || {
+                go.recv().expect("the test");
+                *read.lock().expect("the program") = Some("what was read");
+                waker.wake();
+            });
+            *self.thread.lock().expect("the test") = Some(thread);
+            Ok(())
+        }
+
+        fn step(&mut self, ui: &mut Ui, _: &mut Windows) {
+            let Some(root) = self.root else { return };
+            let read = self.read.lock().expect("the thread").unwrap_or("reading");
+            self.shows += 1;
+            ui.build(root, self.shows, |children| {
+                children.add("read", Element::label(read), |_| {});
+            });
+        }
+    }
+
+    type Thread = Arc<Mutex<Option<JoinHandle<()>>>>;
+
+    fn reader() -> (Tested<Windowless<Reader>>, Sender<()>, Thread) {
+        let (told, go) = channel();
+        let thread = Thread::default();
+        let reader = Reader {
+            go: Some(go),
+            read: Arc::default(),
+            thread: Arc::clone(&thread),
+            root: None,
+            shows: 0,
+        };
+        let look = Look {
+            fonts: Fonts::with_system_fonts(),
+            sheets: Vec::new(),
+            themes: Vec::new(),
+        };
+        let window = WindowSettings::new("Reader", "org.example.Reader");
+        (open(look, window, reader), told, thread)
+    }
+
+    #[test]
+    fn what_a_thread_does_shows_whether_it_ended_before_the_wait_or_not() {
+        let (mut app, go, _) = reader();
+        app.shows("reading");
+        go.send(()).expect("the thread waits");
+        app.wait_to_show("what was read");
+
+        let (mut app, go, thread) = reader();
+        go.send(()).expect("the thread waits");
+        let thread = thread.lock().expect("the program").take();
+        thread.expect("started").join().expect("no panic");
+        // A turn takes the wake, before the wait.
+        app.wait(Duration::ZERO);
+        app.shows("what was read");
+        app.wait_to_show("what was read");
+    }
+}

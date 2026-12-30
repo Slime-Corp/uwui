@@ -5,8 +5,8 @@ Concerns: `crates/uwui`, `crates/uwui-testing`, `docs/ideal-code`
 Agents write most programs on uwui. What uwui does so that they write them right, and how that is known.
 
 - **A program is tested without a window,** whole, as a person uses it: `uwui_desktop::testing::open` starts the program itself, and `uwui-testing` finds an element by its role and its name, then clicks and
-  types where a person would (owner). Refused: to call the program's own functions or read its state, since what a person cannot reach would pass. Time is simulated, so that a test waits for nothing and says
-  the same on every machine.
+  types where a person would (owner). Refused: to call the program's own functions or read its state, since what a person cannot reach would pass. Time is simulated, so that a test says
+  the same on every machine; it waits on the real clock for one thing, what a thread of the program does, by the text that is to show (`wait_to_show`), never by the wake, which may come first.
 - **One command, `cargo test`, gives the errors, the tree and an image:** a test that fails tells the interface as text and where each window's picture is; `UWUI_TEST_REPORT=1` has those that pass tell them.
   Checked by `a_failure_gives_the_error_the_tree_and_a_picture`.
 - **The errors have one form, with their fix,** in the tests, in the log and to agents, who ask for them with `interface/problems`: [errors](errors.md). The obvious way to silence an error is its fix.

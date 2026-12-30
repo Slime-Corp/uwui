@@ -26,7 +26,6 @@ struct Small {
     open: bool,
     /// When the button "Never" changes next, and whether it is disabled then.
     turns_at: Option<(Instant, bool)>,
-    wakes: bool,
     turns: u32,
 }
 
@@ -60,7 +59,6 @@ impl Small {
             revision: 0,
             open: true,
             turns_at: None,
-            wakes: true,
             turns: 0,
         };
         small.build();
@@ -145,7 +143,8 @@ impl Program for Small {
     }
 
     fn wait_for_wake(&mut self, _: Duration) -> bool {
-        self.wakes
+        // It has no thread.
+        false
     }
 
     fn ask_to_close(&mut self, _: TargetId) {
@@ -299,6 +298,22 @@ fn a_failure_says_what_was_found_instead() {
         ended,
         "no Button \"Add\": the program ended, or has no window open\n  fix: look for it before the \
          window closes, or open one"
+    );
+    let ended = failure(|app| {
+        app.close();
+        app.press_keys("Enter");
+    });
+    assert_eq!(
+        ended,
+        "cannot press keys: the program ended, or has no window open\n  fix: do it before the window \
+         closes, or open one"
+    );
+    let late = failure(|app| app.wait_to_show("Read"));
+    assert_eq!(
+        late,
+        "\"Read\" did not show within 10 s; wakes of the interface by the program's threads meanwhile: \
+         0\n  fix: have the thread that has something for the program call `wake` on a clone of \
+         `Ui::waker`, and the program show it as it steps; `tree` tells what shows"
     );
     let keys = failure(|app| app.press_keys("Hop+A"));
     assert!(
