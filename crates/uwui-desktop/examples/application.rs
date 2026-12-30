@@ -892,7 +892,7 @@ fn place(ui: &Ui, path: &str) -> String {
     let Some((rect, meaning)) = found else {
         return "nowhere".to_owned();
     };
-    let taken = if meaning.state.disabled {
+    let taken = if meaning.state.shows_disabled() {
         "disabled"
     } else {
         "enabled"
