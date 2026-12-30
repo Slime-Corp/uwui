@@ -27,6 +27,9 @@
 //! `UWUI_TEST_SETS_SCALE` is set, as in CI: the window's client area keeps its size in logical
 //! pixels, and snapped to a side, its half of the display.
 //!
+//! Another changes the person's settings of Windows, where `UWUI_TEST_SETS_PREFERENCES` is set, as in CI, and finds each on
+//! the example's screen at once: `windows/preferences.rs`.
+//!
 //! Another reads uwui's bar in Windows' frame
 //! (`docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md`):
 //! the client's top at the window's, Windows' caption taken out; the hit test answering Windows'
@@ -253,6 +256,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
 mod common;
+#[path = "windows/preferences.rs"]
+mod preferences;
 #[path = "windows/screen_readers.rs"]
 mod screen_readers;
 

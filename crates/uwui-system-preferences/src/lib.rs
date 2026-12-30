@@ -5,12 +5,16 @@
 mod kept;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 mod silent;
+#[cfg(windows)]
+mod windows;
 
+#[cfg(windows)]
+use self::windows as platform;
 #[cfg(target_os = "linux")]
 use linux as platform;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 use silent as platform;
 
 use std::path::PathBuf;
@@ -87,6 +91,13 @@ impl Reader {
     #[must_use]
     pub fn due(&self) -> Option<Duration> {
         self.platform.due()
+    }
+
+    /// Gives the reader what wakes its owner's loop, which then calls [`Reader::read`]: Windows tells a change on a thread of
+    /// its own. What came before is told by a wake at once.
+    #[cfg(windows)]
+    pub fn set_waker(&mut self, waker: std::task::Waker) {
+        self.platform.set_waker(waker);
     }
 
     /// The socket to watch for reading and, where the second says so, for writing; none where there is nothing to watch. It

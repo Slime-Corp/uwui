@@ -2347,6 +2347,7 @@ dependencies = [
  "tracing",
  "uwui-dbus",
  "uwui-types",
+ "windows",
 ]
 
 [[package]]

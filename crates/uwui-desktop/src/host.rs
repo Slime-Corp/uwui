@@ -563,6 +563,8 @@ impl<A: App> Host<A> {
             return Ok(());
         }
         let (waker, now) = (layer.waker(), layer.now());
+        #[cfg(windows)]
+        self.preferences.set_waker(waker.clone());
         self.trace = match Trace::from_env(now) {
             Some(Ok(trace)) => Some(trace),
             Some(Err(error)) => {

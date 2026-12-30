@@ -103,6 +103,14 @@ impl Followed {
         self.reader.as_ref().and_then(Reader::due)
     }
 
+    /// What wakes the loop as the system tells a change, on a thread of its own.
+    #[cfg(windows)]
+    pub(crate) fn set_waker(&mut self, waker: std::task::Waker) {
+        if let Some(reader) = &mut self.reader {
+            reader.set_waker(waker);
+        }
+    }
+
     /// The socket to watch while the loop waits.
     #[cfg(target_os = "linux")]
     pub(crate) fn watched(&self) -> Option<uwui_windowing::Watched<'_>> {

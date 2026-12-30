@@ -11,8 +11,9 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
-    IUIAutomationValuePattern, IUIAutomationWindowPattern, TreeScope_Subtree,
-    UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_EditControlTypeId, UIA_InvokePatternId,
+    IUIAutomationRangeValuePattern, IUIAutomationTogglePattern, IUIAutomationValuePattern,
+    IUIAutomationWindowPattern, TreeScope_Subtree, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
+    UIA_EditControlTypeId, UIA_InvokePatternId, UIA_RangeValuePatternId, UIA_TogglePatternId,
     UIA_ValuePatternId, UIA_WindowControlTypeId, UIA_WindowPatternId,
 };
 use windows::core::{BSTR, Error};
@@ -23,10 +24,10 @@ use super::*;
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// A client of UI Automation, on the test's thread.
-struct Client(IUIAutomation);
+pub(super) struct Client(IUIAutomation);
 
 impl Client {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         // SAFETY: COM started on the test's thread, which keeps it until it ends.
         unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED)
@@ -86,6 +87,14 @@ impl Client {
         found.expect("it came")
     }
 
+    /// The element of `window` that its program calls `id`, if it holds one now.
+    pub(super) fn called(&self, window: HWND, id: &str) -> Option<Element> {
+        self.elements(window)
+            .ok()?
+            .into_iter()
+            .find(|element| element.id() == id)
+    }
+
     /// Presses the button of `window` named `name`, once it takes a press.
     fn press(&self, window: HWND, name: &str) {
         let button = self.find(window, UIA_ButtonControlTypeId, name);
@@ -100,7 +109,7 @@ impl Client {
 }
 
 /// An element that UI Automation gives: gone, each of its calls fails.
-struct Element(IUIAutomationElement);
+pub(super) struct Element(IUIAutomationElement);
 
 // SAFETY of this block's calls: each on a live object of UI Automation, whose methods check the
 // element that they name.
@@ -112,13 +121,21 @@ impl Element {
             .unwrap_or_default()
     }
 
+    /// What its program calls it, in every language.
+    fn id(&self) -> String {
+        // SAFETY: as above.
+        unsafe { self.0.CurrentAutomationId() }
+            .map(|id| id.to_string())
+            .unwrap_or_default()
+    }
+
     fn is(&self, kind: UIA_CONTROLTYPE_ID, name: &str) -> bool {
         // SAFETY: as above.
         unsafe { self.0.CurrentControlType() }.is_ok_and(|given| given == kind)
             && self.name() == name
     }
 
-    fn enabled(&self) -> bool {
+    pub(super) fn enabled(&self) -> bool {
         // SAFETY: as above.
         unsafe { self.0.CurrentIsEnabled() }.is_ok_and(|enabled| enabled.as_bool())
     }
@@ -139,7 +156,27 @@ impl Element {
         unsafe { self.0.CurrentIsPassword() }.is_ok_and(|secret| secret.as_bool())
     }
 
-    fn press(&self) -> Result<(), Error> {
+    /// Turns a switch.
+    pub(super) fn toggle(&self) -> Result<(), Error> {
+        // SAFETY: as above.
+        unsafe {
+            self.0
+                .GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)?
+                .Toggle()
+        }
+    }
+
+    /// Puts a slider at `value`.
+    pub(super) fn slide(&self, value: f64) -> Result<(), Error> {
+        // SAFETY: as above.
+        unsafe {
+            self.0
+                .GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId)?
+                .SetValue(value)
+        }
+    }
+
+    pub(super) fn press(&self) -> Result<(), Error> {
         // SAFETY: as above.
         unsafe {
             self.0
