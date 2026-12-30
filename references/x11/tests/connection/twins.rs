@@ -99,7 +99,7 @@ impl Places {
 }
 
 /// `MappingNotify`, which a server sends to every client as its keyboard changes, whenever that is.
-const MAPPING: Event = Event::Other(34);
+pub const MAPPING: Event = Event::Other(34);
 
 /// The event with 0 for the times that the server wrote, or 1: two servers do not start together.
 fn without_time(mut event: Event) -> Event {
