@@ -1,4 +1,6 @@
 kind = "widget"
+# What shows at first, which only a program that shows nothing fails.
+first_screen = ["it_starts_with_two_tags"]
 
 [faults]
 "the field keeps what was given" = [
@@ -15,3 +17,5 @@ kind = "widget"
     "the_field_keeps_the_focus_for_the_next",
 ]
 "the field is emptied by its build alone" = ["a_comma_does_as_enter"]
+"an empty tag is given" = ["an_empty_field_gives_nothing"]
+"the last tag stays" = ["every_tag_can_be_removed"]

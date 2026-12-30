@@ -9,4 +9,4 @@ Three columns side by side, `To do`, `Doing` and `Done`, which a screen reader r
   `Move Paint right`, `Move Saw left`. The first column's cards have no button to the left, the last one's none to
   the right. A card moved goes below those of its new column.
 - Above the columns, a field of text `New card`: Enter there adds a card of that title below those of `To do` and
-  empties the field. Two cards may have the same title, and each is still moved alone.
+  empties the field. Leaving the field adds none. Two cards may have the same title, and each is still moved alone.

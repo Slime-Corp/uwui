@@ -76,10 +76,15 @@ fn cancel_has_the_focus() {
 fn nothing_behind_the_dialog_can_be_pressed() {
     let mut app = asked("Photo.png");
     assert!(asks(&app), "no dialog");
-    // The press fails the test that makes it, where it reaches nothing: here it is to fail.
+    // Where the dialog keeps the pointer from it, the press fails the test that makes it, unless caught.
     let press = || app.find(Role::Button, "Delete Song.ogg").press();
-    let pressed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(press));
-    assert!(pressed.is_err(), "{}", app.tree());
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(press));
+    assert!(!app.tree().contains("Delete Song.ogg?"), "{}", app.tree());
+    answer(&mut app, "Photo.png", "Cancel");
+    app.shows("3 files");
+    app.find(Role::Button, "Delete Song.ogg").press();
+    answer(&mut app, "Song.ogg", "Delete");
+    app.shows("2 files");
 }
 
 #[test]

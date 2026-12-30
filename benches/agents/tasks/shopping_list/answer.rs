@@ -63,11 +63,18 @@ impl App for Program {
                 }
                 (Some(Act::Check(number)), ActionKind::Changed(FieldValue::Checked(on))) => {
                     if let Some(item) = self.items.iter_mut().find(|item| item.number == number) {
-                        item.checked = on;
+                        item.checked =
+                            on || (item.checked && fault("a box unchecked stays counted"));
                     }
                 }
                 (Some(Act::Remove(number)), ActionKind::Press) => {
+                    let checked: Vec<bool> = self.items.iter().map(|item| item.checked).collect();
                     self.items.retain(|item| item.number != number);
+                    if fault("the checks are known by their places") {
+                        for (item, checked) in self.items.iter_mut().zip(checked) {
+                            item.checked = checked;
+                        }
+                    }
                 }
                 _ => continue,
             }
@@ -104,7 +111,11 @@ impl Program {
     fn build(&mut self, ui: &mut Ui) {
         let left = self.items.iter().filter(|item| !item.checked).count();
         let status = match left {
-            _ if self.items.is_empty() => "Nothing to buy".to_owned(),
+            _ if self.items.is_empty()
+                && !(self.next > 0 && fault("a list emptied is all done")) =>
+            {
+                "Nothing to buy".to_owned()
+            }
             0 => "All done".to_owned(),
             left => format!("{left} left"),
         };

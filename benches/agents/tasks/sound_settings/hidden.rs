@@ -12,6 +12,16 @@ fn choose(app: &mut App, option: &str) {
     app.find(Role::ListBoxOption, option).press();
 }
 
+/// Changes the four settings, and stays on the tab `Sound`.
+fn change_all(app: &mut App) {
+    choose(app, "Deutsch");
+    app.find(Role::CheckBox, "Start with the system").press();
+    app.find(Role::Tab, "Sound").press();
+    app.find(Role::Slider, "Volume").press();
+    app.find(Role::CheckBox, "Mute").press();
+    app.shows("4 changes");
+}
+
 #[test]
 fn only_the_chosen_tab_shows() {
     let mut app = open();
@@ -84,6 +94,12 @@ fn each_tab_keeps_its_values() {
     assert_eq!(language.meaning().value.as_deref(), Some("Deutsch"));
     let starts = app.find(Role::CheckBox, "Start with the system");
     assert!(starts.meaning().state.checked);
+    app.find(Role::Tab, "Sound").press();
+    app.find(Role::Slider, "Volume").press();
+    app.find(Role::Tab, "General").press();
+    app.find(Role::Tab, "Sound").press();
+    app.shows("Volume: 50 %");
+    app.shows("3 changes");
 }
 
 #[test]
@@ -100,11 +116,7 @@ fn a_value_given_back_is_no_change() {
 fn reset_gives_both_tabs_their_defaults() {
     let mut app = open();
     assert!(app.find(Role::Button, "Reset").meaning().state.disabled);
-    choose(&mut app, "Deutsch");
-    app.find(Role::Tab, "Sound").press();
-    app.find(Role::Slider, "Volume").press();
-    app.find(Role::CheckBox, "Mute").press();
-    app.shows("3 changes");
+    change_all(&mut app);
     app.find(Role::Button, "Reset").press();
     app.shows("No change");
     app.shows("Volume: 40 %");
@@ -114,4 +126,20 @@ fn reset_gives_both_tabs_their_defaults() {
     app.find(Role::Tab, "General").press();
     let language = app.find(Role::ComboBox, "Language");
     assert_eq!(language.meaning().value.as_deref(), Some("English"));
+    let starts = app.find(Role::CheckBox, "Start with the system");
+    assert!(!starts.meaning().state.checked);
+}
+
+#[test]
+fn reset_does_so_from_the_other_tab() {
+    let mut app = open();
+    change_all(&mut app);
+    app.find(Role::Tab, "General").press();
+    app.find(Role::Button, "Reset").press();
+    app.shows("No change");
+    let starts = app.find(Role::CheckBox, "Start with the system");
+    assert!(!starts.meaning().state.checked);
+    app.find(Role::Tab, "Sound").press();
+    app.shows("Volume: 40 %");
+    assert!(!app.find(Role::CheckBox, "Mute").meaning().state.checked);
 }

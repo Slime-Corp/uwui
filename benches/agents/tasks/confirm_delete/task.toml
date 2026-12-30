@@ -4,6 +4,9 @@ holds_at_start = ["the_files_are_listed_as_before"]
 [faults]
 "the dialog is not modal" = ["cancel_has_the_focus", "nothing_behind_the_dialog_can_be_pressed"]
 "Escape does nothing" = ["escape_does_as_cancel"]
-"the dialog keeps what it asked first" = ["it_asks_each_time"]
+"the dialog keeps what it asked first" = [
+    "it_asks_each_time",
+    "nothing_behind_the_dialog_can_be_pressed",
+]
 "Delete comes first" = ["cancel_has_the_focus"]
 "the dialog stays once answered" = ["delete_deletes_the_file_asked_about", "it_asks_each_time"]

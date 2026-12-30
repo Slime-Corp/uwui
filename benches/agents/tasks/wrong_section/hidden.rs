@@ -51,6 +51,7 @@ fn it_holds_as_several_go() {
     app.hides("Behind the station.");
     press(&mut app, PARKING);
     app.shows("Behind the station.");
+    app.shows("On a leash, yes.");
 }
 
 #[test]

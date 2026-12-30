@@ -50,6 +50,11 @@ impl App for Program {
                 (Some(Act::Bill), ActionKind::Committed(FieldValue::Number(bill))) => {
                     self.bill = bill;
                 }
+                (Some(Act::Bill), ActionKind::Changed(FieldValue::Number(bill)))
+                    if fault("the bill counts at each key") =>
+                {
+                    self.bill = bill;
+                }
                 (Some(Act::Tip), ActionKind::Changed(FieldValue::Chosen(tip))) => {
                     self.tip = tip;
                     if fault("the tip moves no revision") {

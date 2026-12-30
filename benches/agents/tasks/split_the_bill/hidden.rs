@@ -39,6 +39,7 @@ fn the_tip_chosen_counts_at_once() {
 fn a_bill_left_without_enter_counts() {
     let mut app = open();
     app.find(Role::SpinButton, "Bill").write("50");
+    app.shows("Total: 0.00");
     app.find(Role::Button, "More").press();
     app.shows("Total: 55.00");
     app.shows("3 people");

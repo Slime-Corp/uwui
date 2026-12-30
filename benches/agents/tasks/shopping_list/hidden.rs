@@ -104,6 +104,15 @@ fn those_checked_go_together() {
 }
 
 #[test]
+fn a_list_emptied_says_so_again() {
+    let mut app = with(&["Milk", "Bread"]);
+    app.find(Role::Button, "Remove Milk").press();
+    app.find(Role::CheckBox, "Bread").press();
+    app.find(Role::Button, "Remove checked").press();
+    app.shows("Nothing to buy");
+}
+
+#[test]
 fn a_long_list_scrolls_below_its_field() {
     let mut app = open();
     for item in 1..=60 {
@@ -124,6 +133,10 @@ fn a_long_list_scrolls_below_its_field() {
     }
     app.find(Role::CheckBox, "Item 60").press();
     app.shows("59 left");
+    // What is above the list did not scroll away.
+    app.find(Role::TextInput, "Item").write("Last");
+    app.find(Role::Button, "Add").press();
+    app.shows("60 left");
 }
 
 /// Whether a check box named `name` is in sight.

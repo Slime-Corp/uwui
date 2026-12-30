@@ -1,10 +1,15 @@
 kind = "screen"
+# What shows at first, which only a program that shows nothing fails.
+first_screen = ["nothing_can_be_made_at_first"]
 
 [faults]
 "the fields are read once left alone" = [
+    "a_short_password_is_refused",
     "passwords_that_differ_are_told_as_they_are_typed",
     "the_button_follows_what_is_typed",
 ]
 "the terms count for nothing" = ["the_button_waits_for_the_terms"]
 "the password's length is not read" = ["a_short_password_is_refused"]
 "the form stays" = ["an_account_is_made"]
+"an address may start with its @" = ["the_button_follows_what_is_typed"]
+"eight characters are too few" = ["a_short_password_is_refused"]

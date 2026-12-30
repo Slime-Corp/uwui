@@ -89,6 +89,19 @@ fn a_change_goes_to_the_contact_it_was_typed_for() {
 }
 
 #[test]
+fn each_field_counts_left_or_entered() {
+    let mut app = chosen("Person 3");
+    app.find(Role::TextInput, "Name").write("Ada");
+    app.find(Role::Button, "Person 5").press();
+    app.find(Role::TextInput, "Telephone").write("12");
+    app.press_keys("Enter");
+    app.find(Role::Button, "Ada").press();
+    assert_eq!(held(&mut app, "Telephone"), "555-0003");
+    app.find(Role::Button, "Person 5").press();
+    assert_eq!(held(&mut app, "Telephone"), "12");
+}
+
+#[test]
 fn an_empty_name_is_refused() {
     let mut app = chosen("Person 3");
     app.find(Role::TextInput, "Name").write("");

@@ -19,6 +19,8 @@ fn typed(app: &mut App) -> String {
 fn it_starts_with_two_tags() {
     let mut app = open();
     app.shows("Tags: rust, ui");
+    app.shows("rust");
+    app.shows("ui");
     app.find(Role::Button, "Remove rust");
     app.find(Role::Button, "Remove ui");
 }

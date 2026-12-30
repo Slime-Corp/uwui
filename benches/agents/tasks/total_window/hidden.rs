@@ -59,10 +59,12 @@ fn the_total_follows_the_first_window() {
 fn reset_reaches_both_windows() {
     let mut app = open();
     sell(&mut app, "Apples");
+    sell(&mut app, "Plums");
     open_total(&mut app);
     app.find(Role::Button, "Reset").press();
     app.shows("Total: 0");
     app.shows("Apples: 0");
+    app.shows("Plums: 0");
     sell(&mut app, "Apples");
     app.shows("Total: 1");
 }

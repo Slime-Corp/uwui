@@ -79,6 +79,15 @@ fn a_card_is_added_by_enter() {
 }
 
 #[test]
+fn a_field_left_adds_no_card() {
+    let mut app = open();
+    app.find(Role::TextInput, "New card").write("Glue");
+    app.find(Role::Button, "Move Saw right").press();
+    assert_eq!(cards(&app, "Done"), ["Saw"]);
+    assert_eq!(cards(&app, "To do"), ["Paint", "Sand"]);
+}
+
+#[test]
 fn two_cards_of_one_title_are_two() {
     let mut app = open();
     app.find(Role::TextInput, "New card").write("Saw");

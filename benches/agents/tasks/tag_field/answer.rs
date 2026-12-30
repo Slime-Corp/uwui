@@ -70,7 +70,8 @@ impl App for Program {
                     }
                 }
                 (Some(Act::Remove(tag)), ActionKind::Press) => {
-                    self.tags.retain(|each| *each != tag);
+                    let last = self.tags.len() == 1 && fault("the last tag stays");
+                    self.tags.retain(|each| *each != tag || last);
                 }
                 _ => continue,
             }
@@ -87,7 +88,7 @@ impl Program {
             self.again = Some(tag);
             return;
         }
-        if !tag.is_empty() {
+        if !tag.is_empty() || fault("an empty tag is given") {
             self.tags.push(tag);
         }
         if !fault("the field keeps what was given") {

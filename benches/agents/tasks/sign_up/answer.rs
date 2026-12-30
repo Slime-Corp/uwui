@@ -63,12 +63,17 @@ impl App for Program {
 
 impl Program {
     fn ready(&self) -> bool {
-        let address = self
-            .email
-            .split_once('@')
-            .is_some_and(|(name, host)| !name.is_empty() && !host.is_empty());
+        let address = self.email.split_once('@').is_some_and(|(name, host)| {
+            (!name.is_empty() || fault("an address may start with its @")) && !host.is_empty()
+        });
+        let least = if fault("eight characters are too few") {
+            9
+        } else {
+            8
+        };
         address
-            && (self.password.chars().count() >= 8 || fault("the password's length is not read"))
+            && (self.password.chars().count() >= least
+                || fault("the password's length is not read"))
             && self.password == self.again
             && (self.terms || fault("the terms count for nothing"))
     }

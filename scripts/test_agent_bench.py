@@ -24,17 +24,17 @@ class Judging(unittest.TestCase):
     TASK = {"kind": "feature", "holds_at_start": ["kept"], "faults": {"a mistake": ["new"]}}
     SOURCE = 'if fault("a mistake") {}'
 
-    def wrong(self, task=None, source=SOURCE, good=None, faulty=None, empty=None):
+    def wrong(self, task=None, source=SOURCE, good=None, faulty=None, empty=None, starts=True):
         def run(environment):
             if "AGENT_BENCH_FAULT" in environment:
                 return faulty or {"kept": True, "new": False}
             if environment.get("AGENT_BENCH_PROGRAM") == "start":
-                return {"kept": True, "new": False}
+                return {"kept": starts, "new": False}
             if environment.get("AGENT_BENCH_PROGRAM") == "empty":
                 return empty or {"kept": False, "new": False}
             return good or {"kept": True, "new": True}
 
-        return load().wrong_with("task", task or self.TASK, source, "", run)
+        return load().wrong_with("task", task or self.TASK, source, "", starts, run)
 
     def test_tests_that_see_what_they_are_there_for(self):
         self.assertEqual(self.wrong(), [])
@@ -42,6 +42,11 @@ class Judging(unittest.TestCase):
     def test_a_test_that_nothing_fails_is_told(self):
         # `kept` holds on the start, no mistake breaks it, and it passes on a program that does nothing.
         self.assertEqual(self.wrong(empty={"kept": True, "new": False}), ["task: nothing here fails kept"])
+
+    def test_an_empty_window_proves_no_test_but_of_the_first_screen(self):
+        task = {"kind": "screen", "faults": self.TASK["faults"]}
+        self.assertEqual(self.wrong(task, starts=False), ["task: nothing here fails kept"])
+        self.assertEqual(self.wrong(task | {"first_screen": ["kept"]}, starts=False), [])
 
     def test_an_answer_that_fails_is_told(self):
         self.assertIn("task: its answer fails new", self.wrong(good={"kept": True, "new": False}))
@@ -62,7 +67,7 @@ class Judging(unittest.TestCase):
 
 class Transcripts(unittest.TestCase):
     def test_what_each_agent_spent(self):
-        claude = '{"type":"result","usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":5,"output_tokens":7},"total_cost_usd":0.5}'
+        claude = '{"type":"result","modelUsage":{"m":{"inputTokens":1,"cacheCreationInputTokens":3,"cacheReadInputTokens":5,"outputTokens":7},"n":{"inputTokens":1,"cacheCreationInputTokens":0,"cacheReadInputTokens":0,"outputTokens":0}},"total_cost_usd":0.5}'
         self.assertEqual(Claude.spent(read_events(claude)), {"input": 5, "cached": 5, "output": 7, "dollars": 0.5})
         codex = '{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":3}}'
         self.assertEqual(Codex.spent(read_events(codex)), {"input": 6, "cached": 4, "output": 3, "dollars": None})
@@ -76,8 +81,14 @@ class Transcripts(unittest.TestCase):
 
     def test_the_mistakes_met(self):
         output = "error[E0308]: mismatched types\n --> src\nerror: could not compile `program`\n  fix: name it"
-        event = {"message": [{"content": output}], "again": output}
-        self.assertEqual(mistakes([event, {"text": "an error[E0001]: quoted"}]), ["E0308: mismatched types", "fix: name it"])
+        met = ["E0308: mismatched types", "fix: name it"]
+        result = {"type": "user", "message": {"content": [{"type": "tool_result", "content": [{"text": output}]}]}}
+        # What the agent says of it is not another one.
+        said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "error[E0001]: quoted"}]}}
+        self.assertEqual(mistakes(Claude, [result, said, result]), met)
+        done = {"type": "item.completed", "item": {"type": "command_execution", "aggregated_output": output}}
+        self.assertEqual(mistakes(Codex, [done, {"type": "item.completed", "item": {"text": output}}]), met)
+        self.assertEqual(mistakes(OpenCode, [{"type": "tool_use", "part": {"state": {"output": output, "input": {}}}}]), met)
 
 
 class Sandboxes(unittest.TestCase):
@@ -99,12 +110,13 @@ class Sandboxes(unittest.TestCase):
 
 class Figures(unittest.TestCase):
     def test_the_report_counts_whole_tasks_and_what_was_met(self):
-        run = {"task": "undo", "model": "m", "effort": "high", "seconds": 60, "mistakes": ["E0308: a | b"]}
+        run = {"task": "undo", "model": "m", "effort": "high", "seconds": 60, "mistakes": ["E0308: a | b"], "late": False, "refused_hosts": ["web.example"]}
         spent = {"input": 1000, "cached": 0, "output": 2000, "dollars": None}
         runs = [run | {"tests": {"a": True, "b": passed}, "spent": spent} for passed in (True, False)]
         told = load().figures(runs, {"undo": "feature"})
-        self.assertIn("| m, high | 1 of 2 | — | — | 1 of 2 | — | 75 % | 2.0 | 1 | 0 | — | 1.0 | 1 |", told)
+        self.assertIn("| m, high | 1 of 2 | — | — | 1 of 2 | — | 75 % | 2.0 | 1 | 0 | — | 1.0 | 1 | 0 |", told)
         self.assertIn("| 1 | undo | `b` |", told)
+        self.assertIn("refused: web.example.", told)
         self.assertIn("| 2 | E0308: a \\| b |", told)
 
 

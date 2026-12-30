@@ -84,7 +84,9 @@ impl App for Program {
                 }
                 _ => continue,
             }
-            self.part.changed();
+            if !fault("what an item did is not built") {
+                self.part.changed();
+            }
         }
         self.build(ui);
     }
@@ -142,6 +144,7 @@ impl Program {
             });
         });
         let button = self.part.doing(|act| *act == Act::Actions);
-        enable(ui, button, self.name.is_some());
+        let any = self.name.is_some() || fault("Actions is never disabled");
+        enable(ui, button, any);
     }
 }

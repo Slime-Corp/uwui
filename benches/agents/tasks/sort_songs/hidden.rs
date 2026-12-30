@@ -90,6 +90,12 @@ fn the_other_button_takes_over_from_its_first_way() {
     sort(&mut app, "By length");
     app.shows("By length, down");
     assert!(is_on(&mut app, "By length"));
+    sort(&mut app, "By title");
+    app.shows("By title, up");
+    sort(&mut app, "By length");
+    app.shows("By length, up");
+    sort(&mut app, "By title");
+    app.shows("By title, up");
 }
 
 #[test]
@@ -107,9 +113,18 @@ fn the_song_that_plays_goes_on() {
 #[test]
 fn a_new_order_shows_its_top() {
     let mut app = open();
-    app.find(Role::Button, "Song 4").scroll(500.0);
-    sort(&mut app, "By title");
-    assert_eq!(songs(&app)[0], "Song 1");
-    app.find(Role::Button, "Song 10").press();
-    app.shows("Playing: Song 10");
+    for (by, first) in [
+        ("By title", "Song 1"),
+        ("By title", "Song 99"),
+        ("By title", "Song 1"),
+        ("By length", "Song 90"),
+    ] {
+        let top = songs(&app)[1].clone();
+        app.find(Role::Button, &top).scroll(500.0);
+        assert_ne!(songs(&app)[1], top);
+        sort(&mut app, by);
+        assert_eq!(songs(&app)[0], first);
+    }
+    app.find(Role::Button, "Song 90").press();
+    app.shows("Playing: Song 90");
 }

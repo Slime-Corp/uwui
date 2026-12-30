@@ -59,6 +59,7 @@ fn a_text_left_and_not_saved_is_asked_about() {
     assert!(asks(&app), "{}", app.tree());
 }
 
+// Whether `Save` saved shows nowhere once the window is closed: these tests do not say.
 #[test]
 fn save_and_discard_close() {
     for button in ["Save", "Discard"] {

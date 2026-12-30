@@ -1,4 +1,6 @@
 kind = "widget"
+# What shows at first, which only a program that shows nothing fails.
+first_screen = ["the_first_page_shows_at_first"]
 
 [faults]
 "the elements are lost where the builder does not run" = [

@@ -97,6 +97,8 @@ fn in_the_field_the_keys_stay_the_fields_own() {
     app.find(Role::TextInput, "New note").write("Sleep");
     app.press_keys("Primary+Z");
     app.shows("Notes: 2");
+    let field = app.find(Role::TextInput, "New note");
+    assert_eq!(field.meaning().value.as_deref().unwrap_or_default(), "");
 }
 
 #[test]

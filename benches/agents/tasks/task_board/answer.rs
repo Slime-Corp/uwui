@@ -65,7 +65,8 @@ impl App for Program {
                     continue;
                 }
                 (Some(Act::New), ActionKind::Committed(_)) => {
-                    if ui.focus_in(TargetId::MAIN) != action.element {
+                    let entered = ui.focus_in(TargetId::MAIN) == action.element;
+                    if !entered && !fault("a field left adds its card") {
                         continue;
                     }
                     let title = self.typed.trim().to_owned();

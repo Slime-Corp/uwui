@@ -1,4 +1,6 @@
 kind = "widget"
+# What shows at first, which only a program that shows nothing fails.
+first_screen = ["nothing_is_rated_at_first"]
 
 [faults]
 "the stars are never told checked" = ["a_star_pressed_is_the_only_one_checked", "each_rating_is_its_own"]

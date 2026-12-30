@@ -65,10 +65,11 @@ def judge(binary, name, environment):
     return verdicts(done.stdout)
 
 
-def wrong_with(name, task, source, shared, run):
+def wrong_with(name, task, source, shared, starts, run):
     """What is wrong with the task `name`, of the table `task`, the answer `source` and what the answers `shared`.
 
-    `run` gives the verdicts of its hidden tests in an environment.
+    `starts` says whether its agent starts from a program, rather than from an empty window; `run` gives the
+    verdicts of its hidden tests in an environment.
     """
     wrong = []
     good = run({})
@@ -80,7 +81,8 @@ def wrong_with(name, task, source, shared, run):
     never = told.keys() - made - set(FAULT.findall(shared))
     wrong += [f"{name}: the answer never makes the mistake {fault!r}" for fault in sorted(never)]
     wrong += [f"{name}: task.toml does not say what {fault!r} fails" for fault in sorted(made - told.keys())]
-    seen = set()
+    # What shows at first, which no program but an empty window fails.
+    seen = set(task.get("first_screen", []))
     runs = [({"AGENT_BENCH_FAULT": fault}, repr(fault), tests) for fault, tests in told.items()]
     runs.append(({"AGENT_BENCH_PROGRAM": "start"}, "what the agent starts from", None))
     for environment, what, expected in runs:
@@ -88,7 +90,9 @@ def wrong_with(name, task, source, shared, run):
         if expected is None:
             # A feature's tests of what was there already, which its agent must keep, pass from the start.
             expected = good.keys() - set(task.get("holds_at_start", []))
-        seen |= failed
+        # On an empty window, a test that no more than finds an element fails too: that proves nothing of it.
+        if starts or "AGENT_BENCH_FAULT" in environment:
+            seen |= failed
         if failed != set(expected) or not failed:
             wrong.append(f"{name}: {what} fails {sorted(failed)}, where task.toml says {sorted(expected)}")
     if task.get("holds_at_start"):
@@ -126,7 +130,8 @@ def check(asked):
                 raise Refused(f"{name}: the harness tells {sorted(told)}, where hidden.rs has {sorted(there)}")
             return told
 
-        return wrong_with(name, read(name), source, shared, run)
+        starts = (TASKS / name / "start.rs").exists()
+        return wrong_with(name, read(name), source, shared, starts, run)
 
     tasks = names(asked)
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("CARGO_BUILD_JOBS", os.cpu_count()))) as pool:
@@ -182,11 +187,11 @@ def figures(runs, kinds):
             f"{100 * sum(tests) / len(tests):.0f} %",
             shown(spent(some, "output"), 1000, 1), shown(spent(some, "input"), 1000), shown(spent(some, "cached"), 1000),
             shown(spent(some, "dollars"), digits=2), shown(middle([run["seconds"] for run in some]), 60, 1),
-            shown(middle([len(run["mistakes"]) for run in some])),
+            shown(middle([len(run["mistakes"]) for run in some])), sum(run["late"] for run in some),
         ])
     head = ["Model", "Tasks passed", *(f"{kind.capitalize()}s" for kind in KINDS), "Hidden tests passed"]
-    head += ["Output, thousands", "Input", "Cached input", "Dollars", "Minutes", "Errors met"]
-    parts = ["A figure of a run is the median of the runs.", table(head, whole)]
+    head += ["Output, thousands", "Input", "Cached input", "Dollars", "Minutes", "Errors met", "Cut at the limit"]
+    parts = ["A figure of a run is the median of the runs. One cut at the limit of time tells no tokens.", table(head, whole)]
     tasks = sorted({run["task"] for run in runs}, key=lambda task: (KINDS.index(kinds[task]), task))
     rows = [[task, kinds[task], *(success([run for run in by_model[model] if run["task"] == task]) for model in models)] for task in tasks]
     parts.append(table(["Task", "Kind", *models], rows))
@@ -199,6 +204,9 @@ def figures(runs, kinds):
     if often:
         escaped = [[count, mistake.replace("|", "\\|")] for mistake, count in often]
         parts.append(table(["Runs that met it", "What the compiler or uwui said"], escaped))
+    refused = sorted({host for run in runs for host in run["refused_hosts"]})
+    if refused:
+        parts.append(f"Hosts asked for, and refused: {', '.join(refused)}.")
     return "\n\n".join(parts)
 
 

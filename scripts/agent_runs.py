@@ -1,11 +1,14 @@
 """The runs of scripts/agent-bench.py: an agent given a task in a sandbox, then judged by its hidden tests."""
 
+import base64
 import concurrent.futures
 import contextlib
+import fcntl
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -17,6 +20,8 @@ from agent_sandbox import HOME, Relay, Sandbox, copy_crates
 # How long an agent has, and the building and the running of its hidden tests.
 AGENT_SECONDS = 30 * 60
 JUDGE_SECONDS = 10 * 60
+# An agent stopped at the limit after a silence as long had lost its model's service, not its way.
+SILENT_SECONDS = 10 * 60
 # What an agent is told to leave as it is, given again before its program is judged.
 GIVEN = ("Cargo.toml", "Cargo.lock", "src/lib.rs", "src/main.rs", "src/look.rs", "look")
 TEST = re.compile(r"^test (\S+) \.\.\. (ok|FAILED)$", re.MULTILINE)
@@ -36,8 +41,9 @@ def verdicts(output):
     return {test.rpartition("::")[2]: verdict == "ok" for test, verdict in TEST.findall(output)}
 
 
-# The agents. Each has `hosts`, its model's; `home(directory, model)`, which writes there what it signs in with;
-# `command(...)`; and `spent(events)`, what its transcript says that the run took.
+# The agents. Each has `hosts`, those of each `provider` of a model; `home(directory, model)`, which writes there
+# what it signs in with; `command(...)`; `spent(events)`, what its transcript says that the run took; and
+# `printed(event)`, what the commands that an event tells of printed.
 #
 # A run signs in as the person who starts it, by a copy of what the agent's own program keeps, in a directory in
 # memory, deleted after. The copy is without what renews it: a run that renewed it would sign the person out.
@@ -49,6 +55,12 @@ def secret(path, value):
     path.write_text(json.dumps(value))
 
 
+def outlasts_a_run(ends):
+    """Refuses a sign-in that `ends`, in seconds of the epoch, before a run may."""
+    if ends < time.time() + AGENT_SECONDS:
+        raise Refused("this sign-in ends before a run would: use the agent's own program once, which renews it")
+
+
 def kept(path):
     try:
         return json.loads(path.expanduser().read_text())
@@ -58,7 +70,8 @@ def kept(path):
 
 class Claude:
     program = "claude"
-    hosts = {"api.anthropic.com"}
+    hosts = {"anthropic": {"api.anthropic.com"}}
+    provider = staticmethod(lambda model: "anthropic")
     environment = {
         "CLAUDE_CONFIG_DIR": f"{HOME}/.claude",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
@@ -67,9 +80,9 @@ class Claude:
 
     @staticmethod
     def home(directory, model):
-        signed = dict(kept(Path("~/.claude/.credentials.json"))["claudeAiOauth"])
-        if signed["expiresAt"] / 1000 < time.time() + AGENT_SECONDS:
-            raise Refused("claude's sign-in ends before a run would: use claude once, which renews it")
+        own = Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude"))
+        signed = dict(kept(own / ".credentials.json")["claudeAiOauth"])
+        outlasts_a_run(signed["expiresAt"] / 1000)
         signed.pop("refreshToken", None)
         signed.pop("refreshTokenExpiresAt", None)
         secret(directory / ".claude/.credentials.json", {"claudeAiOauth": signed})
@@ -86,31 +99,45 @@ class Claude:
         ends = [each for each in events if each.get("type") == "result"]
         if not ends or ends[-1].get("is_error"):
             return None
-        usage = ends[-1]["usage"]
-        fresh = usage["input_tokens"] + usage.get("cache_creation_input_tokens", 0)
+        # Every model's, those of the agents that it started included, where `usage` tells its own alone.
+        models = ends[-1]["modelUsage"].values()
         return {
-            "input": fresh,
-            "cached": usage.get("cache_read_input_tokens", 0),
-            "output": usage["output_tokens"],
+            "input": sum(each["inputTokens"] + each["cacheCreationInputTokens"] for each in models),
+            "cached": sum(each["cacheReadInputTokens"] for each in models),
+            "output": sum(each["outputTokens"] for each in models),
             "dollars": ends[-1].get("total_cost_usd"),
         }
+
+    @staticmethod
+    def printed(event):
+        if event.get("type") == "user":
+            content = event["message"]["content"]
+            yield from (each.get("content") for each in content if isinstance(each, dict))
 
 
 class Codex:
     program = "codex"
-    hosts = {"chatgpt.com"}
+    hosts = {"openai": {"chatgpt.com"}}
+    provider = staticmethod(lambda model: "openai")
     environment = {"CODEX_HOME": f"{HOME}/.codex"}
 
     @staticmethod
     def home(directory, model):
         signed = kept(Path("~/.codex/auth.json"))
+        claims = signed["tokens"]["access_token"].split(".")[1]
+        outlasts_a_run(json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))["exp"])
         signed["tokens"] = signed["tokens"] | {"refresh_token": ""}
+        # A key, which is another sign-in than the subscription's.
+        signed["OPENAI_API_KEY"] = None
         secret(directory / ".codex/auth.json", signed)
 
     @staticmethod
     def command(program, model, effort, prompt):
         options = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--ephemeral"]
         options += ["--ignore-user-config", "--web-search", "disabled", "--model", model]
+        # What the person connected to their account, and what reaches out of the sandbox.
+        for feature in ("apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use"):
+            options += ["--disable", feature]
         return [program, "exec", *options, *(["--effort", effort] if effort else []), "-"], prompt
 
     @staticmethod
@@ -126,20 +153,33 @@ class Codex:
             "dollars": None,
         }
 
+    @staticmethod
+    def printed(event):
+        if event.get("type") == "item.completed":
+            yield event["item"].get("aggregated_output")
+
 
 class OpenCode:
     program = "opencode"
-    hosts = {"opencode.ai", "models.dev"}
-    environment = {}
+    # The service, and the list of models that it reads as it starts.
+    hosts = {"opencode": {"opencode.ai", "models.dev"}, "deepseek": {"api.deepseek.com", "models.dev"}}
+
+    @staticmethod
+    def provider(model):
+        """The provider alone that `model` needs: `opencode-go/…` is a plan of OpenCode's."""
+        return "opencode" if model.startswith("opencode") else model.partition("/")[0]
+
+    environment = {"OPENCODE_CONFIG_CONTENT": '{"permission": {"webfetch": "deny", "websearch": "deny"}}'}
 
     @staticmethod
     def home(directory, model):
         told = subprocess.run(["opencode", "auth", "export"], capture_output=True, text=True)
         if told.returncode:
             raise Refused("opencode gives no sign-in: use `opencode auth login` first")
-        # The model's own provider alone: `opencode-go/…` is a plan of OpenCode's.
-        provider = "opencode" if model.startswith("opencode") else model.partition("/")[0]
+        provider = OpenCode.provider(model)
         signed = [each for each in json.loads(told.stdout) if each["integrationID"] == provider]
+        if not signed:
+            raise Refused(f"opencode has no sign-in for {provider}")
         for each in signed:
             value = each["value"]
             if "refresh" in value:
@@ -169,6 +209,11 @@ class OpenCode:
             "dollars": sum(each.get("cost", 0) for each in steps),
         }
 
+    @staticmethod
+    def printed(event):
+        if event.get("type") == "tool_use":
+            yield event["part"]["state"].get("output")
+
 
 AGENTS = {"claude": Claude, "codex": Codex, "opencode": OpenCode}
 
@@ -196,19 +241,45 @@ def texts(value):
             yield from texts(each)
 
 
-def mistakes(events):
-    """What the compiler and uwui told the agent, each once a message, in order.
-
-    An event may hold one output twice, for the model and for the program: it counts once.
-    """
+def mistakes(kind, events):
+    """What the compiler and uwui told the agent `kind` in what its commands printed, each once, in order."""
     told = []
     for event in events:
-        found = []
-        for text in dict.fromkeys(texts(event)):
-            found += [f"{code or 'error'}: {what}" for code, what in COMPILER.findall(text)]
-            found += [f"fix: {what}" for what in MENDING.findall(text)]
-        told += dict.fromkeys(found)
-    return told
+        for text in texts(list(kind.printed(event))):
+            told += [f"{code or 'error'}: {what}" for code, what in COMPILER.findall(text)]
+            told += [f"fix: {what}" for what in MENDING.findall(text)]
+    return list(dict.fromkeys(told))
+
+
+# The directories that hold a sign-in, in memory, each named after the process that made it.
+
+
+class Homes:
+    PREFIX = "uwui-agent-bench-"
+
+    def __init__(self):
+        self.root = Path(os.environ["XDG_RUNTIME_DIR"])
+        self.open = set()
+        # A bench killed left its own.
+        for left in self.root.glob(f"{self.PREFIX}*"):
+            if not Path(f"/proc/{left.name.removeprefix(self.PREFIX).partition('-')[0]}").exists():
+                shutil.rmtree(left)
+
+    @contextlib.contextmanager
+    def one(self):
+        home = Path(tempfile.mkdtemp(prefix=f"{self.PREFIX}{os.getpid()}-", dir=self.root))
+        self.open.add(home)
+        try:
+            yield home
+        finally:
+            shutil.rmtree(home, ignore_errors=True)
+            self.open.discard(home)
+
+    def stop(self, number, _):
+        """On a signal: nothing is left of the sign-ins, and the sandboxes end with this process."""
+        for home in list(self.open):
+            shutil.rmtree(home, ignore_errors=True)
+        os._exit(128 + number)
 
 
 # A run.
@@ -219,21 +290,43 @@ class Bench:
 
     def __init__(self, root, tasks, project, work, agents):
         self.root, self.tasks, self.project, self.work = root, tasks, project, work
+        missing = [name for name in ("bwrap", "systemd-run", "nix-store") if not shutil.which(name)]
+        if missing:
+            raise Refused(f"no {', '.join(missing)}: run it in the development shell, on Linux")
+        # What a run is judged by comes from the files, and uwui from the commit: the two are to be one.
+        if self.git("status", "--porcelain", "crates", "benches/agents", "Cargo.toml", "Cargo.lock"):
+            raise Refused("commit the changes of uwui and of the bench first: the figures name a commit")
         self.commit = self.git("rev-parse", "--short=10", "HEAD").strip()
+        self.homes = Homes()
         stamp = work / "commit"
-        if not stamp.exists() or stamp.read_text() != self.commit:
+
+        def ready():
+            return stamp.exists() and stamp.read_text() == self.commit
+
+        # Held as long as this process runs, so that none lays another commit under its runs.
+        work.parent.mkdir(parents=True, exist_ok=True)
+        self.lock = work.with_suffix(".lock").open("w")
+        fcntl.flock(self.lock, fcntl.LOCK_SH)
+        if not ready():
+            try:
+                fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Refused("another bench runs, on another commit or not built yet: wait for it") from None
+        laid = ready()
+        if not laid:
             shutil.rmtree(work, ignore_errors=True)
             self.lay()
         tools = [shutil.which(name) for name in ("git", "rg", *(AGENTS[each].program for each in agents))]
         self.sandbox = Sandbox(work / "uwui", work / "crates", root, [tool for tool in tools if tool])
         self.sandbox.environment["CARGO_BUILD_JOBS"] = os.environ.get("CARGO_BUILD_JOBS", "4")
-        if not stamp.exists():
+        if not laid:
             print("building the project once, for every run to start from", flush=True)
             with tempfile.TemporaryDirectory() as home:
                 command = ["cargo", "test", "--offline", "--locked", "--no-run"]
                 if self.sandbox.run(command, work / "base", home, timeout=3600).returncode:
                     raise Refused("the project that the runs start from does not build")
             stamp.write_text(self.commit)
+            fcntl.flock(self.lock, fcntl.LOCK_SH)
 
     def git(self, *arguments):
         return subprocess.run(["git", *arguments], cwd=self.root, check=True, capture_output=True, text=True).stdout
@@ -254,6 +347,8 @@ class Bench:
         if changed != 1:
             raise Refused("Cargo.toml no longer says its members as this reads them")
         (uwui / "Cargo.toml").write_text(manifest)
+        lock = (uwui / "Cargo.lock").read_text()
+        (uwui / "Cargo.lock").write_text(re.sub(r'\[\[package\]\]\nname = "uwui-agent-bench"\n.*?\n\n', "", lock, flags=re.S))
 
         shutil.copytree(self.project / "src", base / "src")
         (base / "tests").mkdir()
@@ -292,9 +387,14 @@ class Bench:
             else:
                 there.unlink(missing_ok=True)
             source = self.work / "base" / given
-            shutil.copytree(source, there) if source.is_dir() else shutil.copy2(source, there)
+            # Dated now: cargo builds again what is newer than its last build, not what is other.
+            if source.is_dir():
+                shutil.copytree(source, there, copy_function=shutil.copyfile)
+            else:
+                shutil.copyfile(source, there)
+        # The agent's own tests judge nothing, and one of theirs may bear the name of the hidden ones.
+        shutil.rmtree(project / "tests", ignore_errors=True)
         hidden = project / "tests/hidden"
-        shutil.rmtree(hidden, ignore_errors=True)
         hidden.mkdir(parents=True)
         shutil.copyfile(self.project / "tests/hidden.rs", hidden / "main.rs")
         shutil.copyfile(self.tasks / name / "hidden.rs", hidden / "hidden.rs")
@@ -309,7 +409,8 @@ class Bench:
             )
             output = done.stdout
         except subprocess.TimeoutExpired as late:
-            output = (late.stdout or b"").decode(errors="replace")
+            output = late.stdout or b""
+            output = output if isinstance(output, str) else output.decode(errors="replace")
         told = verdicts(output)
         # One that never ended, or that none reached after it, did not pass.
         return {test: told.get(test, False) for test in HIDDEN.findall((hidden / "hidden.rs").read_text())}, True
@@ -317,19 +418,21 @@ class Bench:
     def run(self, agent, model, effort, name, transcript):
         """Gives the task `name` to an agent, and what came of it; `transcript` keeps all that it told."""
         kind = AGENTS[agent]
+        if kind.provider(model) not in kind.hosts:
+            raise Refused(f"{model}: this does not know the hosts of its provider")
         program = os.path.realpath(shutil.which(kind.program))
         prompt = (self.project / "brief.md").read_text() + "\n" + (self.tasks / name / "brief.md").read_text()
         command, given = kind.command(program, model, effort, prompt)
         with (
             tempfile.TemporaryDirectory(dir=self.work) as directory,
             # In memory: what signs in is never on the disk.
-            tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as home,
+            self.homes.one() as home,
             tempfile.TemporaryDirectory() as clean,
         ):
             project = Path(directory) / "program"
             self.copied(project, name)
-            kind.home(Path(home), model)
-            relay = Relay(Path(clean) / "relay.sock", kind.hosts)
+            kind.home(home, model)
+            relay = Relay(Path(clean) / "relay.sock", kind.hosts[kind.provider(model)])
             late, code = False, None
             start = time.monotonic()
             try:
@@ -346,6 +449,9 @@ class Bench:
             seconds = time.monotonic() - start
             events = read_events(transcript.read_text())
             spent = kind.spent(events)
+            silent = time.time() - transcript.stat().st_mtime
+            if late and silent > SILENT_SECONDS:
+                raise Refused(f"{agent} said nothing for its last {silent / 60:.0f} minutes on {name}: {transcript}")
             if not late and (code or not spent):
                 raise Refused(f"{agent} did not run to its end on {name} (code {code}): {transcript}")
             written = transcript.with_suffix(".rs")
@@ -355,7 +461,7 @@ class Bench:
         return {
             "task": name, "agent": agent, "model": model, "effort": effort, "commit": self.commit,
             "seconds": round(seconds), "late": late, "builds": builds, "tests": tests, "spent": spent,
-            "mistakes": mistakes(events), "refused_hosts": sorted(relay.refused),
+            "mistakes": mistakes(kind, events), "refused_hosts": sorted(relay.refused),
         }
 
 
@@ -366,6 +472,11 @@ def run_all(bench, agent, model, effort, tasks, runs, jobs, out):
     not begin: it is never tried again on its own.
     """
     out.mkdir(parents=True, exist_ok=True)
+    others = {json.loads(path.read_text())["commit"] for path in out.glob("*.json")} - {bench.commit}
+    if others:
+        raise Refused(f"{out} holds the figures of {', '.join(sorted(others))}, not of {bench.commit}: give another directory")
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, bench.homes.stop)
     label = re.sub(r"[^A-Za-z0-9.]+", "-", f"{model}-{effort}" if effort else model)
     stopped = threading.Event()
     failures = []
@@ -376,9 +487,10 @@ def run_all(bench, agent, model, effort, tasks, runs, jobs, out):
             return
         try:
             done = bench.run(agent, model, effort, name, figures.with_suffix(".jsonl"))
-        except Refused as why:
+        except Exception as why:
+            # Whatever it is, the runs that did not begin would spend for nothing.
             stopped.set()
-            failures.append(str(why))
+            failures.append(str(why) if isinstance(why, Refused) else f"{name} {number}: {why!r}")
             return
         written = figures.with_suffix(".new")
         written.write_text(json.dumps(done, indent=1, ensure_ascii=False) + "\n")

@@ -1,4 +1,6 @@
 kind = "screen"
+# What shows at first, which only a program that shows nothing fails.
+first_screen = ["it_starts_with_nothing_to_pay"]
 
 [faults]
 "the tip moves no revision" = ["the_tip_chosen_counts_at_once"]
@@ -10,3 +12,4 @@ kind = "screen"
     "the_tip_chosen_counts_at_once",
 ]
 "the buttons are never disabled" = ["the_people_stay_between_one_and_twelve"]
+"the bill counts at each key" = ["a_bill_left_without_enter_counts"]

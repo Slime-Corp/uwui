@@ -34,6 +34,7 @@ fn the_menu_opens_again_after_an_item() {
     app.find(Role::Button, "Actions").press();
     app.find(Role::MenuItem, "Duplicate").press();
     app.shows("Duplicated");
+    assert!(!is_open(&app), "{}", app.tree());
     app.shows("Report 2");
 }
 
@@ -90,6 +91,8 @@ fn a_document_locked_is_neither_renamed_nor_deleted() {
     app.find(Role::MenuItemCheckBox, "Lock").press();
     app.shows("Unlocked");
     app.find(Role::Button, "Actions").press();
+    let lock = app.find(Role::MenuItemCheckBox, "Lock");
+    assert!(!lock.meaning().state.checked);
     app.find(Role::MenuItem, "Rename").press();
     app.shows("Report 2");
 }

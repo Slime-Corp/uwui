@@ -50,6 +50,8 @@ fn the_button_follows_what_is_typed() {
     assert!(ready(&mut app));
     app.find(Role::TextInput, "Email").write("ada@");
     assert!(!ready(&mut app), "an address that ends with its @");
+    app.find(Role::TextInput, "Email").write("@ada");
+    assert!(!ready(&mut app), "an address that starts with its @");
     app.find(Role::TextInput, "Email").write("a@b");
     assert!(ready(&mut app));
 }
@@ -61,6 +63,10 @@ fn a_short_password_is_refused() {
     app.find(Role::PasswordInput, "Password again")
         .write("short");
     assert!(!ready(&mut app));
+    app.find(Role::PasswordInput, "Password").write("12345678");
+    app.find(Role::PasswordInput, "Password again")
+        .write("12345678");
+    assert!(ready(&mut app), "8 characters are enough");
 }
 
 #[test]

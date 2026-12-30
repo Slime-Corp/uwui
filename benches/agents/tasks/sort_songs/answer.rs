@@ -36,6 +36,10 @@ pub struct Program {
     /// What they are sorted by, and whether downwards.
     sorted: Option<(By, bool)>,
     playing: Option<usize>,
+    /// How the songs were sorted before the other button was pressed.
+    left: Option<(By, bool)>,
+    /// How many times the list was brought back to its top.
+    tops: u32,
 }
 
 impl Default for Program {
@@ -52,6 +56,8 @@ impl Default for Program {
             order: (0..200).collect(),
             sorted: None,
             playing: None,
+            left: None,
+            tops: 0,
         }
     }
 }
@@ -72,13 +78,23 @@ impl App for Program {
                     self.sorted = match self.sorted {
                         Some((each, false)) if each == by => Some((by, true)),
                         Some((each, true)) if each == by => None,
-                        _ => Some((by, false)),
+                        before => {
+                            let again = self.left == Some((by, false));
+                            self.left = before;
+                            Some((
+                                by,
+                                again && fault("a button goes on from where it was left"),
+                            ))
+                        }
                     };
                     self.sort();
                     if let Some(list) = self.list.element()
                         && !fault("the list stays where it was scrolled")
+                        && !(self.tops > 0
+                            && fault("the first order asked for alone shows its top"))
                     {
                         ui.scroll_to(list, [0.0; 2]);
+                        self.tops += 1;
                     }
                 }
                 (Some(Act::Play(song)), ActionKind::Press) => self.playing = Some(song),

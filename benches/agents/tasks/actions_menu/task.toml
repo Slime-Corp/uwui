@@ -1,4 +1,6 @@
 kind = "widget"
+# What shows at first, which only a program that shows nothing fails.
+first_screen = ["it_starts_closed"]
 
 [faults]
 "the menu closed by uwui is still held open" = [
@@ -14,3 +16,10 @@ kind = "widget"
 "the button opens it again at each press" = ["a_press_on_its_button_closes_it"]
 "the items are never disabled" = ["a_document_locked_is_neither_renamed_nor_deleted"]
 "the lock is not checked" = ["a_document_locked_is_neither_renamed_nor_deleted"]
+"what an item did is not built" = [
+    "a_document_deleted_has_no_more_actions",
+    "a_document_locked_is_neither_renamed_nor_deleted",
+    "an_item_closes_the_menu_and_does_its_work",
+    "the_menu_opens_again_after_an_item",
+]
+"Actions is never disabled" = ["a_document_deleted_has_no_more_actions"]

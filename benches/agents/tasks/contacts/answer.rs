@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use uwui::action::{ActionKind, FieldValue};
+use uwui::host::TargetId;
 use uwui::style::Dimension;
 use uwui::tree::{Element, Ui};
 use uwui_desktop::{App, Windows};
@@ -54,10 +55,21 @@ impl App for Program {
     }
 
     fn step(&mut self, ui: &mut Ui, _: &mut Windows) {
-        for action in ui.take_actions() {
+        let mut actions: Vec<_> = ui.take_actions().into_iter().collect();
+        if fault("the contact is chosen before the change typed for the other") {
+            actions.sort_by_key(|action| action.kind != ActionKind::Press);
+        }
+        for action in actions {
+            let entered = ui.focus_in(TargetId::MAIN) == action.element;
+            if matches!(action.kind, ActionKind::Committed(_))
+                && !entered
+                && fault("a field left changes nothing")
+            {
+                continue;
+            }
             let act = self.part.act(action.element);
             let act = act.or_else(|| self.list.act(action.element));
-            match (act, action.kind) {
+            match (act.clone(), action.kind) {
                 (Some(Act::Search), ActionKind::Changed(FieldValue::Text(text))) => {
                     self.search = text;
                 }
@@ -79,8 +91,15 @@ impl App for Program {
                 (Some(Act::Choose(contact)), ActionKind::Press) => self.chosen = Some(contact),
                 _ => continue,
             }
-            self.part.changed();
-            self.list.changed();
+            let act = act.unwrap_or(Act::Search);
+            if !(matches!(act, Act::Choose(_)) && fault("another contact builds no other fields")) {
+                self.part.changed();
+            }
+            if !(act == Act::Name && fault("the list does not follow a name"))
+                && !(act == Act::Search && fault("the list does not follow the filter"))
+            {
+                self.list.changed();
+            }
         }
         self.build(ui);
     }

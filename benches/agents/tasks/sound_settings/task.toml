@@ -1,11 +1,24 @@
 kind = "screen"
 
 [faults]
-"the slider is told once let go" = [
+"the slider is not read" = [
     "a_press_on_the_slider_is_told",
+    "each_tab_keeps_its_values",
     "muted_the_volume_waits",
+    "reset_does_so_from_the_other_tab",
     "reset_gives_both_tabs_their_defaults",
     "the_keys_move_the_slider_by_its_step",
 ]
 "the slider is disabled as Mute changes alone" = ["a_muted_slider_stays_so_when_its_tab_comes_back"]
-"the reset forgets the other tab" = ["reset_gives_both_tabs_their_defaults"]
+"the reset forgets the other tab" = [
+    "reset_does_so_from_the_other_tab",
+    "reset_gives_both_tabs_their_defaults",
+]
+"a tab left forgets its values" = [
+    "a_muted_slider_stays_so_when_its_tab_comes_back",
+    "each_tab_keeps_its_values",
+    "reset_does_so_from_the_other_tab",
+    "reset_gives_both_tabs_their_defaults",
+]
+"each change counts one more" = ["a_value_given_back_is_no_change"]
+"both tabs' settings show" = ["only_the_chosen_tab_shows"]
