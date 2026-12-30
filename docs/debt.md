@@ -523,6 +523,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   Of AccessKit's adapters, in uwui's desktop host, each to be looked at again at AccessKit's next release:
   AT-SPI turned off then on within a few milliseconds is seen as one change: the program comes back on the bus without its windows, until it is turned off again.
   AT-SPI hears neither that a section opens or folds nor what a list to choose from holds ([its issue 824](https://github.com/AccessKit/accesskit/issues/824)); on Linux, a program is named after its executable's file; one object stays on the bus for each window closed while it is read.
+  AT-SPI cuts a window's box to whole pixels rather than rounding it: at a fractional scale on Wayland, one a pixel too narrow or too short may be told, as 199 for 200 at 1.3 (calculated, not seen). It would be rounded in the readers' own pixels.
   Its queue to AT-SPI has no bound; its thread ends with the bus, and nothing is read again until the program restarts; the text of a field is compared whole at each change.
   Where Windows refuses an event, AccessKit panics ([912](https://github.com/AccessKit/accesskit/issues/912), corrected since, for its next release): uwui's bridge catches it, and the change is not announced, the panic's backtrace captured each time at a cost not measured.
   A client of UI Automation that asks an element's box as its window is destroyed can end the program.

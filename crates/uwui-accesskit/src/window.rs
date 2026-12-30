@@ -46,7 +46,7 @@ pub struct WindowNode {
     pub title: String,
     /// The top left corner of the window's box in its image's pixels, the margins of a frame that
     /// uwui draws left out. In `f64`, as `end`: AT-SPI's whole pixels are cut from the box once
-    /// scaled, where the rounding of an `f32` would lose one.
+    /// scaled, where an `f32` would lose a pixel at more sizes.
     pub start: [f64; 2],
     /// The bottom right corner of that box.
     pub end: [f64; 2],
@@ -285,9 +285,9 @@ mod tests {
     }
 
     /// A window 836 logical pixels wide at a scale of 1.2, its frame's margins of 22 around it: AT-SPI
-    /// gives whole pixels, cut from the box scaled.
+    /// gives whole pixels, cut from the box scaled. Other scales still lose one (docs/debt.md).
     #[test]
-    fn a_windows_box_loses_no_pixel_at_a_fractional_scale() {
+    fn a_windows_box_is_not_rounded_to_an_f32() {
         let margin = 22.0 * 1.2;
         let mut window = WindowNode::new("one", [margin; 2], [1056.0 - margin; 2]);
         window.scale = 1.0 / 1.2;
