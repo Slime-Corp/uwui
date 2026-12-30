@@ -40,4 +40,4 @@ The rules that a change must respect are on [their page](../../docs/rules/prefer
 
 `src/linux/tests` runs it against a real `dbus-daemon` that each test starts for itself, never the person's, with a portal
 that the tests play. On Windows, `src/windows.rs` reads the settings of the machine and changes none; `uwui-desktop`'s test
-`the_persons_settings_reach_the_window_as_they_change` changes them, on CI's machine alone.
+`the_persons_settings_reach_the_window_as_they_change` changes them, on CI's machine alone. `tests/apartment.rs` has a program of its own.
