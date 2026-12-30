@@ -56,10 +56,11 @@ impl Reader {
     /// share one.
     #[must_use]
     pub fn start(file: Option<PathBuf>) -> Self {
+        let known = file.as_deref().and_then(kept::read).unwrap_or_default();
         Self {
-            known: file.as_deref().and_then(kept::read).unwrap_or_default(),
+            platform: platform::Platform::start(&known),
+            known,
             file,
-            platform: platform::Platform::start(),
         }
     }
 
@@ -95,7 +96,7 @@ impl Reader {
     }
 
     /// Gives the reader what wakes its owner's loop, which then calls [`Reader::read`]: Windows tells a change on a thread of
-    /// its own. What came before is told by a wake at once.
+    /// its own. What it told before is there to read, without a wake. A waker that panics there ends the program.
     #[cfg(windows)]
     pub fn set_waker(&mut self, waker: std::task::Waker) {
         self.platform.set_waker(waker);

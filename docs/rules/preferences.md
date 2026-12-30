@@ -8,7 +8,7 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 ## How they are given
 
 - **One value, `Preferences`,** holds light or dark, contrast, the size of text, less motion and less transparency, each said or not. It goes
-  through one door, `Ui::set_preferences`: a setter for each would grow the API with each, and be called several times at one change.
+  through one door, `Ui::set_preferences`: a setter for each would grow the API, and be called several times at one change.
 - **What the person sets in the application comes before the system's,** each setting on its own: one that they left to the system follows it.
   `Preferences` stays what the person chose; the host completes it with what the system says (`Preferences::or`), then gives the interface both.
   So a program under uwui's desktop host says what the person chose by `Windows::set_preferences`; the interface's own door is the host's there.
@@ -19,18 +19,18 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 - **One crate reads them, `uwui-system-preferences`,** with a part for each system. uwui's hosts and SlimeEngine's platform layer call it; an application never does.
 - **The first frame waits for none of them.** A desktop may hold an answer back 100 ms, all the budget of the start. It is drawn in the last values known,
   which the host keeps in a file for each application, and changes if the answer differs. Without a bus,
-  a portal or settings in it, they are forgotten; a bus too busy or a portal that fails to answer leaves them.
-- **Nothing runs while nothing changes.** The system tells each change, which wakes the host's loop: by a socket on Linux, on a thread of its
-  own on Windows, where another loads the settings, then ends. A busy bus is tried again a few times, then left alone.
+  a portal or settings in it, they are forgotten; a bus too busy, a portal or a setting of Windows that fails to answer leaves them.
+- **Nothing runs while nothing changes.** The system tells a change, which wakes the host's loop: by a socket on Linux, on a thread of its
+  own on Windows, where another loads the settings, then ends. One untold is read with the next. A busy bus is tried again, then left alone.
 - **On Linux, the desktop's settings portal is read,** through [uwui's client of D-Bus](dbus.md). Its namespace that all desktops share comes first; GNOME's own
-  settings, through the same portal, stand in for what an older one lacks. Less motion holds where any of its three settings asks for it: GNOME keeps an older
-  switch, which turns animations off, beside the newer one.
+  settings stand in for what an older one lacks. Less motion holds where any of its three settings asks for it: GNOME keeps an older
+  switch of the animations beside the newer one.
 - **Only GNOME's factor gives the size of text on Linux, and no desktop gives less transparency:** both are left unsaid elsewhere, never guessed from a font
   nor a theme.
 - **On Windows, `UISettings` and `AccessibilitySettings` are read,** by the crate `windows` (owner). Refused: the registry's keys, undocumented.
 - **Any program of the session may write to this one,** so the bus alone is believed about who holds the portal's name, and that holder alone about the
   settings. What does not read is as not said. A portal that comes back is asked again: an update may have changed what it says.
-- **Tests never touch the person's session:** a bus and a portal of their own, or CI's own machine.
+- **Tests never change the person's settings nor use their bus:** they have their own, or CI's machine.
 
 ## The size of text
 

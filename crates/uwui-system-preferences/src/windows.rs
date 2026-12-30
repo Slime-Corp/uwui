@@ -29,7 +29,7 @@ struct Shared {
 
 #[derive(Debug, Default)]
 struct Told {
-    last: Option<SystemPreferences>,
+    last: SystemPreferences,
     /// Whether the reader has yet to read them.
     unread: bool,
     waker: Option<Waker>,
@@ -43,8 +43,10 @@ struct System {
 }
 
 impl Platform {
-    pub(crate) fn start() -> Self {
+    /// Starts on what is `known`, which stays where Windows does not answer.
+    pub(crate) fn start(known: &SystemPreferences) -> Self {
         let shared = Arc::new(Shared::default());
+        lock(&shared.told).last = known.clone();
         let asked = Arc::clone(&shared);
         let started = thread::Builder::new()
             .name("uwui-system-preferences".to_owned())
@@ -58,10 +60,7 @@ impl Platform {
     /// What Windows says, when it says something else since the last call.
     pub(crate) fn read(&mut self) -> Option<SystemPreferences> {
         let mut told = lock(&self.0.told);
-        if !std::mem::take(&mut told.unread) {
-            return None;
-        }
-        told.last.clone()
+        std::mem::take(&mut told.unread).then(|| told.last.clone())
     }
 
     #[expect(
@@ -73,11 +72,7 @@ impl Platform {
     }
 
     pub(crate) fn set_waker(&mut self, waker: Waker) {
-        let mut told = lock(&self.0.told);
-        if told.unread {
-            waker.wake_by_ref();
-        }
-        told.waker = Some(waker);
+        lock(&self.0.told).waker = Some(waker);
     }
 }
 
@@ -87,12 +82,11 @@ impl Shared {
         let mut system = lock(&self.system);
         match System::follow(&Arc::downgrade(self)) {
             Ok(followed) => {
-                self.tell(followed.read());
+                self.tell_read(&followed);
                 *system = Some(followed);
             }
             Err(error) => {
-                tracing::debug!(%error, "Windows does not give its settings");
-                self.tell(SystemPreferences::default());
+                tracing::warn!(%error, "Windows does not give its settings: the last values known stay");
             }
         }
     }
@@ -100,17 +94,22 @@ impl Shared {
     fn changed(&self) {
         let system = lock(&self.system);
         if let Some(system) = &*system {
-            self.tell(system.read());
+            self.tell_read(system);
         }
+    }
+
+    fn tell_read(&self, system: &System) {
+        let last = lock(&self.told).last.clone();
+        self.tell(system.read(&last));
     }
 
     /// Windows tells one change several times: the owner is woken once.
     fn tell(&self, said: SystemPreferences) {
         let mut told = lock(&self.told);
-        if told.last.as_ref() == Some(&said) {
+        if told.last == said {
             return;
         }
-        told.last = Some(said);
+        told.last = said;
         told.unread = true;
         let waker = told.waker.clone();
         drop(told);
@@ -125,15 +124,16 @@ impl System {
         let settings = UISettings::new()?;
         // High contrast changes the colours too: `AccessibilitySettings` tells its own change to a window of the Windows
         // Runtime alone.
-        settings.ColorValuesChanged(&handler(shared))?;
-        settings.TextScaleFactorChanged(&handler(shared))?;
-        settings.AdvancedEffectsEnabledChanged(&handler(shared))?;
-        // Since Windows 10's version 2004. Before it, a change of the motion is read with the next change of another setting.
-        if let Err(error) = settings.AnimationsEnabledChanged(&handler(shared)) {
-            tracing::debug!(%error, "Windows does not tell the changes of its animations");
-        }
+        followed("colours", settings.ColorValuesChanged(&handler(shared)));
+        let text = settings.TextScaleFactorChanged(&handler(shared));
+        followed("size of text", text);
+        let transparency = settings.AdvancedEffectsEnabledChanged(&handler(shared));
+        followed("transparency", transparency);
+        // Since Windows 10's version 2004.
+        let animations = settings.AnimationsEnabledChanged(&handler(shared));
+        followed("animations", animations);
         let accessibility = AccessibilitySettings::new()
-            .inspect_err(|error| tracing::debug!(%error, "Windows does not say its contrast"))
+            .inspect_err(|error| tracing::warn!(%error, "Windows does not say its contrast"))
             .ok();
         Ok(Self {
             settings,
@@ -141,31 +141,49 @@ impl System {
         })
     }
 
-    fn read(&self) -> SystemPreferences {
+    /// What Windows says now; what does not read stays as in `last`.
+    fn read(&self, last: &SystemPreferences) -> SystemPreferences {
         let settings = &self.settings;
-        let mut said = SystemPreferences::default();
+        let mut said = last.clone();
         let preferences = &mut said.preferences;
-        preferences.color_scheme = settings
-            .GetColorValue(UIColorType::Background)
-            .ok()
-            .map(scheme);
-        preferences.contrast = self
-            .accessibility
-            .as_ref()
-            .and_then(|accessibility| accessibility.HighContrast().ok())
-            .map(|high| {
-                if high {
-                    Contrast::More
-                } else {
-                    Contrast::Normal
-                }
+        if let Some(background) = read("colours", settings.GetColorValue(UIColorType::Background)) {
+            preferences.color_scheme = Some(scheme(background));
+        }
+        if let Some(accessibility) = &self.accessibility
+            && let Some(high) = read("contrast", accessibility.HighContrast())
+        {
+            preferences.contrast = Some(if high {
+                Contrast::More
+            } else {
+                Contrast::Normal
             });
-        #[expect(clippy::cast_possible_truncation, reason = "it goes from 1 to 2.25")]
-        let factor = settings.TextScaleFactor().ok().map(|factor| factor as f32);
-        preferences.text_size = factor.and_then(|factor| TextSize::factor(factor).ok());
-        preferences.reduced_motion = settings.AnimationsEnabled().ok().map(|full| !full);
-        preferences.reduced_transparency = settings.AdvancedEffectsEnabled().ok().map(|full| !full);
+        }
+        if let Some(factor) = read("size of text", settings.TextScaleFactor()) {
+            #[expect(clippy::cast_possible_truncation, reason = "it goes from 1 to 2.25")]
+            let size = TextSize::factor(factor as f32);
+            preferences.text_size = size.ok();
+        }
+        if let Some(full) = read("animations", settings.AnimationsEnabled()) {
+            preferences.reduced_motion = Some(!full);
+        }
+        if let Some(full) = read("transparency", settings.AdvancedEffectsEnabled()) {
+            preferences.reduced_transparency = Some(!full);
+        }
         said
+    }
+}
+
+/// The setting `what`, where it reads.
+fn read<T>(what: &str, setting: Result<T>) -> Option<T> {
+    setting
+        .inspect_err(|error| tracing::warn!(%error, "Windows' {what} does not read"))
+        .ok()
+}
+
+/// Says it where the changes of `what` are not told: they are read with the next change of another setting.
+fn followed(what: &str, registered: Result<i64>) {
+    if let Err(error) = registered {
+        tracing::warn!(%error, "Windows does not tell the changes of its {what}");
     }
 }
 
@@ -215,13 +233,15 @@ mod tests {
     /// Reads the settings of the person at this machine, and changes none.
     #[test]
     fn windows_says_every_setting_and_wakes_who_reads_them_once() {
-        let mut platform = Platform::start();
+        let mut platform = Platform::start(&SystemPreferences::default());
         let (sender, woken) = channel();
         platform.set_waker(Waker::from(Arc::new(Woken(Mutex::new(sender)))));
-        woken
-            .recv_timeout(Duration::from_secs(20))
-            .expect("a wake for what Windows says");
-        let said = platform.read().expect("what Windows says").preferences;
+        // Windows may have said it all before there was a waker.
+        let said = platform.read().or_else(|| {
+            let _ = woken.recv_timeout(Duration::from_secs(20));
+            platform.read()
+        });
+        let said = said.expect("what Windows says").preferences;
         assert!(said.color_scheme.is_some(), "{said:?}");
         assert!(said.contrast.is_some(), "{said:?}");
         assert!(said.text_size.is_some(), "{said:?}");
@@ -229,11 +249,14 @@ mod tests {
         assert!(said.reduced_transparency.is_some(), "{said:?}");
         assert_eq!(platform.read(), None, "said once");
 
-        // Windows tells that something changed, and nothing did.
+        // Windows tells that something changed, and nothing did. The first wait is for the thread that loads, whose wake may
+        // come after its word was read.
+        platform.0.changed();
+        let _ = woken.try_recv();
         platform.0.changed();
         assert_eq!(platform.read(), None);
         assert!(woken.try_recv().is_err(), "woken for nothing");
-        let mut others = lock(&platform.0.told).last.clone().expect("said");
+        let mut others = lock(&platform.0.told).last.clone();
         others.preferences.color_scheme = None;
         platform.0.tell(others.clone());
         assert!(woken.try_recv().is_ok());

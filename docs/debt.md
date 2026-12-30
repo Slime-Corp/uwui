@@ -745,6 +745,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   On macOS nothing is read, and a program shows what the person chose in it alone.
   On Windows, a program that turns the animations off by `SystemParametersInfo`, and not in Settings, is heard at the next change of another setting alone: Windows does not tell it to `UISettings`.
   Before Windows 10's version 2004, no change of the animations is told at all. Read in Microsoft's documentation, not tried: no hosted machine is so old. The way for both: `WM_SETTINGCHANGE`, which the window's layer would tell.
+  Every size of text grows there by Windows' one factor, where Microsoft says that large text is generally enlarged less, by a curve that its documentation does not give.
+  Windows' objects live in COM's multithreaded apartment, which `windows-core` keeps up for good, unless another thread of the program holds one as they load: were that thread to leave it, the changes might stop. Read, not seen. The way is one call, `CoIncrementMTAUsage`, the first `unsafe` of the crate, which waits for the owner.
+  What reading the settings costs at the start was measured on hosted machines alone, on no person's Windows.
   Nothing reads the system's saving of power, its accent, nor whether the middle button pastes, which [the clipboard's rules](rules/clipboard.md) ask for.
   A program that calls `Ui::set_preferences` itself under the desktop host loses what it gave at the next change: a line of the log says so, no type refuses it.
 - **Two sandboxes of one application may write their files over each other** (`crates/uwui-desktop/src/crash.rs`, `crates/uwui-agent-channel/src/grants.rs`).

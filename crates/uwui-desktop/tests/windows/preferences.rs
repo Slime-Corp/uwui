@@ -18,17 +18,21 @@ use super::*;
 /// How long Settings may take to open on the runner, or to show a page.
 const OPENS: Duration = Duration::from_secs(60);
 
-/// Turns on the value `name` of the person's theme, or off, and tells the programs, as Settings does.
-fn set_theme(name: &str, on: bool) {
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-    let value = if on { "1" } else { "0" };
-    let written = Command::new("reg")
-        .args(["add", key, "/v", name, "/t", "REG_DWORD", "/d", value, "/f"])
-        .output();
-    assert!(
-        written.is_ok_and(|reg| reg.status.success()),
-        "{name} not written"
-    );
+/// Writes `value` under the person's `key` of the registry: whether it did.
+fn write(key: &str, name: &str, value: u32) -> bool {
+    let key = format!(r"HKCU\Software\Microsoft\{key}");
+    let value = value.to_string();
+    Command::new("reg")
+        .args(["add", &key, "/v", name, "/t", "REG_DWORD"])
+        .args(["/d", &value, "/f"])
+        .output()
+        .is_ok_and(|reg| reg.status.success())
+}
+
+/// Turns on the value `name` of the person's theme, or off, and tells the programs, as Settings does: whether it did.
+fn set_theme(name: &str, on: bool) -> bool {
+    let key = r"Windows\CurrentVersion\Themes\Personalize";
+    let written = write(key, name, on.into());
     let what: Vec<u16> = "ImmersiveColorSet\0".encode_utf16().collect();
     let mut answer = 0;
     // SAFETY: a message to every window, whose text lives during the call, which waits a second for each at most.
@@ -43,9 +47,11 @@ fn set_theme(name: &str, on: bool) {
             &raw mut answer,
         );
     }
+    written
 }
 
-fn set_high_contrast(on: bool) {
+/// Turns high contrast on, or off, as its shortcut does: whether it did.
+fn set_high_contrast(on: bool) -> bool {
     let size = size_of::<HIGHCONTRASTW>() as u32;
     // SAFETY: a structure of numbers and a pointer, for which zeros are whole.
     let mut contrast: HIGHCONTRASTW = unsafe { std::mem::zeroed() };
@@ -53,7 +59,9 @@ fn set_high_contrast(on: bool) {
     let contrast_at = (&raw mut contrast).cast();
     // SAFETY: a read of the setting into a live structure of the size told, whose text Windows keeps.
     let read = unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, size, contrast_at, 0) };
-    assert_ne!(read, 0, "high contrast is not read");
+    if read == 0 {
+        return false;
+    }
     if on {
         contrast.dwFlags |= HCF_HIGHCONTRASTON;
     } else {
@@ -63,10 +71,10 @@ fn set_high_contrast(on: bool) {
     // SAFETY: the setting written from the same structure, for the session alone: no profile is written.
     let set =
         unsafe { SystemParametersInfoW(SPI_SETHIGHCONTRAST, size, contrast_at, SPIF_SENDCHANGE) };
-    assert_ne!(set, 0, "high contrast is not set");
+    set != 0
 }
 
-/// Windows' Settings, closed as it drops, with what the test changed out of it put back.
+/// Windows' Settings, closed as it drops; where the test failed, what it may have changed is put back.
 struct Settings(Client);
 
 impl Settings {
@@ -81,20 +89,23 @@ impl Settings {
 
     fn find(&self, id: &str) -> Element {
         let class: Vec<u16> = "ApplicationFrameWindow\0".encode_utf16().collect();
-        let mut found = None;
-        within(OPENS, || {
+        // The next window of this class after `window`, among all programs'.
+        let next = |window: HWND| {
             // SAFETY: a search among the top windows, by a name of class that lives during it.
-            let window = unsafe {
+            let next = unsafe {
                 FindWindowExW(
                     std::ptr::null_mut(),
-                    std::ptr::null_mut(),
+                    window,
                     class.as_ptr(),
                     std::ptr::null(),
                 )
             };
-            found = (!window.is_null())
-                .then(|| self.0.called(window, id))
-                .flatten();
+            (!next.is_null()).then_some(next)
+        };
+        let mut found = None;
+        within(OPENS, || {
+            let mut windows = std::iter::successors(next(std::ptr::null_mut()), |&last| next(last));
+            found = windows.find_map(|window| self.0.called(window, id));
             found.is_some()
         });
         found.unwrap_or_else(|| panic!("Settings shows no {id}"))
@@ -109,17 +120,31 @@ impl Drop for Settings {
         if !std::thread::panicking() {
             return;
         }
-        // The tests after this one find Windows as it was.
-        set_high_contrast(false);
-        set_theme("AppsUseLightTheme", true);
-        set_theme("EnableTransparency", true);
+        // No assertion here: a panic within a panic would end every test. A program reads the size of text there as it starts;
+        // the animations are turned on as each example does ([`show_animations`]).
+        let back = [
+            set_high_contrast(false),
+            set_theme("AppsUseLightTheme", true),
+            set_theme("EnableTransparency", true),
+            write("Accessibility", "TextScaleFactor", 100),
+        ];
+        println!("preferences: put back {back:?}");
     }
 }
 
-/// Makes `change`, and finds `said` in what the example then says of the preferences, drawn though nothing else woke it.
+/// How many times the example's log tells what Windows says.
+fn heard(example: &Example) -> usize {
+    let log = example.read_log();
+    log.matches("the system's preferences").count()
+}
+
+/// Makes `change`, and finds `said` in what the example then says of the preferences, heard and drawn before a question
+/// wakes it.
 fn follows(example: &mut Example, said: &str, change: impl FnOnce()) {
-    let before = example.frames();
+    let (before, heard_before) = (example.frames(), heard(example));
     change();
+    let told = within(Duration::from_secs(10), || heard(example) > heard_before);
+    assert!(told, "Windows' word of {said:?} did not wake the example");
     example.drawn_after(before, said);
     let mut line = String::new();
     let came = within(Duration::from_secs(10), || {
@@ -137,8 +162,8 @@ fn the_persons_settings_reach_the_window_as_they_change() {
         return;
     }
     let settings = Settings(Client::new());
-    set_theme("AppsUseLightTheme", true);
-    set_theme("EnableTransparency", true);
+    assert!(set_theme("AppsUseLightTheme", true));
+    assert!(set_theme("EnableTransparency", true));
     let mut example = Example::start("preferences", &["--commands"]);
     let mut first = String::new();
     let known = within(Duration::from_secs(10), || {
@@ -154,7 +179,9 @@ fn the_persons_settings_reach_the_window_as_they_change() {
 
     let dark = |example: &mut Example, on: bool| {
         let said = if on { "dark, normal" } else { "light, normal" };
-        follows(example, said, || set_theme("AppsUseLightTheme", !on));
+        follows(example, said, || {
+            assert!(set_theme("AppsUseLightTheme", !on))
+        });
     };
     dark(&mut example, true);
     // What Windows runs for the changes that it tells rests too.
@@ -163,14 +190,16 @@ fn the_persons_settings_reach_the_window_as_they_change() {
     }
     dark(&mut example, false);
     follows(&mut example, "less transparency", || {
-        set_theme("EnableTransparency", false);
+        assert!(set_theme("EnableTransparency", false));
     });
     follows(&mut example, "full transparency", || {
-        set_theme("EnableTransparency", true);
+        assert!(set_theme("EnableTransparency", true));
     });
-    follows(&mut example, "more contrast", || set_high_contrast(true));
+    follows(&mut example, "more contrast", || {
+        assert!(set_high_contrast(true));
+    });
     follows(&mut example, "light, normal contrast", || {
-        set_high_contrast(false);
+        assert!(set_high_contrast(false));
     });
 
     let animations = settings.show(
