@@ -382,6 +382,8 @@ pub struct Windows {
     preferences: Preferences,
     preferences_chosen: bool,
     system: Result<System, IdentityError>,
+    /// The application's version, as its first window's settings gave it.
+    version: Option<String>,
     /// Whether the application asked the host to listen for agents, or to stop, since the host
     /// last took it.
     #[cfg(feature = "agents")]
@@ -395,18 +397,31 @@ impl Windows {
     /// The windows of a run, its first `first` on [`TargetId::MAIN`], whose program has no system to ask, as a test's.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn new(first: WindowSettings) -> Self {
-        Self::tied(first, System::absent)
+        let identity = Identity::new(first.app_id.as_str());
+        Self::tied(first, identity.map(System::absent))
     }
 
     /// The windows of a run, its first `first` on [`TargetId::MAIN`], whose program asks its system for what it needs, named by
-    /// that window's identity.
-    pub(crate) fn on_the_system(first: WindowSettings) -> Self {
-        Self::tied(first, System::new)
+    /// that window's identity, or on `system` where it asked it something before the run.
+    pub(crate) fn on_the_system(first: WindowSettings, system: Option<System>) -> Self {
+        let Some(system) = system else {
+            let identity = Identity::new(first.app_id.as_str());
+            return Self::tied(first, identity.map(System::new));
+        };
+        if system.identity().as_str() != first.app_id {
+            tracing::warn!(
+                system = %system.identity(),
+                window = first.app_id,
+                "the program gives its system another name than its first window's: a desktop does not join them"
+            );
+        }
+        Self::tied(first, Ok(system))
     }
 
-    fn tied(first: WindowSettings, tie: impl FnOnce(Identity) -> System) -> Self {
+    fn tied(first: WindowSettings, system: Result<System, IdentityError>) -> Self {
         Self {
-            system: Identity::new(first.app_id.as_str()).map(tie),
+            system,
+            version: first.version.clone(),
             windows: vec![Window::new(TargetId::MAIN, first)],
             opening: Vec::new(),
             next: TargetId::MAIN.0 + 1,
@@ -417,6 +432,11 @@ impl Windows {
             #[cfg(feature = "agents")]
             agents_listening: false,
         }
+    }
+
+    /// The application's version ([`WindowSettings::version`]).
+    pub(crate) fn version(&self) -> Option<String> {
+        self.version.clone()
     }
 
     /// Sets the preferences that the person chose in the application, in a page of settings most often: each one comes before
@@ -436,7 +456,8 @@ impl Windows {
     }
 
     /// The program's tie to its system, which the crates that ask something of it take, `uwui-file-dialogs` the first: named by
-    /// the first window's identity ([`WindowSettings::new`]), and the same at each call. The host turns it. In a test's
+    /// the first window's identity ([`WindowSettings::new`]) or given to [`run_on`](crate::run_on), and the same at each call. The
+    /// host turns it. In a test's
     /// program (`uwui_desktop::testing`), it has no system: whatever is asked is answered at once that it offers nothing.
     ///
     /// # Errors

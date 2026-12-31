@@ -50,7 +50,7 @@ use uwui_windowing::{
 
 #[cfg(feature = "agents")]
 use crate::agents::Agents;
-use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
+use crate::app::{App, Asked, Look, Window, Windows};
 use crate::crash::{self, Crashes};
 use crate::gpu::{Acquired, Device, Handles, Loss, Lost, Remade, Surface};
 use crate::pacing::{Judge, Missed, Next, Pacing};
@@ -97,11 +97,10 @@ enum Failure {
     Panicked(String),
 }
 
-/// Runs `app` in a first window of `settings`, in `look`, until it ends: the process's exit
+/// Runs `app` in `windows`, the first alone at the beginning, in `look`, until it ends: the process's exit
 /// status.
-pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
-    let version = settings.version.clone();
-    let mut windows = Windows::on_the_system(settings);
+pub(crate) fn run<A: App>(look: Look, mut windows: Windows, app: A) -> i32 {
+    let version = windows.version();
     let tied = Tied::of(&windows);
     let first = windows
         .get_mut(TargetId::MAIN)
@@ -1679,6 +1678,7 @@ mod tests {
     use uwui_windowing::Input as Given;
 
     use super::*;
+    use crate::app::WindowSettings;
 
     /// Who reads it could come to the front in the program's place.
     #[test]

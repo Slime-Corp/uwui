@@ -2521,6 +2521,78 @@ fn another_programs_token_brings_the_window_to_the_front() {
     );
 }
 
+/// A start of the example that runs once, on the bus at `address`, given `arguments`, with nothing by which it would open a
+/// window: what it wrote, and whether it ended well.
+fn start_again(address: &str, token: &str, arguments: &[&str]) -> (String, bool) {
+    let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("state-once-again");
+    let _ = std::fs::remove_dir_all(&state);
+    let output = Command::new(example("application"))
+        .arg("--once")
+        .args(arguments)
+        .env("DBUS_SESSION_BUS_ADDRESS", address)
+        .env("XDG_ACTIVATION_TOKEN", token)
+        .env("XDG_STATE_HOME", &state)
+        .env_remove("DESKTOP_STARTUP_ID")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .env_remove("DISPLAY")
+        .output()
+        .expect("the example starts");
+    let well = output.status.success();
+    assert!(
+        !well || !state.exists(),
+        "a start that only ends writes no file"
+    );
+    (String::from_utf8_lossy(&output.stdout).into_owned(), well)
+}
+
+#[test]
+fn another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front() {
+    let log = "once.log";
+    let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("state-{log}"));
+    let _ = std::fs::remove_dir_all(&state);
+    let bus = desktop::Bus::start("once");
+    let address = bus.address.to_string();
+    let environment = [("DBUS_SESSION_BUS_ADDRESS", address.as_str())];
+    let once = ["--once"];
+    let example = Example::spawn_with(log, "", true, &state, &once, &environment).started();
+    opened(&example);
+    let given = ("given to the one that runs\n".to_owned(), true);
+    assert_eq!(start_again(&address, "", &["Milk.txt"]), given);
+    let told = example.next_line("the other start");
+    assert_eq!(told, "started again with --once Milk.txt");
+    if let Err(woke) = at_rest(&example) {
+        panic!("a program that runs once, after another start: {woke}");
+    }
+
+    // Behind another program, which starts it again with a token.
+    let front = if display() == Display::X11 || !move_pointer(0, 0) {
+        "not run, it needs Wayland and a compositor that takes input"
+    } else {
+        let launcher = Launcher::start();
+        click_at([1440.0, 540.0]);
+        let said = launcher.line("has a token");
+        let token = said.strip_prefix("token ").expect("a token");
+        let before = times_focused(&example);
+        assert_eq!(start_again(&address, token, &[]), given);
+        assert_eq!(
+            example.next_line("the other start"),
+            "started again with --once"
+        );
+        if comes_forward(&example, before, Duration::from_secs(5)) {
+            "comes to the front for another start"
+        } else {
+            "stays behind"
+        }
+    };
+
+    // Ended, it leaves its place: the next start is a first, which opens a window, and cannot here.
+    example.end_on_sigterm();
+    let (wrote, well) = start_again(&address, "", &[]);
+    assert_eq!((&*wrote, well), ("dropped\n", false));
+    println!("one instance: {front}");
+}
+
 #[test]
 fn a_frame_callback_awaits_its_done() {
     // As a compositor on a loaded machine leaves them: two frames asked, then their callbacks
