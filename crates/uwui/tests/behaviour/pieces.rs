@@ -1,10 +1,14 @@
 //! What a look draws a kind with: what a sheet may say of its pieces, what is refused as it is written, and the
 //! slots around which they lie.
 
-use uwui::behaviour::{Behaviour, DrawCx, KindSpec, MeaningCx, MountCx, PartSpec, Parts, Piece};
+use uwui::behaviour::{
+    Behaviour, DrawCx, KindSpec, MeaningCx, MountCx, PartSpec, Parts, Piece, World as _,
+};
 use uwui::display::Primitive;
+use uwui::host::TargetSize;
 use uwui::style::PaintStyle;
-use uwui::theme::{Look, StyleSheet};
+use uwui::theme::{Fallback, Look, StyleSheet, Token};
+use uwui::time::{FrameShown, Instant, RootClock, RootTime};
 use uwui::tree::{Children, Element, Role};
 use uwui::{Rect, color::Color};
 
@@ -14,10 +18,11 @@ static SCALE: KindSpec = KindSpec::new("tried.scale")
     .parts(&[PartSpec::new("mark"), PartSpec::new("rail")])
     .slots(&["unit"]);
 
-/// A scale: three marks over a rail, and its unit, which the program puts there. What it draws in no part is a
-/// box of 1 by 1.
+/// A scale: marks over a rail, which cuts them, and its unit, which the program puts there. It draws a box of 1
+/// by 1 in no part, and another in its rail.
 #[derive(Clone, Debug, PartialEq)]
 struct Scale {
+    marks: usize,
     /// The mark that is lit.
     lit: usize,
 }
@@ -33,15 +38,18 @@ impl Behaviour for Scale {
         let rail = Rect::new(0.0, 0.0, 100.0, 10.0);
         cx.part("rail", rail, PaintStyle::filled(Color::BLACK), |cx| {
             // One part drawn within another.
-            for place in 0..3 {
-                let mark = Rect::new(40.0 * place as f32, 2.0, 6.0, 6.0);
-                let lit = if place == self.lit {
-                    Color::WHITE
-                } else {
-                    Color::BLACK
-                };
-                cx.part("mark", mark, PaintStyle::filled(lit), |_| {});
-            }
+            cx.clipped(rail, |cx| {
+                for place in 0..self.marks {
+                    let mark = Rect::new(40.0 * place as f32, 2.0, 6.0, 6.0);
+                    let lit = if place == self.lit {
+                        Color::WHITE
+                    } else {
+                        Color::BLACK
+                    };
+                    cx.part("mark", mark, PaintStyle::filled(lit), |_| {});
+                }
+            });
+            cx.fill(Rect::new(99.0, 0.0, 1.0, 1.0), 0.0, Color::WHITE);
         });
     }
 
@@ -56,7 +64,7 @@ static PARTS: Parts = Parts::of(
     &SCALE,
     &[
         Piece::part("mark").under(&[Piece::own("shade")]),
-        Piece::part("rail"),
+        Piece::part("rail").holds(&[Piece::own("line")]),
         Piece::own("cap").at([1.0, 0.0]).holds(&[Piece::own("gem")]),
         Piece::slot("unit").under(&[Piece::own("plate")]),
     ],
@@ -67,6 +75,11 @@ shade {
     select kind=tried.scale part=shade
     layout { margin top=-1 bottom=-1; }
     paint background="#ff0000"
+}
+line {
+    select kind=tried.scale part=line
+    layout { size (%)100 2; }
+    paint background="#0000ff"
 }
 cap {
     select kind=tried.scale part=cap
@@ -91,7 +104,11 @@ fn look(sheet: &str) -> Look {
 }
 
 fn scale(lit: usize) -> Element {
-    let element = Element::behaviour(Scale { lit }, |values| values);
+    scale_of(3, lit)
+}
+
+fn scale_of(marks: usize, lit: usize) -> Element {
+    let element = Element::behaviour(Scale { marks, lit }, |values| values);
     element.style(|s| {
         s.width(uwui::style::Dimension::Pixels(100.0))
             .height(uwui::style::Dimension::Pixels(10.0))
@@ -127,6 +144,9 @@ fn pieces_lie_in_their_order_each_part_as_often_as_its_widget_draws_it() {
         (rect(80.0, 1.0, 6.0, 8.0), RED),
         (rect(80.0, 2.0, 6.0, 6.0), Color::BLACK),
         (rect(0.0, 0.0, 100.0, 10.0), Color::BLACK),
+        // Over the rail's box, and under what its widget draws in it.
+        (rect(0.0, 4.0, 100.0, 2.0), BLUE),
+        (rect(99.0, 0.0, 1.0, 1.0), Color::WHITE),
         // At the end of the room that its margin leaves, half as tall as the widget.
         (rect(75.0, 0.0, 20.0, 5.0), GREEN.with_alpha(0.5)),
         // In the middle of it, seen through both.
@@ -136,6 +156,124 @@ fn pieces_lie_in_their_order_each_part_as_often_as_its_widget_draws_it() {
     // Nothing moves by itself, though one name was drawn in three colors.
     app.ui.frame(MAIN);
     assert!(!app.ui.needs_frame(MAIN));
+}
+
+/// A shade is cut as the mark that it lies under, and what the look puts elsewhere is not.
+#[test]
+fn a_piece_is_cut_as_the_part_that_it_lies_around() {
+    let mut app = App::empty();
+    app.ui.set_look(look(SHEET)).expect("a look");
+    app.give(scale(1));
+    let (list, _) = app.ui.frame(MAIN);
+    let boxes = list
+        .items()
+        .filter(|item| matches!(item.primitive, Primitive::Box(_)));
+    let cuts: Vec<_> = boxes.map(|item| item.clip).collect();
+    let rail = Some(Rect::new(0.0, 0.0, 100.0, 10.0));
+    let (all, marks) = ([None; 6], [rail; 6]);
+    assert_eq!(cuts, [&all[..1], &marks, &all[1..]].concat());
+}
+
+/// Through a part, all that its widget draws in it is seen, another part and the pieces around that one too, as
+/// without a look.
+#[test]
+fn what_lies_in_a_part_is_seen_through_it() {
+    let faint = "rail {\n    select kind=tried.scale part=rail\n    paint opacity=0.5\n}\n";
+    let mut app = App::empty();
+    let bare = Look::new().kinds(&[&SCALE]);
+    let bare = bare.sheet(StyleSheet::from_text("look.style", faint));
+    app.ui.set_look(bare).expect("a look");
+    app.give(scale_of(1, 0));
+    let [black, white, blue] =
+        [Color::BLACK, Color::WHITE, BLUE].map(|color| color.with_alpha(0.5));
+    let fills =
+        |app: &mut App| -> Vec<Color> { boxes(app).into_iter().map(|each| each.1).collect() };
+    assert_eq!(fills(&mut app), [Color::WHITE, black, white, white]);
+    app.ui
+        .set_look(look(&format!("{SHEET}{faint}")))
+        .expect("a look");
+    let red = RED.with_alpha(0.5);
+    // The shade and the mark on it, the rail, its line and its point.
+    assert_eq!(fills(&mut app)[1..6], [red, white, black, blue, white]);
+}
+
+/// The lengths of a sheet are logical pixels.
+#[test]
+fn a_piece_keeps_its_margins_and_its_size_at_the_display_s_scale() {
+    let mut app = App::empty();
+    app.ui
+        .set_target_size(MAIN, TargetSize::new([800, 600], 2.0).expect("a size"));
+    app.ui.set_look(look(SHEET)).expect("a look");
+    app.give(scale(1));
+    let drawn = boxes(&mut app);
+    // The widget draws its marks in pixels of the screen, 6 of them each, and its box is 200 by 20.
+    assert_eq!(drawn[1].0, Rect::new(0.0, 0.0, 6.0, 10.0));
+    assert_eq!(drawn[10].0, Rect::new(150.0, 0.0, 40.0, 10.0));
+    assert_eq!(drawn[11].0, Rect::new(166.0, 1.0, 8.0, 8.0));
+}
+
+const SLOW: &str = "mark {\n    select kind=tried.scale part=mark\n    transition duration=(ms)100 easing=Linear\n}\n";
+
+fn at(app: &mut App, ms: u64) -> Vec<Color> {
+    let at = Instant::ZERO + std::time::Duration::from_millis(ms);
+    app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
+    boxes(app).into_iter().map(|(_, fill)| fill).collect()
+}
+
+#[test]
+fn a_part_drawn_again_after_it_was_not_starts_from_nothing() {
+    let mut app = App::empty();
+    app.ui.set_look(look(SLOW)).expect("a look");
+    app.give(scale_of(3, 0));
+    // Each mark lies under the rail, after the box that is no part.
+    assert_eq!(
+        at(&mut app, 0)[1..4],
+        [Color::WHITE, Color::BLACK, Color::BLACK]
+    );
+    app.give(scale_of(2, 0));
+    at(&mut app, 10);
+    app.give(scale_of(3, 2));
+    let drawn = at(&mut app, 20);
+    assert_eq!(drawn[3], Color::WHITE, "it was not there to go from black");
+    assert_eq!(drawn[1], Color::WHITE, "the first begins to go to black");
+    assert!(app.ui.needs_frame(MAIN));
+    assert_eq!(
+        at(&mut app, 130)[1..4],
+        [Color::BLACK, Color::BLACK, Color::WHITE]
+    );
+}
+
+#[test]
+fn a_part_holds_where_it_is_while_its_root_s_clock_is_paused() {
+    let mut app = App::empty();
+    app.ui.set_look(look(SLOW)).expect("a look");
+    let root = app.root;
+    let clock = |app: &mut App, ms: u64, speed: f64| {
+        let time = RootTime::from_nanos(ms * 1_000_000);
+        app.ui.set_root_clock(root, RootClock::new(time, speed));
+    };
+    clock(&mut app, 0, 1.0);
+    app.give(scale(0));
+    at(&mut app, 0);
+    app.give(scale(1));
+    at(&mut app, 0);
+    clock(&mut app, 50, 1.0);
+    let half = at(&mut app, 50);
+    assert!(
+        half[1] != Color::WHITE && half[1] != Color::BLACK,
+        "{half:?}"
+    );
+    assert!(app.ui.needs_frame(MAIN));
+    clock(&mut app, 50, 0.0);
+    // It asks for no frame, and one drawn for another reason does not draw it again.
+    app.frame();
+    assert!(!app.ui.needs_frame(MAIN));
+    assert_eq!(app.frame().painted, 0);
+    assert_eq!(at(&mut app, 500), half);
+    clock(&mut app, 50, 1.0);
+    at(&mut app, 500);
+    clock(&mut app, 110, 1.0);
+    assert_eq!(at(&mut app, 560)[1], Color::BLACK);
 }
 
 #[test]
@@ -160,8 +298,23 @@ fn a_piece_lies_around_what_the_program_puts_in_a_slot() {
     app.ui.build(root, 2, |children| given(children, 50.0));
     assert_eq!(plate(&mut app).0.width, 50.0);
     assert!(app.ui.problems().next().is_none());
-    // A child of no slot is told.
+    // One that is not shown leaves its slot empty.
     app.ui.build(root, 3, |children| {
+        children.add("widget", scale(0), |children| {
+            let hidden = Element::container().style(|s| s.display(uwui::style::Display::None));
+            children.add("unit", hidden, |_| {});
+        });
+    });
+    assert_ne!(plate(&mut app).1, yellow);
+    // Nor does one that is no longer there keep it.
+    app.ui.build(root, 4, |children| given(children, 50.0));
+    assert_eq!(plate(&mut app).1, yellow);
+    app.ui.build(root, 5, |children| {
+        children.add("widget", scale(0), |_| {});
+    });
+    assert_ne!(plate(&mut app).1, yellow);
+    // A child of no slot is told.
+    app.ui.build(root, 6, |children| {
         children.add("widget", scale(0), |children| {
             children.add("units", Element::container(), |_| {});
         });
@@ -172,6 +325,77 @@ fn a_piece_lies_around_what_the_program_puts_in_a_slot() {
             && problem.contains("give it the key of one of them, `unit`"),
         "{problem}"
     );
+}
+
+static PLAIN: KindSpec = KindSpec::new("tried.plain").press();
+
+/// What no list declares.
+const LOST: Token<Color> = Token::new("tried_lost", Fallback::Srgb(0xFF_FF_FF));
+
+/// A widget that names no part.
+#[derive(Clone, Debug, PartialEq)]
+struct Plain;
+
+impl Behaviour for Plain {
+    type State = ();
+    const KIND: &'static KindSpec = &PLAIN;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
+        let color = cx.token(&LOST);
+        cx.fill(Rect::new(0.0, 0.0, 1.0, 1.0), 0.0, color);
+    }
+
+    fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Button);
+        cx.name("Plain");
+    }
+}
+
+static PLAIN_PARTS: Parts = Parts::of(&PLAIN, &[Piece::own("frame")]);
+static OTHER_PARTS: Parts = Parts::of(&PLAIN, &[Piece::own("other")]);
+
+#[test]
+fn another_look_dresses_what_is_shown_under_the_program_s_own_style() {
+    let of = |color: &str| {
+        let sheet = format!(
+            "frame {{\n    select kind=tried.plain part=frame\n    paint background=\"{color}\"\n}}\n"
+        );
+        let sheet = StyleSheet::from_text("look.style", sheet);
+        // Of two that draw one kind, the later alone does.
+        Look::new()
+            .parts(&OTHER_PARTS)
+            .parts(&PLAIN_PARTS)
+            .sheet(sheet)
+    };
+    let mut app = App::empty();
+    let element = Element::behaviour(Plain, |values| values);
+    app.give(element.style(|s| {
+        s.width(uwui::style::Dimension::Pixels(20.0))
+            .height(uwui::style::Dimension::Pixels(10.0))
+    }));
+    let point = (Rect::new(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    let frame = |color| (Rect::new(0.0, 0.0, 20.0, 10.0), color);
+    assert_eq!(boxes(&mut app), [point]);
+    // A piece reaches a widget that never spoke of any.
+    app.ui.set_look(of("#ff0000")).expect("a look");
+    assert_eq!(boxes(&mut app), [point, frame(RED)]);
+    let own = "own {\n    select kind=tried.plain part=frame { states Focused; }\n    paint background=\"#0000ff\"\n}\n";
+    app.ui
+        .set_style(&[StyleSheet::from_text("app.style", own)], &[])
+        .expect("a sheet");
+    let widget = app.widget();
+    app.ui.set_focus(Some(widget));
+    assert_eq!(boxes(&mut app), [point, frame(BLUE)]);
+    app.ui.set_look(of("#00ff00")).expect("a look");
+    assert_eq!(
+        boxes(&mut app),
+        [point, frame(BLUE)],
+        "the program's own stays"
+    );
+    app.ui.set_focus(None);
+    assert_eq!(boxes(&mut app), [point, frame(GREEN)]);
 }
 
 #[test]

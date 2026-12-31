@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::{Parts, StyleLeaf, is_among, is_states_name};
 use crate::style::{Dimension, LayoutStyle, PaintStyle, Same as _, Style, StyleDeclaration};
-use crate::tree::{Clock, Motion};
+use crate::tree::{Clock, Motion, Shown};
 
 /// A named piece that draws a kind of behaviour: a slider's rail, its knob. The widget gives it its box each
 /// time that it draws ([`DrawCx::part`](super::DrawCx::part)); a rule that names the kind and the part styles
@@ -90,12 +90,12 @@ impl PartSpec {
 }
 
 /// How the rules style the parts, and the pieces that the look adds, of the elements that they alike select: of
-/// one kind, whose widgets take one style.
+/// one kind, whose widgets go to one style.
 #[derive(Debug)]
 pub(crate) struct PartStyles {
     /// The parts that a rule sets something of; the others are drawn as their widget has them.
     styled: Vec<PartStyle>,
-    /// The style that a part takes from its widget where no rule sets it.
+    /// The style that their widgets go to, which a part takes where no rule sets it.
     widget: Arc<Style>,
     /// What the look draws it with; none for what its crate does.
     pub(super) tree: Option<&'static Parts>,
@@ -103,16 +103,31 @@ pub(crate) struct PartStyles {
 
 #[derive(Debug)]
 pub(crate) struct PartStyle {
-    name: &'static str,
-    /// The widget's style, with all that the rules set but the paint.
-    style: Arc<Style>,
+    pub(crate) name: &'static str,
+    /// The style that the widget goes to, with all that the rules set but the paint.
+    pub(crate) style: Arc<Style>,
+    /// What they set of the colors besides the paint, over those that the widget shows on its way there.
+    pub(crate) colors: Vec<StyleDeclaration>,
     /// What they set of the paint, over the one that the widget gives.
-    paint: Vec<StyleDeclaration>,
+    pub(crate) paint: Vec<StyleDeclaration>,
+    /// Whether they set the size of its text.
+    pub(crate) sized: bool,
+    /// Whether its fonts draw nothing.
+    pub(crate) fontless: bool,
 }
 
 impl PartStyle {
-    pub(crate) fn new(name: &'static str, style: Arc<Style>, paint: Vec<StyleDeclaration>) -> Self {
-        Self { name, style, paint }
+    pub(crate) fn new(name: &'static str, widget: &Style) -> Self {
+        let mut style = widget.clone();
+        style.layout = LayoutStyle::default();
+        Self {
+            name,
+            style: Arc::new(style),
+            colors: Vec::new(),
+            paint: Vec::new(),
+            sized: false,
+            fontless: false,
+        }
     }
 }
 
@@ -129,16 +144,38 @@ impl PartStyles {
         }
     }
 
-    /// The style of the part `name`, its paint aside.
-    pub(super) fn style(&self, name: &str) -> &Arc<Style> {
-        let styled = self.styled.iter().find(|part| part.name == name);
-        styled.map_or(&self.widget, |part| &part.style)
+    /// What the rules set of the part `name`; none where they say nothing of it.
+    fn of(&self, name: &str) -> Option<&PartStyle> {
+        self.styled.iter().find(|part| part.name == name)
+    }
+
+    /// The style of the part `name`, its paint aside, of a widget that shows `widget`, with its
+    /// [`fontless`](Self::fontless).
+    pub(super) fn style(&self, name: &str, widget: &Arc<Style>) -> (Arc<Style>, Option<bool>) {
+        let Some(part) = self.of(name) else {
+            return (Arc::clone(widget), None);
+        };
+        let style = if Arc::ptr_eq(widget, &self.widget) {
+            Arc::clone(&part.style)
+        } else {
+            let mut style = Shown::of(widget).applied(&part.style);
+            for declaration in &part.colors {
+                declaration.apply(&mut style);
+            }
+            Arc::new(style)
+        };
+        (style, Some(part.fontless))
+    }
+
+    /// Whether the rules give the part `name` fonts that draw nothing; none where they say nothing of it.
+    pub(super) fn fontless(&self, name: &str) -> Option<bool> {
+        self.of(name).map(|part| part.fontless)
     }
 
     /// The width and height that the rules give the part `name`, in logical pixels, those that they do not give
     /// taken from `without`.
     pub(super) fn size(&self, name: &str, without: [f32; 2]) -> [f32; 2] {
-        let Some(part) = self.styled.iter().find(|part| part.name == name) else {
+        let Some(part) = self.of(name) else {
             return without;
         };
         let given = part.style.layout.size;
@@ -149,36 +186,50 @@ impl PartStyles {
         })
     }
 
-    /// The whole style of the part `name`, whose widget paints it as `rest`.
-    fn made(&self, name: &str, rest: &PaintStyle) -> Style {
-        let styled = self.styled.iter().find(|part| part.name == name);
-        let mut style = (**self.style(name)).clone();
+    /// The whole style of the part `name`, whose widget shows `widget` and paints it as `rest`.
+    fn made(&self, name: &str, rest: &PaintStyle, widget: &Arc<Style>) -> Style {
+        let mut style = Arc::unwrap_or_clone(self.style(name, widget).0);
         style.paint = *rest;
-        if styled.is_none() {
+        let Some(part) = self.of(name) else {
             // Its widget's margins and size are not a piece's.
             style.layout = LayoutStyle::default();
-        }
-        for declaration in styled.iter().flat_map(|part| &part.paint) {
+            return style;
+        };
+        for declaration in &part.paint {
             declaration.apply(&mut style);
         }
         style
     }
 }
 
-/// What a widget keeps of each of its parts that it drew, where a rule may style them: its colors go from what
-/// they showed to what they become over the transition of its style. One drawn several times, a mark at each
-/// step of a scale, is kept once for each, in their order.
+/// What a widget keeps of each of its parts that it drew, where a rule may style them: the colors of one that a
+/// rule names go from what they showed to what they become over the transition of its style; another shows what
+/// its widget paints, as where no rule names any. One drawn several times, a mark at each step of a scale, is kept
+/// once for each, in their order.
 #[derive(Clone, Default)]
-pub(crate) struct PartsShown(Vec<PartShown>);
+pub(crate) struct PartsShown {
+    parts: Vec<PartShown>,
+    /// Whether the widget's own style was on its way as it was last drawn.
+    widget_moved: bool,
+    /// Whether it is, or was then: what the widget paints changes with it, by steps that no part goes to over a
+    /// time of its own.
+    follows: bool,
+    /// The place after the part last drawn, where the next is looked for first, as parts are drawn in one order
+    /// again and again; and how many kept from the drawing before are not drawn yet.
+    next: usize,
+    left: usize,
+}
 
 #[derive(Clone)]
 struct PartShown {
     name: &'static str,
     /// Whether the drawing under way drew it.
     drawn: bool,
-    /// What its style was made of: how the rules styled it, and how its widget painted it.
+    /// What its style was made of: how the rules styled it, how its widget painted it and
+    /// the style that the widget showed.
     by: Rc<PartStyles>,
     rest: PaintStyle,
+    widget: Arc<Style>,
     /// The style that it has, or goes to.
     target: Arc<Style>,
     motion: Option<Rc<Motion>>,
@@ -189,61 +240,95 @@ struct PartShown {
 impl PartsShown {
     /// Whether one is on its way to its style.
     pub(crate) fn move_on(&self) -> bool {
-        self.0.iter().any(|part| part.motion.is_some())
+        self.parts.iter().any(|part| part.motion.is_some())
     }
 
     /// The clocks of the motions under way.
     pub(crate) fn clocks(&self) -> impl Iterator<Item = Clock> {
-        let motions = self.0.iter().filter_map(|part| part.motion.as_ref());
+        let motions = self.parts.iter().filter_map(|part| part.motion.as_ref());
         motions.map(|motion| motion.started.clock())
     }
 
     /// The motions under way.
     pub(crate) fn motions(&mut self) -> impl Iterator<Item = &mut Motion> {
         // One is held elsewhere only as a check draws beside, which moves nothing.
-        let motions = self.0.iter_mut().filter_map(|part| part.motion.as_mut());
+        let motions = self
+            .parts
+            .iter_mut()
+            .filter_map(|part| part.motion.as_mut());
         motions.filter_map(Rc::get_mut)
     }
 
     /// Reads how far each motion is gone, `elapsed` giving the time since it began.
     pub(crate) fn read_clock(&mut self, elapsed: impl Fn(&Motion) -> Duration) {
-        for part in &mut self.0 {
+        for part in &mut self.parts {
             if let Some(motion) = &part.motion {
                 part.elapsed = elapsed(motion);
             }
         }
     }
 
+    /// Ends each motion that is `over`, its part drawn or not.
+    pub(crate) fn end_those(&mut self, over: impl Fn(&Motion) -> bool) {
+        for part in &mut self.parts {
+            part.motion.take_if(|motion| over(motion));
+        }
+    }
+
+    /// A drawing begins, of a widget whose own style is on its way or not.
+    pub(crate) fn begin(&mut self, widget_moves: bool) {
+        self.follows = widget_moves || self.widget_moved;
+        self.widget_moved = widget_moves;
+        (self.next, self.left) = (0, self.parts.len());
+    }
+
     /// Forgets what the drawing that ends did not draw: a part drawn again later starts from nothing.
     pub(crate) fn drawn(&mut self) {
-        self.0.retain_mut(|part| std::mem::take(&mut part.drawn));
+        self.parts
+            .retain_mut(|part| std::mem::take(&mut part.drawn));
     }
 
     /// Ends every motion at once.
     pub(crate) fn finish(&mut self) {
-        for part in &mut self.0 {
+        for part in &mut self.parts {
             part.motion = None;
         }
     }
 
-    /// The style that the part `name` shows now, the next of this name that this drawing draws, its widget painting it as `rest` and the rules styling it as
-    /// `by` says; `start` begins a motion from the style that it showed to the one that it takes, or gives none
-    /// where it takes it at once.
+    /// What is kept of the part `name` that this drawing draws now; none where the one before drew no more of them.
+    fn kept(&mut self, name: &str) -> Option<&mut PartShown> {
+        if self.left == 0 {
+            return None;
+        }
+        let same = |part: &PartShown| part.name == name && !part.drawn;
+        let after = self.parts[self.next..].iter().position(same);
+        let at = match after {
+            Some(after) => self.next + after,
+            None => self.parts[..self.next].iter().position(same)?,
+        };
+        (self.next, self.left) = (at + 1, self.left - 1);
+        Some(&mut self.parts[at])
+    }
+
+    /// The style that the part `name` shows now, the next of this name that this drawing draws, its widget, which
+    /// shows `widget`, painting it as `rest` and the rules styling it as `by` says; `start` begins a motion from
+    /// the style that it showed to the one that it takes, or gives none where it takes it at once.
     pub(super) fn show(
         &mut self,
         name: &'static str,
         by: &Rc<PartStyles>,
-        rest: &PaintStyle,
+        (rest, widget): (&PaintStyle, &Arc<Style>),
         start: impl FnOnce(&Style, &Arc<Style>) -> Option<Motion>,
     ) -> Arc<Style> {
-        let mut before = self.0.iter_mut();
-        let Some(part) = before.find(|part| part.name == name && !part.drawn) else {
-            let target = Arc::new(by.made(name, rest));
-            self.0.push(PartShown {
+        let follows = self.follows;
+        let Some(part) = self.kept(name) else {
+            let target = Arc::new(by.made(name, rest, widget));
+            self.parts.push(PartShown {
                 name,
                 drawn: true,
                 by: Rc::clone(by),
                 rest: *rest,
+                widget: Arc::clone(widget),
                 target: Arc::clone(&target),
                 motion: None,
                 elapsed: Duration::ZERO,
@@ -252,31 +337,42 @@ impl PartsShown {
         };
         part.drawn = true;
         let now = part.now();
-        if Rc::ptr_eq(&part.by, by) && part.rest.same(rest) {
+        let same_rules = Rc::ptr_eq(&part.by, by);
+        if same_rules && part.rest.same(rest) && Arc::ptr_eq(&part.widget, widget) {
             return now;
         }
-        (part.by, part.rest) = (Rc::clone(by), *rest);
-        let target = by.made(name, rest);
-        if target.same(&part.target) {
+        let target = by.made(name, rest, widget);
+        let changed = !target.same(&part.target);
+        // What the rules change starts a motion; what its widget changes, where a rule names the part, and where the
+        // widget is not on its own way, whose steps these are.
+        let starts = changed && {
+            let named = by.of(name).is_some() || part.by.of(name).is_some();
+            let ruled = || !by.made(name, &part.rest, &part.widget).same(&part.target);
+            named && (!follows || (!same_rules && ruled()))
+        };
+        (part.by, part.rest, part.widget) = (Rc::clone(by), *rest, Arc::clone(widget));
+        if !changed {
             return now;
         }
         part.target = Arc::new(target);
-        part.motion = start(&now, &part.target).map(Rc::new);
-        part.elapsed = Duration::ZERO;
+        if starts {
+            part.motion = start(&now, &part.target).map(Rc::new);
+            part.elapsed = Duration::ZERO;
+        } else if let Some(motion) = &mut part.motion {
+            // It goes on to where its widget now leads it.
+            *motion = Rc::new(motion.toward(&part.target));
+        }
         part.now()
     }
 }
 
 impl PartShown {
-    /// The style that it shows now, its motion ended once it is there.
-    fn now(&mut self) -> Arc<Style> {
+    /// The style that it shows now.
+    fn now(&self) -> Arc<Style> {
         let shown = self
             .motion
             .as_ref()
             .and_then(|motion| motion.shown(self.elapsed));
-        if shown.is_none() {
-            self.motion = None;
-        }
         shown.unwrap_or_else(|| Arc::clone(&self.target))
     }
 }

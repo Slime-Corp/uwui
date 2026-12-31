@@ -163,36 +163,37 @@ impl Behaviour for CheckBox {
 
     fn draw(&self, _: &State, cx: &mut DrawCx<'_>) {
         let content = cx.content();
+        let control = cx.control();
+        let rtl = cx.right_to_left();
+        let ([size, height], gap) = Self::square(cx);
+        // The box at the start of the line, the label after it.
+        let start = if rtl {
+            content.x + content.width - size
+        } else {
+            content.x
+        };
+        let top = content.y + (content.height - height) / 2.0;
+        let square = Rect::new(start, top, size, height);
+        let checked = cx.checked();
+        let ground = if checked { control.fill } else { control.track };
+        let rest = PaintStyle::filled(ground).rounded(control.radius);
+        cx.part("box", square, rest, |_| {});
+        if checked {
+            draw_tick(square, cx);
+        }
+        let width = (content.width - size - gap).max(0.0);
+        let layout = self.layout(Some(width), cx);
+        // Its letters against the side that faces the box, whatever its lines' own alignment.
+        let drawn = layout.drawn_box();
+        let x = if rtl {
+            content.x + width - drawn.x - drawn.width
+        } else {
+            content.x + size + gap - drawn.x
+        };
+        let y = content.y + (content.height - layout.height()) / 2.0;
+        let label = Rect::new(x, y, layout.width(), layout.height());
+        // The label alone is cut: a look may draw around the box.
         cx.clipped(content, |cx| {
-            let control = cx.control();
-            let rtl = cx.right_to_left();
-            let ([size, height], gap) = Self::square(cx);
-            // The box at the start of the line, the label after it.
-            let start = if rtl {
-                content.x + content.width - size
-            } else {
-                content.x
-            };
-            let top = content.y + (content.height - height) / 2.0;
-            let square = Rect::new(start, top, size, height);
-            let checked = cx.checked();
-            let ground = if checked { control.fill } else { control.track };
-            let rest = PaintStyle::filled(ground).rounded(control.radius);
-            cx.part("box", square, rest, |_| {});
-            if checked {
-                draw_tick(square, cx);
-            }
-            let width = (content.width - size - gap).max(0.0);
-            let layout = self.layout(Some(width), cx);
-            // Its letters against the side that faces the box, whatever its lines' own alignment.
-            let drawn = layout.drawn_box();
-            let x = if rtl {
-                content.x + width - drawn.x - drawn.width
-            } else {
-                content.x + size + gap - drawn.x
-            };
-            let y = content.y + (content.height - layout.height()) / 2.0;
-            let label = Rect::new(x, y, layout.width(), layout.height());
             cx.part("label", label, PaintStyle::default(), |cx| {
                 let color = cx.text_look().color;
                 cx.text([x, y], layout, color);

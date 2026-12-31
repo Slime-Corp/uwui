@@ -21,13 +21,15 @@ use crate::behaviour::{
 use crate::display::Primitive;
 use crate::host::TargetId;
 use crate::input::Modifiers;
-use crate::signals::graph::{At, By, Graph, Id, Rank, Reader, Work};
+use crate::signals::graph::{At, By, Id, Reader};
 use crate::style::{Display, Style};
 use crate::theme::{Erased, KindRef};
 
+mod calls;
 mod check;
 mod values;
 
+use calls::{Called, Follows, Read, follow};
 pub use values::Values;
 
 /// For how many rooms a measure is kept: a layout asks an element in a few.
@@ -109,29 +111,6 @@ pub(crate) struct Living {
     wrote_in: Option<Arc<Style>>,
 }
 
-/// What a call that is made again as what it read changes read.
-struct Read {
-    reads: Reads,
-    /// What follows the signals that it read, and holds what it made; none where it did neither.
-    observer: Option<Id>,
-    /// Whether one of these signals changed.
-    stale: bool,
-}
-
-impl Read {
-    fn new(reads: Reads, observer: Option<Id>) -> Self {
-        Self {
-            reads,
-            observer,
-            stale: false,
-        }
-    }
-
-    fn holds(&self, now: &Facts) -> bool {
-        !self.stale && self.reads.hold(now)
-    }
-}
-
 impl Living {
     /// What each of its calls read, to change.
     fn reads(&mut self) -> impl Iterator<Item = &mut Read> {
@@ -177,51 +156,6 @@ impl fmt::Debug for Living {
     }
 }
 
-/// How the signals that a call reads by their own `get` are followed.
-enum Follows {
-    /// The call is made again as they change, by what followed them before.
-    Again(Option<Id>),
-    /// The call is made once, or by the program's builds: it follows none, and a read is told.
-    Never,
-    /// The call answers something that was done, and wants them as they are.
-    Now,
-}
-
-/// What a call left once it ended.
-struct Called<R> {
-    done: R,
-    written: bool,
-    asks: Vec<Ask>,
-    reads: Reads,
-    drawn: Drawn,
-    observer: Option<Id>,
-}
-
-/// Runs `run`, a call of the element `id` whose kind was written at `made`, which `before` followed the
-/// signals of; gives what follows them now.
-fn follow<R>(
-    graph: &Rc<Graph>,
-    spare: &Cell<Option<Id>>,
-    before: Option<Id>,
-    (id, made, by): (ElementId, At, Origin),
-    run: impl FnOnce() -> R,
-) -> (R, Option<Id>) {
-    let observer = {
-        // Not of whoever a frame makes the call again for, whose all that it follows later would be.
-        let _acts = graph.acts(by);
-        graph.observer(before.or_else(|| spare.take()), Rank::Value, made)
-    };
-    graph.set_work(observer, Work::Element(id));
-    let done = graph.observe_uncounted(observer, Some(id), run);
-    if graph.follows_or_owns(observer) {
-        return (done, Some(observer));
-    }
-    if let Some(other) = spare.replace(Some(observer)) {
-        graph.leave(other);
-    }
-    (done, None)
-}
-
 impl Kind {
     /// Its behaviour, for an element that has one.
     pub(crate) fn behaviour(&self) -> Option<&AnyBehaviour> {
@@ -242,6 +176,18 @@ impl Kind {
 }
 
 impl Node {
+    /// A layout places it, then what it holds: a widget with slots draws again if it read where these lie, or that
+    /// they were empty.
+    pub(crate) fn placed(&mut self) {
+        self.changed.layout = false;
+        let kind = self.element.kind.behaviour().map(|kind| kind.kind());
+        if let Some(living) = &mut self.living
+            && kind.is_some_and(|kind| !kind.slots.is_empty())
+        {
+            living.redraw = true;
+        }
+    }
+
     /// What it draws, in pixels of the screen, each with the rectangle that it is cut to besides its clip:
     /// its box, then what its kind draws over it.
     pub(crate) fn drawn(&self) -> impl Iterator<Item = (Cow<'_, Primitive>, Option<Rect>)> {
@@ -351,6 +297,7 @@ impl Ui {
             asks,
             mut reads,
             drawn,
+            fontless,
             ..
         } = held;
         self.behaviours.note_unread(id, reads.ended());
@@ -361,6 +308,13 @@ impl Ui {
         }
         if in_other_fonts {
             self.tell_behaviours_font(id);
+        }
+        if let Some(style) = fontless {
+            self.tell_lacking(
+                KindRef::Declared(behaviour.kind()),
+                &style,
+                self.is_persons(id),
+            );
         }
         self.tell_unread();
         Some(Called {
@@ -455,19 +409,6 @@ impl Ui {
         self.changed_on(drawn_on);
     }
 
-    /// Something that lies in `id` moved: a widget with slots draws again if it read where they lie.
-    pub(crate) fn moved_in(&mut self, id: ElementId) {
-        let Some(node) = self.node_mut(id) else {
-            return;
-        };
-        let kind = node.element.kind.behaviour().map(|kind| kind.kind());
-        if let Some(living) = &mut node.living
-            && kind.is_some_and(|kind| !kind.slots.is_empty())
-        {
-            living.redraw = true;
-        }
-    }
-
     /// The person asks for less motion, or no longer: what each behaviour read says whether it draws again.
     pub(super) fn behaviours_motion_changed(&mut self) {
         let of = |index| self.living_at(index);
@@ -500,9 +441,9 @@ impl Ui {
         }
     }
 
-    /// Fonts were registered: every call of every behaviour is made again, since a text laid out in one tells of
-    /// no font that it lacked.
-    pub(super) fn behaviours_fonts_changed(&mut self) {
+    /// Fonts were registered, or the look changed as something wrong was told: every call of every behaviour is made
+    /// again, since what it read and laid out before tells nothing more.
+    pub(super) fn behaviours_ask_again(&mut self) {
         let of = |index| self.living_at(index);
         let living: Vec<ElementId> = (0..self.slots.len()).filter_map(of).collect();
         for id in living {
@@ -947,6 +888,7 @@ impl Ui {
             self.moment(clock, on)
         });
         let mut parts = living.parts.clone();
+        parts.begin(node.motion.is_some());
         parts.read_clock(|motion| self.elapsed(motion.started, on));
         let called = self.call(id, None, facts, again, |behaviour, state, _, core| {
             (core.held.parts, core.held.moment) = (parts, moment);

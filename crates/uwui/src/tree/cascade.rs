@@ -5,9 +5,7 @@ use std::sync::Arc;
 
 use super::Ui;
 use crate::behaviour::{MOST_PROPERTIES, PartStyle, PartStyles};
-use crate::style::{
-    LayoutStyle, OWN_STATES, OwnStyle, Style, StyleDeclaration, TextLookDeclaration, state_bit,
-};
+use crate::style::{OWN_STATES, OwnStyle, Style, StyleDeclaration, TextLookDeclaration, state_bit};
 use crate::text::TextStyleDeclaration;
 use crate::theme::KindRef;
 
@@ -100,52 +98,56 @@ impl Ui {
         (style, ratio)
     }
 
-    /// How the rules `selected`, those of a widget of `kind` whose style is `widget`, style its parts, and the
-    /// pieces that the look draws it with: none where the look gives none and no rule names a part of that
+    /// How the rules `selected`, those of a widget of `kind` whose style is `widget`, its text multiplied by
+    /// `widgets_ratio`, style its parts, and the pieces that the look draws it with: none where the look gives none and no rule names a part of that
     /// kind, whatever it asks for besides.
     pub(super) fn compose_parts(
-        &self,
+        &mut self,
         kind: KindRef,
         selected: &[u32],
-        widget: &Arc<Style>,
+        (widget, widgets_ratio): (&Arc<Style>, f32),
     ) -> Option<Rc<PartStyles>> {
         let tree = self.look_parts_of(kind);
         if tree.is_none() && !self.rules.style_parts_of(kind) {
             return None;
         }
+        let rules = Rc::clone(&self.rules);
         let of_parts = selected.iter().filter_map(|&rule| {
-            let rule = &self.rules[rule as usize];
+            let rule = &rules[rule as usize];
             Some((rule.selector.part?, &rule.declarations))
         });
-        let mut styled: Vec<(&'static str, Style, Vec<StyleDeclaration>)> = Vec::new();
+        let mut styled: Vec<PartStyle> = Vec::new();
         for (name, declarations) in of_parts {
-            let at = styled.iter().position(|(each, ..)| *each == name);
+            let at = styled.iter().position(|part| part.name == name);
             let at = at.unwrap_or_else(|| {
-                let mut style = (**widget).clone();
-                style.layout = LayoutStyle::default();
-                styled.push((name, style, Vec::new()));
+                styled.push(PartStyle::new(name, widget));
                 styled.len() - 1
             });
-            let (_, style, paint) = &mut styled[at];
+            let part = &mut styled[at];
+            let style = Arc::make_mut(&mut part.style);
             for declaration in declarations {
                 match declaration {
-                    StyleDeclaration::Paint(_) => paint.push(declaration.clone()),
-                    _ => declaration.apply(style),
+                    StyleDeclaration::Paint(_) => part.paint.push(declaration.clone()),
+                    _ => {
+                        declaration.apply(style);
+                        if !declaration.lays_out() {
+                            part.colors.push(declaration.clone());
+                        }
+                    }
                 }
                 // Its widget's has the person's size of text already.
-                if sets_size(declaration) {
-                    style.text.style.size *= self.text_ratio(style);
-                }
+                part.sized |= sets_size(declaration);
             }
         }
-        let styled = styled
-            .into_iter()
-            .map(|(name, style, paint)| PartStyle::new(name, Arc::new(style), paint));
-        Some(Rc::new(PartStyles::new(
-            Arc::clone(widget),
-            styled.collect(),
-            tree,
-        )))
+        for part in &mut styled {
+            let ratio = self.text_ratio(&part.style);
+            let already = if part.sized { 1.0 } else { widgets_ratio };
+            if ratio != already {
+                Arc::make_mut(&mut part.style).text.style.size *= ratio / already;
+            }
+            part.fontless = self.fonts.lack(&part.style.text.style.fonts);
+        }
+        Some(Rc::new(PartStyles::new(Arc::clone(widget), styled, tree)))
     }
 
     /// What the user's size of text multiplies the text of `style` by: 1 for an icon, a text whose

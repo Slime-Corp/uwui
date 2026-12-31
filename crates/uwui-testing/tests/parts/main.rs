@@ -192,6 +192,13 @@ fn a_check_box_is_drawn_by_the_pieces_of_a_look() {
         square.height + 4.0,
     );
     assert_eq!((off[0].rect, off[0].border), (ring, color("#ff0000")));
+    // The box is not cut, so that what a look lays around it shows whole.
+    let (list, _) = ui.frame(MAIN);
+    let mut cuts = list.items().filter_map(|item| match item.primitive {
+        Primitive::Box(_) => Some(item.clip),
+        _ => None,
+    });
+    assert!(cuts.all(|cut| cut.is_none()));
     let text = |ui: &mut Ui| {
         let (list, _) = ui.frame(MAIN);
         let texts = list.items().filter_map(|item| match item.primitive {

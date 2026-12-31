@@ -10,13 +10,13 @@ use uwui::behaviour::{
 };
 use uwui::color::Color;
 use uwui::display::{BoxPrimitive, Primitive};
-use uwui::host::Person as _;
+use uwui::host::{Person as _, TargetId, TargetSize};
 use uwui::preferences::Preferences;
-use uwui::style::PaintStyle;
+use uwui::style::{Display, PaintStyle};
 use uwui::text::TextBounds;
 use uwui::theme::{ACCENT, BUTTON_FACE, CANVAS_TEXT, StyleSheet};
 use uwui::time::{FrameShown, Instant};
-use uwui::tree::{Element, Role};
+use uwui::tree::{Element, ElementState, Role, RootSettings};
 
 use super::{App, MAIN};
 
@@ -26,6 +26,7 @@ static DIAL: KindSpec = KindSpec::new("tried.dial")
         PartSpec::new("body").sized(),
         PartSpec::new("needle").reads(&["control.mark"]),
         PartSpec::new("name").reads(&["text"]),
+        PartSpec::new("tip").reads(&["control.mark"]),
     ])
     .reads(&[
         StyleLeaf::color("text", CANVAS_TEXT),
@@ -33,7 +34,8 @@ static DIAL: KindSpec = KindSpec::new("tried.dial")
         StyleLeaf::color("control.mark", ACCENT),
     ]);
 
-/// A dial: its body, a needle over it that it places, and its name beside.
+/// A dial: its body, a needle over it that it places, and its name beside. Once checked, its needle takes the
+/// color of the track and holds a tip.
 #[derive(Clone, Debug, PartialEq)]
 struct Dial;
 
@@ -65,8 +67,16 @@ impl Behaviour for Dial {
         let rest = PaintStyle::filled(control.track).rounded(20.0);
         cx.part("body", body, rest, |_| {});
         let needle = Rect::new(width / 2.0 - 1.0, 0.0, 2.0, height / 2.0);
+        let checked = cx.checked();
         let mark = cx.within_part("needle", |cx| cx.control().mark);
-        cx.part("needle", needle, PaintStyle::filled(mark), |_| {});
+        let fill = if checked { control.track } else { mark };
+        cx.part("needle", needle, PaintStyle::filled(fill), |cx| {
+            if checked {
+                let mark = cx.within_part("tip", |cx| cx.control().mark);
+                let tip = Rect::new(needle.x, needle.y, 2.0, 2.0);
+                cx.part("tip", tip, PaintStyle::filled(mark), |_| {});
+            }
+        });
         let at = [width, 0.0];
         cx.part("name", beside(at), PaintStyle::default(), |cx| {
             let name = cx.lay_out_own("Gain", TextBounds::default());
@@ -220,13 +230,215 @@ fn a_part_s_colors_go_over_its_transition_and_rest_once_there() {
     assert_eq!(at(&mut app, 253), rest);
 }
 
+/// The color of the body of a dial under the pointer since the first frame, `ms` after it: its own style goes from
+/// black to white over 100 ms, `more` styling its parts.
+fn body_under_the_pointer(more: &str, times: &[u64]) -> Vec<Color> {
+    let sheet = format!(
+        "all {{\n    select kind=tried.dial\n    control track=\"#000000\"\n    \
+         transition duration=(ms)100 easing=Linear\n}}\n\
+         over {{\n    select kind=tried.dial {{ states Hovered; }}\n    control track=\"#ffffff\"\n}}\n{more}"
+    );
+    let mut app = dial(&sheet);
+    let at = |app: &mut App, ms| {
+        let at = Instant::ZERO + Duration::from_millis(ms);
+        app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
+        boxes(app)[0].fill
+    };
+    at(&mut app, 0);
+    app.ui.pointer_moved(5.0, 5.0);
+    let shown = times.iter().map(|&ms| at(&mut app, ms)).collect();
+    at(&mut app, 200);
+    app.frame();
+    assert!(!app.ui.needs_frame(MAIN));
+    shown
+}
+
+/// What its widget paints on its own way, a part paints with it, neither later nor over a time of its own.
+#[test]
+fn a_part_follows_its_widget_on_its_way() {
+    let times = [0, 20, 40, 60, 80, 100, 120];
+    let alone = body_under_the_pointer("", &times);
+    assert!(alone[2] != Color::BLACK && alone[2] != Color::WHITE);
+    assert_eq!(alone[5], Color::WHITE);
+    let of_another = "x {\n    select kind=tried.dial part=needle\n    paint border_width=1\n}\n";
+    assert_eq!(body_under_the_pointer(of_another, &times), alone);
+    let of_its_own = "x {\n    select kind=tried.dial part=body\n    paint border_width=1\n}\n";
+    assert_eq!(body_under_the_pointer(of_its_own, &times), alone);
+    // On a way of its own already, it goes on to where its widget now leads it.
+    let on_its_way = "x {\n    select kind=tried.dial part=body { states Hovered; }\n    paint border=\"#ff0000\"\n}\n";
+    let own = body_under_the_pointer(on_its_way, &times);
+    assert!(own[1] != Color::BLACK && own[1] != Color::WHITE, "{own:?}");
+    assert_eq!(own[6], Color::WHITE);
+    // What a rule sets of the part goes its own way meanwhile.
+    let faster = "x {\n    select kind=tried.dial part=body\n    transition duration=(ms)40\n}\n\
+         y {\n    select kind=tried.dial part=body { states Hovered; }\n    paint background=\"#ff0000\"\n}\n";
+    let own = body_under_the_pointer(faster, &times);
+    assert!(own[1] != Color::BLACK && own[1] != RED);
+    assert_eq!(own[2..], [RED; 5]);
+}
+
+/// What a widget at rest paints otherwise goes over a time where a rule names the part, and at once elsewhere, as
+/// where no rule names any.
+#[test]
+fn what_a_widget_paints_otherwise_moves_the_parts_that_a_rule_names() {
+    let checked = |part: &str| {
+        let mut app = dial(&format!(
+            "all {{\n    select kind=tried.dial\n    control mark=\"#ff0000\" track=\"#0000ff\"\n    \
+             transition duration=(ms)100\n}}\n\
+             x {{\n    select kind=tried.dial part={part}\n    paint border_width=1\n}}\n"
+        ));
+        let widget = app.widget();
+        app.ui
+            .set_state(widget, ElementState::default().checked(true));
+        boxes(&mut app)[1].fill
+    };
+    assert_eq!(checked("body"), BLUE);
+    assert_eq!(checked("needle"), RED, "it starts from what showed");
+}
+
+/// A part drawn within another reads its widget's style, and nothing of what a rule sets of the one around.
+#[test]
+fn a_part_within_another_reads_its_widget_s_style() {
+    let mut app = dial(
+        "all {\n    select kind=tried.dial\n    control mark=\"#ff0000\"\n}\n\
+         x {\n    select kind=tried.dial part=needle\n    control mark=\"#0000ff\"\n}\n",
+    );
+    assert_eq!(boxes(&mut app)[1].fill, BLUE);
+    let widget = app.widget();
+    app.ui
+        .set_state(widget, ElementState::default().checked(true));
+    assert_eq!(boxes(&mut app)[2].fill, RED);
+}
+
+/// What a part reads besides its paint follows its widget in the same way.
+#[test]
+fn a_part_reads_the_colors_that_its_widget_shows_on_its_way() {
+    let sheet = |more: &str| {
+        format!(
+            "all {{\n    select kind=tried.dial\n    control mark=\"#000000\"\n    \
+             transition duration=(ms)100 easing=Linear\n}}\n\
+             over {{\n    select kind=tried.dial {{ states Hovered; }}\n    control mark=\"#ffffff\"\n}}\n{more}"
+        )
+    };
+    let needle = |more: &str| {
+        let mut app = dial(&sheet(more));
+        app.ui.pointer_moved(5.0, 5.0);
+        [0, 50, 150].map(|ms| {
+            let at = Instant::ZERO + Duration::from_millis(ms);
+            app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
+            boxes(&mut app)[1].fill
+        })
+    };
+    let alone = needle("");
+    assert!(alone[1] != Color::BLACK && alone[1] != Color::WHITE);
+    assert_eq!((alone[0], alone[2]), (Color::BLACK, Color::WHITE));
+    let of_another = "x {\n    select kind=tried.dial part=body\n    paint border_width=1\n}\n";
+    assert_eq!(needle(of_another), alone);
+    let of_its_own = "x {\n    select kind=tried.dial part=needle\n    paint border_width=1\n}\n";
+    assert_eq!(needle(of_its_own), alone);
+    let its_own = "x {\n    select kind=tried.dial part=needle\n    control mark=\"#0000ff\"\n}\n";
+    assert_eq!(needle(its_own), [BLUE; 3]);
+}
+
+const MOVES: &str = "body {\n    select kind=tried.dial part=body\n    transition duration=(ms)100\n}\n\
+     on {\n    select kind=tried.dial part=body { states Checked; }\n    paint background=\"#ff0000\"\n}\n";
+
+/// A dial whose body began to turn red at `ms`.
+fn turning(ms: u64) -> App {
+    let mut app = dial(MOVES);
+    let at = |ms| FrameShown::simulated(Instant::ZERO + Duration::from_millis(ms));
+    app.ui.set_frame_shown(MAIN, at(ms));
+    let widget = app.widget();
+    app.ui
+        .set_state(widget, ElementState::default().checked(true));
+    assert_ne!(boxes(&mut app)[0].fill, RED);
+    app.ui.set_frame_shown(MAIN, at(ms + 10));
+    assert_ne!(boxes(&mut app)[0].fill, RED);
+    assert!(app.ui.needs_frame(MAIN));
+    app
+}
+
+#[test]
+fn a_widget_hidden_as_a_part_moves_rests() {
+    let mut app = turning(0);
+    app.give(Dial::element().style(|s| s.display(Display::None)));
+    for ms in [30, 200] {
+        let at = Instant::ZERO + Duration::from_millis(ms);
+        app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
+        app.frame();
+    }
+    app.frame();
+    assert!(!app.ui.needs_frame(MAIN));
+}
+
+#[test]
+fn a_part_is_there_at_once_on_another_target_whose_time_is_behind() {
+    let other = TargetId(1);
+    let mut app = turning(5_000);
+    app.ui
+        .set_target_size(other, TargetSize::new([400, 300], 1.0).expect("a size"));
+    app.ui.set_root(app.root, RootSettings::on(other));
+    let at = Instant::ZERO + Duration::from_millis(1_000);
+    app.ui.set_frame_shown(other, FrameShown::simulated(at));
+    let (list, _) = app.ui.frame(other);
+    let body = list.items().find_map(|item| match item.primitive {
+        Primitive::Box(drawn) => Some(drawn.fill),
+        _ => None,
+    });
+    assert_eq!(body, Some(RED));
+    app.ui.frame(other);
+    assert!(!app.ui.needs_frame(other));
+}
+
+/// A text in the font of the icons stays in its box, a part's as an element's, whatever its rule writes first.
+#[test]
+fn a_part_in_the_font_of_the_icons_keeps_its_size_under_a_larger_text() {
+    let width = |part: &str, rule: &str| {
+        let sheet = format!(
+            "all {{\n    select\n    icons font=\"Noto Sans\"\n    text {{ style {{ fonts Other; }}; }}\n}}\n\
+             name {{\n    select kind=tried.dial{part}\n    text {{ {rule}; }}\n}}\n"
+        );
+        let mut app = App::empty();
+        let larger = uwui::preferences::TextSize::factor(2.0).expect("a size");
+        app.ui
+            .set_preferences(Preferences::default().text_size(larger));
+        styled(&mut app, &sheet).unwrap_or_else(|error| panic!("{sheet}\n{error}"));
+        app.give(Dial::element());
+        app.frame();
+        app.ui.rect(app.widget()).expect("laid out").width
+    };
+    for rule in [
+        "style size=10 { fonts \"Noto Sans\"; }",
+        "style { fonts \"Noto Sans\"; }",
+    ] {
+        assert_eq!(width(" part=name", rule), width("", rule), "{rule}");
+    }
+}
+
+/// Of the fonts of a part, as of an element's: told where they draw nothing, and enough where they are there.
+#[test]
+fn a_part_s_fonts_that_are_not_there_are_told() {
+    let named = |font: &str| {
+        format!(
+            "name {{\n    select kind=tried.dial part=name\n    text {{ style {{ fonts \"{font}\"; }}; }}\n}}\n"
+        )
+    };
+    let app = dial(&named("Gone"));
+    let told = app.problems();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("no font of `Gone`"), "{told:?}");
+    // The widget itself names none, and writes nothing out of its part.
+    let app = dial(&named("Noto Sans"));
+    assert_eq!(app.problems(), [""; 0]);
+}
+
 #[test]
 fn what_a_sheet_writes_wrongly_of_a_part_is_refused_at_its_line() {
     let cases = [
         (
             "a {\n    select kind=tried.dial part=neddle\n}\n",
             "app.style.kdl:2:28: `neddle` is not one of the names that go here\n  \
-             fix: write `needle`; what goes here is one of `body`, `needle`, `name`",
+             fix: write `needle`; what goes here is one of `body`, `needle`, `name`, `tip`",
         ),
         (
             "a {\n    select part=needle\n}\n",

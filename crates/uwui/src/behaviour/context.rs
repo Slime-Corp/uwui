@@ -53,6 +53,9 @@ pub(crate) struct Held {
     pub(crate) origin: Origin,
     /// Whether it laid out a text that shows something, in the element's own fonts.
     pub(crate) wrote_text: bool,
+    /// The style of one of its parts that it laid such a text out in, where the rules give the part fonts that draw
+    /// nothing.
+    pub(crate) fontless: Option<Arc<Style>>,
     /// Whether the description was given to a behaviour that has no [`given`](super::Behaviour::given) of its own.
     pub(crate) kept_nothing: bool,
 }
@@ -70,6 +73,7 @@ impl Held {
             modifiers,
             origin,
             wrote_text: false,
+            fontless: None,
             kept_nothing: false,
         }
     }
@@ -78,7 +82,7 @@ impl Held {
 pub(crate) mod sealed {
     use std::sync::Arc;
 
-    use super::super::reads::{Facts, Reads};
+    use super::super::reads::{Facts, Reads, Within};
     use crate::style::Style;
 
     pub trait Context {
@@ -91,17 +95,26 @@ pub(crate) mod sealed {
             &reads.facts
         }
 
-        /// Runs `run` as if the element's style were `style`, where there is one.
-        fn in_style<R>(&mut self, style: Option<Arc<Style>>, run: impl FnOnce(&mut Self) -> R) -> R
+        /// Runs `run` as if the element's style were `style`, that of one of its parts, where there is one, with
+        /// whether the rules give it fonts that draw nothing.
+        fn in_style<R>(
+            &mut self,
+            style: Option<(Arc<Style>, Option<bool>)>,
+            run: impl FnOnce(&mut Self) -> R,
+        ) -> R
         where
             Self: Sized,
         {
-            let Some(style) = style else {
+            let Some((style, fontless)) = style else {
                 return run(self);
             };
-            let widgets = std::mem::replace(&mut self.reads_mut().facts.style, style);
+            let reads = self.reads_mut();
+            let widget = Arc::clone(reads.widgets_style());
+            let within = reads.within.replace(Within { widget, fontless });
+            let around = std::mem::replace(&mut reads.facts.style, style);
             let done = run(self);
-            self.reads_mut().facts.style = widgets;
+            let reads = self.reads_mut();
+            (reads.facts.style, reads.within) = (around, within);
             done
         }
     }
@@ -236,12 +249,12 @@ pub trait World: sealed::Context {
     where
         Self: Sized,
     {
-        let facts = self.noted(bit::PARTS);
+        self.noted(bit::PARTS);
+        let reads = self.reads_mut();
+        let (facts, widget) = (&reads.facts, reads.widgets_style());
         let part = facts.kind.part(part);
-        let style = facts
-            .parts
-            .as_ref()
-            .map(|styles| Arc::clone(styles.style(part.name)));
+        let styles = facts.parts.as_ref();
+        let style = styles.map(|styles| styles.style(part.name, widget));
         self.in_style(style, run)
     }
 
@@ -328,8 +341,15 @@ macro_rules! reads_the_world {
             }
 
             fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout> {
-                self.0.held.wrote_text |= !text.is_empty();
                 let style = Arc::clone(&self.noted(bit::TEXT_STYLE).style);
+                if !text.is_empty() {
+                    let held = &mut *self.0.held;
+                    match held.reads.within.as_ref().and_then(|within| within.fontless) {
+                        None => held.wrote_text = true,
+                        Some(true) => held.fontless = Some(Arc::clone(&style)),
+                        Some(false) => {}
+                    }
+                }
                 self.lay_out(text, &style.text.style, bounds)
             }
         }
@@ -509,10 +529,21 @@ impl DrawCx<'_> {
         });
         self.push_box(&paint, rect, opacity);
         let boxes = self.0.held.drawn.len();
-        self.in_style(style, draw);
+        let styles = self.0.held.reads.facts.parts.as_ref();
+        let fontless = styles.and_then(|styles| styles.fontless(part));
+        self.in_style(style.map(|style| (style, fontless)), draw);
         if opacity < 1.0 {
-            for (primitive, _) in &mut self.0.held.drawn[boxes..] {
-                *primitive = primitive.clone().faded(opacity);
+            let fade = |drawn: &mut [(Primitive, Option<Rect>)]| {
+                for (primitive, _) in drawn {
+                    *primitive = primitive.clone().faded(opacity);
+                }
+            };
+            fade(&mut self.0.held.drawn[boxes..]);
+            // The parts drawn within this one, which stand apart.
+            for group in self.0.held.groups.iter_mut().skip(place + 1) {
+                group.opacity *= opacity;
+                fade(&mut group.boxes);
+                fade(&mut group.content);
             }
         }
         if let Some(outer) = outer {
@@ -551,7 +582,8 @@ impl DrawCx<'_> {
         let styles = self.0.held.reads.facts.parts.clone()?;
         let moment = self.0.held.moment;
         let begin = |from: &Style, to: &Arc<Style>| Motion::begin(from, to, moment?);
-        Some(self.0.held.parts.show(name, &styles, rest, begin))
+        let painted = (rest, self.0.held.reads.widgets_style());
+        Some(self.0.held.parts.show(name, &styles, painted, begin))
     }
 
     /// Runs `draw`, what it draws cut to `rect`.

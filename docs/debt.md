@@ -377,6 +377,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   No element is placed out of its parent's flow but in a layer of its own ([ADR-0150](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0150-layers.md)).
   The marks of what changed hold an element's style, layout, paint and meaning ([ADR-0146](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0146-screen-readers.md)).
   Followed at [1.26](plan/1.26-visit-what-changed.md), then [1.27](plan/1.27-fades-and-scroll-apart.md) and [1.28](plan/1.28-items-kept.md).
+- **A hover that names another font of icons may still change its element's box,** where the person chose another size of text (`crates/uwui/src/tree/cascade.rs`).
+  A text in the font of the icons keeps its size, another grows. To refuse it at its line, as what else lays out, changes a verdict recorded of the reader of sheets, which the owner alone decides.
+- **A change of one part's style has its widget measured again** (`crates/uwui/src/behaviour/reads.rs`), for the same size: its parts are compared whole. Some microseconds as the pointer enters a row; to be cut if a list shows it.
 - **Input and focus** ([ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md)).
   Only buttons, fields and widgets hold the focus; only buttons and widgets are pressed; boxes that scroll and lists scroll with the wheel.
   A press on what the interface draws is taken whether or not it does anything, from what its last frame drew: a game's interface that lets presses through draws nothing where they fall, and the wheel with it.

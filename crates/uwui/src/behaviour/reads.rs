@@ -67,6 +67,17 @@ pub struct Reads {
     pub(super) own_states: u32,
     /// The tokens, each once.
     tokens: Vec<TokenRead>,
+    /// The part whose style the call reads meanwhile in place of the widget's; none outside of any.
+    pub(super) within: Option<Within>,
+}
+
+/// A part of a widget as its style is read.
+#[derive(Clone, Debug)]
+pub(super) struct Within {
+    /// The widget's own style.
+    pub(super) widget: Arc<Style>,
+    /// Whether the rules give the part fonts that draw nothing; none where they say nothing of it.
+    pub(super) fontless: Option<bool>,
 }
 
 /// A token that a call read.
@@ -85,7 +96,14 @@ impl Reads {
             mask: 0,
             own_states: 0,
             tokens: Vec::new(),
+            within: None,
         }
+    }
+
+    /// The style that the widget itself shows, whatever the part that the call reads.
+    pub(super) fn widgets_style(&self) -> &Arc<Style> {
+        let within = self.within.as_ref();
+        within.map_or(&self.facts.style, |within| &within.widget)
     }
 
     /// The value of `token`, read at `place`.

@@ -51,8 +51,8 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 ## What it costs
 
 - **A widget on the contract costs 1.2 µs more than a kind of the core at each frame that changes it, 0.12 µs more where it is given again the same:** 2.8 and 1.6 µs a check box, each laid out by nobody and
-  drawn again, 0.52 and 0.40 the same (Ryzen 7 7800X3D, 2026-12-31). [The budget](../quality-bar.md#budgets) is what the prototype took. Half of what is left is the measures made again, since the tree does not know that a
-  check box's size ignores whether it is checked. Refused: the widget says so itself, as it would declare a change.
+  drawn again, 0.52 and 0.40 the same (Ryzen 7 7800X3D, 2026-12-31). Parts add 11 and 1 %. [The budget](../quality-bar.md#budgets) is what the prototype took. Half of what is left is the measures made again, since the tree does not know that a
+  check box's size ignores whether it is checked. Refused: the widget says so itself.
 
 ## Not built yet
 

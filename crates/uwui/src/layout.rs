@@ -419,7 +419,7 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
             continue;
         };
         visited += 1;
-        node.changed.layout = false;
+        node.placed();
         let layout = node.layout;
         let (left, top) = (x + layout.location.x, y + layout.location.y);
         let mut rect = Rect::new(left, top, layout.size.width, layout.size.height);
@@ -512,12 +512,9 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
 }
 
 /// Marks what the interface means changed for each element of `moved`, which moved or whose cut changed, all
-/// that it holds with a root; a widget draws again around what lies in its slots.
+/// that it holds with a root.
 fn mark_moved(ui: &mut Ui, moved: &[(ElementId, bool)]) {
     for &(id, root) in moved {
-        if let Some(parent) = ui.node(id).and_then(|node| node.parent) {
-            ui.moved_in(parent);
-        }
         if root {
             ui.mark_place_below(id);
         } else {

@@ -72,7 +72,7 @@ impl Hash for OwnColors {
 
 impl Shown {
     /// What `style` shows of what a transition moves.
-    fn of(style: &Style) -> Self {
+    pub(crate) fn of(style: &Style) -> Self {
         let mut colors = [Color::TRANSPARENT; COLORS];
         let mut place = 0;
         style.read(&mut |color| {
@@ -87,7 +87,7 @@ impl Shown {
     }
 
     /// `style`, showing these colors and this opacity.
-    fn applied(self, style: &Style) -> Style {
+    pub(crate) fn applied(self, style: &Style) -> Style {
         let mut style = style.clone();
         let mut colors = self.colors.into_iter();
         style.write(&mut || colors.next().expect("as many colors as the style holds"));
@@ -210,6 +210,20 @@ impl Motion {
             from,
             started,
         })
+    }
+
+    /// The same, begun as it did, to `target`.
+    pub(crate) fn toward(&self, target: &Arc<Style>) -> Self {
+        Self {
+            target: Arc::clone(target),
+            from: self.from.clone(),
+            started: self.started,
+        }
+    }
+
+    /// Whether it is over `elapsed` after it began.
+    fn is_over(&self, elapsed: Duration) -> bool {
+        progress(&self.target, elapsed) >= 1.0
     }
 
     /// The style that it shows `elapsed` after it began; none once it is over.
@@ -382,7 +396,7 @@ impl Ui {
             if let (Some(reveal), Some(start)) = (node.reveal.as_mut(), reveal_start) {
                 reveal.started = Some(start);
             }
-            let mut going = self.step_parts(id);
+            let mut going = self.step_parts(id, t);
             let node = self.node_mut(id).expect("moving above");
             if paused {
                 going = true;
@@ -423,24 +437,39 @@ impl Ui {
         }
     }
 
-    /// Has the widget of `id` drawn again where one of its parts is on its way to its style; gives whether one is
-    /// still.
-    fn step_parts(&mut self, id: ElementId) -> bool {
-        let Some(living) = self.node(id).and_then(|node| node.living.as_ref()) else {
+    /// Has the widget of `id`, which `t` draws, drawn again where one of its parts is on its way to its style;
+    /// gives whether one still is. A widget hidden draws nothing, and its motions end as another's.
+    fn step_parts(&mut self, id: ElementId, t: TargetId) -> bool {
+        let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) else {
             return false;
         };
         if !living.parts_move_on(|_| true) {
             return false;
         }
-        let runs = living.parts_move_on(|clock| self.runs(clock));
+        let mut parts = std::mem::take(living.parts_shown());
+        // A motion whose clock is paused keeps what it shows.
+        let runs = parts.clocks().any(|clock| self.runs(clock));
+        parts.end_those(|motion| {
+            self.runs(motion.started.clock()) && motion.is_over(self.elapsed(motion.started, t))
+        });
+        let going = parts.move_on();
         let node = self.node_mut(id).expect("moves");
         let living = node.living.as_mut().expect("moves");
-        // A motion whose clock is paused keeps what it shows.
+        *living.parts_shown() = parts;
         if runs {
             living.draw_again();
             self.touch(id);
         }
-        true
+        going
+    }
+
+    /// Ends at once what moves in `root`, which goes to a target that shows another time.
+    pub(super) fn finish_motions_of(&mut self, root: ElementId) {
+        for id in self.moving.clone() {
+            if self.root_of(id) == Some(root) {
+                self.finish_motion(id);
+            }
+        }
     }
 
     /// Ends the transition of `id` at once: its style's end shown, a section at its height.

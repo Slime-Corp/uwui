@@ -102,7 +102,7 @@ pub use meaning::{
     ElementAction, MEANING_READERS, Meaning, MeaningChanges, MeaningNode, MeaningReader, Role,
     ValueRange,
 };
-pub(crate) use motion::Motion;
+pub(crate) use motion::{Motion, Shown};
 pub use notify::{Notification, NotificationId, NotificationKind};
 pub use person::PERSON_ROOT_DELAY;
 pub use root::{LayoutDirection, RootSettings};

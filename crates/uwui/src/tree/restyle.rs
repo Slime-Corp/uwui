@@ -134,7 +134,7 @@ impl Ui {
             let style = Arc::new(style);
             // No rule of the program's draws a part of a question put to the person.
             let parts = (!persons)
-                .then(|| self.compose_parts(kind, &selected, &style))
+                .then(|| self.compose_parts(kind, &selected, (&style, text_ratio)))
                 .flatten();
             let gives = Gives {
                 fontless: self.fonts.lack(&style.text.style.fonts),
