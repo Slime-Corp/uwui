@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
-    Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, LaidCx, Lent,
+    Act, ActCx, Behaviour, Boxed, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec, LaidCx, Lent,
     MeaningCx, MeasureCx, Measured, MountCx, Refused, Room, World,
 };
 use uwui::host::{Person as _, TargetId, TargetSize};
@@ -164,9 +164,10 @@ fn what_an_agent_changed_goes_with_the_root_to_another_window() {
     assert_eq!(told.take(), [(11, AGENT)]);
 }
 
-/// A widget that tells a value as each thing that it held is taken from it.
-#[derive(Clone, Debug, PartialEq)]
-struct Leaves;
+/// A widget that tells a value as each thing that it held is taken from it. The program writes its state by a
+/// higher number.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Leaves(u32);
 
 static LEAVES: KindSpec = KindSpec::new("Leaves").focus().sets_value();
 
@@ -177,6 +178,12 @@ impl Behaviour for Leaves {
 
     fn mount(&self, _: &mut MountCx<'_>) -> u32 {
         0
+    }
+
+    fn given(&self, used: &mut Lent<'_, u32>, _: &mut GivenCx<'_>) {
+        if self.0 > **used {
+            **used = self.0;
+        }
     }
 
     fn measure(&self, _: &u32, _: Room, _: &mut MeasureCx<'_>) -> Measured {
@@ -208,6 +215,11 @@ impl Behaviour for Leaves {
         let Act::SetValue(value) = act else {
             return Err(Refused::Unknown);
         };
+        if *value == "ticked" {
+            let checked = cx.checked();
+            cx.set_checked(!checked);
+            return Ok(());
+        }
         **used += 1;
         if *value == "settled" {
             cx.committed(FieldValue::Number(4.0));
@@ -257,12 +269,13 @@ fn what_a_widget_tells_as_an_agent_takes_it_is_the_persons_and_its_answer_the_ag
         for (what, take, values) in TAKES {
             let heard = Rc::new(RefCell::new(Vec::new()));
             let hears = Rc::clone(&heard);
-            let mut element =
-                Element::behaviour(Leaves, |values| values).on_action(move |_, action| {
+            let mut element = Element::behaviour(Leaves::default(), |values| values).on_action(
+                move |_, action| {
                     if let ActionKind::Committed(FieldValue::Number(value)) = action.kind {
                         hears.borrow_mut().push((value, action.origin, cause()));
                     }
-                });
+                },
+            );
             if guarded {
                 element = element.guarded(1);
             }
@@ -305,7 +318,7 @@ fn a_press_that_a_guard_ends_as_an_agent_moves_the_widget_is_told_in_that_frame(
             ui.build(app.root, revision, |children| {
                 let space = Element::container().style(|s| s.height(Dimension::Pixels(above)));
                 children.add("above", space, |_| {});
-                let widget = Element::behaviour(Leaves, |values| values)
+                let widget = Element::behaviour(Leaves::default(), |values| values)
                     .style(|s| s.align_self(Some(uwui::style::Align::Start)))
                     .on_action(move |_, action| {
                         let told = match action.kind {
@@ -346,11 +359,12 @@ type Committed = Rc<RefCell<Vec<(f64, Origin, Origin)>>>;
 fn leaving() -> (Element, Committed) {
     let heard = Committed::default();
     let hears = Rc::clone(&heard);
-    let element = Element::behaviour(Leaves, |values| values).on_action(move |_, action| {
-        if let ActionKind::Committed(FieldValue::Number(value)) = action.kind {
-            hears.borrow_mut().push((value, action.origin, cause()));
-        }
-    });
+    let element =
+        Element::behaviour(Leaves::default(), |values| values).on_action(move |_, action| {
+            if let ActionKind::Committed(FieldValue::Number(value)) = action.kind {
+                hears.borrow_mut().push((value, action.origin, cause()));
+            }
+        });
     (element, heard)
 }
 
@@ -401,36 +415,49 @@ fn what_an_agent_left_in_a_widget_is_never_told_as_the_persons() {
 
 #[test]
 fn a_press_that_a_guard_ends_commits_nothing_and_comes_of_the_agent_that_uncovered_it() {
-    let (element, heard) = leaving();
-    let told: Rc<RefCell<Vec<Origin>>> = Rc::default();
-    let tells = Rc::clone(&told);
-    let element = element.guarded(1).on_action(move |_, action| {
-        assert!(matches!(action.kind, ActionKind::Changed(_)), "no answer");
-        tells.borrow_mut().push(cause());
-    });
-    let mut app = App::of(element);
-    // A panel over its right side, in a root of its own.
-    let panel = app.ui.add_root("panel", RootSettings::on(MAIN), |s| {
-        s.align_self(Some(uwui::style::Align::Start))
-            .width(Dimension::Pixels(20.0))
-            .height(Dimension::Pixels(20.0))
-            .margin(uwui::style::Sides {
-                start: 30.0,
-                ..Default::default()
-            })
-    });
-    app.frame();
-    app.ui.set_now(Instant::ZERO + Duration::from_secs(1));
-    app.frame();
-    app.ui.pointer_moved(5.0, 5.0);
-    app.ui
-        .pointer_button(MouseButton::Left, ButtonState::Pressed);
-    app.frame();
-    app.ui.as_origin(AGENT, |ui| ui.remove(panel));
-    app.frame();
-    app.frame();
-    assert_eq!(told.take(), [AGENT]);
-    assert!(heard.take().is_empty());
+    let removes: fn(&mut Ui, ElementId) = |ui, panel| ui.remove(panel);
+    let moves: fn(&mut Ui, ElementId) = |ui, panel| ui.set_root(panel, RootSettings::on(OTHER));
+    for uncovers in [removes, moves] {
+        for by in [AGENT, Origin::Program] {
+            let told: Rc<RefCell<Vec<Origin>>> = Rc::default();
+            let tells = Rc::clone(&told);
+            let widget = Element::behaviour(Leaves::default(), |values| values);
+            let mut app = App::of(widget.guarded(1).on_action(move |_, action| {
+                if !matches!(action.kind, ActionKind::Press) {
+                    assert!(matches!(action.kind, ActionKind::Changed(_)), "no answer");
+                    tells.borrow_mut().push(cause());
+                }
+            }));
+            let size = TargetSize::new([400, 300], 1.0).expect("a size");
+            app.ui.set_target_size(OTHER, size);
+            // Over its right side, and elsewhere, each in a root of its own.
+            let panel = |app: &mut App, name: &str, start| {
+                app.ui.add_root(name, RootSettings::on(MAIN), move |s| {
+                    s.align_self(Some(uwui::style::Align::Start))
+                        .width(Dimension::Pixels(20.0))
+                        .height(Dimension::Pixels(20.0))
+                        .margin(uwui::style::Sides {
+                            start,
+                            ..Default::default()
+                        })
+                })
+            };
+            let elsewhere = panel(&mut app, "elsewhere", 200.0);
+            let over = panel(&mut app, "over", 30.0);
+            app.frame();
+            pressed(&mut app);
+            app.frame();
+            // What an agent removed a frame before is nothing to it.
+            app.ui.as_origin(AGENT, |ui| ui.remove(elsewhere));
+            app.frame();
+            told.take();
+            app.ui.as_origin(by, |ui| uncovers(ui, over));
+            app.frame();
+            app.frame();
+            let because = if by == AGENT { AGENT } else { Origin::Person };
+            assert_eq!(told.take(), [because]);
+        }
+    }
 }
 
 #[test]
@@ -499,11 +526,12 @@ fn a_press_that_ends_as_an_agent_has_the_widget_guarded_comes_of_the_agent() {
     let mut app = App::empty();
     let build = |app: &mut App, by, guarded, revision| {
         let tells = Rc::clone(&told);
-        let widget = Element::behaviour(Leaves, |values| values).on_action(move |_, action| {
-            if matches!(action.kind, ActionKind::Changed(_)) {
-                tells.borrow_mut().push(cause());
-            }
-        });
+        let widget =
+            Element::behaviour(Leaves::default(), |values| values).on_action(move |_, action| {
+                if matches!(action.kind, ActionKind::Changed(_)) {
+                    tells.borrow_mut().push(cause());
+                }
+            });
         let widget = if guarded { widget.guarded(1) } else { widget };
         app.ui.as_origin(by, |ui| {
             ui.build(app.root, revision, |children| {
@@ -528,7 +556,11 @@ fn an_agent_has_nothing_committed_on_a_root_of_the_persons() {
     let settings = RootSettings::on(MAIN).person();
     app.root = app.ui.add_root("persons", settings, |s| s);
     app.ui.view(app.root, |children| {
-        children.add("widget", Element::behaviour(Leaves, |v| v), |_| {});
+        children.add(
+            "widget",
+            Element::behaviour(Leaves::default(), |v| v),
+            |_| {},
+        );
     });
     app.frame();
     pressed(&mut app);
@@ -546,18 +578,98 @@ fn an_agent_has_nothing_committed_on_a_root_of_the_persons() {
 }
 
 #[test]
-fn what_nobody_wrote_in_a_widget_is_told_as_the_programs() {
-    let (element, heard) = leaving();
-    let mut app = App::empty();
-    app.ui.as_origin(Origin::Person, |ui| {
-        ui.view(app.root, |children| {
-            children.add("widget", element, |_| {});
+fn what_nobody_wrote_in_a_widget_is_told_as_of_who_made_it() {
+    for (made, whose) in [
+        (Origin::Person, Origin::Program),
+        (Origin::Program, Origin::Program),
+        (AGENT, AGENT),
+    ] {
+        let (element, heard) = leaving();
+        let mut app = App::empty();
+        app.ui.as_origin(made, |ui| {
+            ui.view(app.root, |children| {
+                children.add("widget", element, |_| {});
+            });
         });
-    });
-    app.frame();
-    let widget = app.ui.children(app.root)[0];
-    app.ui.as_origin(Origin::Program, |ui| ui.remove(widget));
-    app.frame();
-    let told: Vec<_> = heard.take().into_iter().map(|(_, by, _)| by).collect();
-    assert_eq!(told, [Origin::Program]);
+        app.frame();
+        let widget = app.ui.children(app.root)[0];
+        app.ui.as_origin(Origin::Program, |ui| ui.remove(widget));
+        app.frame();
+        let told: Vec<_> = heard.take().into_iter().map(|(_, by, _)| by).collect();
+        assert_eq!(told, [whose], "made by {made:?}");
+    }
+}
+
+/// Whose is what `writers` wrote together.
+fn whose(writers: &[Origin]) -> Origin {
+    let of = |origin| writers.contains(&origin).then_some(origin);
+    of(AGENT).or(of(Origin::Person)).unwrap_or(Origin::Program)
+}
+
+#[test]
+fn what_a_widget_tells_at_the_end_is_of_who_wrote_it() {
+    for seed in 0..300 {
+        let mut random = super::random::Random(seed);
+        let heard = Committed::default();
+        let mut app = App::empty();
+        let build = |app: &mut App, by, given, revision| {
+            let hears = Rc::clone(&heard);
+            let widget = Element::behaviour(Leaves(given), |v| v).on_action(move |_, action| {
+                if let ActionKind::Committed(FieldValue::Number(value)) = action.kind {
+                    hears.borrow_mut().push((value, action.origin, cause()));
+                }
+            });
+            app.ui.as_origin(by, |ui| {
+                ui.build(app.root, revision, |children| {
+                    children.add("widget", widget, |_| {});
+                });
+            });
+        };
+        build(&mut app, Origin::Program, 0, 0);
+        app.frame();
+        let widget = app.ui.children(app.root)[0];
+        // Who wrote what it did not tell committed yet, and whether it told all of it.
+        let (mut writers, mut settled, mut given) = (vec![Origin::Program], true, 0);
+        let mut steps = Vec::new();
+        for step in 1..20 {
+            let by = [Origin::Person, Origin::Program, AGENT][random.below(3) as usize];
+            let what = ["begun", "ticked", "settled", "given", "left"][random.below(5) as usize];
+            steps.push((what, by));
+            // A description is the program's, though it answers the person.
+            let writer = match (what, by) {
+                ("given", Origin::Person) => Origin::Program,
+                _ => by,
+            };
+            if what != "left" {
+                if std::mem::take(&mut settled) {
+                    writers.clear();
+                }
+                writers.push(writer);
+            }
+            let mut expected = Vec::new();
+            match what {
+                "given" => {
+                    given += 100;
+                    build(&mut app, by, given, step);
+                }
+                "left" => {
+                    app.ui
+                        .as_origin(Origin::Program, |ui| ui.set_focus(Some(widget)));
+                    app.ui.as_origin(by, |ui| ui.set_focus(None));
+                    (expected, settled) = (vec![(2.0, whose(&writers))], true);
+                }
+                _ => {
+                    assert!(app.ui.as_origin(by, |ui| ui.set_value(widget, what)));
+                    if what == "settled" {
+                        (expected, settled) = (vec![(4.0, by)], true);
+                    }
+                }
+            }
+            app.frame();
+            let told: Vec<_> = (heard.take().into_iter())
+                .map(|(value, by, _)| (value, by))
+                .collect();
+            assert_eq!(told, expected, "seed {seed}: {steps:?}");
+        }
+    }
 }

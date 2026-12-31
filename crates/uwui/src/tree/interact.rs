@@ -2183,7 +2183,7 @@ impl Ui {
         self.leave_target(from, group);
         self.interaction.of_mut(to);
         // The old target draws them no more.
-        self.changed_on(from);
+        self.root_goes(from);
         // At another scale, every length and primitive of theirs is made again.
         let rescaled = self.laid_out_size(from).scale() != self.laid_out_size(to).scale();
         for &root in group {

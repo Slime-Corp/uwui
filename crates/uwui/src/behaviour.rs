@@ -163,8 +163,8 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
         Err(Refused::Unknown)
     }
 
-    /// It leaves the tree, whatever it holds, a press or the focus, ending with it: what the person changed and
-    /// the program was not told is told a last time.
+    /// It leaves the tree, whatever it holds, a press or the focus, ending with it: what somebody changed and
+    /// the program was not told is told a last time, as theirs.
     fn unmount(&self, state: &mut Lent<'_, Self::State>, cx: &mut ActCx<'_>) {
         let _ = (state, cx);
     }

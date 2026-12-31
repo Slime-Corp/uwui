@@ -29,7 +29,7 @@ pub(super) struct TargetFrame {
     pub(super) agents: Vec<(ElementId, By)>,
     /// The same of what holds the focus, labels apart: the field that goes or is disabled is left because of it.
     pub(super) focus_agents: Option<By>,
-    /// The least trusted agent that removed a root there since: what lay under it is uncovered because of it.
+    /// The least trusted agent that had a root go from there since: what lay under it is uncovered because of it.
     pub(super) uncovered_by: Option<By>,
     /// The size that its host last gave; none until it gives one.
     pub(super) given: Option<TargetSize>,

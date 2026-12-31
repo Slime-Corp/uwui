@@ -62,8 +62,7 @@ pub(crate) struct Living {
     state: StateBox,
     /// Who had it made, and so what it does by itself.
     by: Origin,
-    /// Who wrote what its state holds and that it did not tell committed yet, the least trusted of them: whose
-    /// it is, if it tells it as something is [taken from it](Ui::tells_as_it_ends).
+    /// Who wrote what its state holds and that it did not tell committed yet ([`Ui::note_writer`]): whose it is, if it tells it as something is [taken from it](Ui::tells_as_it_ends).
     wrote: By,
     /// Whether it told all of that committed: who writes next writes alone.
     settled: bool,
@@ -440,26 +439,30 @@ impl Ui {
         if called.written {
             self.behaviour_changed(id);
         }
-        if what == Call::Heard {
-            self.note_writer(id, called.written, &called.asks);
-        }
+        self.note_writer(id, what, called.written, &called.asks);
         self.answer(id, called.asks, what);
         Some(called.done)
     }
 
-    /// Notes who wrote the state of `id`, if `written`, as a call that they asked for was made, and whether it
-    /// `asks` to tell it committed.
-    fn note_writer(&mut self, id: ElementId, written: bool, asks: &[Ask]) {
-        let by = self.lives.graph.acts_now();
+    /// Notes who wrote the state of `id`, if `call` did, and whether it `asks` to tell it committed. The
+    /// person's stays theirs where the program writes beside them; an agent's, whoever does.
+    fn note_writer(&mut self, id: ElementId, call: Call, written: bool, asks: &[Ask]) {
+        let mut by = self.lives.graph.acts_now();
+        if call == Call::Given {
+            // Built in answer to the person too, a description is the program's.
+            by = by.least(By::PROGRAM);
+        }
         let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) else {
             return;
         };
-        if written {
-            living.wrote = if living.settled {
-                by
-            } else {
-                living.wrote.least(by)
-            };
+        // What it writes as something is taken from it is no use of it.
+        let written = written || asks.iter().any(|ask| matches!(ask, Ask::Checked(_)));
+        if written && call != Call::Ends {
+            if living.settled || living.wrote.is_program() {
+                living.wrote = by;
+            } else if !by.is_program() {
+                living.wrote = living.wrote.least(by);
+            }
             living.settled = false;
         }
         if (asks.iter()).any(|ask| matches!(ask, Ask::Tell(ActionKind::Committed(_)))) {
