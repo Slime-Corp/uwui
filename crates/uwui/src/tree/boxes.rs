@@ -103,9 +103,9 @@ impl Ui {
         let kind = &node.element.kind;
         let (takes, modal) = match &node.root {
             Some(root) => (!self.passed_through(id), root.modal),
+            // One disabled answers nothing, but keeps the press from what it covers.
             None => (
-                (kind.takes_pointer() || matches!(kind, Kind::Surface { .. }))
-                    && !node.state.shows_disabled(),
+                kind.takes_pointer() || matches!(kind, Kind::Surface { .. }),
                 false,
             ),
         };
@@ -122,6 +122,7 @@ impl Ui {
         // One that is modal takes every press on its target, wherever its box lies.
         if modal || (shown.width > 0.0 && shown.height > 0.0) {
             boxes.tell(id, node.rect, shown);
+            boxes.add(u32::from(node.state.shows_disabled()));
             if let Some(handle) = self.split_handle(id) {
                 boxes.tell(id, handle, shown);
             }

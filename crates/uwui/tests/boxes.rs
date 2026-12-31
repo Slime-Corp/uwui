@@ -188,6 +188,15 @@ fn a_surface_takes_a_press_too() {
         children.add("over", over, |_| {});
     });
     shown.moved("a surface over a button");
+    // One that is disabled answers nothing, and covers all the same.
+    let over = shown.id("main/over");
+    let state = shown.ui.state(over).expect("there");
+    shown.ui.set_state(over, state.disabled(true));
+    shown.moved("a surface disabled");
+    shown.give(|children| {
+        children.add("allow", allow(), |_| {});
+    });
+    shown.moved("the disabled one gone");
 }
 
 #[test]
