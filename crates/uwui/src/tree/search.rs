@@ -1,5 +1,5 @@
-//! The searches of the element at a point and of those that can hold the focus, and how many elements
-//! they visit.
+//! The searches of the element at a point and of those that can hold the focus, how many elements
+//! they visit, and the walks over every element.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -24,6 +24,22 @@ impl Searched {
 }
 
 impl Ui {
+    /// Every element, in no order, with its node.
+    pub(super) fn nodes(&self) -> impl Iterator<Item = (ElementId, &Node)> {
+        self.slots.iter().enumerate().filter_map(|(index, slot)| {
+            let id = ElementId {
+                index: index as u32,
+                generation: slot.generation,
+            };
+            Some((id, slot.node.as_ref()?))
+        })
+    }
+
+    /// The elements whose press runs an action ([`Element::runs`]).
+    pub(super) fn running(&self) -> impl Iterator<Item = (ElementId, &Node)> {
+        self.nodes().filter(|(_, node)| node.element.runs.is_some())
+    }
+
     /// The deepest element below `id`, itself included, drawn at `x` and `y`.
     pub(super) fn hit(&self, id: ElementId, x: f32, y: f32) -> Option<ElementId> {
         let mut visited = 0;

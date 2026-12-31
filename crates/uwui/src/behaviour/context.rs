@@ -37,6 +37,8 @@ pub(crate) struct Core<'a> {
     pub(crate) origin: Origin,
     /// Whether it laid out a text that shows something, in the element's own fonts.
     pub(crate) wrote_text: bool,
+    /// Whether the description was given to a behaviour that has no [`given`](super::Behaviour::given) of its own.
+    pub(crate) kept_nothing: bool,
 }
 
 impl<'a> Core<'a> {
@@ -57,6 +59,7 @@ impl<'a> Core<'a> {
             modifiers,
             origin,
             wrote_text: false,
+            kept_nothing: false,
         }
     }
 }

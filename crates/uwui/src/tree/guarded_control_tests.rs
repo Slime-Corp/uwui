@@ -4,13 +4,17 @@
 
 use std::time::Duration;
 
+use crate::behaviour::{Behaviour, DrawCx, KindSpec, MeaningCx, MountCx};
 use crate::color::Color;
 use crate::input::{ButtonState, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
 use uwui_agent::Fault;
 use uwui_agent::interface::{Action as AgentAction, Request};
 use uwui_agent::page::Page;
 
-use super::{Along, Element, ElementId, Layer, PERSON_ROOT_DELAY, Place, RootSettings, Side, Ui};
+use super::{
+    Along, Element, ElementId, ElementState, Layer, PERSON_ROOT_DELAY, Place, RootSettings, Side,
+    Ui,
+};
 use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::display::ImageKey;
 use crate::host::{Person as _, TargetId, TargetSize};
@@ -749,4 +753,64 @@ fn a_panel_that_waits_stands_where_the_program_has_it() {
         assert_eq!(shown.values().len(), usize::from(!waits));
         shown.wait();
     }
+}
+
+/// A button written outside uwui, which only its kind says is pressed.
+#[derive(Clone, Debug, PartialEq)]
+struct Foreign;
+
+static FOREIGN: KindSpec = KindSpec::new("tests.foreign").focus().press();
+
+impl Behaviour for Foreign {
+    type State = ();
+    const KIND: &'static KindSpec = &FOREIGN;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
+}
+
+#[test]
+fn a_prompt_greys_a_widget_written_outside_uwui_for_its_half_second() {
+    let mut shown = Shown::of(600, Element::button("app"));
+    let prompt = Element::container();
+    let prompt = shown
+        .ui
+        .add_person_root("prompt", true, TargetId::MAIN, prompt);
+    shown.ui.build(prompt, 0, |children| {
+        let allow = Element::behaviour(Foreign, |values| values);
+        let sized = |s: crate::style::StyleBuilder| {
+            s.width(Dimension::Pixels(100.0))
+                .height(Dimension::Pixels(40.0))
+        };
+        children.add("allow", allow.style(sized), |_| {});
+        children.add("later", Element::button("Later"), |_| {});
+        children.add("never", Element::button("Never"), |_| {});
+    });
+    let [allow, later, never] =
+        ["allow", "later", "never"].map(|key| shown.at(&format!("prompt/{key}")));
+    let state = shown.ui.state(later).expect("there");
+    shown.ui.set_state(later, state.disabled(true));
+    shown.frame();
+    let disabled = |shown: &Shown, id| shown.ui.state(id).expect("there").shows_disabled();
+    assert!(disabled(&shown, allow), "as it shows");
+    // Another, that its host disables meanwhile.
+    let state = shown.ui.state(never).expect("there");
+    shown.ui.set_state(never, state.disabled(true));
+    // A state made anew says nothing of the wait.
+    shown.ui.set_state(allow, ElementState::default());
+    assert!(disabled(&shown, allow), "it waits still");
+    shown.wait();
+    assert!(!disabled(&shown, allow), "once it stood");
+    // What its host disabled stays so, before, meanwhile and after.
+    assert!(
+        disabled(&shown, later) && disabled(&shown, never),
+        "its host's"
+    );
+    let state = shown.ui.state(allow).expect("there");
+    shown.ui.set_state(allow, state.disabled(true));
+    shown.frame();
+    assert!(disabled(&shown, allow), "disabled since");
 }

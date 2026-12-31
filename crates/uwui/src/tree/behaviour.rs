@@ -44,6 +44,11 @@ pub(super) struct Behaviours {
     spare: Cell<Option<Id>>,
     /// Whether each frame makes every call again beside itself, and compares.
     check: bool,
+    /// For that check, those given another description that they kept nothing of, with the one before.
+    unkept: Vec<(ElementId, AnyBehaviour)>,
+    /// The state of the widget that this check tries, while one made for it is in its place: a panic leaves it
+    /// here, for [`Ui::close`].
+    aside: Option<StateBox>,
 }
 
 /// What a call that may write a widget's state is for.
@@ -482,7 +487,7 @@ impl Ui {
 
     /// The program gives the behaviour of `id` a description, `given`, the one that it has or another.
     pub(super) fn give_behaviour(&mut self, id: ElementId, given: &AnyBehaviour) {
-        self.lend(
+        let kept_nothing = self.lend(
             id,
             Some(given),
             Follows::Never,
@@ -490,9 +495,12 @@ impl Ui {
             |given, state, written, core| {
                 let mut cx = GivenCx(core);
                 given.0.given(state, written, &mut cx);
-                ((), cx.0)
+                (cx.0.kept_nothing, cx.0)
             },
         );
+        if self.behaviours.check && kept_nothing == Some(true) {
+            self.note_unkept(id, given);
+        }
     }
 
     /// Gives `event`, a person's, to the behaviour of `id`. What only tells that something ended always
@@ -581,7 +589,7 @@ impl Ui {
             before = read.observer;
             meant_something = Some(meant.role.is_some());
         }
-        let (meant, read) = self.mean(id, before)?;
+        let (meant, read) = self.mean(id, self.facts(id)?, before)?;
         if meant_something.is_some_and(|before| before != meant.role.is_some()) {
             living.turned.set(true);
         }
@@ -591,11 +599,11 @@ impl Ui {
     }
 
     /// Asks the behaviour of `id` what it means, `before` having followed the signals that it read.
-    fn mean(&self, id: ElementId, before: Option<Id>) -> Option<(Meant, Read)> {
+    fn mean(&self, id: ElementId, facts: Facts, before: Option<Id>) -> Option<(Meant, Read)> {
         let node = self.node(id)?;
         let behaviour = node.element.kind.behaviour()?;
         let living = node.living.as_ref()?;
-        let mut reads = Reads::new(self.facts(id)?);
+        let mut reads = Reads::new(facts);
         let of = (id, behaviour.kind().made, living.by);
         let spare = &self.behaviours.spare;
         let (meant, observer) = follow(&self.lives.graph, spare, before, of, || {
@@ -748,12 +756,7 @@ impl Ui {
         let by = self.changed_because_of(self.input_target(id), id);
         self.as_caused_by(by, |ui| {
             let again = Follows::Again(before);
-            let called = ui.call(id, None, facts, again, |behaviour, state, written, core| {
-                let mut cx = LaidCx(core);
-                behaviour.0.laid_out(state, written, &mut cx);
-                ((), cx.0)
-            });
-            let Some(called) = called else {
+            let Some(called) = ui.lay_out(id, facts, again) else {
                 return;
             };
             let node = ui.node_mut(id).expect("told above");
@@ -766,6 +769,20 @@ impl Ui {
                 ui.behaviour_changed(id);
             }
         });
+    }
+
+    fn lay_out(&mut self, id: ElementId, facts: Facts, follows: Follows) -> Option<Called<()>> {
+        self.call(
+            id,
+            None,
+            facts,
+            follows,
+            |behaviour, state, written, core| {
+                let mut cx = LaidCx(core);
+                behaviour.0.laid_out(state, written, &mut cx);
+                ((), cx.0)
+            },
+        )
     }
 
     /// The same between two frames, for one that a frame told its box.
@@ -821,25 +838,20 @@ impl Ui {
         on.filter_map(|&id| self.root_of(id)).collect()
     }
 
-    /// After `t`'s frame: checks the calls kept, where that is asked.
-    pub(super) fn behaviours_drawn(&mut self, t: TargetId) {
-        if self.behaviours.check {
-            self.check_target(t);
+    /// The behaviour of `node`, which goes, is told so, and `node` given back: what it tells the program names
+    /// `id`, which no longer exists, and comes of who had it go. The node is in its place for that call, where
+    /// a panic leaves it for [`Ui::close`]: dropped as the panic unwinds, its state could throw a second one.
+    pub(super) fn unmount(&mut self, id: ElementId, node: Node) -> Node {
+        if node.living.is_none() {
+            return node;
         }
-    }
-
-    /// The behaviour of `node`, which left the tree, is told so: what it tells the program names `id`, which
-    /// no longer exists, and comes of who had it go.
-    pub(super) fn unmount(&mut self, id: ElementId, node: &mut Node) {
-        let Some(behaviour) = node.element.kind.behaviour().cloned() else {
-            return;
-        };
-        let facts = self.facts_of(node, false);
-        let Some(living) = node.living.as_mut() else {
-            return;
-        };
+        let facts = self.facts_of(&node, false);
         let origin = self.acting();
         let graph = Rc::clone(&self.lives.graph);
+        let place = id.index as usize;
+        let there = self.slots[place].node.insert(node);
+        let behaviour = there.element.kind.behaviour().expect("it lives").clone();
+        let living = there.living.as_mut().expect("asked above");
         let modifiers = Modifiers::default();
         let core = Core::new(&mut self.fonts, &mut self.texts, facts, modifiers, origin);
         let mut cx = ActCx(core);
@@ -847,14 +859,17 @@ impl Ui {
         graph.within_scope(&mut None, Reader::None, (Id::NONE, None), || {
             behaviour.0.unmount(&mut *living.state, &mut cx);
         });
-        for ask in cx.0.asks {
-            if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
-                self.tells_as_it_ends(id, kind, living.wrote);
-            }
-        }
+        let (asks, wrote) = (cx.0.asks, living.wrote);
         for observer in living.reads().filter_map(|read| read.observer) {
             graph.leave(observer);
         }
+        let node = self.slots[place].node.take().expect("put there above");
+        for ask in asks {
+            if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
+                self.tells_as_it_ends(id, kind, wrote);
+            }
+        }
+        node
     }
 }
 

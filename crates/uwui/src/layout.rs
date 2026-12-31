@@ -530,7 +530,7 @@ fn place_rows(ui: &mut Ui, list: ElementId, row_pixels: f32, scroll: f32) {
         };
         let number = match row.key {
             Key::Index(number) => number as f32,
-            Key::Name(_) => 0.0,
+            _ => 0.0,
         };
         let margin = row.layout.margin;
         row.layout.location.x = padding.left + margin.left;

@@ -153,7 +153,7 @@ fn an_equal_value_asks_no_frame_nor_does_a_closure_that_gives_the_same() {
     let mut app = App::new(|children| {
         let count = Signal::new(1);
         signal = Some(count);
-        let parity = move || if count.get() % 2 == 0 { "even" } else { "odd" };
+        let parity = move || if count.get() % 2 == 0 { "even" } else { "$odd" };
         children.add("parity", Element::label(parity), |_| {});
     });
     let count = signal.expect("made");
@@ -193,13 +193,13 @@ fn each_value_of_an_element_follows_the_signals_that_its_closure_reads() {
         });
         let named = Element::container()
             .named(move || words.get().to_owned())
-            .class("still")
-            .class_if("on", move || on.get());
+            .class("$still")
+            .class_if("$on", move || on.get());
         children.add("named", named, |_| {});
     });
     app.frame();
     let kind = |app: &App, path: &str| app.ui.element(app.id(path)).expect("there").clone();
-    assert_eq!(kind(&app, "named").classes, ["still"]);
+    assert_eq!(kind(&app, "named").classes, ["$still"]);
     on.set(true);
     words.set("two");
     number.set(4);
@@ -223,10 +223,10 @@ fn each_value_of_an_element_follows_the_signals_that_its_closure_reads() {
     assert_eq!(field.tooltip.expect("given").text, "two");
     let named = kind(&app, "named");
     assert_eq!(named.name.as_deref(), Some("two"));
-    assert_eq!(named.classes, ["still", "on"]);
+    assert_eq!(named.classes, ["$still", "$on"]);
     on.set(false);
     app.frame();
-    assert_eq!(kind(&app, "named").classes, ["still"]);
+    assert_eq!(kind(&app, "named").classes, ["$still"]);
     assert_eq!(app.problems(), [""; 0]);
 }
 
@@ -492,13 +492,13 @@ fn a_child_no_longer_live_is_built_by_who_gives_it() {
     });
     app.ui.build(app.root, 1, |children| {
         children.add("part", Element::container(), |children| {
-            children.add("value", Element::label("still"), |_| {});
+            children.add("value", Element::label("$still"), |_| {});
         });
     });
     runs.take();
     count.set(1);
     app.frame();
-    assert_eq!((runs.take(), app.text("part/value")), (0, "still"));
+    assert_eq!((runs.take(), app.text("part/value")), (0, "$still"));
 }
 
 #[test]
@@ -857,7 +857,7 @@ fn a_later_builder_that_captured_another_value_is_told_and_one_that_did_not_is_n
                 let made = Signal::new(0);
                 made.set(made.get_untracked() + 1);
                 let label = Element::label(move || format!("{same} {}", made.get()));
-                children.add("same", label.class_if("odd", true), |_| {});
+                children.add("same", label.class_if("$odd", true), |_| {});
                 children.add("row", Element::container(), |children| {
                     children.add("value", Element::label(given), |_| {});
                 });
@@ -1741,9 +1741,9 @@ fn a_later_builder_is_told_by_the_child_that_differs_whatever_the_order_of_the_c
             children.live("part", Element::container(), move |children| {
                 let one = Element::label("a");
                 let one = if more {
-                    one.class("y").class("x")
+                    one.class("$y").class("$x")
                 } else {
-                    one.class("x").class("y")
+                    one.class("$x").class("$y")
                 };
                 children.add("a", one, |_| {});
                 if more {

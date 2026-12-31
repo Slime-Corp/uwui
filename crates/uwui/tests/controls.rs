@@ -680,6 +680,27 @@ fn a_slider_whose_bounds_are_no_numbers_keeps_its_value_and_draws() {
 }
 
 #[test]
+fn a_split_given_another_share_lays_its_panels_out_again() {
+    let mut ui = ui();
+    let size = TargetSize::new([400, 300], 1.0).expect("a size");
+    ui.set_target_size(TargetId::MAIN, size);
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    let widths = [(0, 0.25), (1, 0.75)].map(|(revision, share)| {
+        ui.build(root, revision, |children| {
+            let split = Element::split(true, share).style(|s| sized(s, 400.0));
+            children.add("split", split, |panels| {
+                panels.add("left", Element::container(), |_| {});
+                panels.add("right", Element::container(), |_| {});
+            });
+        });
+        ui.frame(TargetId::MAIN);
+        let left = ui.element_by_path("main/split/left").expect("built");
+        ui.rect(left).map(|rect| rect.width)
+    });
+    assert_eq!(widths, [Some(100.0), Some(300.0)]);
+}
+
+#[test]
 fn a_share_reads_as_its_own_type_writes_it() {
     // 0.32 has no exact value in binary: widened, it would read 0.3199999928474426.
     let (mut ui, _, split) = interface(

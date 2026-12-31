@@ -383,6 +383,29 @@ fn a_program_that_runs_on_with_something_wrong_fails_its_test() {
 }
 
 #[test]
+fn the_actions_that_no_agent_may_run_are_listed() {
+    let mut app = small();
+    assert_eq!(app.actions_kept_from_agents(), [""; 0]);
+    let declared = ["pay", "find", "sign"].map(|name| {
+        let declared = Declaration::new(name, name, "tests").described("What it does.");
+        match name {
+            "find" => declared.for_agents(),
+            _ => declared,
+        }
+    });
+    let actions = Actions::new(declared).expect("three actions");
+    app.program.ui.set_actions(actions);
+    assert_eq!(app.actions_kept_from_agents(), ["pay", "sign"]);
+    let directory = std::env::temp_dir().join(format!("uwui-testing-kept-{}", std::process::id()));
+    let told = crate::report::report(&app.program, "a test", &directory);
+    assert!(
+        told.contains("\nactions that no agent may run: pay, sign\n"),
+        "{told}"
+    );
+    std::fs::remove_dir_all(&directory).expect("the test's own directory");
+}
+
+#[test]
 fn a_report_holds_the_tree_and_the_path_of_a_picture_that_reads() {
     let app = small();
     let directory = std::env::temp_dir().join(format!("uwui-testing-{}", std::process::id()));

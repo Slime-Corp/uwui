@@ -7,6 +7,7 @@
 use std::task::Waker;
 use std::time::Duration;
 
+use super::boxes::Shown;
 use super::{ElementId, Ui};
 use crate::host::{TargetId, TargetSize};
 use crate::signals::graph::By;
@@ -38,6 +39,8 @@ pub(super) struct TargetFrame {
     pub(super) laid_out: TargetSize,
     /// The round of the tasks in its last frame (`tasks/turns.rs`).
     pub(super) round: u32,
+    /// The boxes that take a press, as its last frame showed them.
+    pub(super) boxes: Shown,
 }
 
 /// The clock that a motion follows: the host's, or its root's ([`RootClock`]).
@@ -121,6 +124,7 @@ impl Ui {
                     given: None,
                     laid_out: TargetSize::UNGIVEN,
                     round: 0,
+                    boxes: Shown::default(),
                 });
                 self.frames.len() - 1
             }

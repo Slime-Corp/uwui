@@ -1,12 +1,27 @@
 //! A check for tests: what each frame kept of its behaviours is what they would give now.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
-use super::Read;
+use super::{Behaviours, Follows, Read};
+use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, MountCx, Room};
+use crate::document::Fault;
+use crate::drops::Drops;
 use crate::host::TargetId;
+use crate::input::Modifiers;
+use crate::problem::{Cause, Problem, Silent};
+use crate::signals::graph::Id;
 use crate::style::{Same, Style, StyleDeclaration};
-use crate::theme::StateName;
-use crate::tree::{ElementId, Ui, kind_name};
+use crate::theme::{KindRef, StateName};
+use crate::tree::{ElementId, Node, Ui, kind_name};
+
+impl Behaviours {
+    /// Lets go of what a panic left in them.
+    pub(in crate::tree) fn let_go(&mut self, drops: &mut Drops) {
+        drops.let_go(self.aside.take());
+        drops.let_each_go(self.unkept.drain(..));
+    }
+}
 
 impl Ui {
     /// Whether each frame makes again, beside itself, every measure, drawing and meaning of a
@@ -14,26 +29,27 @@ impl Ui {
     /// changes without its context nor a signal, a clock, a cell, a static, or that does not give the same
     /// twice. And where one is measured with a property of its kind's own that is not marked `lays_out`
     /// ([`Properties`](crate::behaviour::Properties)), found once it is not at rest, or as code
-    /// writes it for a hover or a press. For tests, which `uwui-testing` turns it on in; it costs every call at
-    /// every frame.
+    /// writes it for a hover or a press. It tells too, as a [problem](Ui::problems), of one that has no
+    /// [`given`](crate::behaviour::Behaviour::given) and shows something else of its first description than of a
+    /// later one: states are made beside its own, whose calls change no signal and start nothing. One that shows
+    /// something else at each state made, a number of its own, is not told of. For tests, which `uwui-testing`
+    /// turns it on in; it costs every call at every frame.
     pub fn check_behaviours(&mut self, check: bool) {
         self.behaviours.check = check;
     }
 
-    pub(super) fn check_target(&mut self, t: TargetId) {
-        let living: Vec<ElementId> = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter(|(_, slot)| {
-                let node = slot.node.as_ref();
-                node.is_some_and(|node| node.living.is_some() && node.drawn_on == t)
-            })
-            .map(|(index, slot)| ElementId {
-                index: index as u32,
-                generation: slot.generation,
-            })
-            .collect();
+    /// After `t`'s frame: checks the calls kept, where that is asked.
+    pub(in crate::tree) fn behaviours_drawn(&mut self, t: TargetId) {
+        if self.behaviours.check {
+            self.check_target(t);
+        }
+    }
+
+    fn check_target(&mut self, t: TargetId) {
+        let on = |node: &Node| node.living.is_some() && node.drawn_on == t;
+        let living = self.nodes().filter(|(_, node)| on(node));
+        let living: Vec<ElementId> = living.map(|(id, _)| id).collect();
+        self.tell_unkept(t);
         for id in living {
             let kept = self.kept_what_changed(id).map(|fault| {
                 (
@@ -87,9 +103,116 @@ impl Ui {
             }
         }
         let kept = self.meant(id)?;
-        let (again, read) = self.mean(id, None)?;
+        let (again, read) = self.mean(id, facts, None)?;
         self.let_go_of(read);
         (again != *kept).then_some("means something else")
+    }
+
+    /// `id`, whose behaviour keeps nothing of a description, was given `given` in the place of the one that it
+    /// has: what it shows of both is compared once its frame laid it out.
+    pub(super) fn note_unkept(&mut self, id: ElementId, given: &AnyBehaviour) {
+        let before = self.node(id).and_then(|node| node.element.kind.behaviour());
+        let Some(before) = before.filter(|before| *before != given).cloned() else {
+            return;
+        };
+        let unkept = &mut self.behaviours.unkept;
+        // The first since the last frame, which is what it shows.
+        if unkept.iter().all(|(each, _)| *each != id) {
+            unkept.push((id, before));
+        }
+    }
+
+    /// Tells of the behaviours on `t` that show their first description though they were given another.
+    fn tell_unkept(&mut self, t: TargetId) {
+        for (id, before) in std::mem::take(&mut self.behaviours.unkept) {
+            match self.target_of(id) {
+                Some(on) if on == t => {}
+                Some(_) => {
+                    self.behaviours.unkept.push((id, before));
+                    continue;
+                }
+                None => continue,
+            }
+            let Some(now) = self.node(id).and_then(|node| node.element.kind.behaviour()) else {
+                continue;
+            };
+            let now = now.clone();
+            // Another kind may have come in its place, or the same description again.
+            if !before.same_type(&now) || before == now {
+                continue;
+            }
+            let shown = |ui: &mut Self, first: &AnyBehaviour| ui.shown_from(id, first);
+            let (of_the_first, of_this) = (shown(self, &before), shown(self, &now));
+            // One that gives something else each time, a number of its own, says nothing of its description.
+            if of_the_first == of_this || shown(self, &before) != of_the_first {
+                continue;
+            }
+            let fault = Fault::new(
+                format!(
+                    "a `{:?}` shows what its first description gave: its state is made of that one, and nothing \
+                     takes the next",
+                    KindRef::Declared(now.kind())
+                ),
+                "write `given`, which puts in the state what the description changes, or read it from `self` as \
+                 it is drawn; write `given` empty where the first alone counts",
+            );
+            let (made, persons) = (now.kind().made, self.is_persons(id));
+            let cause = Cause::Code(Silent::GivenInVain, made);
+            let tell = || Problem::in_code(made, fault);
+            self.problems.tell(cause, persons, tell);
+        }
+    }
+
+    /// What `id` measures, draws and means by its description, from a state that `first` made and that nobody
+    /// used: written out, to compare.
+    fn shown_from(&mut self, id: ElementId, first: &AnyBehaviour) -> Option<String> {
+        let mut facts = self.facts(id)?;
+        let graph = Rc::clone(&self.lives.graph);
+        // What it makes, writes and starts comes to nothing.
+        graph.tried(Id::NONE, || {
+            let origin = self.acting();
+            let modifiers = Modifiers::default();
+            let core = Core::new(
+                &mut self.fonts,
+                &mut self.texts,
+                facts.clone(),
+                modifiers,
+                origin,
+            );
+            let mut cx = MountCx(core);
+            let state = first.0.mount(&mut cx);
+            for ask in cx.0.asks {
+                if let Ask::Checked(checked) = ask {
+                    facts.state.checked = checked;
+                }
+            }
+            let living = |ui: &mut Self, state| {
+                let living = ui.node_mut(id)?.living.as_mut()?;
+                Some(std::mem::replace(&mut living.state, state))
+            };
+            self.behaviours.aside = Some(living(self, state)?);
+            // What the calls make goes with the trial, not with the element.
+            let scope = self.put_scope(id, None);
+            let shown = self.shown_now(id, &facts);
+            if let Some(made) = self.put_scope(id, scope) {
+                graph.leave(made);
+            }
+            let own = self.behaviours.aside.take()?;
+            living(self, own)?;
+            shown
+        })
+    }
+
+    /// What `id` measures, draws and means by its state, as `facts` say, once told its box.
+    fn shown_now(&mut self, id: ElementId, facts: &Facts) -> Option<String> {
+        let (measured, read) = self.measure(id, Room::Most, facts.clone(), None)?;
+        self.let_go_of(read);
+        self.lay_out(id, facts.clone(), Follows::Now)?;
+        let (drawn, read) = self.draw(id, facts.clone(), None)?;
+        self.let_go_of(read);
+        let (meant, read) = self.mean(id, facts.clone(), None)?;
+        self.let_go_of(read);
+        Some(format!("{measured:?} {drawn:?} {meant:?}"))
     }
 
     /// Whether the size of `id` differs once the properties of its kind's own that do not lay out are at rest,

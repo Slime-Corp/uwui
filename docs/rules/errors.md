@@ -19,8 +19,8 @@ How uwui's crates tell what went wrong, and how their public types stay open.
 - **An error that whoever writes a program can mend has one form, everywhere:** `file:line:column: what is wrong`, then `  fix: ` and what to write instead, in the log, a test's failure and the
   answer to an agent (owner). The fix is a field that has no default, `Fault`'s in `uwui-kdl`, so that no error of a document comes without one. It is followed as it stands: `tests/error_texts.rs` holds the
   whole text of the likeliest ones.
-- **What a program runs on with, and no call told it, is a `Problem`** that the interface keeps, `Ui::problems`: a token that no list declares, a text whose style names no font that is there, a shortcut that runs nothing, [a property that its element lacks, two kinds of one name](kinds.md),
-  [a signal read where nothing follows it](state.md), and, in a debug build alone, [a hover that never comes](styles.md).
+- **What a program runs on with, and no call told it, is a `Problem`** that the interface keeps, `Ui::problems`: a token that no list declares, a text whose style names no font that is there, a shortcut that runs nothing, [a property that its element lacks, two kinds of one name](kinds.md), [two children of one key](lists.md),
+  [a signal read where nothing follows it](state.md), and, in a debug build alone, [a hover that never comes, a class that nothing names](styles.md). Tests tell too of [a widget that ignores each new description](behaviour.md).
   Each is logged once, and stands until what it comes from changes: the look, the fonts, the actions or the shortcuts; one of the code stands as long as the program runs. 64 at most stand. An agent is told none of what is found in [the person's roots](agent-rights.md). A test without a window fails on one, with no way to silence it but its fix (owner). What a call refuses is that call's
   own error alone, since a program may handle it.
 - **A document of a later version is told one way,** by `DocumentError::later`, whatever the document, so that a program that writes

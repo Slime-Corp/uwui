@@ -120,9 +120,9 @@ fn the_default_style_holds_no_color_but_transparent() {
 
 #[test]
 fn each_kind_s_base_takes_each_color_that_it_reads_from_its_role_and_no_other() {
-    let roles = styled_by_sentinels(Fonts::new()).tokens;
+    let roles = &styled_by_sentinels(Fonts::new()).tokens;
     for kind in KindName::ALL {
-        let base = theme::base(kind, &roles);
+        let base = theme::base(kind, roles);
         let table = theme::read_by(kind);
         for (path, color) in style_colors(&base) {
             // The table names a text's color `text`.

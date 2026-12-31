@@ -27,10 +27,12 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
   and panics, with the widget's path and the fix, where it gives something else. Off elsewhere: it costs every call at every frame.
 - **The calls that make the state and take a description read nothing of the world:** the style that they would find is not the one that the next frame gives, and neither runs again. The contexts of
   `mount` and `given` lack it; a signal read there is a [`Problem`](errors.md).
+- **A widget that shows its first description only is told, in tests:** it has no `given`, and a state made of the old description shows otherwise than one made of the new. States are made beside its own, where nothing that
+  they write or start counts; one that shows otherwise at each state made, by a number of its own, is let be. Refused: `given` asked of every widget, since most draw from their description alone; one that means to keep a first value writes it empty.
 
 ## Input, and who acts
 
-- **What reaches a behaviour passed the core's checks first:** disabled, [guarded](agent-acts.md), behind a modal root. An act says who does it, and what the widget tells the program
+- **What reaches a behaviour passed the core's checks first:** disabled, [guarded](agent-acts.md), behind a modal root. [A kit](kit.md) tries it on any widget. An act says who does it, and what the widget tells the program
   [goes on because of them](causes.md).
 - **A press ends once,** by `Released` or by `PressLost`, whatever took the pointer: a drag, a touch given up, the element disabled or hidden, a modal root opened over it, its root moved to another window, a second
   press; or by `unmount` alone, where the element goes. One lost lets go of the pointer: enabled again under it, the element is not pressed by the release, nor dragged. Checked on random uses by
@@ -54,8 +56,7 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 
 ## Not built yet
 
-- **What each milestone of [Stage 1](stages.md) adds to the contract:** a panic held, at
-  [1.10](../plan/1.10-kit-of-tests.md); parts, at [1.11](../plan/1.11-parts-and-looks.md); the wheel, the pointer's shape, its device and its button, at [1.14](../plan/1.14-pointers.md); typing, a wake at a given
+- **What each milestone of [Stage 1](stages.md) adds to the contract:** parts, at [1.11](../plan/1.11-parts-and-looks.md); the wheel, the pointer's shape, its device and its button, at [1.14](../plan/1.14-pointers.md); typing, a wake at a given
   time and the clipboard, at [1.15](../plan/1.15-field-moves.md); rows and the view of what scrolls, at [1.17](../plan/1.17-one-list.md); a layer, at [1.19](../plan/1.19-layers.md); acts of its own, named, and whether it is selected or open, at
   [1.21](../plan/1.21-simple-controls.md). Until then a widget that needs one stays a kind of the core.
 

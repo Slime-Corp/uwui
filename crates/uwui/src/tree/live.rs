@@ -2,6 +2,7 @@
 //! makes its children again, its handlers, and what its builders made to last as long as it. And what
 //! runs them, between a change and the frame that shows it ([`Ui::settle`]).
 
+mod going;
 mod silent;
 mod tasks;
 mod values;
@@ -17,8 +18,9 @@ use std::task::Waker;
 use self::silent::Trial;
 use super::children::Changes;
 use super::person::Queued;
-use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
+use super::{Children, Class, Element, ElementId, Key, Kind, Tooltip, Ui};
 use crate::action::{Action, ActionKind};
+use crate::drops::{Apart, Contained, Drops};
 use crate::host::TargetId;
 use crate::live::LiveValue;
 use crate::signals::graph::{At, Graph, Id, Rank, Reader, Work};
@@ -32,13 +34,13 @@ const MOST_ROUNDS: usize = 100;
 const MOST_ANSWERS: usize = 100_000;
 
 /// A builder that runs again.
-pub(super) type Builder = Rc<dyn Fn(&mut Children<'_>)>;
+pub(super) type Builder = Contained<Rc<dyn Fn(&mut Children<'_>)>>;
 
 /// What an element was given to run, until the tree holds it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Bound {
-    pub(super) values: Vec<Follow>,
-    pub(super) handlers: Vec<Handler>,
+    pub(super) values: Apart<Follow>,
+    pub(super) handlers: Apart<Handler>,
 }
 
 /// A closure that gives a value of an element, and where it was given.
@@ -137,7 +139,9 @@ impl Follow {
             Followed::Class { name, held, holds } => {
                 held.set(holds());
                 if held.get() {
-                    element.classes.push(name.to_string());
+                    element
+                        .classes
+                        .push(Class::given(name.to_string(), self.made));
                 }
             }
             Followed::Name(give) => element.name = Some(give()),
@@ -190,10 +194,10 @@ pub(crate) struct Held {
     /// What lasts as long as the element: what [`Children::once`] and its handlers made.
     scope: Option<Id>,
     /// What [`Children::once`] gave, by its names.
-    kept: Vec<(Key, Box<dyn Any>)>,
+    kept: Apart<(Key, Box<dyn Any>)>,
     /// The closures that give its values, each with what runs it again.
-    values: Vec<(Id, Follow)>,
-    handlers: Vec<Handler>,
+    values: Apart<(Id, Follow)>,
+    handlers: Apart<Handler>,
 }
 
 struct Live {
@@ -209,9 +213,9 @@ struct Live {
 pub(super) struct Lives {
     pub(super) graph: Rc<Graph>,
     /// The handlers of the elements that went, whose last actions may wait.
-    departed: Vec<(ElementId, Vec<Handler>)>,
+    departed: Vec<(ElementId, Apart<Handler>)>,
     /// The builders given again to children that keep their first, to be tried in a debug build.
-    later: Vec<(ElementId, At, Builder)>,
+    later: Apart<(ElementId, At, Builder)>,
     /// What the builder tried now gives, for nothing.
     pub(super) trial: Trial,
     /// The live values that elements show.
@@ -232,7 +236,7 @@ impl Lives {
             waker: Waker::from(Arc::new(ProgramWaker(woken))),
             graph,
             departed: Vec::new(),
-            later: Vec::new(),
+            later: Apart::default(),
             trial: Trial::default(),
             shown: Vec::new(),
             turns: 0,
@@ -257,7 +261,7 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `parent` names nothing, or the view gives two siblings the same key.
+    /// If `parent` names nothing.
     pub fn view(&mut self, parent: ElementId, view: impl FnOnce(&mut Children<'_>)) {
         self.run_builder(parent, true, view);
         self.node_mut(parent).expect("built above").built = None;
@@ -328,7 +332,9 @@ impl Ui {
                 {
                     // What their handlers held ends for who had them go.
                     let _acts = graph.acts_in_leaving();
-                    self.lives.departed.clear();
+                    let mut drops = Drops::default();
+                    self.lives.let_departed_go(&mut drops);
+                    drops.rethrow();
                 }
                 graph.clear_left();
                 // What stays and read what went follows it: it runs again, once more.
@@ -437,7 +443,7 @@ impl Ui {
     ) -> Option<Watched> {
         let bound = element.bound.take();
         let held = before.and_then(|before| self.held_mut(before));
-        let mut watched = held
+        let watched = held
             .map(|held| std::mem::take(&mut held.values))
             .unwrap_or_default();
         if let Some(before) = before {
@@ -445,8 +451,8 @@ impl Ui {
         }
         let Some(bound) = bound else {
             let graph = &self.lives.graph;
-            for (observer, _) in watched.drain(..) {
-                graph.leave(observer);
+            for (observer, _) in &watched {
+                graph.leave(*observer);
             }
             return None;
         };
@@ -454,29 +460,32 @@ impl Ui {
         // None yet for one described the first time: `keep_watched` places what its closures make.
         let place = before;
         let Bound { values, handlers } = *bound;
-        let mut watched = watched.into_iter();
-        let values: Vec<_> = values
-            .into_iter()
-            .map(|follow| {
-                let before = watched.next().map(|(observer, _)| observer);
-                let observer = graph.observer(before, Rank::Value, follow.made);
-                graph.observe(observer, place, || follow.give(element));
-                (observer, follow)
-            })
-            .collect();
-        for (observer, _) in watched {
+        let mut observers = watched.iter().map(|(observer, _)| *observer);
+        // Both lists hold each closure until all ran: one that panics unwinds past the others.
+        let mut followed = Apart::from(Vec::with_capacity(values.len()));
+        for follow in &values {
+            let observer = graph.observer(observers.next(), Rank::Value, follow.made);
+            graph.observe(observer, place, || follow.give(element));
+            followed.push((observer, follow.clone()));
+        }
+        for observer in observers {
             graph.leave(observer);
         }
-        Some(Watched { values, handlers })
+        drop(watched);
+        Some(Watched {
+            values: followed,
+            handlers,
+        })
     }
 
     /// Gives `id` what [`Ui::watch`] took out of its description.
     pub(super) fn keep_watched(&mut self, id: ElementId, watched: Option<Watched>) {
         let Some(Watched { values, handlers }) = watched else {
             // Its new description handles nothing.
-            if let Some(held) = self.held_mut(id) {
-                held.handlers.clear();
-            }
+            drop(
+                self.held_mut(id)
+                    .map(|held| std::mem::take(&mut held.handlers)),
+            );
             return;
         };
         for (observer, follow) in &values {
@@ -499,6 +508,12 @@ impl Ui {
     /// `scope`, which a call of `id`'s behaviour made as it made the first thing, lasts as long as `id`.
     pub(super) fn keep_scope(&mut self, id: ElementId, scope: Id) {
         self.hold(id).scope = Some(scope);
+    }
+
+    /// Puts `scope` in the place of what lasts as long as the element `id`; gives the one that was there.
+    pub(super) fn put_scope(&mut self, id: ElementId, scope: Option<Id>) -> Option<Id> {
+        let held = self.held_mut(id)?;
+        std::mem::replace(&mut held.scope, scope)
     }
 
     /// Runs again, for the element `id`, what `observer` watches: its builder, a closure that gives one of
@@ -528,7 +543,8 @@ impl Ui {
             }
             Followed::Class { name, holds, .. } => {
                 let holds = graph.observe(observer, place, || holds());
-                return self.follow_class(id, observer, &name, holds);
+                let class = Class::given(name.to_string(), follow.made);
+                return self.follow_class(id, observer, class, holds);
             }
             Followed::Name(give) => {
                 let name = Some(graph.observe(observer, place, || give()));
@@ -589,8 +605,8 @@ impl Ui {
         self.update_rows(id);
     }
 
-    /// Notes that the closure watched by `observer` says whether `id` has the class `name`.
-    fn follow_class(&mut self, id: ElementId, observer: Id, name: &str, holds: bool) {
+    /// Notes that the closure watched by `observer` says whether `id` has `class`.
+    fn follow_class(&mut self, id: ElementId, observer: Id, class: Class, holds: bool) {
         let held = self.held(id).and_then(|held| {
             let (_, follow) = held.values.iter().find(|(each, _)| *each == observer)?;
             match &follow.value {
@@ -604,8 +620,8 @@ impl Ui {
         let meant = self.means_by_description(id);
         let classes = &mut self.node_mut(id).expect("held above").element.classes;
         if holds {
-            classes.push(name.to_owned());
-        } else if let Some(at) = classes.iter().rposition(|class| class == name) {
+            classes.push(class);
+        } else if let Some(at) = classes.iter().rposition(|each| *each == class) {
             classes.remove(at);
         }
         self.described(id, Changes::of_classes(), meant);
@@ -629,8 +645,9 @@ impl Ui {
             self.update_rows(id);
             // One that captured nothing is the same.
             if cfg!(debug_assertions) && captures {
-                self.lives.later.retain(|(later, _, _)| *later != id);
+                let before = self.lives.take_later(id);
                 self.lives.later.push((id, made, builder));
+                drop(before);
             }
             return;
         }
@@ -658,10 +675,11 @@ impl Ui {
         Children::new(self, id, id).finish();
         let graph = Rc::clone(&self.lives.graph);
         if let Some(held) = self.held_mut(id) {
-            held.kept.clear();
+            let kept = std::mem::take(&mut held.kept);
             if let Some(scope) = held.scope.take() {
                 graph.leave(scope);
             }
+            drop(kept);
         }
     }
 
@@ -681,7 +699,7 @@ impl Ui {
         let Some(live) = self.held(id).and_then(|held| held.live.as_ref()) else {
             return;
         };
-        let (observer, builder) = (live.observer, Rc::clone(&live.builder));
+        let (observer, builder) = (live.observer, live.builder.clone());
         self.built += 1;
         self.node_mut(id).expect("held above").rebuild = false;
         self.asked.retain(|&asked| asked != id);
@@ -696,11 +714,12 @@ impl Ui {
     /// The children of `id` are another's to give than its live builder, which goes.
     pub(super) fn end_live(&mut self, id: ElementId) {
         if let Some(live) = self.held_mut(id).and_then(|held| held.live.take()) {
-            self.lives.graph.leave(live.observer);
-            self.lives.later.retain(|(later, _, _)| *later != id);
             // What asked it to run again asked no other.
             self.node_mut(id).expect("held above").rebuild = false;
             self.asked.retain(|&asked| asked != id);
+            // All that goes is out of the tree before any of it does, which may panic.
+            let _later = self.lives.take_later(id);
+            self.lives.graph.leave(live.observer);
         }
     }
 
@@ -785,21 +804,6 @@ impl Ui {
             graph.leave(scope);
         }
         given
-    }
-
-    /// What `id`, removed, kept to run goes; its handlers once its last actions reached them.
-    pub(super) fn let_go(&mut self, id: ElementId, held: Held) {
-        let live = held.live.map(|live| live.observer);
-        let values = held.values.iter().map(|(observer, _)| *observer);
-        for id in values.chain(live).chain(held.run).chain(held.scope) {
-            self.lives.graph.leave(id);
-        }
-        self.hide_live(id, &held.values);
-        if !held.handlers.is_empty() {
-            self.lives.graph.note_leaving();
-            self.lives.departed.push((id, held.handlers));
-        }
-        self.lives.later.retain(|(later, _, _)| *later != id);
     }
 
     // Handlers.
@@ -933,8 +937,8 @@ impl Ui {
 
 /// What an element was given to run, its closures watched.
 pub(super) struct Watched {
-    values: Vec<(Id, Follow)>,
-    handlers: Vec<Handler>,
+    values: Apart<(Id, Follow)>,
+    handlers: Apart<Handler>,
 }
 
 /// A value that a closure gave again.

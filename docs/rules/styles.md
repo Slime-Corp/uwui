@@ -29,6 +29,7 @@ What gives an element of uwui its style, which source wins, and how a change of 
 
 - **Rules stay in files, the style sheets:** none is built in Rust.
 - **A rule selects** by kind, classes, key, states, and the kind or a class of an ancestor, at any depth. Every condition that it gives must hold.
+- **A class that nothing names is told,** in a debug build: no rule, once a program gives any, for the element or for what lies in it, nor any [scope of the shortcuts](input.md). Not told: uwui's own, and one that starts with `$`, the program's own mark.
 - **A rule that names a kind sets only what that kind reads,** and [what it has of its own](kinds.md#what-a-rule-sets-of-it), else the interface refuses its sheet, as for a wrong type. One that names no kind may set anything.
   `crates/uwui/src/tree/reads_tests.rs` holds the table to what each kind draws.
 

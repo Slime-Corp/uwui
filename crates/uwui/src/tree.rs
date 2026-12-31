@@ -3,7 +3,6 @@
 //! (`docs/adr/0132-the-engines-ui-framework.md`, `docs/adr/0140-the-tree-of-elements.md`).
 
 use std::collections::HashMap;
-use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -27,13 +26,16 @@ use crate::time::{FrameShown, Instant, RootClock};
 
 mod bases;
 mod behaviour;
+mod boxes;
 mod cascade;
 #[cfg(test)]
 mod cascade_tests;
 mod children;
 mod choice;
+mod class;
 mod clipboard;
 mod clock;
+mod close;
 mod color;
 mod control;
 mod element;
@@ -51,6 +53,7 @@ mod guarded_layer_tests;
 mod host;
 mod image;
 mod interact;
+mod key;
 mod layer;
 mod live;
 mod meaning;
@@ -77,13 +80,17 @@ mod visits;
 
 use bases::kind_name;
 pub use behaviour::Values;
+pub(crate) use boxes::Boxes;
 pub use children::Children;
 pub use choice::ChoiceOption;
+pub use class::Class;
 pub use element::Element;
 pub use field::MASK;
 pub use field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 pub use interact::Dragging;
 use interact::Interaction;
+pub use key::Key;
+use key::named;
 pub use layer::{Along, Layer, Place, Side};
 #[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
@@ -129,51 +136,6 @@ impl ElementId {
     #[cfg(feature = "unstable-agents")]
     pub(crate) fn from_parts((index, generation): (u32, u32)) -> Self {
         Self { index, generation }
-    }
-}
-
-/// What names an element among its siblings, which whoever builds it gives: a name, or a number,
-/// as the rows of a list are named by theirs. Keys are unique among siblings; the keys from a root
-/// down to an element are its path, which names it for agents, tests and saved layouts.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum Key {
-    /// A name.
-    Name(Arc<str>),
-    /// A number.
-    Index(u64),
-}
-
-impl From<&str> for Key {
-    fn from(name: &str) -> Self {
-        Self::Name(name.into())
-    }
-}
-
-impl From<String> for Key {
-    fn from(name: String) -> Self {
-        Self::Name(name.into())
-    }
-}
-
-impl From<u64> for Key {
-    fn from(index: u64) -> Self {
-        Self::Index(index)
-    }
-}
-
-impl From<usize> for Key {
-    fn from(index: usize) -> Self {
-        Self::Index(index as u64)
-    }
-}
-
-impl fmt::Display for Key {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Name(name) => formatter.write_str(name),
-            Self::Index(index) => write!(formatter, "#{index}"),
-        }
     }
 }
 
@@ -963,26 +925,6 @@ impl Ui {
         }
     }
 
-    /// `key`, or, when an open root holds it, the first of its variants that none holds, as
-    /// [`Ui::add_root`] says.
-    fn free_root_key(&self, key: Key) -> Key {
-        let held = |key: &Key| {
-            self.roots
-                .iter()
-                .any(|&root| self.node(root).is_some_and(|node| node.key == *key))
-        };
-        if !held(&key) {
-            return key;
-        }
-        (2..)
-            .map(|count: u64| match &key {
-                Key::Name(name) => Key::from(format!("{name}-{count}")),
-                Key::Index(index) => Key::Index(index + count - 1),
-            })
-            .find(|variant| !held(variant))
-            .expect("a variant is free past every root")
-    }
-
     /// Changes a root's direction or target: it is laid out again, and, for another direction, or a
     /// target of another scale, drawn again whole. Whether it is modal is set as it is added: this
     /// changes nothing of it.
@@ -1134,7 +1076,7 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `parent` names nothing, or the builder gives two siblings the same key.
+    /// If `parent` names nothing.
     pub fn build(
         &mut self,
         parent: ElementId,
@@ -1289,18 +1231,18 @@ impl Ui {
         &self.preferences
     }
 
-    /// Sets the state of `id`, which rules select elements by: its style is made again. Whether it
-    /// holds the focus, and whether its focus shows, stay as they were, the focus's
-    /// ([`Ui::set_focus`]), and so does whether its action cannot run
-    /// ([`Ui::set_unavailable`]); whether it is hovered or pressed, which the input sets too, holds until
-    /// the input next changes it: a look that the program chooses is a class. A disabled element loses the focus at the next [`Ui::frame`].
-    /// Nothing happens for an id that names nothing.
+    /// Sets the state of `id`, which rules select elements by: its style is made again. What the interface alone
+    /// sets stays as it was: the focus and whether it shows ([`Ui::set_focus`]), whether its action cannot run
+    /// ([`Ui::set_unavailable`]), whether its prompt has it wait. Hovered and pressed, which the input sets too,
+    /// hold until it next changes them: a look that the program chooses is a class. A disabled element loses the
+    /// focus at the next [`Ui::frame`]. Nothing happens for an id that names nothing.
     pub fn set_state(&mut self, id: ElementId, state: ElementState) {
         if let Some(node) = self.node_mut(id) {
             let state = ElementState {
                 focused: node.state.focused,
                 focus_visible: node.state.focus_visible,
                 unavailable: node.state.unavailable,
+                waits: node.state.waits,
                 ..state
             };
             if node.state == state {
@@ -1595,7 +1537,7 @@ impl Ui {
         }
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
-        stats.visits.gathering = self.gather(t, false, &mut list);
+        stats.visits.gathering = self.gather_told(t, &mut list);
         self.interaction.searched.take(&mut stats.visits);
         self.drew(t);
         if let_go {
@@ -1621,18 +1563,8 @@ impl Ui {
         if let Some(window) = self.window_primitive(target) {
             list.keep_within(window.rect, window.radii);
         }
-        self.gather(target, true, &mut list);
+        self.gather(target, true, &mut list, &mut Boxes::default());
         Some(list)
-    }
-
-    /// Gathers into `list` what the roots of `target` draw, the person's alone or the others, as
-    /// `persons` says; gives the elements that it reached.
-    fn gather(&self, target: TargetId, persons: bool, list: &mut DisplayList) -> usize {
-        self.roots
-            .iter()
-            .filter(|&&root| self.root_target(root) == target && self.is_persons(root) == persons)
-            .map(|&root| paint::gather(self, root, list))
-            .sum()
     }
 
     /// Whether `target` moves on its own and needs every frame though nothing else changes: a
@@ -1770,39 +1702,6 @@ impl Ui {
         let number = self.next_number;
         self.next_number += 1;
         number
-    }
-
-    /// Frees `id` and the elements below it. A field among them that holds what the person typed
-    /// and did not commit gives it to the program as [`ActionKind::Committed`], as the focus
-    /// leaving it would, though it no longer exists
-    /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
-    ///
-    /// [`ActionKind::Committed`]: crate::action::ActionKind::Committed
-    fn free_subtree(&mut self, id: ElementId) {
-        let slot = self.slots.get_mut(id.index as usize);
-        let Some(slot) = slot.filter(|slot| slot.generation == id.generation) else {
-            return;
-        };
-        let Some(mut node) = slot.node.take() else {
-            return;
-        };
-        slot.generation = slot.generation.wrapping_add(1);
-        if let Some(field) = node.field.as_mut()
-            && let (Some(value), _) = field.commit(&node.element.kind)
-        {
-            self.commits_as_it_goes(id, value);
-        }
-        self.free.push(id.index);
-        self.removed_for_waits(id, &node);
-        self.note_anchor_gone(id);
-        self.unmount(id, &mut node);
-        if let Some(held) = node.held.take() {
-            self.let_go(id, *held);
-        }
-        self.guard_given(id, None);
-        for &child in &node.children {
-            self.free_subtree(child);
-        }
     }
 
     /// Makes again the styles of `t`'s elements marked to be, and counts those that it made;
@@ -1978,7 +1877,7 @@ impl Ui {
             || !selector
                 .classes
                 .iter()
-                .all(|class| node.element.classes.contains(class))
+                .all(|class| node.element.has_class(class))
             || selector
                 .key
                 .as_ref()
@@ -2004,7 +1903,7 @@ impl Ui {
                 && ancestor
                     .class
                     .as_ref()
-                    .is_none_or(|class| node.element.classes.contains(class))
+                    .is_none_or(|class| node.element.has_class(class))
             {
                 return true;
             }
@@ -2198,18 +2097,6 @@ impl Node {
             self.layout.content_box_width(),
             self.layout.content_box_height(),
         )
-    }
-}
-
-/// Whether `text` names `key`, as a rule names a key: a name as it is, a number after `#`.
-fn named(key: &Key, text: &str) -> bool {
-    match key {
-        Key::Name(name) => **name == *text,
-        Key::Index(index) => {
-            text.strip_prefix('#')
-                .and_then(|digits| digits.parse::<u64>().ok())
-                == Some(*index)
-        }
     }
 }
 

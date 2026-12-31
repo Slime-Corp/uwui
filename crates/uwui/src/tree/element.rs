@@ -4,7 +4,9 @@ use std::panic::Location;
 use std::rc::Rc;
 
 use super::live::{Bound, Followed, Handler};
-use super::{ChoiceOption, ItemMark, Kind, OwnStyle, Role, StyleBuilder, Tooltip, Ui, Units};
+use super::{
+    ChoiceOption, Class, ItemMark, Kind, OwnStyle, Role, StyleBuilder, Tooltip, Ui, Units,
+};
 use crate::action::Action;
 use crate::color::Color;
 use crate::declaration::Call;
@@ -28,7 +30,7 @@ pub struct Element {
     /// What it is.
     pub kind: Kind,
     /// The classes that rules select it by.
-    pub classes: Vec<String>,
+    pub classes: Vec<Class>,
     /// What its code wrote of its style ([`Element::style`]).
     pub style: OwnStyle,
     /// What it is to whoever reads the interface without seeing it; `None` for what its kind
@@ -401,12 +403,24 @@ impl Element {
     }
 
     /// The element, holding the class `class` too. A style sheet's rule never selects a class that
-    /// starts with `$`: a name there never starts so
-    /// (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
+    /// starts with `$`, which there begins the name of a theme's value. A debug build tells of any other that no rule and no scope of the shortcuts names ([`Ui::problems`]).
     #[must_use]
+    #[track_caller]
     pub fn class(mut self, class: impl Into<String>) -> Self {
-        self.classes.push(class.into());
+        self.classes
+            .push(Class::given(class.into(), Location::caller()));
         self
+    }
+
+    /// The element, which uwui itself shows, holding the class `class` too.
+    pub(crate) fn own_class(mut self, class: &str) -> Self {
+        self.classes.push(Class::own(class));
+        self
+    }
+
+    /// Whether it holds the class `name`.
+    pub(super) fn has_class(&self, name: &str) -> bool {
+        self.classes.iter().any(|class| class.name() == name)
     }
 
     /// The element, holding the class `class` while `holds` says so: most often a closure that reads a
@@ -415,7 +429,7 @@ impl Element {
     #[track_caller]
     pub fn class_if<M>(mut self, class: impl Into<String>, holds: impl Given<bool, M>) -> Self {
         match holds.value() {
-            Value::Still(true) => self.classes.push(class.into()),
+            Value::Still(true) => return self.class(class),
             Value::Still(false) => {}
             Value::Follows(holds) => self.follow(Followed::class(&class.into(), holds)),
             Value::Live(..) => unreachable!("a number"),

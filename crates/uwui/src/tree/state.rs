@@ -16,6 +16,9 @@ pub struct ElementState {
     /// The action that it runs cannot run now ([`Ui::set_unavailable`](super::Ui::set_unavailable)): it takes no input either.
     /// The interface sets it.
     pub unavailable: bool,
+    /// It is a control of a prompt of the person's that just showed, which answers nothing for
+    /// [half a second](super::PERSON_ROOT_DELAY). The interface sets it.
+    pub waits: bool,
     /// It holds the focus: the keys reach it first. The interface sets it ([`Ui::set_focus`](super::Ui::set_focus)).
     pub focused: bool,
     /// It holds a focus that shows: one that the keyboard, an agent or the program gave, not a
@@ -30,10 +33,10 @@ pub struct ElementState {
 }
 
 impl ElementState {
-    /// Whether it takes no input, and shows so: the program disabled it, or the action that it runs
-    /// cannot run now.
+    /// Whether it takes no input, and shows so: the program disabled it, the action that it runs
+    /// cannot run now, or its prompt just showed.
     pub fn shows_disabled(&self) -> bool {
-        self.disabled || self.unavailable
+        self.disabled || self.unavailable || self.waits
     }
 
     /// The state, the pointer over the element or not.

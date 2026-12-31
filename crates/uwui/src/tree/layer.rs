@@ -5,7 +5,7 @@
 
 use super::interact::Opened;
 use super::size::RootBox;
-use super::{Element, ElementId, Key, Kind, RootSettings, Ui, Visits};
+use super::{Class, Element, ElementId, Key, Kind, RootSettings, Ui, Visits};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::host::TargetId;
@@ -223,7 +223,7 @@ impl Ui {
         if let Some(node) = self.node_mut(root) {
             // What lies below a modal layer takes no input: a style sheet dims it.
             if layer.modal {
-                node.element.classes.push("modal".to_owned());
+                node.element.classes.push(Class::own("modal"));
             }
             node.layer = Some(Box::new(Held {
                 layer,

@@ -9,6 +9,8 @@ A list shows a few rows of many. Which ones exist, what a row keeps as its data 
 - **A list builds and lays out only the rows that show,** each alone, at the list's width and at one height for all. A row's key is its number, which places it. A new list shows its rows from the frame after its first
   layout, since its height says how many there are.
 - **A long list is a child made again,** `Children::live`, or goes in a slot. Its frames then cost what it shows, and a change in its rows lays nothing else out again. A list made with its panel builds the whole panel again whenever other rows show.
+- **Two equal keys stop nothing.** The second is shown under its key and its rank, `song#2`, a key that no program gives, so that no other row's state goes to it; a `Problem`, in every build, names the key, the list and the line of the code that gives it. Refused: an error, which a debug build
+  alone finds late, and which in every build stops a program for a fault of its data. What the second keeps follows its rank until the program mends its keys.
 
 ## Not built yet
 
@@ -18,7 +20,6 @@ All of it comes with uwui's [Stage 1](stages.md). Until then, the above holds.
 
 - **A key names the entry shown, not its place.** Scroll, selection, caret, undo, composition and focus follow it as rows move. A song twice in a playlist is two entries. Until then, what a person types stays at the
   row's number.
-- **Two equal keys stop nothing.** The second is shown under its key and its rank; a message, in every build, names the key and the list. Refused: an error, which a debug build alone finds late, and which in every build stops a program for a fault of its data.
 - **A row where a person is busy is *held*:** it has the focus, a drag or an open layer. It stays though it scrolls away, is filtered out or leaves the data, so that nothing typed is lost. A key pressed while it is out of
   view brings it back; Enter or Space then presses nothing. In Masonry and egui, a row that scrolls away no longer takes what the person types. Once its entry has left, what it commits says so, and an agent is refused in it.
 - **The program tells two things:** `let_go`, when the person removes an entry, whose row then goes at once; `rekey(old, new)`, when an entry changes its key, before the build that gives the new one.

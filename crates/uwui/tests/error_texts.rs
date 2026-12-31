@@ -2,10 +2,14 @@
 //! wrong, then what to write instead, which a person or an agent follows as it stands. A change of one
 //! is a change made on purpose. And when one that the program runs on with is told, and goes.
 
+use std::cell::Cell;
+
+use uwui::action::{Action, ActionKind, Origin};
+use uwui::behaviour::{Behaviour, DrawCx, KindSpec, LaidCx, Lent, MeaningCx, MountCx};
 use uwui::color::Color;
 use uwui::declaration::{Actions, Call, Declaration, Parameter};
-use uwui::dock::{self, Reading};
-use uwui::host::{Event, Input, TargetId, TargetSize};
+use uwui::dock::{self, Dock, Layout, Node, Reading};
+use uwui::host::{Event, Input, TargetId, TargetSize, WindowFrame};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
 use uwui::shortcuts::Shortcuts;
 use uwui::signals::Signal;
@@ -13,7 +17,7 @@ use uwui::style::Dimension;
 use uwui::text::Fonts;
 use uwui::theme::{Fallback, Length, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{EventTime, Instant};
-use uwui::tree::{Children, Element, RootSettings, Ui};
+use uwui::tree::{Children, Element, Notification, NotificationKind, Role, RootSettings, Ui};
 
 const THEME: &str = "color {\n    primary \"#4C8DFF\"\n}\nlength {\n    space 8\n}\n";
 
@@ -548,4 +552,251 @@ fn what_a_view_asks_of_a_list_or_of_tabs_s() {
         (line + 3, text("which tab is chosen")),
     ];
     assert_eq!(told, expected);
+}
+
+/// What the classes of `element` tell, beside a rule of the class `panel` and one of what lies in a `side`.
+fn of_classes(element: Element) -> (Ui, Vec<String>) {
+    of_classes_in(Ui::new(geist()), element)
+}
+
+/// The same, in `ui`.
+fn of_classes_in(mut ui: Ui, element: Element) -> (Ui, Vec<String>) {
+    let sheet = "everything { select; text { style { fonts Geist; }; }; }
+        panel { select { classes panel; }; }
+        in_side { select { inside class=side; }; }";
+    ui.set_style(&[StyleSheet::from_text("app.style.kdl", sheet)], &[])
+        .expect("a sheet that reads");
+    let size = TargetSize::new([400, 300], 1.0).expect("a size");
+    ui.set_target_size(TargetId::MAIN, size);
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    ui.build(root, 0, |children| {
+        children.add("element", element, |_| {});
+    });
+    ui.frame(TargetId::MAIN);
+    let told = problems(&ui);
+    (ui, told)
+}
+
+#[test]
+fn a_class_s_that_nothing_names() {
+    if !cfg!(debug_assertions) {
+        // Only a debug build tells it.
+        return;
+    }
+    let named = Element::container().class("panel").class("side");
+    assert_eq!(of_classes(named).1, [""; 0]);
+    assert_eq!(of_classes(Element::container().class("$mine")).1, [""; 0]);
+
+    let (file, line) = (file!(), line!() + 1);
+    let element = Element::container().class("panle");
+    let (mut ui, told) = of_classes(element);
+    assert_eq!(
+        told,
+        [format!(
+            "{file}:{line}:40: nothing names the class `panle`: no rule of a style sheet, no scope of the \
+             shortcuts\n  \
+             fix: write `panel`, or select it in a rule, `select {{ classes panle; }}`, or leave it out; one \
+             that the program alone reads starts with a `$`"
+        )]
+    );
+    // A scope of the shortcuts names it, until another table does not.
+    let save = [Declaration::new("save", "Save", "file")];
+    ui.set_actions(Actions::new(save).expect("a set of actions"));
+    let table = "scope panle {\n    F5 save\n}\n";
+    ui.set_shortcuts(&[Shortcuts::from_text("app.keys.kdl", table)])
+        .expect("a table that reads");
+    assert_eq!(problems(&ui), [""; 0]);
+    ui.set_shortcuts(&[]).expect("no table");
+    assert_eq!(problems(&ui), told);
+    // And another sheet.
+    let sheet = "panle {\n    select { classes panle; }\n}\n";
+    ui.set_style(&[StyleSheet::from_text("app.style.kdl", sheet)], &[])
+        .expect("a sheet that reads");
+    ui.frame(TargetId::MAIN);
+    assert_eq!(problems(&ui), [""; 0]);
+}
+
+#[test]
+fn a_class_s_that_a_signal_gives() {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let ui = Ui::new(geist());
+    let chosen = ui.in_scope(|| Signal::new(false));
+    let line = line!() + 1;
+    let element = Element::container().class_if("chosn", move || chosen.get());
+    let (mut ui, told) = of_classes_in(ui, element);
+    assert_eq!(told, [""; 0]);
+    chosen.set(true);
+    ui.frame(TargetId::MAIN);
+    let told = problems(&ui);
+    assert!(
+        told.len() == 1 && told[0].starts_with(&format!("{}:{line}:", file!())),
+        "{told:#?}"
+    );
+}
+
+#[test]
+fn no_class_of_what_uwui_shows_itself_is_told() {
+    let (mut ui, _) = of_classes(Element::button("Save").tooltip("Writes the file"));
+    ui.notify(Notification::new(NotificationKind::Warning, "Saved"));
+    ui.set_window_frame(TargetId::MAIN, Some(WindowFrame::new("App")));
+    ui.open_shortcut_sheet("Shortcuts");
+    ui.frame(TargetId::MAIN);
+    ui.open_palette("Search");
+    ui.frame(TargetId::MAIN);
+    assert_eq!(problems(&ui), [""; 0]);
+}
+
+#[test]
+fn no_class_of_a_dock_s_nor_of_a_picker_s_is_told() {
+    let well = Element::color_well(Color::WHITE).style(|s| {
+        s.width(Dimension::Pixels(40.0))
+            .height(Dimension::Pixels(20.0))
+    });
+    let (mut ui, _) = of_classes(well);
+    // The bar of a window that is not the active one.
+    let mut frame = WindowFrame::new("App");
+    frame.active = false;
+    ui.set_window_frame(TargetId::MAIN, Some(frame));
+    let docked = ui.add_root("docked", RootSettings::on(TargetId::MAIN), |s| s);
+    let nodes = [Node::tabs(&["history", "console"]), Node::tabs(&["files"])];
+    let split = Node::split(true, nodes.map(|node| (1.0, node)).into());
+    let mut dock = Dock::new(Layout::new(split));
+    dock.build(&mut ui, docked, &|panel| panel.to_uppercase());
+    ui.frame(TargetId::MAIN);
+    let well = ui.element_by_path("main/element").expect("built");
+    ui.act(Action::new(Some(well), ActionKind::Press, Origin::Person));
+    ui.frame(TargetId::MAIN);
+    assert!(ui.state(well).expect("there").expanded, "its picker shows");
+    assert_eq!(problems(&ui), [""; 0]);
+}
+
+/// A widget whose state is the title that it was first given, which it means.
+#[derive(Clone, Debug, PartialEq)]
+struct Titled<const KEEPS: bool> {
+    title: String,
+}
+
+static TITLED: KindSpec = KindSpec::new("tried.titled");
+
+impl<const KEEPS: bool> Behaviour for Titled<KEEPS> {
+    type State = String;
+    const KIND: &'static KindSpec = &TITLED;
+
+    fn mount(&self, _: &mut MountCx<'_>) -> String {
+        self.title.clone()
+    }
+
+    fn draw(&self, _: &String, _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, first: &String, cx: &mut MeaningCx<'_>) {
+        let shown = if KEEPS { first } else { &self.title };
+        cx.role(Role::Label);
+        cx.name(shown.clone());
+    }
+}
+
+thread_local! {
+    /// How many states of [`Numbered`] were made, and how many of the signals that it makes there are.
+    static NUMBERS: Cell<[i32; 2]> = const { Cell::new([0; 2]) };
+}
+
+/// What a signal holds, counted while it is there.
+struct Counted;
+
+impl Counted {
+    fn new() -> Self {
+        NUMBERS.set([NUMBERS.get()[0], NUMBERS.get()[1] + 1]);
+        Self
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        NUMBERS.set([NUMBERS.get()[0], NUMBERS.get()[1] - 1]);
+    }
+}
+
+/// A widget whose state is a number of its own, which it means beside the title given. It makes a signal at each
+/// box that it is told.
+#[derive(Clone, Debug, PartialEq)]
+struct Numbered(String);
+
+static NUMBERED: KindSpec = KindSpec::new("tried.numbered");
+
+impl Behaviour for Numbered {
+    type State = i32;
+    const KIND: &'static KindSpec = &NUMBERED;
+
+    fn mount(&self, _: &mut MountCx<'_>) -> i32 {
+        let [made, live] = NUMBERS.get();
+        NUMBERS.set([made + 1, live]);
+        made
+    }
+
+    fn laid_out(&self, _: &mut Lent<'_, i32>, _: &mut LaidCx<'_>) {
+        let _ = Signal::new(Counted::new());
+    }
+
+    fn draw(&self, _: &i32, _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, number: &i32, cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Label);
+        cx.name(format!("{} {number}", self.0));
+    }
+}
+
+#[test]
+fn a_widget_that_numbers_its_states_is_not_told_and_keeps_nothing_of_the_check() {
+    let live = [false, true].map(|check| {
+        let mut ui = Ui::new(geist());
+        ui.check_behaviours(check);
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+        for revision in 0..5 {
+            ui.build(root, revision, |children| {
+                let widget = Element::behaviour(Numbered(revision.to_string()), |values| values);
+                children.add("numbered", widget, |_| {});
+            });
+            ui.frame(TargetId::MAIN);
+        }
+        assert_eq!(problems(&ui), [""; 0]);
+        // What the last check left goes.
+        ui.settle();
+        NUMBERS.get()[1]
+    });
+    assert!(live[0] > 0 && live[0] == live[1], "{live:?}");
+    assert!(NUMBERS.get()[0] > 6, "the check made some of its own");
+}
+
+/// What a widget tells as it is given one title, then another.
+fn given_titles<const KEEPS: bool>(titles: [&str; 2]) -> Vec<String> {
+    let mut ui = Ui::new(geist());
+    ui.check_behaviours(true);
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    for (revision, title) in titles.into_iter().enumerate() {
+        ui.build(root, revision as u64, |children| {
+            let title = title.to_owned();
+            let titled = Element::behaviour(Titled::<KEEPS> { title }, |values| values);
+            children.add("titled", titled, |_| {});
+        });
+        ui.frame(TargetId::MAIN);
+    }
+    problems(&ui)
+}
+
+#[test]
+fn a_widget_s_that_ignores_each_new_description() {
+    assert_eq!(given_titles::<false>(["Red", "Blue"]), [""; 0]);
+    assert_eq!(given_titles::<true>(["Red", "Red"]), [""; 0]);
+    let told = given_titles::<true>(["Red", "Blue"]);
+    let [told] = &told[..] else {
+        panic!("one: {told:#?}");
+    };
+    assert!(told.starts_with(file!()), "{told}");
+    let text = "a `tried.titled` shows what its first description gave: its state is made of that one, and \
+                nothing takes the next\n  \
+                fix: write `given`, which puts in the state what the description changes, or read it from \
+                `self` as it is drawn; write `given` empty where the first alone counts";
+    assert!(told.ends_with(text), "{told}");
 }
