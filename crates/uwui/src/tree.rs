@@ -11,7 +11,6 @@ use crate::color::{Color, ColorDescription};
 
 use crate::DocumentErrors;
 use crate::Rect;
-use crate::action::Origin;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
@@ -948,7 +947,7 @@ impl Ui {
         self.changed_on(settings.target);
         self.top_changed_on(settings.target);
         if settings.modal {
-            self.opened_modal(id, self.acting());
+            self.opened_modal(id, self.acting(), false);
         }
         id
     }
@@ -1784,10 +1783,7 @@ impl Ui {
         if let Some(field) = node.field.as_mut()
             && let (Some(value), _) = field.commit(&node.element.kind)
         {
-            // The person's, who typed it, whatever has the field go.
-            self.as_given_by(Origin::Person, |ui| {
-                ui.queue(Some(id), crate::action::ActionKind::Committed(value));
-            });
+            self.commits_as_it_goes(id, value);
         }
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
@@ -1816,6 +1812,7 @@ impl Ui {
 
     /// Marks the style of `id` made again at the next frame.
     fn mark_style(&mut self, id: ElementId) {
+        self.note_agents_change(id);
         if let Some(node) = self.node_mut(id)
             && !node.changed.style
         {
@@ -2110,6 +2107,7 @@ impl Ui {
     /// Marks `id` laid out again, with its ancestors, up to its root, or up to the list it is a
     /// row of: a list lays out its rows alone.
     pub(crate) fn mark_layout(&mut self, id: ElementId) {
+        self.note_agents_change(id);
         if let Some(drawn_on) = self.node(id).map(|node| node.drawn_on) {
             self.changed_on(drawn_on);
         }

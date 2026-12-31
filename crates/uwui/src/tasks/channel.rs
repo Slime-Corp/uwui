@@ -9,10 +9,9 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use super::receiving::{
-    Closed, Receiving, Sent, cloned_by, handled, received, sent_by, share_is_spent,
+    Closed, Read, Receiving, Sent, cloned_by, handled, received, sent_by, share_is_spent,
 };
-use crate::action::Origin;
-use crate::signals::graph;
+use crate::signals::graph::{self, Stamp};
 
 /// A channel from any thread to a task of the interface's, which keeps each message until it is read, up to
 /// `capacity`: what a program sends while its window is hidden, or faster than it reads, must stop
@@ -36,13 +35,12 @@ pub fn channel<T>(capacity: usize) -> (Sender<T>, Receiver<T>) {
         receiving: Receiving::new(),
         capacity,
         held: AtomicUsize::new(0),
-        closed: AtomicBool::new(false),
         waiting: Waiting::default(),
     });
     let sender = Sender {
-        values: Some(values),
+        values,
         shared: Arc::clone(&shared),
-        by: sent_by(Origin::Program),
+        by: sent_by(Stamp::PROGRAM),
     };
     let values = messages;
     (sender, Receiver { values, shared })
@@ -53,8 +51,6 @@ struct Shared {
     capacity: usize,
     /// The messages that wait, those being sent among them.
     held: AtomicUsize,
-    /// Whether the receiver is gone.
-    closed: AtomicBool,
     waiting: Waiting,
 }
 
@@ -158,13 +154,12 @@ impl Waiting {
 ///
 /// A message carries who [caused](crate::signals#who-caused-it) it: on the interface's thread, what sends it;
 /// elsewhere, what made or cloned the sender. So a handler that has a thread work clones it there, and sends
-/// the clone: what the thread sends back is that press's.
+/// the clone: what the thread sends back is that press's. So is the end, of who let the last sender go.
 pub struct Sender<T> {
-    /// Taken as it is dropped, before the receiver is told.
-    values: Option<mpsc::Sender<Sent<T>>>,
+    values: mpsc::Sender<Sent<T>>,
     shared: Arc<Shared>,
     /// Who made it, or cloned it.
-    by: Origin,
+    by: Stamp,
 }
 
 impl<T> Clone for Sender<T> {
@@ -180,8 +175,7 @@ impl<T> Clone for Sender<T> {
 
 impl<T> Drop for Sender<T> {
     fn drop(&mut self) {
-        drop(self.values.take());
-        self.shared.receiving.remove_sender();
+        self.shared.receiving.remove_sender(self.by);
     }
 }
 
@@ -229,15 +223,13 @@ impl<T> Sender<T> {
     ///
     /// The message, where the channel is full or its receiver is gone.
     pub fn try_send(&self, message: T) -> Result<(), TrySendError<T>> {
-        let closed = self.shared.closed.load(Ordering::SeqCst);
-        // They are taken only as this is dropped.
-        let Some(values) = self.values.as_ref().filter(|_| !closed) else {
+        if self.shared.receiving.is_closed() {
             return Err(TrySendError::Closed(message));
-        };
+        }
         if !self.shared.reserve() {
             return Err(TrySendError::Full(message));
         }
-        values
+        self.values
             .send((sent_by(self.by), message))
             .map_err(|mpsc::SendError((_, message))| TrySendError::Closed(message))?;
         self.shared.receiving.notify();
@@ -391,12 +383,10 @@ impl<T> Receiver<T> {
     /// # }
     /// ```
     pub async fn each(&self, mut handle: impl FnMut(T)) {
-        while let Some(sent) = poll_fn(|context| self.poll(context)).await {
-            handled(sent, &mut handle);
-        }
+        while handled(poll_fn(|context| self.poll(context)).await, &mut handle) {}
     }
 
-    fn poll(&self, context: &Context<'_>) -> Poll<Option<Sent<T>>> {
+    fn poll(&self, context: &Context<'_>) -> Poll<Read<T>> {
         if share_is_spent(context.waker()) {
             return Poll::Pending;
         }
@@ -408,21 +398,20 @@ impl<T> Receiver<T> {
     }
 
     /// What waits: a message, or the end; none where a message may still come.
-    fn read(&self) -> Option<Option<Sent<T>>> {
-        match self.values.try_recv() {
-            Ok(message) => {
-                self.shared.read_one();
-                Some(Some(message))
-            }
-            Err(mpsc::TryRecvError::Disconnected) => Some(None),
-            Err(mpsc::TryRecvError::Empty) => None,
+    fn read(&self) -> Option<Read<T>> {
+        // Before the messages: the last sender may send, then go, between the two.
+        let ended = self.shared.receiving.ended();
+        if let Ok(message) = self.values.try_recv() {
+            self.shared.read_one();
+            return Some(Ok(message));
         }
+        ended.map(Err)
     }
 }
 
 impl<T> Drop for Receiver<T> {
     fn drop(&mut self) {
-        self.shared.closed.store(true, Ordering::SeqCst);
+        self.shared.receiving.close();
         self.shared.waiting.wake_all();
     }
 }

@@ -30,7 +30,7 @@ ui.signals	times that the view ran	1
 ui.tasks	allocations of a task that sleeps once, then ends	3
 ui.tasks	allocations of a wake while 1,000 tasks wait	0
 ui.tasks	allocations of the frame after a live value changed	8
-ui.tasks	bytes held by a task that waits	243
+ui.tasks	bytes held by a task that waits	251
 ui.tasks	bytes still held once 10,000 tasks ended	0
 ui.tasks	elements drawn by the frame after a live value changed	1
 ui.tree.editor	allocations of a frame after one value of the inspector changed	31993
@@ -75,7 +75,7 @@ ui.tree.list.100k	elements visited by the search under the pointer, a frame scro
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
 ui.tree.look	allocations of a frame of the transition	90137
-ui.tree.look	allocations of the first frame at twice the size of text	678137
+ui.tree.look	allocations of the first frame at twice the size of text	678138
 ui.tree.look	allocations of the frame after the size of text changed	678049
 ui.tree.look	allocations of the frame of the change	102680
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	103657

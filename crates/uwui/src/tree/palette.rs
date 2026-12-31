@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::input::{Key, KeyEvent, NamedKey};
 
+use super::person::Queued;
 use super::{ElementId, ItemMark, Kind, Layer, Place, Role, Ui};
 use crate::action::{ActionKind, Origin};
 use crate::declaration::Call;
@@ -134,7 +135,7 @@ impl Ui {
         if let Some(palette) = self.palette.take() {
             self.close_layer(palette.root, false);
         }
-        self.interaction.actions.retain(|action| {
+        self.interaction.actions.retain(|Queued { action, .. }| {
             action.element != Some(field)
                 || !matches!(
                     action.kind,
@@ -406,7 +407,7 @@ impl Ui {
     /// palette's alone; a shortcut's command given while it holds the focus stays.
     pub(super) fn drop_palette_actions(&mut self) {
         if let Some(field) = self.palette.as_ref().map(|palette| palette.field) {
-            self.interaction.actions.retain(|action| {
+            self.interaction.actions.retain(|Queued { action, .. }| {
                 action.element != Some(field)
                     || !matches!(
                         action.kind,

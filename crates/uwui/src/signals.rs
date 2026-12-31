@@ -56,9 +56,9 @@
 //!   the least trusted of all that was written since anything last ran: the person, the program of itself, an
 //!   agent. What it writes, makes and starts has the same. [`cause`] tells it.
 //! - **A value stays an agent's until someone else writes it.** What the program does of itself on one, a
-//!   timer's end, however long after, is the agent's; what the person does with it is theirs. Changed in place,
-//!   by [`Signal::update`], it keeps the less trusted of the program and of who wrote it; in a
-//!   [`SignalList`], each entry has its own.
+//!   timer's end, however long after, is the agent's; what the person does with it is theirs, but not what a
+//!   task of theirs does with one written since it began. Changed in place, by [`Signal::update`], it keeps
+//!   the less trusted of the program and of who wrote it; in a [`SignalList`], each entry has its own.
 //! - **What an agent caused takes no focus,** nor from what the person is typing in
 //!   ([`Ui::as_origin`]).
 //!
@@ -293,7 +293,7 @@ impl<T: 'static> Signal<T> {
     {
         let at = Location::caller();
         let mut same = false;
-        self.write(at, |held| {
+        let changed = self.write(at, |held| {
             if *held == value {
                 same = true;
                 return None;
@@ -301,7 +301,9 @@ impl<T: 'static> Signal<T> {
             // The value before goes once nothing is borrowed: it may be the program's to end.
             Some(std::mem::replace(held, value))
         });
-        if same {
+        if changed {
+            self.handle.changed();
+        } else if same {
             self.handle.confirmed();
         }
     }
@@ -315,21 +317,21 @@ impl<T: 'static> Signal<T> {
     #[track_caller]
     pub fn update<R>(&self, change: impl FnOnce(&mut T) -> R) {
         self.handle.read_in_place();
-        self.write(Location::caller(), |held| Some(change(held)));
+        if self.write(Location::caller(), |held| Some(change(held))) {
+            self.handle.changed_in_part();
+        }
     }
 
-    /// Runs `change` on the value, then tells what reads it where it gave something.
-    fn write<R>(&self, at: At, change: impl FnOnce(&mut T) -> Option<R>) {
+    /// Runs `change` on the value; whether it gave something, which is to be told.
+    fn write<R>(&self, at: At, change: impl FnOnce(&mut T) -> Option<R>) -> bool {
         let Some(value) = to_write(&self.handle, at) else {
-            return;
+            return false;
         };
         let changed = {
             let mut held = borrowed_mut(&value, &self.handle, at);
             change(held.downcast_mut().expect("a value of its type"))
         };
-        if changed.is_some() {
-            self.handle.changed();
-        }
+        changed.is_some()
     }
 }
 
@@ -405,7 +407,8 @@ impl<T: PartialEq + 'static> Memo<T> {
 /// The less trusted of several: what runs follows what they wrote. What it writes, makes and starts
 /// carries the same, [without a word from the program](self#who-caused-it). For what leaves the interface,
 /// a file's history, a message that comes back by a thread of the program's own, which then does it within
-/// [`Ui::as_origin`]. Outside an interface, [`Origin::Program`].
+/// [`Ui::as_origin`]. In the host's own code, that of what the interface last told it; where there is none,
+/// [`Origin::Program`].
 ///
 /// ```
 /// # use uwui::action::Origin;
@@ -415,7 +418,7 @@ impl<T: PartialEq + 'static> Memo<T> {
 /// # }
 /// ```
 pub fn cause() -> Origin {
-    graph::current().map_or(Origin::Program, |graph| graph.cause())
+    graph::cause().unwrap_or(Origin::Program)
 }
 
 /// Runs `read`, what it reads read as it is now, which nothing follows: for a [`SignalList`], or a function

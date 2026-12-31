@@ -3,7 +3,7 @@
 Concerns: `crates/uwui/src/signals/graph/cause.rs`, `crates/uwui/src/signals`, `crates/uwui/src/tasks`, `crates/uwui/src/tree/person.rs`, `crates/uwui/src/tree/live.rs`
 
 Signals and tasks put a gap between an act and its effect: an agent's press sets a signal, and a dialog opens a frame later, under the person's next Enter. So each change carries who caused it, by which the
-interface holds an agent to [what it may do](agent-acts.md). The tests named are in `crates/uwui/tests/causes.rs`. Why, and what was tried:
+interface holds an agent to [what it may do](agent-acts.md). The tests named are in `crates/uwui/tests/causes`. Why, and what was tried:
 [ADR-0403](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0403-every-change-to-an-interface-carries-who-caused-it-what-an-agent-may-do.md).
 
 ## The rules
@@ -12,12 +12,23 @@ interface holds an agent to [what it may do](agent-acts.md). The tests named are
   carry it without a word from the program. `signals::cause` tells it. Checked by
   `a_dialog_that_an_agent_opened_takes_no_focus_whatever_woke_it` and, on programs drawn at random, `programs_drawn_at_random_never_take_an_agent_s_hand_for_another_s`.
 - **What runs takes the least trusted cause of all that was written since anything last ran.** Refused: that of what it read alone, since what reads a source for the first time followed no change of it. What
-  waits runs before another acts. The program's own code outside any act, what a host builds, takes the least trusted of what it heard since the last frame.
-- **A task keeps the cause that started it, or a less trusted one that it met:** a value, a message. What the person started is the program's once they type again: it takes the focus from no one.
+  waits runs before another acts.
+- **A task keeps the cause that started it, or a less trusted one that it met:** a value, a message, the end of a channel. What the person started is the program's once they type again: it takes the focus from no one.
+- **What the person asked holds for what was there then.** What an agent writes while a task of theirs goes on is the agent's to that task, and to all that it starts, wakes and sends, which began as it did. Refused: a beginning anew for
+  each, by which a timer that starts a task at each tick answered an agent as the person. Checked by `what_an_agent_wrote_since_the_person_s_task_began_is_the_agent_s_one_step_on_too`.
+- **The end of a channel is an act,** of who let the last sender go, or the receiver. Room made in a full one is not: `limit_the_room_that_an_agent_makes_in_a_channel_is_not_the_agent_s`.
+  Checked by `a_channel_that_an_agent_ends_wakes_its_task_in_the_agent_s_name`.
+- **The host's own code, which nothing runs, answers what it heard:** the actions that it last took, with all that was written since it took others, until each window that moves was drawn twice. Else an agent's act that draws nothing
+  would hold what the person does an hour later. Checked by `what_the_person_does_after_an_agent_s_silent_act_is_answered_as_theirs` and `what_the_host_heard_holds_until_the_same_window_is_drawn_twice`.
+  What it opens or focuses unasked, it does for the person, even over a field that they type in, unless it says otherwise by `Ui::as_origin`: `what_a_host_s_plain_code_does_unasked_it_does_for_the_person`.
+- **Of two interfaces on one thread, each takes the cause that the other runs under.** Their moments do not compare: a task of the person's in one takes any value of an agent's in the other as the agent's. Checked by
+  `what_an_agent_does_to_another_interface_is_the_agent_s_there`.
 - **A value stays an agent's until someone else writes it** (owner). What the program does of itself on it, however long after, is the agent's; what the person does with it is theirs. Changed in place, it keeps the
   least trusted of the two; each entry of a `SignalList` has its own. Refused: a call by which a program takes such a value as its own.
 - **Two holes are accepted** (owner), so that most dialogs still take the focus: a view that the person opens on an agent's older text may open a dialog that takes it; and one line that the person ticks in an agent's
   whole value makes it all theirs. So are two costs: a task that read an agent's value stays the agent's, and so is what the program copies in a frame where an agent wrote something else. Each has its test, `limit_…`.
+- **What was made while an agent showed a page stays the agent's** for what the program does there of itself: its own notice, an hour later, takes no focus. The person who shows the page again makes it theirs. Test:
+  `limit_what_a_page_that_an_agent_showed_does_of_itself_is_the_agent_s`.
 - **What leaves the interface loses its cause:** a store of the program's, a thread of its own. The program keeps `signals::cause` with it, and does what comes back within `Ui::as_origin`; else it passes for the
   program's. Within an agent's act, `as_origin` makes nothing the person's. Checked by `a_handler_passes_no_agent_s_press_on_as_the_person_s`.
 

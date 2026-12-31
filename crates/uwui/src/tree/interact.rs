@@ -12,6 +12,7 @@ use crate::input::{
 
 use super::field::DRAG_THRESHOLD;
 use super::meaning::Mark;
+use super::person::Queued;
 use super::search::Searched;
 use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui};
 use crate::DocumentErrors;
@@ -20,6 +21,9 @@ use crate::declaration::{Actions, Call, Declaration};
 use crate::host::TargetId;
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
 use crate::style::Display;
+use modal::Modal;
+
+mod modal;
 
 /// How far a line of the wheel scrolls, in logical pixels.
 const WHEEL_LINE: f32 = 40.0;
@@ -54,7 +58,7 @@ pub(super) struct Interaction {
     /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
     removed: Vec<TargetId>,
     /// The actions that the program has not taken yet.
-    pub(super) actions: Vec<Action>,
+    pub(super) actions: Vec<Queued>,
     /// The actions that the program declares, which the shortcuts, the palette and what names an
     /// action run.
     pub(super) actions_declared: Arc<Actions>,
@@ -170,16 +174,6 @@ impl Interaction {
 
 /// An element that held the focus, and who gave it, so that it comes back as it was.
 pub(super) type Focused = (ElementId, Origin);
-
-/// A modal root open on a target.
-#[derive(Clone, Copy)]
-struct Modal {
-    root: ElementId,
-    /// Who opened it, in whose name its first element takes the focus.
-    by: Origin,
-    /// The focus that it took, given back when it closes.
-    before: Option<Focused>,
-}
 
 /// What the interface keeps of a person's input on one target between two events.
 #[derive(Default)]
@@ -1420,7 +1414,7 @@ impl Ui {
         self.problems.actions_changed();
         // What was queued under the set before, and that this one keeps from who asked it.
         let mut queued = std::mem::take(&mut self.interaction.actions);
-        queued.retain(|action| match &action.kind {
+        queued.retain(|Queued { action, .. }| match &action.kind {
             ActionKind::Run(call) => self.may_run(call, action.origin),
             _ => true,
         });
@@ -2147,37 +2141,6 @@ impl Ui {
         }
     }
 
-    /// Takes the focus from the roots below when `root`, a modal one, opens: on its own target,
-    /// whose roots below it take no input while it is there.
-    pub(super) fn opened_modal(&mut self, root: ElementId, by: Origin) {
-        let Some(t) = self.target_of(root) else {
-            return;
-        };
-        // A modal root of the program's, opened while the person is asked, waits below the
-        // person's: the person's keeps the focus, and gives none back as it closes.
-        if !self.is_persons(root) {
-            let persons = self
-                .interaction
-                .of(t)
-                .modals
-                .iter()
-                .position(|modal| self.is_persons(modal.root));
-            if let Some(at) = persons {
-                let modals = &mut self.interaction.of_mut(t).modals;
-                let before = modals[at].before.take();
-                modals.insert(at, Modal { root, by, before });
-                self.meaning_whole_on(t);
-                return;
-            }
-        }
-        let before = self.focused(t);
-        self.focus_on(t, None);
-        let modal = Modal { root, by, before };
-        self.interaction.of_mut(t).modals.push(modal);
-        // What every element of the roots below takes changed.
-        self.meaning_whole_on(t);
-    }
-
     /// Forgets what `removed`, an element taken out of the tree with what it held, leaves behind
     /// on every target, since its root can no longer be found: the hover, the pointer held, the
     /// focus; a modal root closed gives back the focus it took.
@@ -2219,31 +2182,6 @@ impl Ui {
         self.modal_gone(t, removed);
     }
 
-    /// The modal root `root` left `t`, removed or moved to another target: it leaves the focus
-    /// that it took to the modal root above it, when what that one took went, or gives it back
-    /// when it was the top one and nothing holds the focus. Gives who opened `root`, if it was one of
-    /// `t`'s modal roots.
-    fn modal_gone(&mut self, t: TargetId, root: ElementId) -> Option<Origin> {
-        let input = self.interaction.of_mut(t);
-        let at = input.modals.iter().position(|each| each.root == root)?;
-        let Modal { by, before, .. } = input.modals.remove(at);
-        self.meaning_whole_on(t);
-        let input = self.interaction.of_mut(t);
-        match input.modals.get_mut(at) {
-            Some(Modal { before: above, .. }) => {
-                if above.is_none_or(|(id, _)| !alive(&self.slots, id)) {
-                    *above = before;
-                }
-            }
-            None => {
-                if input.focus.is_none() {
-                    self.focus_back(t, before);
-                }
-            }
-        }
-        Some(by)
-    }
-
     /// Moves `group`, a root and the layers that stand over what it holds ([`Ui::with_layers_over`]),
     /// from the target `from` to `to`, at once. What `from`'s input held in them lets go first
     /// ([`Ui::leave_target`]); then their target changes; then each modal root among them leaves
@@ -2276,15 +2214,15 @@ impl Ui {
         }
         self.top_changed_on(from);
         self.top_changed_on(to);
-        let modals: Vec<Focused> = group
+        let modals: Vec<Modal> = group
             .iter()
-            .filter_map(|&root| Some((root, self.modal_gone(from, root)?)))
+            .filter_map(|&root| self.modal_gone(from, root))
             .collect();
         if modals.is_empty() {
             self.stand_below_modal(group, to);
         }
-        for (modal, by) in modals {
-            self.opened_modal(modal, by);
+        for modal in modals {
+            self.opened_modal(modal.root, modal.by, modal.changed);
         }
     }
 
@@ -2384,8 +2322,8 @@ impl Ui {
 
     /// Keeps `t`'s input's states true to the tree, as its frame begins and its styles are made:
     /// a focus that its element can no longer hold is dropped, the top modal root takes the focus
-    /// when nothing of its own holds it, but a person's, and the hover follows what moved under
-    /// the pointer.
+    /// when nothing of its own holds it, but a person's, and one that an agent changed since, and the
+    /// hover follows what moved under the pointer.
     pub(super) fn settle_input(&mut self, t: TargetId) {
         if !self.interaction.knows(t) {
             return;
@@ -2395,22 +2333,7 @@ impl Ui {
         {
             self.focus_on(t, None);
         }
-        // A person's modal root, a prompt, gives none of its buttons the focus by itself: a key
-        // pressed as it shows answers nothing.
-        if let Some(&Modal {
-            root: modal, by, ..
-        }) = self.interaction.of(t).modals.last()
-            && !self.is_persons(modal)
-        {
-            let inside = self
-                .interaction
-                .of(t)
-                .focus
-                .is_some_and(|focus| self.root_of(focus) == Some(modal));
-            if !inside {
-                self.focus_first_of(t, modal, by);
-            }
-        }
+        self.settle_modal(t);
         if std::mem::take(&mut self.interaction.of_mut(t).moved) {
             self.hover(t);
         }

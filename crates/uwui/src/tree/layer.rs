@@ -142,6 +142,13 @@ pub(crate) struct Held {
     pub(super) passed_through: bool,
 }
 
+impl Held {
+    /// Its first element does not take the focus once built.
+    pub(super) fn keeps_the_focus(&mut self) {
+        self.focus_first = false;
+    }
+}
+
 impl Place {
     /// The element that it stands beside or over.
     pub(crate) fn anchor(&self) -> ElementId {

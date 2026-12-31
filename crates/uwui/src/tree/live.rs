@@ -16,6 +16,7 @@ use std::task::Waker;
 
 use self::silent::Trial;
 use super::children::Changes;
+use super::person::Queued;
 use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
 use crate::action::{Action, ActionKind};
 use crate::host::TargetId;
@@ -788,7 +789,6 @@ impl Ui {
     /// [`Element::on_action`](Element::on_action)), which runs then.
     pub fn take_actions(&mut self) -> Vec<Action> {
         let graph = Rc::clone(&self.lives.graph);
-        graph.forgets(false);
         if !graph.runs_now() && !self.run_handlers() {
             self.run_closures(&graph);
         }
@@ -796,10 +796,10 @@ impl Ui {
         let actions = std::mem::take(&mut self.interaction.actions);
         let (handled, others) = actions
             .into_iter()
-            .partition(|action| self.is_handled(action));
+            .partition(|queued| self.is_handled(&queued.action));
         self.interaction.actions = handled;
-        graph.hears(others.iter().map(|action| action.origin));
-        others
+        graph.hears(others.iter().map(|queued: &Queued| queued.by));
+        others.into_iter().map(|queued| queued.action).collect()
     }
 
     /// The handlers that take `action`, in the order that its element was given them.
@@ -820,7 +820,7 @@ impl Ui {
     }
 
     fn awaits_handler(&self) -> bool {
-        (self.interaction.actions.iter()).any(|action| self.is_handled(action))
+        (self.interaction.actions.iter()).any(|queued| self.is_handled(&queued.action))
     }
 
     /// Gives each action that waits to the handlers that take it, in the order that they came; the others
@@ -844,22 +844,24 @@ impl Ui {
             let actions = std::mem::take(&mut self.interaction.actions);
             // Each with how many of the program's own came before it.
             let mut handled = Vec::new();
-            for action in actions {
-                if self.is_handled(&action) {
-                    handled.push((self.interaction.actions.len(), action));
+            for queued in actions {
+                if self.is_handled(&queued.action) {
+                    handled.push((self.interaction.actions.len(), queued));
                 } else {
-                    self.interaction.actions.push(action);
+                    self.interaction.actions.push(queued);
                 }
             }
             let mut given_back = 0;
-            for (before, action) in handled {
-                let handlers: Vec<Handler> = self.handlers_of(&action).cloned().collect();
-                stopped = stopped || self.lives.graph.turns_for_act(action.origin);
+            for (before, queued) in handled {
+                let Queued { action, by } = &queued;
+                let handlers: Vec<Handler> = self.handlers_of(action).cloned().collect();
+                self.mark_asked();
+                stopped = stopped || self.lives.graph.turns_for(*by);
                 let given = action.element.filter(|_| !stopped && !handlers.is_empty());
                 let Some(id) = given else {
                     // Or a handler before it had the element described again, without this one.
                     let waiting = &mut self.interaction.actions;
-                    waiting.insert((before + given_back).min(waiting.len()), action);
+                    waiting.insert((before + given_back).min(waiting.len()), queued);
                     given_back += 1;
                     continue;
                 };
@@ -880,11 +882,11 @@ impl Ui {
                         made.join(" or ")
                     );
                 }
-                self.as_given_by(action.origin, |ui| {
+                self.as_caused_by(*by, |ui| {
                     for handler in handlers {
                         ui.within_lasting(id, Reader::None, |ui| match handler {
                             Handler::Press { run, .. } => run(ui),
-                            Handler::Action { run, .. } => run(ui, &action),
+                            Handler::Action { run, .. } => run(ui, action),
                         });
                     }
                 });

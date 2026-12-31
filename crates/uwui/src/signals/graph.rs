@@ -31,13 +31,13 @@ mod thread;
 mod within;
 
 use cause::Causes;
-pub(crate) use cause::{Acts, Written};
+pub(crate) use cause::{Acts, By, Stamp, Written, cause, stamp};
 pub(crate) use handle::Handle;
 pub(crate) use nodes::Id;
 use nodes::{Kind, Link, Memo, Node, Observer, Scope, Slot, State, dirty, node, node_mut};
 use queue::Queue;
 pub(crate) use queue::Rank;
-pub(crate) use thread::{current, has_interface};
+pub(crate) use thread::{acting, current, has_interface};
 use thread::{register, unregister};
 use within::{Made, Within};
 
@@ -375,6 +375,7 @@ impl Graph {
             sources: Vec::new(),
             owned: Vec::new(),
             written: self.written_now(),
+            again: false,
             place: self.within.get().place,
         }));
         self.handle(self.own(Node { made, kind }), made)
@@ -390,7 +391,7 @@ impl Graph {
         {
             node.made = made;
             observer.around = self.around();
-            observer.by = self.writer();
+            observer.by = self.writer().cause;
             return before;
         }
         self.insert(self.new_observer(None, rank, made))
@@ -406,7 +407,7 @@ impl Graph {
             owned: Vec::new(),
             runs: 0,
             settling: 0,
-            by: self.writer(),
+            by: self.writer().cause,
         }));
         Node { made, kind }
     }
@@ -641,7 +642,7 @@ impl Graph {
     ///
     /// If the memo reads itself, or writes what it reads.
     fn refresh(self: &Rc<Self>, id: Id) {
-        let work = {
+        let (work, again) = {
             let mut slots = self.slots.borrow_mut();
             let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
@@ -654,12 +655,12 @@ impl Graph {
                     self.made(id)
                 );
             }
-            if memo.state == State::Clean {
+            if memo.state == State::Clean && !memo.again {
                 return;
             }
-            Rc::clone(&memo.work)
+            (Rc::clone(&memo.work), memo.again)
         };
-        if !self.must_run(id) {
+        if !self.must_run(id) && !again {
             return;
         }
         self.unfollow(id);
@@ -668,7 +669,7 @@ impl Graph {
             let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
             };
-            (memo.running, memo.state) = (true, State::Clean);
+            (memo.running, memo.state, memo.again) = (true, State::Clean, false);
             (std::mem::take(&mut memo.owned), memo.place)
         };
         self.leave_all(owned);
@@ -701,6 +702,13 @@ impl Graph {
         Self::worked_out(memo, &acts);
         std::mem::forget(running);
         if !changed {
+            return;
+        }
+        if again {
+            // It read something that it does not follow, and its readers were not marked.
+            let readers = dirty(&memo.readers);
+            drop(slots);
+            self.mark_all(readers);
             return;
         }
         // Its readers wait already, marked as it was: they know now that it changed.
@@ -856,8 +864,9 @@ impl Graph {
     }
 
     /// Drops what [left](Self::leave): what stays and read it is marked, as for a change.
-    pub(crate) fn clear_left(&self) {
+    pub(crate) fn clear_left(self: &Rc<Self>) {
         self.leave_all(self.strays.take());
+        let acts = self.acts_in_leaving();
         self.went.borrow_mut().clear();
         let mut widowed = Vec::new();
         loop {
@@ -881,7 +890,9 @@ impl Graph {
                 }
             }
         }
-        self.note_left(!widowed.is_empty());
+        if acts.is_some() && !widowed.is_empty() {
+            self.note();
+        }
         self.mark_all(widowed);
     }
 

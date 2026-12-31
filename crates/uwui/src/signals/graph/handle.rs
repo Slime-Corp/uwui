@@ -90,11 +90,8 @@ impl Handle {
 
     /// What runs now gave it the value that it held: an agent's is its own no more, but another's.
     pub(crate) fn confirmed(&self) {
-        if let Some(graph) = self.graph()
-            && let Some(mut written) = graph.written(self.id)
-        {
-            written.confirmed(graph.written_now());
-            graph.set_written(self.id, written);
+        if let Some(graph) = self.graph() {
+            graph.confirmed(self.id);
         }
     }
 }

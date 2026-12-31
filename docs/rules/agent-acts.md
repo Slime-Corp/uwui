@@ -13,6 +13,11 @@ for its own.
 - **What an agent caused takes no focus:** a dialog, a menu, a list to choose from, whatever stands between its act and them. An agent moves the focus only by asking it of an element, and so does a
   program that names one in `Ui::set_focus` in answer to an agent, in the agent's name. Checked by `nothing_that_an_agent_opens_takes_the_focus` and
   `a_dialog_that_an_agent_opened_takes_no_focus_whatever_woke_it`.
+- **Nor does what an agent changed in the person's dialog, or in a menu that has just opened:** a dialog gives its first element the focus whenever nothing in it holds it, but not once an agent
+  changed it; the person goes there by a key. A focused button whose text alone an agent changes is for `Element::guarded`. Checked by
+  `what_an_agent_changes_in_the_person_s_dialog_takes_no_focus`.
+- **A field that an agent has go commits what the person had typed as theirs,** but what the program does of it comes of the agent's act. Checked by
+  `what_a_field_commits_as_an_agent_has_it_go_opens_nothing_under_the_person_s_key`.
 
 ## What is the person's alone
 
@@ -51,7 +56,7 @@ for its own.
   method composing there (`Ui::typing_in`), or a [secret](fields.md)'s as soon as the person or the program gave it the
   focus, still empty: were it moved, the field beside would show the password typed next. An agent moves the focus that it gave.
   Any other act could replace that text, or send the next keys elsewhere. Nor does what the program does of itself
-  take the focus from that field.
+  take the focus from that field, but for [a host's own code](causes.md).
 - **By name, it runs only what does not work on the window** (`Declaration::in_the_window`): a save goes on, a panel moved is refused. A
   program whose other actions would take the field away refuses them itself, by `Ui::typing_in`. Checked by
   `an_agent_takes_no_focus_from_a_field_that_the_person_is_typing_in`, `an_agent_takes_no_focus_from_a_secret_field_still_empty` and

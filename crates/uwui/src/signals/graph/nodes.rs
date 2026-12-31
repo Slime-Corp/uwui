@@ -85,6 +85,8 @@ pub(super) struct Memo {
     pub(super) owned: Vec<Id>,
     /// The least trusted cause of what it was last worked out from, and the last moment of it.
     pub(super) written: Written,
+    /// Whether it is to say again whose it is, its value the same.
+    pub(super) again: bool,
     /// The element whose it is, as what runs within it is; none for the interface's own scope.
     pub(super) place: Option<ElementId>,
 }

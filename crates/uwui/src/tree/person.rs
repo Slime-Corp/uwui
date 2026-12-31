@@ -20,6 +20,7 @@ use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::host::TargetId;
 use crate::problem::{Cause, Problem};
 use crate::rect::Rect;
+use crate::signals::graph::By;
 use crate::time::Instant;
 
 /// How long a person's root takes no action once its first frame shows it, or its window takes
@@ -112,6 +113,13 @@ struct Covered {
     by_own: Rect,
 }
 
+/// An action that waits for the program, and who caused what is done of it: who did it, or an agent that
+/// had the field go in which the person had typed.
+pub(super) struct Queued {
+    pub(super) action: Action,
+    pub(super) by: By,
+}
+
 impl Ui {
     /// Adds a root of the person's alone of `element` on `target`, modal or not, named `key` in
     /// paths, as [`Ui::add_root`] says: the host's prompt, or its mark
@@ -195,7 +203,8 @@ impl Ui {
         if element.is_some_and(|id| self.is_persons(id)) {
             self.persons.actions.push(action);
         } else {
-            self.interaction.actions.push(action);
+            let by = self.lives.graph.acts_now();
+            self.interaction.actions.push(Queued { action, by });
         }
     }
 
@@ -225,6 +234,32 @@ impl Ui {
     pub(super) fn as_given_by<R>(&mut self, by: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
         let _acts = Rc::clone(&self.lives.graph).acts(by);
         act(self)
+    }
+
+    /// The same, for what comes of an action that waited.
+    pub(super) fn as_caused_by<R>(&mut self, by: By, act: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = Rc::clone(&self.lives.graph).acts_by(by);
+        act(self)
+    }
+
+    /// Of the actions that wait, those after the first `before` come of what `by` caused too, but where it
+    /// is the program, which answers the person.
+    pub(super) fn come_of(&mut self, before: usize, by: By) {
+        if !by.is_program() {
+            for queued in self.interaction.actions.iter_mut().skip(before) {
+                queued.by = queued.by.least(by);
+            }
+        }
+    }
+
+    /// Queues that `id`, a field taken away in which the person had typed, commits `value`: theirs, whatever
+    /// has the field go, but what its handler does comes of that too.
+    pub(super) fn commits_as_it_goes(&mut self, id: ElementId, value: FieldValue) {
+        let (before, by) = (self.interaction.actions.len(), self.lives.graph.acts_now());
+        self.as_given_by(Origin::Person, |ui| {
+            ui.queue(Some(id), ActionKind::Committed(value));
+        });
+        self.come_of(before, by);
     }
 
     /// Runs `build`, where the host's own code adds a root or a layer: in answer to whoever it heard.

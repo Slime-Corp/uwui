@@ -7,6 +7,7 @@ use crate::color::Color;
 use crate::input::{Key, KeyEvent, NamedKey};
 
 use super::control::Control;
+use super::person::Queued;
 use super::{Along, ColorPart, Element, ElementId, Kind, Layer, Place, Side, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
@@ -506,16 +507,17 @@ impl Ui {
         let parts = picker.parts.clone();
         let actions = std::mem::take(&mut self.interaction.actions);
         let mut kept = Vec::with_capacity(actions.len());
-        for action in actions {
-            let Some(element) = action.element else {
-                kept.push(action);
+        for queued in actions {
+            let Some(element) = queued.action.element else {
+                kept.push(queued);
                 continue;
             };
             let channel = channels.iter().position(|&each| each == element);
             if channel.is_none() && element != code && !parts.contains(&element) {
-                kept.push(action);
+                kept.push(queued);
                 continue;
             }
+            let Queued { action, by } = queued;
             let Some(color) = self.color(well) else {
                 continue;
             };
@@ -548,6 +550,7 @@ impl Ui {
                 }
                 _ => {}
             }
+            self.come_of(0, by);
             kept.append(&mut self.interaction.actions);
         }
         self.interaction.actions = kept;

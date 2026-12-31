@@ -2,11 +2,10 @@
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering, fence};
-use std::sync::{Mutex, PoisonError, TryLockError};
+use std::sync::{Mutex, OnceLock, PoisonError, TryLockError};
 use std::task::Waker;
 
-use crate::action::Origin;
-use crate::signals::graph;
+use crate::signals::graph::{self, Stamp};
 
 /// What a channel did not take, given back: its receiver is gone, and nobody will read it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,12 +29,16 @@ impl<T> fmt::Display for Closed<T> {
 
 impl<T> std::error::Error for Closed<T> {}
 
-/// The receiver's waker, and how many senders may still wake it.
+/// The receiver's waker, how many senders may still wake it, and who ended the channel.
 pub(super) struct Receiving {
     waker: Mutex<Option<Waker>>,
     /// Whether a send woke the receiver since it last found nothing: a burst wakes it once.
     notified: AtomicBool,
     senders: AtomicUsize,
+    /// Who let the last sender go, once it is gone.
+    ended: OnceLock<Stamp>,
+    /// Who let the receiver go, once it is gone.
+    closed: OnceLock<Stamp>,
 }
 
 impl Receiving {
@@ -45,6 +48,8 @@ impl Receiving {
             waker: Mutex::default(),
             notified: AtomicBool::new(false),
             senders: AtomicUsize::new(1),
+            ended: OnceLock::new(),
+            closed: OnceLock::new(),
         }
     }
 
@@ -52,16 +57,34 @@ impl Receiving {
         self.senders.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// A sender is gone, whatever it held let go; the receiver learns of the last.
-    pub(super) fn remove_sender(&self) {
+    /// A sender that belongs to `by` goes, all that it sent already there; the receiver learns of the last.
+    pub(super) fn remove_sender(&self, by: Stamp) {
         if self.senders.fetch_sub(1, Ordering::AcqRel) == 1 {
+            // Set once: no sender is left to clone another.
+            let _ = self.ended.set(sent_by(by));
             self.notified.store(false, Ordering::SeqCst);
             self.notify();
         }
     }
 
-    pub(super) fn has_senders(&self) -> bool {
-        self.senders.load(Ordering::Acquire) > 0
+    /// Who ended the channel, once every sender is gone: what they sent is there to be read after this.
+    pub(super) fn ended(&self) -> Option<Stamp> {
+        self.ended.get().copied()
+    }
+
+    /// The receiver goes.
+    pub(super) fn close(&self) {
+        // Set once: there is one receiver.
+        let _ = self.closed.set(sent_by(Stamp::PROGRAM));
+    }
+
+    /// Whether the receiver is gone, which the sender that asks learns, with who had it go.
+    pub(super) fn is_closed(&self) -> bool {
+        let closed = self.closed.get();
+        if let Some(&closed) = closed {
+            learned(closed);
+        }
+        closed.is_some()
     }
 
     /// Something was sent.
@@ -97,31 +120,59 @@ impl Receiving {
 }
 
 /// Who sends by a sender that belongs to `by`: what runs on the interface's thread, or else the sender's.
-pub(super) fn sent_by(by: Origin) -> Origin {
-    graph::current().map_or(by, |graph| graph.cause())
+pub(super) fn sent_by(by: Stamp) -> Stamp {
+    graph::stamp().unwrap_or(by)
 }
 
 /// Whose a clone is, made now, of a sender that belongs to `by`: a thread that it is sent to works for both.
-pub(super) fn cloned_by(by: Origin) -> Origin {
+pub(super) fn cloned_by(by: Stamp) -> Stamp {
     by.least(sent_by(by))
 }
 
 /// A message, and who sent it.
-pub(super) type Sent<T> = (Origin, T);
+pub(super) type Sent<T> = (Stamp, T);
 
-/// The message `sent`, whose cause the task that receives it now takes, where it is less trusted than its own.
-pub(super) fn received<T>(sent: Option<Sent<T>>) -> Option<T> {
-    let (by, message) = sent?;
-    if let Some(graph) = graph::current() {
-        graph.meets(by);
+/// What a receiver reads: a message, or the end, and who ended it.
+pub(super) type Read<T> = Result<Sent<T>, Stamp>;
+
+/// What runs now learned that `by` ended the channel: it goes on because of it.
+fn learned(by: Stamp) {
+    if let Some(graph) = graph::acting() {
+        graph.read_end(by);
     }
-    Some(message)
 }
 
-/// Has `handle` take the message `sent`, under its cause where that is less trusted than what runs now.
-pub(super) fn handled<T>((by, message): Sent<T>, handle: impl FnOnce(T)) {
-    let _acts = graph::current().map(|graph| graph.acts(graph.cause().least(by)));
-    handle(message);
+/// The message `read`, whose cause the task that receives it now takes, where it is less trusted than its
+/// own; none for the end, whose cause it takes too.
+pub(super) fn received<T>(read: Read<T>) -> Option<T> {
+    match read {
+        Ok((by, message)) => {
+            if let Some(graph) = graph::acting() {
+                graph.meets(by);
+            }
+            Some(message)
+        }
+        Err(by) => {
+            learned(by);
+            None
+        }
+    }
+}
+
+/// Has `handle` take the message `read`, under its cause where that is less trusted than what runs now;
+/// whether it was one, and not the end.
+pub(super) fn handled<T>(read: Read<T>, handle: impl FnOnce(T)) -> bool {
+    match read {
+        Ok((by, message)) => {
+            let _acts = graph::acting().map(|graph| graph.handles(by));
+            handle(message);
+            true
+        }
+        Err(by) => {
+            learned(by);
+            false
+        }
+    }
 }
 
 /// Whether the task that receives now took its share of the frame's time: it then waits for the next, which

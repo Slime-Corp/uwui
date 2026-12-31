@@ -3,14 +3,13 @@
 use std::fmt;
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::task::{Context, Poll};
 
 use super::receiving::{
-    Closed, Receiving, Sent, cloned_by, handled, received, sent_by, share_is_spent,
+    Closed, Read, Receiving, Sent, cloned_by, handled, received, sent_by, share_is_spent,
 };
-use crate::action::Origin;
+use crate::signals::graph::Stamp;
 
 /// A channel from any thread to a task of the interface's, which keeps the last value sent alone: one sent
 /// before the task read the one before takes its place. For a state whose last alone counts, how far a
@@ -20,11 +19,10 @@ pub fn latest<T>() -> (LatestSender<T>, LatestReceiver<T>) {
     let shared = Arc::new(Shared {
         value: Mutex::new(None),
         receiving: Receiving::new(),
-        closed: AtomicBool::new(false),
     });
     let sender = LatestSender {
         shared: Arc::clone(&shared),
-        by: sent_by(Origin::Program),
+        by: sent_by(Stamp::PROGRAM),
     };
     (sender, LatestReceiver { shared })
 }
@@ -33,8 +31,6 @@ struct Shared<T> {
     /// Held for as long as it takes to put a value in, or to take it out.
     value: Mutex<Option<Sent<T>>>,
     receiving: Receiving,
-    /// Whether the receiver is gone.
-    closed: AtomicBool,
 }
 
 /// Sends values to the task that holds the [`LatestReceiver`], from any thread. Its clones send to the same,
@@ -42,7 +38,7 @@ struct Shared<T> {
 pub struct LatestSender<T> {
     shared: Arc<Shared<T>>,
     /// Who made it, or cloned it.
-    by: Origin,
+    by: Stamp,
 }
 
 impl<T> LatestSender<T> {
@@ -53,7 +49,7 @@ impl<T> LatestSender<T> {
     ///
     /// The value, once the receiver is gone.
     pub fn send(&self, value: T) -> Result<(), Closed<T>> {
-        if self.shared.closed.load(Ordering::SeqCst) {
+        if self.shared.receiving.is_closed() {
             return Err(Closed(value));
         }
         let before = {
@@ -80,7 +76,7 @@ impl<T> Clone for LatestSender<T> {
 
 impl<T> Drop for LatestSender<T> {
     fn drop(&mut self) {
-        self.shared.receiving.remove_sender();
+        self.shared.receiving.remove_sender(self.by);
     }
 }
 
@@ -117,12 +113,10 @@ impl<T> LatestReceiver<T> {
     /// Has `handle` take each value as [`recv`](Self::recv) gives it, under its own cause, as
     /// [`Receiver::each`](super::Receiver::each) does.
     pub async fn each(&self, mut handle: impl FnMut(T)) {
-        while let Some(sent) = poll_fn(|context| self.poll(context)).await {
-            handled(sent, &mut handle);
-        }
+        while handled(poll_fn(|context| self.poll(context)).await, &mut handle) {}
     }
 
-    fn poll(&self, context: &Context<'_>) -> Poll<Option<Sent<T>>> {
+    fn poll(&self, context: &Context<'_>) -> Poll<Read<T>> {
         if share_is_spent(context.waker()) {
             return Poll::Pending;
         }
@@ -135,24 +129,21 @@ impl<T> LatestReceiver<T> {
 
     /// What waits: a value, or the end; none where a value may still come, or where a sender puts one in
     /// now, which tells it then.
-    fn read(&self) -> Option<Option<Sent<T>>> {
+    fn read(&self) -> Option<Read<T>> {
         // Before the value: the last sender may send, then go, between the two.
-        let ends = !self.shared.receiving.has_senders();
+        let ended = self.shared.receiving.ended();
         let value = match self.shared.value.try_lock() {
             Ok(mut held) => held.take(),
             Err(TryLockError::Poisoned(error)) => error.into_inner().take(),
             Err(TryLockError::WouldBlock) => return None,
         };
-        match value {
-            Some(value) => Some(Some(value)),
-            None => ends.then_some(None),
-        }
+        value.map(Ok).or(ended.map(Err))
     }
 }
 
 impl<T> Drop for LatestReceiver<T> {
     fn drop(&mut self) {
-        self.shared.closed.store(true, Ordering::SeqCst);
+        self.shared.receiving.close();
         // A sender that holds it puts in a value that goes with the last of them: this thread waits for none.
         let left = match self.shared.value.try_lock() {
             Ok(mut held) => held.take(),

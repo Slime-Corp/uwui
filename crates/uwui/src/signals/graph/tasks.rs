@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::task::{Context, Waker};
 
-use super::cause::Cause;
+use super::cause::TaskCause;
 use super::nodes::{Kind, Node, node, node_mut};
 use super::within::Within;
 use super::{At, Graph, Handle, Id, Reader, Work};
@@ -25,11 +25,7 @@ pub(super) struct Task {
     place: Option<ElementId>,
     /// The round that last polled it.
     polled: u32,
-    /// The least trusted of the cause that started it and of those that it met since: what follows an
-    /// `await` is the work of who caused what precedes it.
-    cause: Cause,
-    /// The moment that it started at.
-    began: u32,
+    cause: TaskCause,
 }
 
 /// Puts the future of a task back as its poll ends, by a panic too: nothing of the program's is dropped
@@ -57,15 +53,13 @@ impl Graph {
         if self.tries() {
             return;
         }
-        let (cause, began) = self.begins();
         let task = Task {
             future: Some(future),
             waker: None,
             owner: self.owner(),
             place: self.within.get().place,
             polled: self.tasks.round_of_a_new_one(),
-            cause,
-            began,
+            cause: self.begins(),
         };
         let kind = Kind::Task(Box::new(task));
         let id = self.own(Node { made, kind });
@@ -102,7 +96,7 @@ impl Graph {
         let Some(Kind::Task(task)) = node(&slots, id).map(|node| &node.kind) else {
             return false;
         };
-        self.turns_for(self.task_cause(task.cause, task.began))
+        self.turns_for_a_task(task.cause)
     }
 
     /// Polls the task `id`, which follows the clock of `root`; the host's for none.
@@ -121,7 +115,7 @@ impl Graph {
                 around: task.owner,
                 place: task.place,
             };
-            let acts = self.acts_in_task(task.cause, task.began);
+            let acts = self.acts_in_task(task.cause);
             (task.future.take(), waker.clone(), within, acts)
         };
         let mut polled = Polled {
@@ -138,9 +132,8 @@ impl Graph {
         if let Some(Kind::Task(task)) =
             node_mut(&mut self.slots.borrow_mut(), id).map(|node| &mut node.kind)
         {
-            task.cause = acts.cause();
+            acts.leaves(&mut task.cause);
         }
-        drop(acts);
         if ended.is_ready() {
             self.end_task(id, within.scope);
         }

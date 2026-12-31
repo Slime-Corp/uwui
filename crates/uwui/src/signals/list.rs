@@ -86,11 +86,20 @@ struct Told {
     /// The order, given anew.
     whole: bool,
     entries: Vec<Id>,
+    /// The entries given the value that they held, which are an agent's no more.
+    again: Vec<Id>,
 }
 
 impl Told {
     fn entry<T>(&mut self, entry: &Entry<T>) {
         self.entries.extend(entry.source.get());
+    }
+
+    /// `entry` was given `now` the value that it held.
+    fn confirmed<T>(&mut self, entry: &mut Entry<T>, now: Written) {
+        if entry.written.confirmed(now) {
+            self.again.extend(entry.source.get());
+        }
     }
 }
 
@@ -192,7 +201,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
         let before = self.write(Location::caller(), |held, told, now| {
             let entry = held.by_key.get_mut(key)?;
             if entry.value == value {
-                entry.written.confirmed(now);
+                told.confirmed(entry, now);
             } else {
                 entry.written = now;
                 told.entry(entry);
@@ -212,7 +221,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
         self.write(at, |held, told, now| {
             let entry = held.by_key.get_mut(key)?;
             told.entry(entry);
-            entry.written = now;
+            entry.written = now.in_part(entry.written);
             Some(change(&mut entry.value))
         })
         .flatten()
@@ -287,7 +296,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
                 given.source.set(entry.source.get());
                 if given.value == entry.value {
                     given.written = entry.written;
-                    given.written.confirmed(now);
+                    told.confirmed(given, now);
                 } else {
                     told.entry(entry);
                 }
@@ -359,6 +368,9 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
         if let Some(graph) = self.handle.graph() {
             for entry in told.entries {
                 graph.changed(entry);
+            }
+            for entry in told.again {
+                graph.told_again(entry);
             }
         }
         if told.whole {
