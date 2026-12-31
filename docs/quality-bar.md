@@ -43,8 +43,8 @@ must not fall under; and its rivals, the bar to beat, the best of them criterion
 Every screen is measured on the same output: 3840 × 2160 at 240 Hz, at a scale of 1.5, its window
 alone on it, in a headless sway, from outside, by [`scripts/measure.py`](../scripts/measure.py)
 ([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md));
-frames in motion are checked once on the owner's display. The rivals on the owner's accounts run on libraries of other sizes, written
-beside their figures, and change with their versions: each figure names its version and its date.
+frames in motion are checked once on the owner's display. The rivals on the owner's accounts run on libraries of other sizes, and
+change with their versions: each figure's size, version and date are written below or behind the links there.
 The rivals were narrowed on 2026-11-06 to those that aim at what uwui aims at
 ([ADR-0201](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0201-the-rivals-narrowed.md)).
 
@@ -60,7 +60,8 @@ The best rival on each criterion and, beside it, the floor, the owner's program,
 RX 6900 XT, a scroll at 16 logical pixels a frame. The rivals' starts are medians of 10; their memory, rest and motion come from one run.
 Every program's figures and version are in Git: [the rivals'](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#the-applications-of-the-market-2026-11-06),
 ["Hello, World!"](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#hello-world-in-ten-frameworks-2026-11-06), [Slatty](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#slattys-library-with-iced-2026-11-06)
-and [Opium](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#opiums-songs-from-outside-2026-11-06). Memory is the proportional size of all a program's
+and [Opium](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#opiums-songs-from-outside-2026-11-06). Steam ran on a library of 281 games. The output without a screen refreshes at 243 Hz, not 240:
+a scroll that misses no refresh there shows some 243 frames a second. Memory is the proportional size of all a program's
 processes, then its video memory. A program on uwui must beat each line, at the least. Its lead is a budget of its own, below.
 
 "Hello, World!", which has no floor:
@@ -150,12 +151,23 @@ nix develop -c cargo run --release -p slime-benches -- ui.indicator.power
 
 The second lasts under two minutes. It reads the power of the graphics card where the system gives it, and that of the battery.
 
+The high tier's, to set beside them, in December 2026 on a Ryzen 7 7800X3D and an RX 9070 XT, 3840 × 2160, the clocks left to themselves, two runs
+([the rest, and at a fixed clock](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#an-indicator-that-moves)):
+
+| Drawn at each frame | Processor, median | GPU | The card's power, at 240 frames a second |
+|---|---|---|---|
+| Nothing | not measured | none | 42.5–42.7 W |
+| The window whole | 1.29, 0.95 ms | 89, 65 µs | 52.8, 53.0 W |
+| The area that changed, every item sent | 1.27, 0.95 ms | 6.6, 6.6 µs | 51.1, 51.5 W |
+| The area, its 2 items sent | 0.50, 0.51 ms | 3.5, 3.5 µs | 51.0, 51.0 W |
+
 ## Budgets
 
 A budget missed is debt until it is met. The latest figure of each stands beside it, with its date; the commit that writes it says the command, the machine and the
 spread, and [the log kept until this file](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md) does for those older than 2026-12-31. No application runs on uwui yet: the figures of an application are those of its desktop host's example, `application`, small and not yet typical. Unless a line says
-otherwise, they were taken on 2026-12-29 at `a407421`, by [`scripts/host-cost.py`](../scripts/host-cost.py) in a headless sway at 1920 × 1080 and 240 Hz, on the present [machine](#machines),
-which uwui has not calibrated yet: *within* says that the figure is under the budget there, not that the budget is judged. *Above the empty window* is what the example adds to a window that uwui's own host draws empty,
+otherwise, they were taken on 2026-12-29 at `a407421`, by [`scripts/host-cost.py --gpu`](../scripts/host-cost.py) in a headless sway at 1920 × 1080 and 240 Hz, on the present [machine](#machines),
+which uwui has not calibrated yet: *within* says that the figure is under the budget there, not that the budget is judged. On the machine that the budgets name, gone since,
+the host was [last measured on 2026-11-18](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d7a2c2-frames-drawn-just-in-time). *Above the empty window* is what the example adds to a window that uwui's own host draws empty,
 `uwui-desktop`'s example `blank`; the blank window of the lead, below, holds nothing of uwui's.
 
 | Budget | Figure | Measured by | Latest figure |

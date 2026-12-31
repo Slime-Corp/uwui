@@ -26,6 +26,11 @@ How an application's state changes its interface. The code is `uwui::signals`.
 - **What compiles and would stay silent is a [`Problem`](errors.md),** with its line and its fix: a signal read by a view, which does not run again; the same builder of a live child given again, that would build
   something else than the first, which stays (one written elsewhere in the code takes its place); a press awaited from what gives none; the rows of a list, or the tab chosen, asked by a view. The second is found in a debug build alone, which runs each later builder once more beside what is there, then the first where they differ: their writes to signals and
   their effects do nothing then. A value that it captured for a handler alone is not seen. Refused: to tell of a closure that follows no signal, since a component is often given a constant.
+- **Refused: a view that says it changed, messages, and a view built again by its keys,** each tried on the screens of reference (Ryzen 7 5800X, November 2026). Opium's songs scrolled from end to end took signals 3.6 s of
+  processor, the others 5.0 to 5.6; one line out of sight that changes, 4 µs against 29 to 45, since the others run more of the program again. Each model has silent mistakes of its own; those of signals are the problems above. Signals pay as a screen opens, 12,100
+  allocations against some 1,200 for Slatty's library, and in memory, 38 MB against 12 for a document of 100,000 lines, a signal each.
+- **They cost little at rest and by change:** a signal of 8 bytes holds 136, a memo 372, an effect 355, and nothing once its screen is closed. One label changed among 162 elements runs one closure and draws one element, in 34 µs on a busy
+  Ryzen 7 7800X3D (2026-12-30). CI counts it, by the benchmark [`ui.signals`](../../benches/README.md).
 - **uwui builds its own signals,** one of [the parts that it writes](independence.md).
 
 ## Not built yet

@@ -22,7 +22,7 @@ All of it comes with uwui's [Stage 1](stages.md), but tokio's adapter. Until the
 
 ### Tasks
 
-- **`spawn` starts a task on the interface's thread;** its future need not be `Send`. The scope that runs the call owns it: once that scope is disposed, the task is cancelled and its future dropped, with what it holds. A
+- **`spawn` starts a task on the interface's thread;** its future need not be `Send`. The scope that runs the call owns it: once that scope is disposed, the task is cancelled and its future dropped, with what it holds, as in SwiftUI and Floem; GPUI and Rune bind it to a value that the code keeps. A
   task started by another belongs to its parent's scope. An application closed drops the tasks that still wait.
 - **The *executor* runs them within a frame, after its input, or at a *wake*,** which draws nothing: the tasks run, then the closures that read what they changed; styles, layout and drawing wait for a frame. It outlives
   a [reload](reload.md), and the waker of a task that a reload cancelled wakes no other.
@@ -44,6 +44,8 @@ All of it comes with uwui's [Stage 1](stages.md), but tokio's adapter. Until the
 - **A task takes messages for a share of the frame's time,** not a number of them: heavy ones would overrun a frame.
 - **On the web, nothing changes for a program:** the senders are on the page's own thread, and time comes from the host.
 - **What a message means is the program's:** a batch, a part, a key that names the signal to change.
+- **What the prototype cost** (Ryzen 7 5800X, November 2026): a change sent by another thread was in the display list 0.1 ms later; 10,000 messages came in one frame of 0.72 ms, or 0.48 as one batch; 1,000 tasks that
+  wait added nothing to a frame; a task took 5 allocations and 0.3 kB.
 
 ## See also
 

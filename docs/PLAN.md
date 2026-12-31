@@ -16,8 +16,8 @@ A session that takes a milestone writes it here, with its branch; one that stops
 [the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
 Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; 1.4,
 [the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); beside,
-[uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md) and
-[the system's preferences](rules/preferences.md); and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md) and
+[uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md),
+[the system's preferences](rules/preferences.md) and [the quality bar](quality-bar.md) in a file of its own; and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md) and
 [the contract by which it will host uwui](rules/yuna.md). Beside it may start what needs nothing below.
 
 - *State.* [1.6](plan/1.06-tasks-channels-live-values.md) tasks, timers, channels, live values; [1.7](plan/1.07-who-caused-it.md) who caused it.
@@ -44,15 +44,13 @@ The names of these milestones are SlimeEngine's, where uwui was written until 20
 
 Each in a session of its own.
 
-- **L. The modest laptop measured,** by the owner alone, before 1.8: [the command](measurements.md#on-the-lowest-machine), a few minutes on battery. *Done when* its figures stand beside the high tier's.
+- **L. The modest laptop measured,** by the owner alone, before 1.8: [the command](quality-bar.md#on-the-lowest-machine), a few minutes on battery. *Done when* its figures stand beside the high tier's.
 - **M. The mock-up of [uwui's look](plan/1.30-uwuis-look.md),** drawn with the owner, before 1.11: it says which parts and states each component has. *Done when* the owner has validated it.
-- **D. The documents' last sorting.** The quality bar in a file of its own, each budget with its latest figure; the reasons of what was refused, from `measurements.md` and the
-  [survey](survey-writing-an-application.md), on the pages of rules. Then these two leave, kept by Git, once SlimeEngine's links to them name a commit; N1's sections go to the quality bar's file if it exists by then. Refused: the documents left as they are, with more to sort later.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
-  waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of the trial; on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
+  waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of [the trial](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#wgpu-beside-vulkan-alone-2026-12-27); on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.
 - **N1. The new machine calibrated,** then Slatty, "Hello, World!" and their rivals measured again on it, [Rune](https://github.com/anomalyco/rune) among them since 2026-12-28, on "Hello, World!" at least: the owner is asked before
-  it is cloned and built. `scripts/measure.py` leaves sway for Yuna, through `yuna msg call`. Their sections are added to [`measurements.md`](measurements.md), each beside a
+  it is cloned and built. `scripts/measure.py` leaves sway for Yuna, through `yuna msg call`. Their figures go to [the quality bar](quality-bar.md), each beside a
   [blank window](rules/measures.md#not-built-yet) to write first, which only clears and presents by the system's own calls. It waits for the owner, who gave the go and says when the machine is at rest. *Done when*
   [each budget has its ratio](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md),
   each bar its new line.

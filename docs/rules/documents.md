@@ -22,7 +22,7 @@ menu {
 ## One notation, one reader
 
 - **Every document of uwui is in KDL 2.0,** an application's settings too when they come, and [a game's screens](screens.md). The
-  engine's own text [stays in TOML](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/serialization.md).
+  engine's own text [stays in TOML](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/serialization.md). KDL takes the fewest tokens, by three counts that stand for a model's: the best TOML 1.6 to 1.9 times as many, XML 1.7 to 2.2.
   ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md),
   [ADR-0333](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0333-m6d9a3a2c2-cut-in-two-grants-hashed-by-blake3-in-kdl-refuse-first-the-persons-actions-the-hosts.md))
 - **uwui reads them with a reader of its own, `uwui-kdl`:** not with `serde` or `toml`, nor with the crate `kdl`, which recurses
