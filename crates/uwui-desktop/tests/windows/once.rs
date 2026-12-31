@@ -1,6 +1,7 @@
 //! `--once`: another start of the example ends before it opens anything, and the first comes to the front with what it was given,
 //! from behind the window of the program that started it again.
 
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -11,20 +12,31 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 use super::{Cover, Example, FOREGROUND, bounds, click, move_mouse, window_of, within};
 use crate::common::example;
 
+/// Longer than a start waits for the first: one that then runs by itself opens a window and stays.
+const ENDS: Duration = Duration::from_secs(20);
+
 /// Starts the example again, with `names`: what it wrote. It opens no file.
 fn start_again(state: &Path, names: &[&str]) -> String {
     let _ = std::fs::remove_dir_all(state);
-    let ended = Command::new(example("application"))
+    let mut other = Command::new(example("application"))
         .arg("--once")
         .args(names)
         .env("LOCALAPPDATA", state)
         .stdin(Stdio::null())
-        .stderr(Stdio::inherit())
-        .output()
+        .stdout(Stdio::piped())
+        .spawn()
         .expect("the example starts");
-    assert!(ended.status.success(), "it ends well");
+    let ended = within(ENDS, || other.try_wait().is_ok_and(|ended| ended.is_some()));
+    if !ended {
+        let _ = other.kill();
+    }
+    let ended_well = other.wait().is_ok_and(|status| status.success());
+    let mut wrote = String::new();
+    let mut output = other.stdout.take().expect("its output");
+    output.read_to_string(&mut wrote).expect("what it wrote");
+    assert!(ended && ended_well, "it does not end by itself: {wrote}");
     assert!(!state.exists(), "it opened a file");
-    String::from_utf8_lossy(&ended.stdout).trim_end().to_owned()
+    wrote.trim_end().to_owned()
 }
 
 #[test]
