@@ -62,7 +62,11 @@ impl<'a> Children<'a> {
     ) -> ElementId {
         let id = self.place(key.into(), element);
         if !self.tries() {
-            self.ui.end_builder(id);
+            if self.ui.is_live(id) {
+                self.ui.start_anew(id);
+            } else {
+                self.ui.end_builder(id);
+            }
         }
         let mut grandchildren = Children::new(self.ui, id, self.owner);
         children(&mut grandchildren);
@@ -82,12 +86,13 @@ impl<'a> Children<'a> {
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
         let id = self.place(key.into(), element);
         if !self.tries() {
+            if self.ui.is_live(id) {
+                self.ui.start_anew(id);
+            }
             let child = self.ui.children(id).first();
             let owner = child.and_then(|&child| self.ui.node(child)?.owner);
             // What another gave lies within the element itself.
-            let given_here = self.ui.is_live(id) || owner.is_some_and(|owner| owner != id);
-            self.ui.end_live(id);
-            if given_here {
+            if owner.is_some_and(|owner| owner != id) {
                 Children::new(self.ui, id, self.owner).finish();
             }
         }
@@ -139,7 +144,8 @@ impl<'a> Children<'a> {
     /// under `name` for as long as it is there: the signals of a widget that an outer builder makes again.
     /// `make` captures nothing that goes before the element: no signal of a view or of a builder around, but
     /// for those kept so too, and no value that they give anew, which would stay as it was with nothing said.
-    /// Two pages that a slot shows in turn, whose own children these are, each use names of their own.
+    /// Pages that take turns under one key by [`Children::add`], or in a slot, share what they kept, and what
+    /// the elements of the same keys below them did: the page's name goes in the key.
     ///
     /// ```
     /// # use uwui::signals::Signal;

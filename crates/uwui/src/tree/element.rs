@@ -458,7 +458,7 @@ impl Element {
     /// The element, whose actions run `run` in place of being given to the program
     /// ([`Ui::take_actions`]): what a field's text became, a box checked, a menu asked for. Two stay the
     /// program's, though they name the element that holds the focus: an action that it declared, which a
-    /// shortcut or [`Element::runs`] runs, and Escape's [`Intent::Cancel`](crate::action::Intent::Cancel). Where
+    /// shortcut or [`Element::runs`] runs, and an [`Intent`](crate::action::Intent), Escape, or Enter where it neither presses nor commits. Where
     /// [`Element::on_press`] is given too, a press runs both. What it reads of a
     /// [signal](crate::signals) is its value of the moment. It acts on the interface as who did the action does ([`Ui::as_origin`]).
     ///

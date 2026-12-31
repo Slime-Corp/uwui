@@ -13,7 +13,7 @@ use std::rc::Rc;
 use self::silent::Trial;
 use super::children::Changes;
 use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
-use crate::action::{Action, ActionKind, Intent};
+use crate::action::{Action, ActionKind};
 use crate::host::TargetId;
 use crate::signals::graph::{At, Graph, Id, Rank, Reader, Work};
 
@@ -81,8 +81,8 @@ impl Followed {
 impl Handler {
     fn takes(&self, action: &Action) -> bool {
         match (self, &action.kind) {
-            // The program's own, whatever holds the focus as the person types its shortcut, or Escape.
-            (_, ActionKind::Run(_) | ActionKind::Intent(Intent::Cancel)) => false,
+            // The program's own, whatever holds the focus as the person types its shortcut, Enter or Escape.
+            (_, ActionKind::Run(_) | ActionKind::Intent(_)) => false,
             (Self::Action { .. }, _) => true,
             (Self::Press { .. }, kind) => *kind == ActionKind::Press,
         }
@@ -531,7 +531,7 @@ impl Ui {
     ) {
         let given_by = self.given_by(id);
         let live = self.held(id).and_then(|held| held.live.as_ref());
-        let same_code = live.is_none_or(|live| live.code == code);
+        let same_code = live.is_some_and(|live| live.code == code);
         if live.is_some_and(|live| same_code && (!captures || live.given_by == given_by)) {
             // Its element described again may show other rows.
             self.update_rows(id);
@@ -545,15 +545,10 @@ impl Ui {
         let graph = Rc::clone(&self.lives.graph);
         let observer = graph.observer(None, Rank::Builder, made);
         graph.set_work(observer, Work::Element(id));
-        self.end_builder(id);
-        if !same_code {
-            // Another page's, which keeps nothing of the one before, nor of its children.
-            Children::new(self, id, id).finish();
-            let held = self.hold(id);
-            held.kept.clear();
-            if let Some(scope) = held.scope.take() {
-                graph.leave(scope);
-            }
+        if same_code {
+            self.end_builder(id);
+        } else {
+            self.start_anew(id);
         }
         self.hold(id).live = Some(Live {
             observer,
@@ -562,6 +557,20 @@ impl Ui {
             builder,
         });
         self.run_live(id);
+    }
+
+    /// Another page takes the place of what gave the children of `id`, which goes with them and with all that
+    /// they and `id` kept.
+    pub(super) fn start_anew(&mut self, id: ElementId) {
+        self.end_builder(id);
+        Children::new(self, id, id).finish();
+        let graph = Rc::clone(&self.lives.graph);
+        if let Some(held) = self.held_mut(id) {
+            held.kept.clear();
+            if let Some(scope) = held.scope.take() {
+                graph.leave(scope);
+            }
+        }
     }
 
     /// What gave `id` last, and made what its closures captured: a live builder, or one run of a view;

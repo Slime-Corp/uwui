@@ -16,7 +16,7 @@ How an application's state changes its interface. The code is `uwui::signals`.
   to be cleaned by hand. A scope that goes stops its closures at once; its values can still be read by the handlers of what went with it, until all is still. What a handler makes lasts as long as its element:
   an effect made at each press piles up.
 - **An *effect* is a closure that runs again as its signals change,** for what is outside the elements. What it made goes when it runs again. A *memo* is a value worked out when it is asked for; an equal one stops the change there.
-- **A handler takes an element's actions,** `Element::on_press`, `Element::on_action`, in place of the program's queue, which keeps the others, a shortcut's action and Escape among them whatever holds the focus; each that takes one runs. It reads the values of the moment and follows none. It acts as who did the action, the person or an
+- **A handler takes an element's actions,** `Element::on_press`, `Element::on_action`, in place of the program's queue, which keeps the others, a shortcut's action, Escape and an Enter that presses nothing among them, whatever holds the focus; each that takes one runs. It reads the values of the moment and follows none. It acts as who did the action, the person or an
   agent, since a program would forget to say so. A field that goes still gives its handler what was typed, its window closed or the run ending too. A handler that does, without an end, an action that it takes itself panics, with its line
   and its fix: it writes the signal that the element follows.
 - **The tree holds the graph of its signals.** Another interface's signal read by a closure panics: each would wait for the other's frames.

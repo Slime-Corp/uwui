@@ -3105,7 +3105,7 @@ fn what_a_handler_makes_once_another_page_took_its_place_goes_too() {
 }
 
 #[test]
-fn a_shortcut_and_escape_reach_the_program_from_a_field_that_has_a_handler() {
+fn a_shortcut_and_escape_reach_the_program_whatever_handler_holds_the_focus() {
     let mut app = App::empty();
     let fill = [Declaration::new("fullscreen", "Fill the screen", "window")];
     let actions = Actions::new(fill).expect("a set of actions");
@@ -3115,17 +3115,25 @@ fn a_shortcut_and_escape_reach_the_program_from_a_field_that_has_a_handler() {
     let handled = Rc::new(RefCell::new(Vec::new()));
     let given = Rc::clone(&handled);
     app.ui.view(app.root, |children| {
-        let field = Element::text_field("")
-            .style(small)
-            .on_action(move |_, action| given.borrow_mut().push(action.kind.clone()));
-        children.add("field", field, |_| {});
+        for (key, element) in [
+            ("field", Element::text_field("")),
+            ("slider", Element::slider(0.5, 0.0, 1.0, 0.1)),
+        ] {
+            let given = Rc::clone(&given);
+            let element = element.style(small);
+            let element = element.on_action(move |_, action| {
+                given.borrow_mut().push(action.kind.clone());
+            });
+            children.add(key, element, |_| {});
+        }
     });
     app.frame();
-    app.ui.set_focus(Some(app.id("field")));
-    for (code, key) in [
-        (KeyCode::F11, NamedKey::F11),
-        (KeyCode::Escape, NamedKey::Escape),
+    for (at, code, key) in [
+        ("field", KeyCode::F11, NamedKey::F11),
+        ("slider", KeyCode::Enter, NamedKey::Enter),
+        ("field", KeyCode::Escape, NamedKey::Escape),
     ] {
+        app.ui.set_focus(Some(app.id(at)));
         let event = KeyEvent::new(code, Pressed::Named(key), ButtonState::Pressed);
         let time = EventTime::simulated(Instant::ZERO);
         let _ = app.ui.event(Event::new(MAIN, time, Input::Key(&event)));
@@ -3133,9 +3141,58 @@ fn a_shortcut_and_escape_reach_the_program_from_a_field_that_has_a_handler() {
     app.frame();
     assert_eq!(*handled.borrow(), []);
     let left = app.ui.take_actions();
-    let [filled, left] = &left[..] else {
+    let [filled, others @ ..] = &left[..] else {
         panic!("{left:?}")
     };
     assert!(matches!(&filled.kind, ActionKind::Run(call) if call.name() == "fullscreen"));
-    assert_eq!(left.kind, ActionKind::Intent(Intent::Cancel));
+    let others: Vec<&ActionKind> = others.iter().map(|action| &action.kind).collect();
+    let intents = [Intent::Accept, Intent::Cancel].map(ActionKind::Intent);
+    assert_eq!(others, intents.iter().collect::<Vec<_>>());
+}
+
+/// Pages under one key, `live`, `add` or a slot, whatever comes between those that keep something.
+#[test]
+fn a_page_after_a_live_one_starts_anew_whatever_way_it_is_given() {
+    for between in ["live", "add", "slot"] {
+        for last_live in [false, true] {
+            let mut app = App::empty();
+            let page = app.ui.in_scope(|| Signal::new(0));
+            app.ui.view(app.root, |children| {
+                children.live("window", Element::container(), move |children| {
+                    let content = Element::container();
+                    let last = |children: &mut Children<'_>| {
+                        let open = children.once("open", || false);
+                        children.add("text", Element::label(open.to_string()), |_| {});
+                    };
+                    match (page.get(), between) {
+                        (0, _) => {
+                            children.live("content", content, |children| {
+                                children.once("open", || 5);
+                            });
+                        }
+                        (1, "live") => {
+                            children.live("content", content, |_| {});
+                        }
+                        (1, "add") => {
+                            children.add("content", content, |_| {});
+                        }
+                        (1, _) => {
+                            children.add_slot("content", content);
+                        }
+                        _ if last_live => {
+                            children.live("content", content, last);
+                        }
+                        _ => {
+                            children.add("content", content, last);
+                        }
+                    }
+                });
+            });
+            for shown in 0..3 {
+                page.set(shown);
+                app.frame();
+            }
+            assert_eq!(app.text("window/content/text"), "false");
+        }
+    }
 }
