@@ -13,8 +13,9 @@ pub(super) const AGENT: Origin = Origin::Agent(7);
 /// [`Behaviour`](uwui::behaviour::Behaviour) that it makes, in order. This is the whole list: a way that uwui
 /// gains is added here, and the [`Kit`](super::Kit) then tries it on every widget.
 ///
-/// A widget is told of nothing else by anybody. What the program does reaches it by `mount`, `given` and
-/// `unmount`; a frame, by `measure`, `laid_out`, `draw` and `meaning`, which act for nobody.
+/// A widget is told of nothing else by anybody but the program: that reaches it by `mount`, `given` and
+/// `unmount`, and by `act` where it sets the value or runs the press itself, [`Ui::set_value`] and [`Ui::act`].
+/// A frame reaches it by `measure`, `laid_out`, `draw` and `meaning`, which act for nobody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Way {
@@ -29,11 +30,14 @@ pub enum Way {
     /// The person presses it, moves and lets go elsewhere: the same, and no `act`.
     DragAway,
     /// The person's finger presses it, and the system takes the touch for a gesture of its own: `input` of
-    /// `Pressed`, then of `PressLost`.
+    /// `Pressed`, then of `PressLost`. So ends each press that something takes away, a dialog over it, a guard, a
+    /// second press: the kit has these come as the person holds it.
     PressLost,
     /// The person's Enter while it holds the focus: `input` of `Key`, then, where that did not take it, `act` of
     /// `Press`.
     Enter,
+    /// The person accepts otherwise than by a key, by what their host maps to it: `act` of `Press`.
+    Accept,
     /// The person's Space does.
     Space,
     /// The person's arrows, each: `input` of `Key`. One that it does not take moves the focus on.
@@ -61,13 +65,14 @@ pub enum Way {
 
 impl Way {
     /// Every way.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Click,
         Self::Tap,
         Self::Drag,
         Self::DragAway,
         Self::PressLost,
         Self::Enter,
+        Self::Accept,
         Self::Space,
         Self::Arrows,
         Self::Escape,
@@ -141,6 +146,11 @@ impl Way {
                 give(Input::PointerLeft { pointer: finger });
             }
             Self::Enter => strike(ui, widget, &[(NamedKey::Enter, Some("\r"))], now),
+            Self::Accept => as_person(ui, |ui| {
+                ui.set_focus(Some(widget));
+                let accept = ActionKind::Intent(Intent::Accept);
+                ui.act(Action::new(None, accept, Origin::Person));
+            }),
             Self::Space => strike(ui, widget, &[(NamedKey::Space, Some(" "))], now),
             Self::Escape => strike(ui, widget, &[(NamedKey::Escape, None)], now),
             Self::Arrows => {

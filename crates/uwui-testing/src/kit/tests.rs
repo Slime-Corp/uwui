@@ -2,25 +2,31 @@
 
 use std::panic::catch_unwind;
 
-use uwui::action::{ActionKind, FieldValue};
+use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
     Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, Lent, MeaningCx,
     MountCx, Refused,
 };
 use uwui::color::Color;
+use uwui::display::ImageKey;
 use uwui::input::{Key, NamedKey};
+use uwui::signals::Signal;
 use uwui::style::Dimension;
 use uwui::tasks;
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
-use uwui::tree::{Element, Role, Ui, ValueRange};
+use uwui::tree::{Element, ItemMark, Role, Ui, ValueRange};
 
-use super::{Kit, Tried, Way};
+use super::{AGENT, Kit, Takes, Tried, Way};
 
 fn interface() -> Ui {
     let mut fonts = Fonts::new();
-    let font = include_bytes!("../../../uwui/tests/look/Geist.ttf");
-    fonts.register(font).expect("a font that reads");
+    for font in [
+        include_bytes!("../../../uwui/tests/look/Geist.ttf").as_slice(),
+        include_bytes!("../../../uwui/tests/look/GeistMono.ttf"),
+    ] {
+        fonts.register(font).expect("a font that reads");
+    }
     let mut ui = Ui::new(fonts);
     let sheet = include_str!("../../../uwui/tests/look/tests.style.kdl");
     let base = include_str!("../../../uwui/tests/look/base.theme.kdl");
@@ -208,6 +214,7 @@ fn a_widget_written_outside_uwui_keeps_an_agent_out_by_each_way() {
             "DragAway: 51 59 0 0!",
             "PressLost: 50",
             "Enter: Intent(Accept)",
+            "Accept: Intent(Accept)",
             "Space: Intent(Accept)",
             "Arrows: 51 51! 49 49!",
             "Escape: Intent(Cancel)",
@@ -229,6 +236,7 @@ fn a_component_of_uwui_s_keeps_it_too() {
             "Tap: true true!",
             "Drag: true true!",
             "Enter: true true!",
+            "Accept: true true!",
             "Space: true true!",
             "Escape: Intent(Cancel)",
             "ReaderPress: true true!",
@@ -249,12 +257,200 @@ fn a_kind_of_the_core_keeps_it_too() {
             "Tap: Press",
             "Drag: Press",
             "Enter: Press",
+            "Accept: Press",
             "Space: Press",
             "Escape: Intent(Cancel)",
             "ReaderPress: Press",
             "AgentPress: Press",
             "AgentAccept: Press",
         ]
+    );
+}
+
+/// Each widget of the core's that a press or a key reaches.
+#[test]
+fn every_kind_of_the_core_that_is_acted_on_keeps_it() {
+    type Made = fn() -> Element;
+    let kinds: [(&str, Made); 13] = [
+        ("word", || Element::text_field("abc")),
+        ("word", || Element::search_field("abc")),
+        ("word", || Element::secret_field("abc")),
+        ("word", || Element::text_area("abc")),
+        ("7", || Element::number_field(5.0, 1.0)),
+        ("7", || Element::slider(5.0, 0.0, 10.0, 1.0)),
+        ("1", || Element::toggle_button("Loop", false)),
+        ("1", || Element::section("Sound", true)),
+        ("b", || Element::choice(["a", "b"], 0)),
+        ("0.7", || Element::split(true, 0.3)),
+        ("#ff0000", || Element::color_well(Color::WHITE)),
+        ("1", || Element::menu_item("Cut", "", ItemMark::None)),
+        ("1", || Element::surface(ImageKey(7))),
+    ];
+    std::thread::scope(|threads| {
+        for (value, made) in kinds {
+            threads.spawn(move || Kit::new(interface, || sized(made())).value(value).run());
+        }
+    });
+}
+
+/// As a program writes one: the value that it shows lives in a signal that is made with it.
+#[test]
+fn a_widget_whose_function_makes_a_signal_is_tried() {
+    let widget = || {
+        let on = Signal::new(false);
+        let button = Element::toggle_button("Loop", move || on.get());
+        sized(button).on_action(move |_, action| {
+            if let ActionKind::Changed(FieldValue::Checked(checked)) = action.kind {
+                on.set(checked);
+            }
+        })
+    };
+    Kit::new(interface, widget).run();
+}
+
+/// How long it has stood: a task of its own moves what it shows at each frame.
+#[derive(Clone, Debug, PartialEq)]
+struct Elapsed;
+
+static ELAPSED: KindSpec = KindSpec::new("kit.elapsed").press();
+
+impl Behaviour for Elapsed {
+    type State = Signal<u32>;
+    const KIND: &'static KindSpec = &ELAPSED;
+
+    fn mount(&self, _: &mut MountCx<'_>) -> Signal<u32> {
+        let frames = Signal::new(0);
+        tasks::spawn(async move {
+            loop {
+                tasks::sleep(crate::FRAME).await;
+                frames.update(|frames| *frames += 1);
+            }
+        });
+        frames
+    }
+
+    fn draw(&self, _: &Signal<u32>, _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, frames: &Signal<u32>, cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Button);
+        cx.name("Stop");
+        cx.value(frames.get().to_string());
+    }
+}
+
+#[test]
+fn a_widget_that_moves_by_itself_is_not_taken_for_one_that_answers() {
+    let widget = || sized(Element::behaviour(Elapsed, |values| values));
+    let tried = Kit::new(interface, widget).run();
+    assert!(
+        told(&tried).contains(&"Click: Press".to_owned()),
+        "{tried:?}"
+    );
+}
+
+/// The faults that one trial finds, each by its first line.
+fn faults(trial: impl FnOnce(&Kit<'_>, &mut Vec<String>)) -> Vec<String> {
+    let kit = Kit::new(interface, || knob(Fault::None)).value("70");
+    let mut faults = Vec::new();
+    trial(&kit, &mut faults);
+    let first = |fault: String| fault.lines().next().unwrap_or_default().to_owned();
+    faults.into_iter().map(first).collect()
+}
+
+/// An interface that guards nothing: what a trial would say of one that let an act through.
+#[test]
+fn a_guard_that_holds_nothing_back_is_told_for_each_way() {
+    for way in Way::ALL {
+        let told = faults(|kit, faults| {
+            let free = kit.free(way, faults);
+            assert_eq!(faults[..], [""; 0]);
+            kit.guarded(&free, |element| element, faults);
+        });
+        let taken = |when: &str| {
+            let fault = format!("guarded, it takes {way:?} {when}");
+            told.iter().any(|told| told.starts_with(&fault))
+        };
+        // Those by which a knob changes or tells something.
+        let answers = !matches!(
+            way,
+            Way::Letter | Way::FocusLost | Way::ReaderPress | Way::AgentPress | Way::AgentFocus
+        );
+        assert_eq!(taken("as it shows"), answers, "{way:?}: {told:#?}");
+        assert_eq!(taken("later"), answers && way.is_agents(), "{told:#?}");
+        let focus = told.iter().any(|told| told.contains("takes the focus"));
+        assert_eq!(focus, way == Way::AgentAccept, "{told:#?}");
+    }
+    // One that lets nothing through once it stood either.
+    let told = faults(|kit, faults| {
+        let free = kit.free(Way::Click, faults);
+        kit.guarded(&free, |_| sized(Element::container()), faults);
+    });
+    assert!(
+        matches!(&told[..], [told] if told.starts_with("guarded, Click tells [] later, and [Action")),
+        "{told:#?}"
+    );
+}
+
+#[test]
+fn a_widget_that_answers_though_it_is_disabled_is_told() {
+    let told = faults(|kit, faults| {
+        for way in [Way::Click, Way::Arrows, Way::ReaderValue, Way::AgentValue] {
+            kit.disabled(way, |_, _| {}, faults);
+        }
+    });
+    assert_eq!(told.len(), 4, "{told:#?}");
+    assert!(
+        told.iter()
+            .all(|told| told.starts_with("disabled, it takes ")),
+        "{told:#?}"
+    );
+}
+
+#[test]
+fn what_the_person_held_told_as_an_agent_s_is_told() {
+    let by_the_agent: Takes = ("changed", |stage, _, by| {
+        stage
+            .ui
+            .as_origin(by, |ui| ui.set_value(stage.widget, "70"));
+    });
+    let told = faults(|kit, faults| kit.taken_away(AGENT, by_the_agent, faults));
+    assert!(
+        matches!(&told[..], [told] if told.starts_with("changed by Agent(7) as the person holds it")),
+        "{told:#?}"
+    );
+}
+
+/// The program's own handler, which runs for who acts, takes the focus from the person.
+#[test]
+fn a_focus_taken_for_an_agent_is_told() {
+    let widget = || knob(Fault::None).on_action(|ui, action| ui.set_focus(action.element));
+    let kit = Kit::new(interface, widget).value("70");
+    let mut faults = Vec::new();
+    kit.free(Way::AgentValue, &mut faults);
+    assert!(
+        matches!(&faults[..], [fault] if fault.starts_with("AgentValue takes the focus")),
+        "{faults:#?}"
+    );
+}
+
+/// The program answers what the person did by an act of its own, on the widget itself.
+#[test]
+fn an_act_told_as_another_s_is_told() {
+    let widget = || {
+        knob(Fault::None).on_action(|ui, action| {
+            let committed = matches!(action.kind, ActionKind::Committed(_));
+            if committed && action.origin != Origin::Program {
+                let knob = action.element.expect("the knob's");
+                ui.as_origin(Origin::Program, |ui| ui.set_value(knob, "3"));
+            }
+        })
+    };
+    let kit = Kit::new(interface, widget).value("70");
+    let mut faults = Vec::new();
+    kit.free(Way::Click, &mut faults);
+    assert!(
+        matches!(&faults[..], [fault] if fault.starts_with("Click is told as the act of Program, not of Person")),
+        "{faults:#?}"
     );
 }
 
@@ -266,6 +462,9 @@ fn a_widget_whose_state_panics_as_it_goes_is_told() {
         "{why}"
     );
     assert!(why.contains("\n  fix: "), "{why}");
+    // As it first shows, and as it last does.
+    let drawn = why.matches("after a panic in `draw`").count();
+    assert_eq!(drawn, 2, "{why}");
 }
 
 #[test]
