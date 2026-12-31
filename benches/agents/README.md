@@ -93,3 +93,22 @@ written for each run at the median, $0.43 in all.
   changed, with the same verdicts, but 12 of several files, of which one alone was kept; those had passed.
 - **What it does not say.** The three runs of a task tell large differences alone, and Claude Code's and Codex's are fewer. The times were taken while the three benches shared the machine. Codex asked for a host besides its model's service, `ab.chatgpt.com`,
   in each of its runs, and was refused it: whether it does otherwise with it is not known.
+
+## After 1.10
+
+On the core as 1.10 left it, `3b8176e6a1`, on 2026-12-31: DeepSeek V4.1 Flash again, OpenCode 2.6.7, the effort `high`, three runs of each of the five tasks. It was reached by DeepSeek's own API, `deepseek/deepseek-flash`, its version of 17 October;
+by which service the first run reached it was not noted, nor which version.
+
+| The same five tasks | Before Stage 1 | After 1.10 |
+|---|---|---|
+| Runs passed | 14 of 15 | 13 of 15 |
+| Runs that met an error | 10 of 15 | 12 of 15 |
+| Errors met, in all | 18 | 17 |
+| Tokens written, for each run, at the median | 17,800 | 20,700 |
+| Price, in all | $0.43 | $0.48 |
+
+- **No difference that so few runs can show,** for better or worse. Seven of the 15 programs use signals, the others build again as before; none uses a task nor a widget written on the contract, of which the bench says nothing.
+- **The two runs that failed** are both `tag_field`, by the trap of the first one: the field emptied by what the program gives it, empty before as after, keeps the comma typed. Of the six runs of this task, three fell into it, one of them by a signal set to the text that it had.
+- **What it met most,** grouped as in the first run: a name that uwui does not have, or not there (E0599 and E0432), 4 runs, `Dimension::Percent` and `uwui_testing` among them again; a text that the test looks for and that nothing shows, 4; a text still
+  there that should have gone, 4.
+- **The times are not compared:** these runs had two cores of a machine that worked for others, one run at a time.
