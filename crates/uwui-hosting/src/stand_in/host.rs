@@ -392,6 +392,12 @@ impl<G: Guest + 'static> StandInHost<G> {
                 .entry(target.id)
                 .or_default()
                 .push(drawing.image.image);
+            // Its fault is the device's still, which the others draw on.
+            if let Err(fault) = answer
+                && !self.device_lost
+            {
+                self.failed(&[], &fault);
+            }
             return;
         };
         let mut image = drawing.image;
@@ -491,8 +497,12 @@ impl<G: Guest + 'static> StandInHost<G> {
             if let Some(interface) = self.interfaces.get_mut(&target.id) {
                 interface.owed = true;
             }
-            if matches!(fault, Fault::Lacking(_)) {
-                self.start_closing(*target);
+        }
+        if !closed && matches!(fault, Fault::Lacking(_)) {
+            // The device would lack it again, for every interface.
+            let open = Vec::from_iter(self.interfaces.values().map(|open| open.target));
+            for target in open {
+                self.close_failed(target);
             }
         }
         for (target, weight) in to_blame {
@@ -516,7 +526,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         if let Some(interface) = self.interfaces.get_mut(&target.id) {
             interface.failed += weight;
             if interface.failed >= 2 * FAILURE {
-                self.start_closing(target);
+                self.close_failed(target);
             }
         }
     }
@@ -536,13 +546,18 @@ impl<G: Guest + 'static> StandInHost<G> {
             Doing::Draw(target, drawing) => {
                 if let Some(interface) = self.interfaces.get_mut(&target.id) {
                     interface.leaving.push(drawing.image.image);
+                } else {
+                    self.closing
+                        .entry(target.id)
+                        .or_default()
+                        .push(drawing.image.image);
                 }
             }
             _ => {}
         }
         self.lend_again();
         for target in concerned {
-            self.start_closing(target);
+            self.close_failed(target);
         }
     }
 
@@ -604,6 +619,14 @@ impl<G: Guest + 'static> StandInHost<G> {
         for image in given_up.images.drain(..) {
             self.gpu.leave_image(image);
         }
+    }
+
+    /// Closes an interface that failed, and tells the person: nobody asked for it.
+    fn close_failed(&mut self, target: Target) {
+        if self.interfaces.contains_key(&target.id) {
+            self.counts.told += 1;
+        }
+        self.start_closing(target);
     }
 
     /// Takes the interface from the screen, and closes it once the GPU is done with it.

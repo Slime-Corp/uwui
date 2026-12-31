@@ -24,6 +24,10 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 - **`release` drops the GPU half without waiting.** The host calls it once the guest's last number is reached, or the device is lost: on a lost device, the door says every number reached.
 - **Two failures in a row close the interface (owner),** no frame of it shown between: the GPU refuses it something, or is lost on its drawing. The person opens it again. Refused: trying again without
   end, where Yuna works for an interface that shows nothing, or whose drawing stops the whole screen each time.
+- **The person is told when an interface closes after a failure (owner):** a short message, in plain words, says what closed and that it may be opened again; the cause goes to
+  the log. For a program's question, which the person cannot open, it says that the program must ask again. Several that close at once may share one. Yuna draws it without uwui, which has just failed. Closed because it was asked, nothing is told. Refused: the log alone,
+  where a panel goes without a word.
+- **A device lent that lacks what uwui requires closes every interface at the first fault,** since it would lack it again. The person is told, and not that they may be opened again.
 - **What counts:** any fault, a frame said drawn that was not submitted among them, but not what a call answers once the host has closed the door that it lent. One in `lend` counts for every interface
   open. After any fault, the interface is drawn once unasked, so that a failure long after is a first one.
 - **A lost device counts for the interface whose work the GPU was on,** the oldest not finished, since the others only waited behind it. The host keeps what was finished before the loss: after it,
