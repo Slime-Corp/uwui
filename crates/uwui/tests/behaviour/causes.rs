@@ -714,3 +714,33 @@ fn a_press_ends_because_of_the_agent_that_places_what_covered_it_over_another_wi
     app.frame();
     assert_eq!(told.take(), [AGENT]);
 }
+
+#[test]
+fn a_value_that_the_program_gives_back_in_answer_to_an_agent_leaves_the_persons_next_theirs() {
+    let heard = Committed::default();
+    let hears = Rc::clone(&heard);
+    let mut app = App::empty();
+    let kept = app.ui.in_scope(|| Signal::new(0));
+    let widget = Element::behaviour(Leaves::default(), |values| {
+        values.give(move || kept.get(), |leaves, value| leaves.0 = value)
+    });
+    let widget = widget.on_action(move |_, action| {
+        if let ActionKind::Committed(FieldValue::Number(value)) = action.kind {
+            hears.borrow_mut().push((value, action.origin, cause()));
+            kept.set(kept.get() + 100);
+        }
+    });
+    app.give(widget);
+    app.frame();
+    let widget = app.widget();
+    for by in [AGENT, Origin::Person, Origin::Person] {
+        app.ui.as_origin(by, |ui| {
+            ui.set_focus(Some(widget));
+            assert!(ui.set_value(widget, "begun"));
+            ui.set_focus(None);
+        });
+        app.frame();
+        app.frame();
+        assert_eq!(heard.take(), [(2.0, by, by)]);
+    }
+}

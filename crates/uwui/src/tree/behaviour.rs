@@ -446,7 +446,7 @@ impl Ui {
 
     /// Notes who wrote the state of `id`, if `call` did, and whether it `asks` to tell it committed. The
     /// person's stays theirs where the program writes beside them; an agent's, whoever does. A value that a
-    /// guard then keeps from the program counts as told: it answers nothing, now or later.
+    /// guard then keeps from the program counts as told: whoever uses the widget next, seeing it, answers alone.
     fn note_writer(&mut self, id: ElementId, call: Call, written: bool, asks: &[Ask]) {
         let mut by = self.lives.graph.acts_now();
         if call == Call::Given {

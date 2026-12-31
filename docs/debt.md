@@ -388,7 +388,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   A drag shows where it drops, not what it carries, and does not scroll the list as it nears its edges; the wheel does meanwhile.
   Found on SlimeEngine's hierarchy, whose debt holds the rest.
   A field or a widget in a root of the person's, removed while it holds a value not committed, tells it to the program and not to the host: the root is no longer known as theirs by then. Read for the field.
-  What an agent has the program check by `Ui::set_state`, or has a widget write in `laid_out`, does not count as the agent's in what that [widget](rules/behaviour.md) tells at its end: it is told as the program's.
+  What an agent has the program check by `Ui::set_state`, or has a widget write in `laid_out`, does not count as the agent's in what that [widget](rules/behaviour.md) tells at its end: it is told as the program's, or as the person's
+  where they had begun a value. Nor does a value that an agent has the program describe, once the person uses the widget and leaves it as it is.
   A slider that the person holds while an agent moves its root to another window commits as the agent's, or, guarded, commits nothing. Followed at [1.21](plan/1.21-simple-controls.md).
   A draggable button that is disabled, or that a dialog covers, while it is pressed can still be dragged; a [widget](rules/behaviour.md) cannot. Read in the code, not tried. Followed at [1.21](plan/1.21-simple-controls.md).
 - **What signals do not reach yet** ([`state.md`](rules/state.md)).

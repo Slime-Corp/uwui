@@ -38,10 +38,10 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 - **What is taken from a widget comes of who took it,** found at the moment that the widget is told: the agent that changed something since the last frame in its root, or, where a
   guard ends the press, in its window, else the program, which may have answered the person; and where the widget still takes input, who acts then. Refused: a cause given
   by each place that tells it: some forgot. Checked by `a_press_taken_from_a_widget_is_told_once_because_of_who_took_it` and `a_focus_taken_from_a_widget_is_told_because_of_who_took_it`.
-- **What a widget tells as something is taken from it is the act of who wrote what it held** since it last told a value committed, whoever takes it: an agent if one did, else the person, else the program. What the program does of it
-  comes of who took it too. So its state holds what it has not told, and a call that tells a value committed begins no other. Refused: the taker's act, which a guard drops; the person's always, which named them for an agent's draft. Checked by
+- **What a widget tells as something is taken from it is the act of who wrote what it held** since it last told a value committed, whoever takes it: an agent if one did, else the person, else the program, whose description
+  begins no value. What the program does of it comes of who took it too. So its state holds what it has not told, and a call that commits begins no other. Refused: the taker's act, which a guard drops; the person's always, which named them for an agent's draft. Checked by
   `what_a_widget_tells_as_an_agent_takes_it_is_the_persons_and_its_answer_the_agents` and, on random uses, `what_a_widget_tells_at_the_end_is_of_who_wrote_it`.
-- **A press that a guard ends commits nothing,** since the person began it for what stood there before; the widget still tells that its value changed back, or the program would keep another. Checked by `a_press_that_a_guard_ends_commits_nothing_and_comes_of_the_agent_that_uncovered_it`.
+- **A press that a guard ends commits nothing,** begun for what stood there before; the widget still tells that its value changed back, or the program would keep another. Checked by `a_press_that_a_guard_ends_commits_nothing_and_comes_of_the_agent_that_uncovered_it`.
 - **What a widget does by itself as a signal changes comes of who wrote it,** or of the agent that had the widget made; never of whom a frame measured it for. Checked by
   `what_a_widget_does_of_its_box_frames_later_comes_of_who_changed_it`.
 - **A press that a behaviour refuses is the program's,** as a button's. One that it keeps, while the element has an `on_press` that never runs, is told at the first press.
