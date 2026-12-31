@@ -27,6 +27,7 @@ use crate::time::{FrameShown, Instant, RootClock};
 
 mod bases;
 mod behaviour;
+mod boxes;
 mod cascade;
 #[cfg(test)]
 mod cascade_tests;
@@ -79,6 +80,7 @@ mod visits;
 
 use bases::kind_name;
 pub use behaviour::Values;
+pub(crate) use boxes::Boxes;
 pub use children::Children;
 pub use choice::ChoiceOption;
 pub use class::Class;
@@ -1579,7 +1581,7 @@ impl Ui {
         }
         let mut list = DisplayList::new();
         list.set_window(self.window_primitive(t));
-        stats.visits.gathering = self.gather(t, false, &mut list);
+        stats.visits.gathering = self.gather_told(t, &mut list);
         self.interaction.searched.take(&mut stats.visits);
         self.drew(t);
         if let_go {
@@ -1605,18 +1607,8 @@ impl Ui {
         if let Some(window) = self.window_primitive(target) {
             list.keep_within(window.rect, window.radii);
         }
-        self.gather(target, true, &mut list);
+        self.gather(target, true, &mut list, &mut Boxes::default());
         Some(list)
-    }
-
-    /// Gathers into `list` what the roots of `target` draw, the person's alone or the others, as
-    /// `persons` says; gives the elements that it reached.
-    fn gather(&self, target: TargetId, persons: bool, list: &mut DisplayList) -> usize {
-        self.roots
-            .iter()
-            .filter(|&&root| self.root_target(root) == target && self.is_persons(root) == persons)
-            .map(|&root| paint::gather(self, root, list))
-            .sum()
     }
 
     /// Whether `target` moves on its own and needs every frame though nothing else changes: a

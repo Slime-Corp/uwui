@@ -1,6 +1,6 @@
 # Presses that grant something in Yuna, and what fails there
 
-Concerns: `crates/uwui-hosting`, `crates/uwui-render`, `crates/uwui/src/host.rs`
+Concerns: `crates/uwui-hosting`, `crates/uwui-render`, `crates/uwui/src/host.rs`, `crates/uwui/src/tree/boxes.rs`
 
 Two parts of [the contract between uwui and Yuna](yuna.md), the owner's compositor, whose words it uses: a press by which the person grants something, and what becomes of a fault on either side. The
 stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither real side is written.
@@ -10,7 +10,7 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 ## A press that grants something
 
 - **It counts only if it began once the layout shown had stood 500 ms (owner),** `GRANT_DELAY`, as long as uwui's own prompts wait, `PERSON_ROOT_DELAY`: a click or an Enter already on its way answers nothing. The delay starts
-  again when an interactive box moves, comes, goes, is enabled or not, or when a root or a layer comes over it or leaves it, which the guest tells by a number that changes. What only draws over a box, in its
+  again when an interactive box moves, comes, goes, is enabled or not, or when a root or a layer comes over it or leaves it, which the guest tells by a number that changes, `Ui::boxes_shown`. What only draws over a box, in its
   own root, is not told. Refusing works at once. Refused: a delay at the opening alone, since a list that moves later still shares the wrong window; and a second press to confirm, a gesture more each
   time, which an Enter on its way still confirms.
 - **The layout shown must be the guest's own as the press reaches it,** before the press changes anything: one that ends after a box moved, and before the move shows, grants nothing, even if the move is not drawn yet. The
