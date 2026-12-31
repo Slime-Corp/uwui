@@ -180,7 +180,7 @@ where
     bed.host.draw_itself(true);
     // Not without end: a host that lends again at once fails below, where it would hang.
     bed.host.refuse_submissions(Refusal::Driver(-3), 2000);
-    let target = bed.open_on(SCREEN);
+    let mut target = bed.open_on(SCREEN);
     bed.host.run(PERIOD * 50);
     assert_eq!(bed.host.shown(target), None);
     assert!(bed.host.counts().own_frames >= 49, "the host stopped");
@@ -192,10 +192,10 @@ where
     bed.host.refuse_submissions(Refusal::Driver(-3), 0);
     if !bed.host.is_open(target) {
         // What such a GPU brings is the host's to say: it may have closed the interface.
-        bed.open();
+        target = bed.open_on(SCREEN);
     }
     bed.host.run(Duration::from_secs(2));
-    assert_eq!(bed.host.is_open(target), bed.host.shown(target).is_some());
+    assert!(bed.host.shown(target).is_some(), "no interface shows");
     bed.end();
 }
 

@@ -44,7 +44,8 @@ pub struct ImageNeeds {
 }
 
 /// The two or three images that a target's frames go round, by a number above those of the target's sets
-/// before. A new size, a new scale or a new device is a new set.
+/// before. A new size, a new scale or a new device is a new set. Once a frame is drawn into a new set,
+/// those of the set before that do not show yet never do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ImageSet(pub u64);
 
