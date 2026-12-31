@@ -84,17 +84,18 @@ fn holds(count: usize) -> bool {
     within(FOREGROUND, || held() == count)
 }
 
-/// Finds the example at rest: a whole watch of ten seconds without a wake-up, of three at most. Another is made only where threads that
-/// have no name ran, all Windows' own, which end what a press or a reading of the screen began; the program's have one each.
+/// Finds the example at rest: a whole watch of ten seconds without a wake-up, of three at most. Another is made only where threads
+/// without a name ran, Windows' own, which end what a press or a reading of the screen began: each of the example's has one.
 fn rests(example: &Example, when: &str) {
     for watch in 1..=3 {
         let Err(woke) = example.at_rest() else {
             return;
         };
-        let [ran, unnamed] =
-            [" cycles\"", "\\\"?\\\" from "].map(|each| woke.matches(each).count());
+        // Before the threads that ended, which are named too.
+        let ran = woke.split(", threads ended").next().unwrap_or_default();
+        let [all, unnamed] = [" cycles\"", "\\\"?\\\" from "].map(|each| ran.matches(each).count());
         assert!(
-            watch < 3 && ran > 0 && ran == unnamed,
+            watch < 3 && all > 0 && all == unnamed,
             "{when}, the example wakes at rest: {woke}"
         );
         println!("notification: {when}, Windows' threads ran in the example: {woke}");
@@ -218,10 +219,11 @@ fn a_notification_is_pressed_in_the_centre_once_do_not_disturb_changed() {
     let serves =
         || ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(NAME)).is_ok();
     opens_the_centre();
+    let mut started_again = false;
     for quiet in [true, false] {
         presses_the_bell(&client);
         // It ends a moment after. While it does, the mode asked waits for it.
-        let ended = within(Duration::from_secs(3), || !serves());
+        started_again |= within(Duration::from_secs(3), || !serves());
         assert!(
             within(SHOWS, serves),
             "Windows' notifications do not come back"
@@ -230,8 +232,11 @@ fn a_notification_is_pressed_in_the_centre_once_do_not_disturb_changed() {
             within(FOREGROUND, || disturbs() != quiet),
             "the bell changes nothing"
         );
-        println!("notification: do not disturb {quiet}, Windows' service started again: {ended}");
     }
+    assert!(
+        started_again,
+        "Windows' notifications did not start again: nothing is tried here"
+    );
     let shown = client.on_screen(SHOWS, |name, process| {
         name == "Still there?" && process != pid
     });
