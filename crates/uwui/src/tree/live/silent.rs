@@ -148,16 +148,10 @@ impl Ui {
         let later = std::mem::take(&mut self.lives.later);
         for &(id, made, ref builder) in &later {
             let live = self.held(id).and_then(|held| held.live.as_ref());
-            let Some(observer) = live.map(|live| live.observer) else {
+            let Some((observer, first)) = live.map(|live| (live.observer, live.builder.clone()))
+            else {
                 continue;
             };
-            let first = Rc::clone(
-                &self
-                    .held(id)
-                    .and_then(|held| held.live.as_ref())
-                    .expect("above")
-                    .builder,
-            );
             let mut gives = |builder: &Builder| {
                 self.lives.trial = Trial::default();
                 graph.tried(observer, || self.try_builder(id, builder));

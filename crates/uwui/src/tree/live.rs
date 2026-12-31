@@ -20,7 +20,7 @@ use super::children::Changes;
 use super::person::Queued;
 use super::{Children, Class, Element, ElementId, Key, Kind, Tooltip, Ui};
 use crate::action::{Action, ActionKind};
-use crate::drops::{Apart, Drops};
+use crate::drops::{Apart, Contained, Drops};
 use crate::host::TargetId;
 use crate::live::LiveValue;
 use crate::signals::graph::{At, Graph, Id, Rank, Reader, Work};
@@ -34,7 +34,7 @@ const MOST_ROUNDS: usize = 100;
 const MOST_ANSWERS: usize = 100_000;
 
 /// A builder that runs again.
-pub(super) type Builder = Rc<dyn Fn(&mut Children<'_>)>;
+pub(super) type Builder = Contained<Rc<dyn Fn(&mut Children<'_>)>>;
 
 /// What an element was given to run, until the tree holds it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -699,7 +699,7 @@ impl Ui {
         let Some(live) = self.held(id).and_then(|held| held.live.as_ref()) else {
             return;
         };
-        let (observer, builder) = (live.observer, Rc::clone(&live.builder));
+        let (observer, builder) = (live.observer, live.builder.clone());
         self.built += 1;
         self.node_mut(id).expect("held above").rebuild = false;
         self.asked.retain(|&asked| asked != id);
@@ -714,11 +714,12 @@ impl Ui {
     /// The children of `id` are another's to give than its live builder, which goes.
     pub(super) fn end_live(&mut self, id: ElementId) {
         if let Some(live) = self.held_mut(id).and_then(|held| held.live.take()) {
-            self.lives.graph.leave(live.observer);
-            drop(self.lives.take_later(id));
             // What asked it to run again asked no other.
             self.node_mut(id).expect("held above").rebuild = false;
             self.asked.retain(|&asked| asked != id);
+            // All that goes is out of the tree before any of it does, which may panic.
+            let _later = self.lives.take_later(id);
+            self.lives.graph.leave(live.observer);
         }
     }
 

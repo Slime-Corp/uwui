@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use super::live::Builder;
 use super::{Element, ElementId, Key, Kind, Node, TargetId, Ui, class, field, fonts};
+use crate::drops::Contained;
 use crate::signals::graph::At;
 
 /// The children that a builder gives an element, matched with those it gave before by their keys: a view,
@@ -134,7 +135,7 @@ impl<'a> Children<'a> {
     ) -> ElementId {
         let made = Location::caller();
         let (captures, code) = (size_of_val(&build) != 0, type_of(&build));
-        let build: Builder = Rc::new(build);
+        let build: Builder = Contained::new(Rc::new(build));
         let id = self.place(key.into(), element, made);
         if self.tries() {
             self.ui.try_live(id, &build);

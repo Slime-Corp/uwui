@@ -517,6 +517,53 @@ fn what_is_replaced_goes_whole_though_it_panics() {
             });
         });
     }
+    // A page with what it made, both of which panic: by another page, by one that panics too, or by none.
+    let page = |task: bool| {
+        let captured = fuse();
+        move |_: &mut Children<'_>| {
+            let _ = &captured;
+            let made = fuse();
+            if task {
+                tasks::spawn(async move {
+                    let _made = made;
+                    std::future::pending::<()>().await;
+                });
+            } else {
+                effect(move |_: &mut Ui| {
+                    let _ = &made;
+                });
+            }
+        }
+    };
+    let shows = |ui: &mut Ui, root, built, page: Page| {
+        ui.build(root, built, |children| {
+            let element = Element::container();
+            match page {
+                Some(page) => children.live("page", element, page),
+                None => children.add("page", element, |_| {}),
+            };
+        });
+    };
+    type Page = Option<Box<dyn Fn(&mut Children<'_>)>>;
+    for task in [false, true] {
+        let nexts: [(&str, Page); 3] = [
+            (
+                "a page by another",
+                Some(Box::new(|_: &mut Children<'_>| {})),
+            ),
+            ("a page by one that panics", Some(Box::new(page(!task)))),
+            ("a page by none", None),
+        ];
+        for (case, next) in nexts {
+            let mut app = App::empty();
+            let root = app.root;
+            app.ui.build(root, 0, |children| {
+                children.live("page", Element::container(), page(task));
+            });
+            app.ui.frame(MAIN);
+            replace(app, case, |ui| shows(ui, root, 1, next));
+        }
+    }
     // Another page under the same key: what the first kept goes.
     let mut app = App::empty();
     let root = app.root;
@@ -782,6 +829,13 @@ fn what_waits_to_be_tried_goes_whole_though_it_panics() {
     drops_again(app, |ui| ui.build(root, 2, |_| {}));
     let app = new();
     drops_again(app, |ui| give(ui, root, 2, false));
+    // Another takes the place of one.
+    let app = new();
+    drops_again(app, |ui| {
+        ui.build(root, 2, |children| {
+            children.add("page 0", Element::container(), |_| {});
+        });
+    });
 }
 
 /// `run` drops several things that panic as they go: the first panic alone comes out, and the interface then
