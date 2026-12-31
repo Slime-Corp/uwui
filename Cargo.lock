@@ -2299,6 +2299,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwui-hosting"
+version = "0.6.0"
+dependencies = [
+ "uwui-types",
+]
+
+[[package]]
 name = "uwui-kdl"
 version = "0.6.0"
 

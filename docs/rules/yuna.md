@@ -1,100 +1,75 @@
 # The contract between uwui and Yuna, the owner's compositor
 
-Concerns: `crates/uwui-render`, `crates/uwui/src/host.rs`
-
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
+Concerns: `crates/uwui-hosting`, `crates/uwui-render`, `crates/uwui/src/host.rs`
 
 Yuna, the owner's compositor on Wayland, puts every program's windows on the screen. It will draw its own
 interfaces with uwui, within its process and on its Vulkan device, where a fault of uwui's could end the
-person's whole session. Below, the *host* is Yuna, the *guest* uwui, a *target* an interface on one screen, the *GPU half* all that
-the guest holds on the device.
+person's whole session. Below, the *host* is Yuna, the *guest* uwui, a *target*
+an interface on one screen, the *GPU half* all that the guest holds on the device.
 
-- **An interface, a `Ui`, holds nothing of the GPU's:** its renderer is made again, or replaced, without touching it.
-  ([ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md))
+The crate [`uwui-hosting`](../../crates/uwui-hosting/README.md) holds the contract's version 1: its types, whose rustdoc says what each call
+owes, a stand-in for each side, and the cases that try them. Neither real side is written.
+
+## The crate
+
+- **One small crate, on `uwui-types` alone (owner):** neither uwui nor a binding to Vulkan, so that Yuna builds it without either and keeps its own `ash`. `scripts/check.sh`
+  checks it. Refused: a crate in Yuna's repository, shaped by one side alone, and nothing written before uwui comes to Yuna, whose faults would be found late.
+- **Each case is written once,** for a stand-in and for a real side: each side against the other's stand-in, then both together. None is judged by a duration. Between the two
+  sides, `Watched` checks every call against the contract.
+- **A change of what a side must *do* is a new version (owner),** with a case that fails before it, since no compiler sees it. Yuna names one exact commit of uwui, which holds the contract
+  and the guest: two versions never meet, and nothing is read as a program runs. Yuna runs the cases at each change of that commit.
+- **No `unsafe` in the crate:** a handle is a number there. Each real side is made by an `unsafe` function, whose promise is that the other keeps the contract.
+
+## The calls
+
+- **The guest is passive (owner):** the host calls, it answers. It has no thread and no clock, never waits, and reads no file but in the call `prepare`. So the same calls run on a task of
+  the host's, or inline under a clock moved by hand.
+- **`next` says when to draw,** now, at a time, or never, and is asked again after each call: at rest, nothing calls, submits nor wakes. Times are on the host's clock, the time
+  asleep counted.
+- **`draw` answers *drawn*, *unchanged* or a fault.** The host believes the door, not the answer: if its number did not move, a frame said drawn is a fault (`check_answer`).
+- **What drops something waits for the GPU first.** `release`, `close`, and the first draw into a new set of images come once the guest's work on what they drop is done. The guest
+  drops it there and then: at rest, no later call would come to do it.
+- **Events, answers, questions, preferences and meaning** are no part of the contract: they stay in [uwui's API for hosts](host-api.md) (owner).
+
+## The GPU
+
+- **The device is lent as raw Vulkan handles (owner),** with the version, the extensions and the features turned on. The guest publishes the names that it requires, those that it wants wherever the GPU
+  offers them, and what its images need. What lacks is refused by its name, and the host goes on without these interfaces.
+- **uwui submits through the host's *door* alone (owner):** `submit`, the last number accepted, whether a number is reached. Mesa's driver for AMD gives one graphics queue, which one thread at a time may use.
+  Refused: the queue's lock lent to uwui, where one call forgotten is undefined behaviour; the driver's own lock, a recent extension that leaves out machines and cannot refuse a guest given up; and a
+  device or a process of uwui's own.
+- **The door's lock is held during the driver's call alone.** The door never holds work back and never panics. Closed, it refuses everything: a guest that was given up cannot come back and draw.
+  Each lending has a door of its own.
+- **The door has no wait for idle.** The one that it had was for the library that uwui drew with then: uwui itself never waits for the GPU.
+- **The host makes the images,** two or three for each target, and new ones for a new size or scale. Version 1 has 8 bits a channel, RGBA or BGRA, sRGB-encoded *then* multiplied by alpha (owner); other
+  colours stay possible, as values of the contract.
+- **An image is handed over once nothing reads it any more:** *undefined* the first time and after any fault, else in the layout for sampling, in which it comes back. It shows once its number
+  is reached; until then, the one before stays.
+- **Too costly, an interface loses effects first, then its rate (owner):** a whole division of the screen's, kept a second at least. Refused: effects alone, since an interface still too costly would make
+  the whole screen miss images; and the rate alone, less fluid on modest machines.
+
+## Left out of version 1
+
+- **Live windows inside an interface,** designed with Yuna's overview, which needs them; blur; what changed between two images; HDR; a second GPU, though each target names its GPU half (owner).
 
 ## Not built yet
 
-Nothing of the contract is written yet. What ADR-0359 says of wgpu, which uwui has left, no longer holds
-([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md)).
-
 ### Yuna's three rules
 
-- **A failure of uwui never takes Yuna down:** the interface is dropped and built again. [What fails](yuna-failures.md#what-fails) names what cannot
-  be contained.
-  ([ADR-0266](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0266-uwui-targets-the-owners-shell-its-lock-and-login-screens-and-what-yuna-draws.md))
-- **uwui's time in each of Yuna's frames** is counted, and checked in CI.
-  ([ADR-0266](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0266-uwui-targets-the-owners-shell-its-lock-and-login-screens-and-what-yuna-draws.md))
-- **Over a game in full screen,** uwui draws nothing unless the person opens an interface.
-  ([ADR-0266](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0266-uwui-targets-the-owners-shell-its-lock-and-login-screens-and-what-yuna-draws.md))
+- **A failure of uwui never takes Yuna down (owner):** the interface is dropped and built again. [What fails](yuna-failures.md#what-fails) names what cannot be contained.
+- **uwui's time in each of Yuna's frames** is counted, and checked in CI (owner).
+- **Over a game in full screen,** uwui draws nothing unless the person opens an interface (owner).
 
-### The crate that holds it
+### The two real sides
 
-- **One small crate in uwui's repository:** the types, a stand-in for each side, and the cases of the test. It depends neither on uwui
-  nor on a binding to Vulkan. The milestone that creates it names it.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
-  [ADR-0407](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0407-uwuis-crates-that-leave-and-their-names-one-crate-of-types-below-the-core.md))
-- **It comes first;** the code that draws in Yuna waits until Pluto, the owner's client for driving agents, runs on uwui on its three
-  platforms.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
-  [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
-- **Events, answers, questions, preferences and meaning** stay in [uwui's API for hosts](host-api.md).
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **Yuna names one exact commit of uwui,** which holds the contract and the guest: two versions never meet, and nothing is read at run
-  time. A change of what a side must *do*, which no compiler sees, is a new version, with a case that fails before it.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **[The cases](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md#the-cases-of-the-test)
-  try each side against the other's stand-in, then both together,** on a software device in CI, on a GPU in an agent's run, and at
-  each change of Yuna's commit of uwui. None is judged by a duration.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-
-### The calls
-
-- **The guest is passive:** the host calls, it answers. It has no thread and no clock, and reads no file but in the call `prepare`.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **The same calls run on a task of the host's, or inline** under a clock moved by hand. The task's scheduling priority is never below
-  that of the host's own thread. Before a first interface opens, there is neither task nor GPU half.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **`next` says when to draw:** now, at a time, or never. It is asked again after each call. Times are on the host's clock, the time
-  asleep added.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **`draw` takes the image, the time at which it will show and a level of effects.** It answers *drawn*, with the number of its
-  submission and that of its layout; *unchanged*; or a fault, which it also is if no submission was accepted.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-
-### The GPU
-
-- **The device is lent as raw Vulkan handles,** with the versions, extensions and features turned on. The guest publishes the names
-  that it requires, those to turn on wherever the GPU offers them, and what its images need. Anything lacking is refused by its name,
-  and the host goes on without these interfaces.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **uwui submits its own work, through the host's *door* alone:** `submit`, the last number accepted, whether a number is reached. The
-  door signals each submission's number on a semaphore of its own. To wait there for idle waits for the guest's work, never the
-  host's.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
-  [ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md))
-- **The door's lock is held during the driver's call alone.** The door never holds work back and never panics. Closed, it refuses
-  everything: a guest that was given up cannot come back and draw.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **The host makes the images,** two or three for each target, and new ones for a new size or scale. Version 1 has 8 bits a channel,
-  RGBA or BGRA, sRGB-encoded *then* multiplied by alpha; other colours stay possible, as values of the contract.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **An image is handed over once nothing reads it any more:** *undefined* the first time and after any fault, else in the layout for
-  sampling, in which it comes back. It shows once its number is reached; until then, the one before stays.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **Too costly, an interface loses effects first, then its rate.** The host times uwui's work on the GPU and asks for fewer effects,
-  so uwui draws at several levels of them; then for a whole division of the screen's rate, kept a second at least.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **Each submission has a budget,** set on the first real interface. Atlases and pipelines are made in `prepare`, in pieces.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **Each `Ui` has its fonts,** and what is drawn names those that it is of, so that one renderer serves several interfaces: at
-  [uwui's Stage 1](stages.md).
-  ([ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md))
-
-### Left out of version 1
-
-- **Live windows inside an interface,** designed with Yuna's overview; blur; what changed between two images; HDR; a second GPU,
-  though each target names its GPU half.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
+- **They wait until Pluto,** the owner's client for driving agents, runs on uwui on its three platforms (owner). Yuna's side comes first, against the stand-in of uwui.
+- **The cases that ask for a driver or for uwui's drawing** come with them, listed in the documentation of `uwui_hosting::cases`; on a software device in CI, on a GPU in an agent's run. So does what draws
+  under a stand-in on a real device: today, the stand-ins know a simulated one alone.
+- **The task's scheduling priority is never below that of the host's own thread.** A guest that the scheduler stops with the door's lock in hand keeps the host waiting, up to 5 ms in a trial at equal
+  priority, on a loaded machine.
+- **The door's numbers are on a timeline semaphore of the host's.** The host may put work of its own before and after the guest's, to time it and to wake its loop.
+- **Each submission has a budget,** set on the first real interface. Atlases and pipelines are made in `prepare`, in pieces, so that no frame waits for them.
+- **Each `Ui` has its fonts,** and what is drawn names those that it is of, so that one renderer serves several interfaces: at [uwui's Stage 1](stages.md).
 
 ## See also
 

@@ -362,6 +362,12 @@ if runs lint || [ "$part" = --fast ]; then
     fi
     refuse "a crate of uwui's depends on uwui-x11 or its generator, which no program uses yet" 'uwui-x11(-generator)?' \
         --workspace --exclude uwui-x11 --exclude uwui-x11-generator "${whole[@]}"
+    # Yuna builds the contract by which it hosts uwui without uwui, nor a binding to Vulkan.
+    contract=$(tree -p uwui-hosting "${whole[@]}")
+    if grep -v -E '^uwui-(hosting|types) ' <<< "$contract" | grep -E '^[a-z]'; then
+        echo "uwui-hosting depends on the crates above"
+        exit 1
+    fi
     # The core for agents, and its channel, are linked by a tool without uwui's text and layout.
     refuse "uwui-agent depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|agent-channel|desktop|kdl|macros|mcp|render|types|windowing)' \
