@@ -11,6 +11,7 @@ use uwui::text::Fonts;
 use uwui::tree::{Children, Element, ElementId, FrameStats, RootSettings, Ui};
 
 mod causes;
+mod fails;
 mod given;
 mod input;
 mod kinds;

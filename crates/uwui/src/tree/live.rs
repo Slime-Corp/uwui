@@ -2,6 +2,7 @@
 //! makes its children again, its handlers, and what its builders made to last as long as it. And what
 //! runs them, between a change and the frame that shows it ([`Ui::settle`]).
 
+mod going;
 mod silent;
 mod tasks;
 mod values;
@@ -19,6 +20,7 @@ use super::children::Changes;
 use super::person::Queued;
 use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
 use crate::action::{Action, ActionKind};
+use crate::drops::Drops;
 use crate::host::TargetId;
 use crate::live::LiveValue;
 use crate::signals::graph::{At, Graph, Id, Rank, Reader, Work};
@@ -328,7 +330,9 @@ impl Ui {
                 {
                     // What their handlers held ends for who had them go.
                     let _acts = graph.acts_in_leaving();
-                    self.lives.departed.clear();
+                    let mut drops = Drops::default();
+                    self.lives.let_departed_go(&mut drops);
+                    drops.rethrow();
                 }
                 graph.clear_left();
                 // What stays and read what went follows it: it runs again, once more.
@@ -567,6 +571,7 @@ impl Ui {
     /// Gives `id` the kind `kind`, the one that it had but for a value that it follows.
     fn follow_kind(&mut self, id: ElementId, kind: Kind) {
         let chosen = self.chosen(id);
+        self.hold_given(&kind);
         // The same value given again may replace what the person left since.
         self.give_value(id, &kind);
         let node = self.node(id).expect("an element there");
@@ -578,6 +583,7 @@ impl Ui {
             self.node_mut(id).expect("an element there").element.kind = kind;
             self.described(id, changes, meant);
         }
+        self.behaviours.given = None;
         if self.chosen(id) != chosen {
             self.mark_chosen(id);
             // What made a bar of tabs shows the panel of the one chosen.
@@ -785,21 +791,6 @@ impl Ui {
             graph.leave(scope);
         }
         given
-    }
-
-    /// What `id`, removed, kept to run goes; its handlers once its last actions reached them.
-    pub(super) fn let_go(&mut self, id: ElementId, held: Held) {
-        let live = held.live.map(|live| live.observer);
-        let values = held.values.iter().map(|(observer, _)| *observer);
-        for id in values.chain(live).chain(held.run).chain(held.scope) {
-            self.lives.graph.leave(id);
-        }
-        self.hide_live(id, &held.values);
-        if !held.handlers.is_empty() {
-            self.lives.graph.note_leaving();
-            self.lives.departed.push((id, held.handlers));
-        }
-        self.lives.later.retain(|(later, _, _)| *later != id);
     }
 
     // Handlers.

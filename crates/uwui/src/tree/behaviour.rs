@@ -20,6 +20,7 @@ use crate::behaviour::{
     StateBox,
 };
 use crate::display::Primitive;
+use crate::drops::Drops;
 use crate::host::TargetId;
 use crate::input::Modifiers;
 use crate::signals::graph::{At, By, Graph, Id, Rank, Reader, Work};
@@ -44,6 +45,15 @@ pub(super) struct Behaviours {
     spare: Cell<Option<Id>>,
     /// Whether each frame makes every call again beside itself, and compares.
     check: bool,
+    /// The description that a widget is given now, until its element holds it: a panic leaves it here, for
+    /// [`Ui::close`].
+    pub(super) given: Option<AnyBehaviour>,
+}
+
+impl Behaviours {
+    pub(super) fn let_go(&mut self, drops: &mut Drops) {
+        drops.let_go(self.given.take());
+    }
 }
 
 /// What a call that may write a widget's state is for.
@@ -480,6 +490,12 @@ impl Ui {
         }
     }
 
+    /// Holds the description of `kind`, which the caller is giving an element: dropped as a panic unwinds, it
+    /// could throw a second one.
+    pub(super) fn hold_given(&mut self, kind: &Kind) {
+        self.behaviours.given = kind.behaviour().cloned();
+    }
+
     /// The program gives the behaviour of `id` a description, `given`, the one that it has or another.
     pub(super) fn give_behaviour(&mut self, id: ElementId, given: &AnyBehaviour) {
         self.lend(
@@ -828,18 +844,20 @@ impl Ui {
         }
     }
 
-    /// The behaviour of `node`, which left the tree, is told so: what it tells the program names `id`, which
-    /// no longer exists, and comes of who had it go.
-    pub(super) fn unmount(&mut self, id: ElementId, node: &mut Node) {
-        let Some(behaviour) = node.element.kind.behaviour().cloned() else {
-            return;
-        };
-        let facts = self.facts_of(node, false);
-        let Some(living) = node.living.as_mut() else {
-            return;
-        };
+    /// The behaviour of `node`, which goes, is told so, and `node` given back: what it tells the program names
+    /// `id`, which no longer exists, and comes of who had it go. The node is in its place for that call, where
+    /// a panic leaves it for [`Ui::close`]: dropped as the panic unwinds, its state could throw a second one.
+    pub(super) fn unmount(&mut self, id: ElementId, node: Node) -> Node {
+        if node.living.is_none() {
+            return node;
+        }
+        let facts = self.facts_of(&node, false);
         let origin = self.acting();
         let graph = Rc::clone(&self.lives.graph);
+        let place = id.index as usize;
+        let there = self.slots[place].node.insert(node);
+        let behaviour = there.element.kind.behaviour().expect("it lives").clone();
+        let living = there.living.as_mut().expect("asked above");
         let modifiers = Modifiers::default();
         let core = Core::new(&mut self.fonts, &mut self.texts, facts, modifiers, origin);
         let mut cx = ActCx(core);
@@ -847,14 +865,17 @@ impl Ui {
         graph.within_scope(&mut None, Reader::None, (Id::NONE, None), || {
             behaviour.0.unmount(&mut *living.state, &mut cx);
         });
-        for ask in cx.0.asks {
-            if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
-                self.tells_as_it_ends(id, kind, living.wrote);
-            }
-        }
+        let (asks, wrote) = (cx.0.asks, living.wrote);
         for observer in living.reads().filter_map(|read| read.observer) {
             graph.leave(observer);
         }
+        let node = self.slots[place].node.take().expect("put there above");
+        for ask in asks {
+            if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
+                self.tells_as_it_ends(id, kind, wrote);
+            }
+        }
+        node
     }
 }
 

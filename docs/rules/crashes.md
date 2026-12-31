@@ -1,9 +1,9 @@
 # Panics and crash reports
 
-Concerns: `crates/uwui-desktop/src/crash.rs`
+Concerns: `crates/uwui-desktop/src/crash.rs`, `crates/uwui/src/drops.rs`, `crates/uwui/src/tree/close.rs`
 
-What `uwui-desktop`, the *host* that runs an application in windows of its own, does when a run fails, and what it leaves for who
-looks into it.
+What becomes of an interface where something panicked; what `uwui-desktop`, the *host* that runs an application in windows of its
+own, does when a run fails, and what it leaves for who looks into it.
 
 ## What ends an application's run
 
@@ -23,6 +23,17 @@ looks into it.
   The next start counts it as a crash.
   ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md),
   [M6d.7a2b3](https://github.com/Slime-Corp/SlimeEngine/blob/21a3c678541b01d74cd614354d939970b984b0a2/docs/stage-6d.md#m6d7a2b3--crashes-and-panics))
+
+## An interface that panicked
+
+- **uwui catches no panic of a widget nor of a program's closure:** it comes out of the call that the host made, and the host catches it. That interface, a `Ui`, is then only let go, by `Ui::close` or as it
+  is dropped; another beside it is as it was. Refused: a panic caught within uwui, which would go on with a state half written. Checked by `a_panic_at_each_call_closes_its_interface_alone`, which has each call of a widget and of its
+  program panic in turn.
+- **Each thing that the program gave goes in a catch of its own,** a state, a description, a signal's value, a closure, a task: one that panics as it goes keeps none from going, though the interface goes by a panic itself. `Ui::close` tells
+  how many did, and the log where nothing calls it. An element removed as the interface lives goes so too, then the first panic goes on.
+- **A state never leaves the tree while a call runs,** `unmount` included, nor a description while it is given: dropped as a panic unwinds, either could throw a second one, at which Rust ends the process.
+- **Not contained,** beside what [the contract with Yuna](yuna-failures.md#what-fails) names: a state that holds two values which both panic as they go; what a call that panics held itself, a closure that it was being given or a value of the task
+  that it polled, where that panics again; a program built to abort at a panic, as on the web.
 
 ## Crash reports
 
@@ -49,11 +60,6 @@ looks into it.
 
 ## Not built yet
 
-- **A panic in a widget is caught by the host, never by uwui,** with uwui's first stage. The interface, a `Ui`, is then only
-  dropped. uwui drops each state, each description and each signal in a catch of its own, and `Ui::close` tells how many
-  panicked again. For this, a state never leaves the tree while a call runs, `unmount` included. Not contained, beside what
-  [the contract with Yuna](yuna.md) names: a state that holds two values that both panic as they go, and a program built to
-  abort at a panic. ([ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md))
 - **The last lines of the log** join a report once uwui keeps a log of its own; until then, the report says that none is
   kept. ([ADR-0306](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0306-uwuis-crash-reports-a-marker-held-by-a-lock-hours-counted-a-panic-ends-with-101.md))
 - **Whether a second process writes *minidumps*,** which would tell a crash that is not a panic, is decided later, on

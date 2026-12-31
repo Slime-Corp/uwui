@@ -399,7 +399,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   An effect that has viewed nothing in a slot yet is not waited for: what a button viewed there runs once more before an effect that only empties the slot, so its labels read what may be gone without `expect`.
   A slot that many effects have viewed, one for each row of a list, is waited for one effect at a time: 80 ms for 800 rows, in a build not optimised. One effect for the slot has no such cost.
   An action that a handler does may come, in the program's queue, before one whose handler went at the same time.
-  A program that catches a panic of its own closure can only drop its `Ui`, as the desktop host does: what that closure had made may stay, and a memo that writes what it reads keeps the readers that wait for it. Followed at [1.10](plan/1.10-kit-of-tests.md).
+  A program that catches a panic of its own closure and goes on with the same `Ui`, rather than [let it go](rules/crashes.md#an-interface-that-panicked), may keep what that closure had made, and the readers that wait for a memo that writes what it reads.
   A program asks its windows of its host in its step: a handler that wants one closed leaves it in a signal that the step reads, as the example `application` does.
   Opening a screen of 40 rows takes 13,310 allocations, 82 for each element, 6 for each closure or handler: most are the own styles' and the texts', whatever gives the values ([`benches/counters.txt`](../benches/counters.txt)).
 - **Text edited** ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md)).

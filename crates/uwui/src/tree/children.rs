@@ -190,6 +190,7 @@ impl<'a> Children<'a> {
             return self.compare(&key, element);
         }
         let kept = self.kept(&key, &element.kind);
+        self.ui.hold_given(&element.kind);
         let watched = self.ui.watch(kept, &mut element);
         let id = match kept {
             Some(id) => {
@@ -200,6 +201,7 @@ impl<'a> Children<'a> {
             }
             None => self.make(key, element),
         };
+        self.ui.behaviours.given = None;
         self.ui.keep_watched(id, watched);
         self.given.push(id);
         id

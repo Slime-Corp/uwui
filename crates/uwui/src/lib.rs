@@ -12,6 +12,7 @@ pub mod declaration;
 pub mod display;
 pub mod dock;
 mod document;
+mod drops;
 pub mod host;
 mod layout;
 pub mod live;

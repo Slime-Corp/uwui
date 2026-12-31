@@ -46,7 +46,7 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 | What fails | What happens |
 |---|---|
 | A panic in uwui or an interface | Caught around the call alone, inline too. That interface closes, the GPU half is made again, the others keep their state |
-| A panic as an interface is dropped | uwui [still drops the rest](crashes.md#not-built-yet), and tells how many panicked |
+| A panic as an interface is dropped | uwui [still drops the rest](crashes.md#an-interface-that-panicked), and tells how many panicked |
 | The GPU refuses memory, an object or a submission | `release`, then lent again; states kept. The second failure in a row closes the interface |
 | The device lost or replaced | `release`, then lent again; states kept. It counts as a failure as said above |
 | A call past its limit, which the host sets | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |

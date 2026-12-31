@@ -17,10 +17,12 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::drops::Drops;
 use crate::tasks::turns::Tasks;
 use crate::tree::{ElementId, Ui};
 
 mod cause;
+mod close;
 mod handle;
 mod nodes;
 mod queue;
@@ -848,9 +850,17 @@ impl Graph {
         self.leave_all(vec![id]);
     }
 
-    fn leave_all(&self, mut leaving: Vec<Id>) {
-        // Their tasks', dropped last, which is the program's to do: nothing is half gone then.
-        let mut futures = Vec::new();
+    fn leave_all(&self, leaving: Vec<Id>) {
+        let mut drops = Drops::default();
+        self.leave_into(leaving, &mut drops);
+        drops.rethrow();
+    }
+
+    /// The same of all of `leaving`, their closures and their tasks dropped by `drops`.
+    pub(crate) fn leave_into(&self, mut leaving: Vec<Id>, drops: &mut Drops) {
+        // Their closures and their tasks, dropped last, which is the program's to do: nothing is half gone
+        // then.
+        let mut gone = Vec::new();
         while let Some(id) = leaving.pop() {
             let at_once = {
                 let slots = self.slots.borrow();
@@ -874,23 +884,24 @@ impl Graph {
                 continue;
             }
             self.unfollow(id);
-            let gone = self.empty(&mut self.slots.borrow_mut(), id);
-            match gone.map(|node| node.kind) {
-                Some(Kind::Observer(mut observer)) => {
-                    if observer.rank != Rank::Value {
-                        self.went.borrow_mut().insert(id);
-                    }
-                    leaving.append(&mut observer.owned);
+            let mut node = self.empty(&mut self.slots.borrow_mut(), id);
+            if let Some(Kind::Observer(observer)) = node.as_mut().map(|node| &mut node.kind) {
+                if observer.rank != Rank::Value {
+                    self.went.borrow_mut().insert(id);
                 }
-                Some(Kind::Task(task)) => futures.push(task),
-                _ => {}
+                leaving.append(&mut observer.owned);
             }
+            gone.extend(node.filter(Node::holds_code));
+        }
+        for node in gone {
+            node.let_go(drops);
         }
     }
 
     /// Drops what [left](Self::leave): what stays and read it is marked, as for a change.
     pub(crate) fn clear_left(self: &Rc<Self>) {
-        self.leave_all(self.strays.take());
+        let mut drops = Drops::default();
+        self.leave_into(self.strays.take(), &mut drops);
         let acts = self.acts_in_leaving();
         self.left_is_gone();
         self.went.borrow_mut().clear();
@@ -912,8 +923,9 @@ impl Graph {
                         .flatten(),
                 );
                 if let Kind::Memo(memo) = &node.kind {
-                    self.leave_all(memo.owned.clone());
+                    self.leave_into(memo.owned.clone(), &mut drops);
                 }
+                node.let_go(&mut drops);
             }
         }
         if acts.is_some() && !widowed.is_empty() {
@@ -922,6 +934,7 @@ impl Graph {
         // What went with it, a memo's, left because of it too.
         self.left_is_gone();
         self.mark_all(widowed);
+        drops.rethrow();
     }
 
     /// The reads by builders that run once, since last asked.
