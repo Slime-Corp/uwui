@@ -6,10 +6,10 @@
 1153 crates/uwui-agent/src/session.rs
 102 crates/uwui-agent/src/session.rs hello
 117 crates/uwui-agent/src/session.rs receive
-202 crates/uwui-desktop/examples/application.rs step
-1682 crates/uwui-desktop/src/host.rs
+201 crates/uwui-desktop/examples/application.rs step
+1681 crates/uwui-desktop/src/host.rs
 105 crates/uwui-desktop/src/host.rs open
-372 crates/uwui-desktop/src/host.rs turn_of
+369 crates/uwui-desktop/src/host.rs turn_of
 337 crates/uwui-macros/src/lib.rs expand
 109 crates/uwui-macros/src/lib.rs shape
 1044 crates/uwui-render/src/canvas.rs
@@ -40,7 +40,7 @@
 113 crates/uwui/src/theme.rs read_by
 112 crates/uwui/src/theme/values.rs read
 106 crates/uwui/src/theme/values.rs resolve
-2474 crates/uwui/src/tree.rs
+2472 crates/uwui/src/tree.rs
 105 crates/uwui/src/tree.rs frame
 112 crates/uwui/src/tree.rs restyle
 1498 crates/uwui/src/tree/control.rs

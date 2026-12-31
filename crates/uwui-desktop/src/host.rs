@@ -48,6 +48,8 @@ use uwui_windowing::{
     WindowHappened, WindowId,
 };
 
+#[cfg(feature = "agents")]
+use crate::agents::Agents;
 use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
 use crate::crash::{self, Crashes};
 use crate::gpu::{Acquired, Device, Handles, Loss, Lost, Remade, Surface};
@@ -362,7 +364,7 @@ struct Host<A> {
     preferences: Followed,
     /// The channel for agents, while the application runs.
     #[cfg(feature = "agents")]
-    agents: Option<crate::agents::Agents>,
+    agents: Option<Agents>,
     /// The run's crash directory, where the environment gives one.
     crashes: Option<Crashes>,
     /// Each window that the layer opens or opened, in their order. Their surfaces go before the
@@ -576,7 +578,7 @@ impl<A: App> Host<A> {
         };
         // The session guards the application as soon as it takes it.
         let (look, windows, app) = waiting.into_inner();
-        match Session::new(look, windows, app, waker, now) {
+        match Session::on_the_system(look, windows, app, waker, now) {
             Ok(session) => self.session = Some(Unwound::new(session)),
             Err(error) => {
                 self.failure = Some(Failure::Start(error));
@@ -586,7 +588,7 @@ impl<A: App> Host<A> {
         #[cfg(feature = "agents")]
         if let Some(session) = &mut self.session {
             let app_id = session.windows.iter().next().map(|window| window.app_id());
-            let agents = crate::agents::Agents::new(app_id.unwrap_or_default(), layer.waker());
+            let agents = Agents::new(app_id.unwrap_or_default(), session.ui.waker().clone());
             session.windows.set_agents_listening(agents.listening());
             self.agents = Some(agents);
         }
@@ -624,10 +626,13 @@ impl<A: App> Host<A> {
             #[cfg(target_os = "linux")]
                 watched: _,
         } = happened;
-        let everywhere = woken || terminated || resumed.is_some();
+        // A wake for the interface's tasks draws no window that no one sees.
+        let ui = self.session.as_mut().map(|session| &mut session.ui);
+        let asked = woken && ui.is_some_and(uwui::tree::Ui::take_woken_by_the_program);
+        let everywhere = asked || terminated || resumed.is_some();
         for shown in &mut self.windows {
             shown.pacing.woke(woke);
-            // A wake, an end asked or a resume asks every window, a frame drawn where its target
+            // The program's wake, an end asked or a resume asks every window, a frame drawn where its target
             // needs one.
             if everywhere {
                 shown.pacing.asked_from_outside();
@@ -890,19 +895,11 @@ impl<A: App> Host<A> {
         let mut earlier = |at: Instant| deadline = Some(deadline.map_or(at, |due| due.min(at)));
         // While a lost device is not replaced, no window has a surface: the next attempt alone wakes
         // the loop.
-        if let Some(attempt) = self.devices.next() {
-            earlier(attempt);
-        }
-        if let Some(due) = self.preferences.due() {
-            earlier(now + due);
-        }
+        let preferences = self.preferences.due().map(|due| now + due);
+        (self.devices.next().into_iter().chain(preferences)).for_each(&mut earlier);
         // The agents' requests that this turn's budget left run another at once.
         #[cfg(feature = "agents")]
-        if self
-            .agents
-            .as_ref()
-            .is_some_and(crate::agents::Agents::waiting)
-        {
+        if self.agents.as_ref().is_some_and(Agents::waiting) {
             earlier(now);
         }
         let mut drew = false;
@@ -978,7 +975,9 @@ impl<A: App> Host<A> {
         if std::mem::take(&mut self.served.refused) {
             deadline = Some(now);
         }
-        Ok(Control::Wait(deadline))
+        // What the tasks wait for, frames or not.
+        let tasks = (self.session.as_ref()).and_then(|session| session.ui.next_wake());
+        Ok(Control::Wait(deadline.into_iter().chain(tasks).min()))
     }
 
     /// Tells uwui each window's frame again where it changed: the window's title, the desktop's
@@ -1836,7 +1835,7 @@ mod tests {
         let gone = std::sync::Arc::downgrade(&woken);
         let mut host = started_with(Told(Rc::clone(&calls), gone.clone()));
         // The channel alone holds its waker.
-        host.agents = Some(crate::agents::Agents::new("org.example.Test", woken.into()));
+        host.agents = Some(Agents::new("org.example.Test", woken.into()));
         assert_eq!(Handler::session_ends(&mut host), 0);
         assert_eq!(*calls.borrow(), ["before"]);
         assert_eq!(gone.strong_count(), 0, "the channel went with the end");

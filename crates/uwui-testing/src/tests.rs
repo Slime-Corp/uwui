@@ -357,8 +357,8 @@ fn a_failure_says_what_was_found_instead() {
     assert_eq!(
         late,
         "\"Read\" did not show within 10 s; wakes of the interface by the program's threads meanwhile: \
-         0\n  fix: have the thread that has something for the program call `wake` on a clone of \
-         `Ui::waker`, and the program show it as it steps; `tree` tells what shows"
+         0\n  fix: have the thread send what it has by a channel of `uwui::tasks`, and a task of the program's \
+         write it in a signal; `tree` tells what shows"
     );
     let keys = failure(|app| app.press_keys("Hop+A"));
     assert!(

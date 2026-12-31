@@ -121,6 +121,20 @@ impl<A: App> Session<A> {
         })
     }
 
+    /// [`Self::new`], the interface given the system's clocks, which a test simulates instead.
+    pub(crate) fn on_the_system(
+        look: Look,
+        windows: Windows,
+        app: A,
+        waker: Waker,
+        now: Instant,
+    ) -> Result<Self, StartError> {
+        let mut session = Self::new(look, windows, app, waker, now)?;
+        session.ui.set_clock(uwui_windowing::now);
+        session.ui.set_time_of_day(uwui_windowing::time_of_day);
+        Ok(session)
+    }
+
     /// Starts the application: its first call, the interface in the person's `preferences` as they are known.
     pub(crate) fn start(&mut self, preferences: &mut Followed) -> Result<(), StartError> {
         #[cfg(windows)]

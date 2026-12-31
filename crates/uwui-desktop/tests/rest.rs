@@ -8,7 +8,11 @@
 //! the row is added, and how its cursor was set, `cursor: by shape`. The series' input counts the
 //! output in logical pixels at a scale of 1: this test runs at that scale.
 //!
-//! A second test loses the example's GPU device on purpose, then its surface, through its
+//! Another minimizes it, where the compositor does so, while a timer of its own and a thread's message wait,
+//! and finds that both come without a frame: it writes `hidden: a timer ends and a message comes without a
+//! frame`, or `hidden: not run, the window still shows`.
+//!
+//! Another loses the example's GPU device on purpose, then its surface, through its
 //! commands on its standard input, and finds after each a new swap chain's images presented, then
 //! the example at rest; it writes how long each took, `lose device: drawn again in 120 ms`, and
 //! `lost: drawn again`. Two devices more lost are replaced, and the fourth within five minutes
@@ -891,6 +895,43 @@ fn the_application_rests_wakes_for_the_pointer_and_ends_on_a_signal() {
         ["closing asked", "stopped", "dropped"],
         "the example was not asked to close, then stopped"
     );
+}
+
+/// A window that no one sees: a timer of the program's ends, then another thread's message comes, each
+/// changes what the window shows, and none draws. The window is minimized where the compositor does so, which
+/// an endless motion that draws no more tells.
+#[test]
+fn a_hidden_windows_tasks_run_without_a_frame() {
+    let mut example = Example::start_with("rest-hidden-timer.log", "", true);
+    // Those that it gives the compositor, which its log tells at once; its trace tells a lone one later.
+    let frames = |example: &Example| example.presented().0;
+    // Shown first: a compositor forgets what is asked of a window that it does not show yet.
+    if let Err(error) = settled(&example) {
+        panic!("the example is not at rest after its start: {error}");
+    }
+    // Asked before it hides: each frame drawn hidden keeps an image that the compositor gives back only as
+    // the window shows again, and a frame too many must find one left.
+    example.command("wait 3000", "waiting");
+    example.command("minimize", "minimizing");
+    example.command("spin", "spinning");
+    // Past the last frame of a window that hides, drawn once its signal is late.
+    std::thread::sleep(Duration::from_secs(1));
+    let before = frames(&example);
+    std::thread::sleep(Duration::from_millis(500));
+    let hidden = frames(&example) == before;
+    for awaited in ["waited", "heard"] {
+        let told = example.lines.recv_timeout(Duration::from_secs(10));
+        assert_eq!(told.as_deref(), Ok(awaited), "the task still waits");
+    }
+    if hidden {
+        std::thread::sleep(Duration::from_millis(500));
+        let shown = example.log.display();
+        assert_eq!(frames(&example), before, "the task drew a frame: {shown}");
+        println!("hidden: a timer ends and a message comes without a frame");
+    } else {
+        println!("hidden: not run, the window still shows");
+    }
+    let _ = example.end_on_sigterm();
 }
 
 /// Gives `example` `command`, which it answers with `taken`, then waits until a new swap chain's

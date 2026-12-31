@@ -4257,6 +4257,10 @@ fn two_windows_rest_and_the_program_hears_a_wake_and_ctrl_break_once_its_first_c
     example.command("window", "opened window 2");
     let third = window_titled(example.pid(), "uwui application 2");
     park_mouse_away_from(&[second, third]);
+    // A timer of the program's, then a word that another thread sends it, each of which wakes the run.
+    example.command("wait 500", "waiting");
+    example.told_within_ten_seconds("waited", "the timer did not end");
+    example.told_within_ten_seconds("heard", "the thread's word did not come");
     // At rest first, so that only the termination's wake can turn the loop.
     if let Err(error) = example.at_rest() {
         panic!("the example is not at rest with its second and third windows: {error}");
