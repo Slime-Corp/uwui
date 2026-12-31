@@ -28,7 +28,7 @@ fn open() -> Tested<Windowless<Application>> {
 fn its_view_runs_once_and_one_label_changed_draws_one_element() {
     let look = application::look::look();
     let mut ui = Ui::new(look.fonts);
-    ui.declare_kinds(&look.kinds);
+    ui.declare_kinds(&look.kinds).expect("declared once");
     ui.set_style(&look.sheets, &look.themes).expect("its look");
     let size = TargetSize::new([720, 480], 1.0).expect("a size");
     ui.set_target_size(TargetId::MAIN, size);

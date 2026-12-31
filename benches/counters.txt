@@ -17,8 +17,8 @@ ui.signals	allocations of the frame that opens it given values that nothing foll
 ui.signals	allocations of the frame that opens the screen	8153
 ui.signals	builders run by the frame after one label changed	0
 ui.signals	bytes allocated by the frame after one label changed	78899
-ui.signals	bytes allocated by the frame that opens it given values that nothing follows	529412
-ui.signals	bytes allocated by the frame that opens the screen	609612
+ui.signals	bytes allocated by the frame that opens it given values that nothing follows	535812
+ui.signals	bytes allocated by the frame that opens the screen	616012
 ui.signals	bytes held by a memo that reads one signal	401
 ui.signals	bytes held by a signal of 8 bytes	149
 ui.signals	bytes held by an effect that reads one signal	376
@@ -75,13 +75,13 @@ ui.tree.list.100k	elements visited by the search under the pointer, a frame scro
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
 ui.tree.look	allocations of a frame of the transition	13571
-ui.tree.look	allocations of the first frame at twice the size of text	486720
+ui.tree.look	allocations of the first frame at twice the size of text	486721
 ui.tree.look	allocations of the frame after the size of text changed	486649
 ui.tree.look	allocations of the frame of the change	26114
-ui.tree.look	allocations of the frame of the change, own styles naming tokens	26118
-ui.tree.look	bytes allocated by a frame of the transition	6315706
-ui.tree.look	bytes allocated by the frame after the size of text changed	58983692
-ui.tree.look	bytes allocated by the frame of the change	8734224
+ui.tree.look	allocations of the frame of the change, own styles naming tokens	26120
+ui.tree.look	bytes allocated by a frame of the transition	6316266
+ui.tree.look	bytes allocated by the frame after the size of text changed	58984252
+ui.tree.look	bytes allocated by the frame of the change	8935584
 ui.tree.look	elements drawn by a frame of the transition	12487
 ui.tree.look	elements styled by the first frame at twice the size of text	12487
 ui.tree.look	elements styled by the frame after the size of text changed	12487

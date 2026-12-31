@@ -26,7 +26,7 @@ struct Rows {
     tall: Signal<u32>,
 }
 
-static ROWS: KindSpec = KindSpec::new("Rows");
+static ROWS: KindSpec = KindSpec::new("tried.rows");
 
 impl Behaviour for Rows {
     type State = u32;
@@ -88,7 +88,7 @@ fn what_a_widget_does_of_its_box_frames_later_comes_of_who_changed_it() {
 #[derive(Clone, Debug, PartialEq)]
 struct Turns(Signal<u32>);
 
-static TURNS: KindSpec = KindSpec::new("Turns");
+static TURNS: KindSpec = KindSpec::new("tried.turns");
 
 impl Behaviour for Turns {
     type State = ();
@@ -169,7 +169,7 @@ fn what_an_agent_changed_goes_with_the_root_to_another_window() {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Leaves(u32);
 
-static LEAVES: KindSpec = KindSpec::new("Leaves").focus().sets_value();
+static LEAVES: KindSpec = KindSpec::new("tried.leaves").focus().sets_value();
 
 impl Behaviour for Leaves {
     /// How often it was used.

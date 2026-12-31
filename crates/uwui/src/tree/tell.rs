@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use super::{ElementId, OwnStyle, StateName, Style, Ui, kind_name, state_bit};
-use crate::problem::{Cause, Problem};
-use crate::theme::{self, KindRef};
+use crate::document::Fault;
+use crate::problem::{Cause, Problem, Silent};
+use crate::theme::{self, Erased, ErasedFallback, KindRef};
 
 impl Ui {
     /// What is wrong in the program, that no call told it and that it runs on with, in the order found:
@@ -23,10 +24,47 @@ impl Ui {
         self.problems.for_agents()
     }
 
-    /// Tells of each token that `own` names and that no list declared, in its kind: it takes its
-    /// fallback, the themes unread.
-    pub(super) fn tell_undeclared(&mut self, own: &OwnStyle, persons: bool) {
-        for (token, place) in own.tokens() {
+    /// Tells of each token that `own`, the own style of the element `id`, or that element's kind names and
+    /// that no list declared, in its kind: it takes its fallback, the themes unread. And of each property that
+    /// `own` sets and the element's kind has not: it sets nothing.
+    pub(super) fn tell_undeclared(&mut self, own: &OwnStyle, id: ElementId, persons: bool) {
+        let kind = kind_name(&self.node(id).expect("a live element").element.kind);
+        for (property, place) in own.properties() {
+            if !kind.properties().iter().any(|has| has.of == property.of) {
+                let tell = || {
+                    let name = property.name();
+                    let fault = Fault::new(
+                        format!(
+                            "a `{kind:?}` has no property `{name}` of its own, which its style sets"
+                        ),
+                        "set it on an element of the kind that has it, or leave it out",
+                    );
+                    Problem::in_code(place, fault)
+                };
+                let cause = Cause::Code(Silent::NoSuchProperty, place);
+                self.problems.tell(cause, persons, tell);
+            }
+        }
+        let of_the_kind = match kind {
+            KindRef::Own(_) => None,
+            KindRef::Declared(kind) => Some(kind),
+        };
+        let of_the_kind = of_the_kind.into_iter().flat_map(|kind| {
+            let colors = kind
+                .leaves
+                .iter()
+                .filter_map(|leaf| Some(leaf.color?.erased()));
+            let own = kind.properties.iter().filter_map(|property| {
+                match property.token.erase().fallback {
+                    ErasedFallback::Token(token) => Some(token.erase()),
+                    _ => None,
+                }
+            });
+            colors.chain(own).map(|token| (token, kind.made))
+        });
+        let written = own.tokens().map(|(token, place)| (*token, place));
+        let named: Vec<(Erased, _)> = of_the_kind.chain(written).collect();
+        for (token, place) in named {
             let declared = self
                 .declared
                 .iter()

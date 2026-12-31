@@ -2,7 +2,7 @@
 
 use uwui::behaviour::{
     Act, ActCx, Behaviour, Boxed, DrawCx, GivenCx, KindSpec, LaidCx, LayOut, Lent, MeaningCx,
-    MeasureCx, Measured, MountCx, Refused, Room, World,
+    MeasureCx, Measured, MountCx, Properties, Refused, Room, World,
 };
 use uwui::color::Color;
 use uwui::host::{Person as _, TargetSize};
@@ -22,6 +22,7 @@ enum Fact {
     TextLook,
     Control,
     Icons,
+    Own,
     Scale,
     Direction,
     Focused,
@@ -37,11 +38,12 @@ enum Fact {
 
 use Fact::*;
 
-const FACTS: [Fact; 15] = [
+const FACTS: [Fact; 16] = [
     TextStyle,
     TextLook,
     Control,
     Icons,
+    Own,
     Scale,
     Direction,
     Focused,
@@ -69,7 +71,13 @@ struct Probe {
     described: u32,
 }
 
-static PROBE: KindSpec = KindSpec::new("Probe").press();
+static PROBE: KindSpec = KindSpec::new("tried.probe").press().own::<ProbeLook>();
+
+#[derive(Properties)]
+struct ProbeLook {
+    #[property(number, default = 0.0)]
+    turn: f32,
+}
 
 impl Probe {
     fn read(&self, call: &'static str, cx: &mut impl World) {
@@ -82,6 +90,7 @@ impl Probe {
             TextLook => drop(cx.text_look().clone()),
             Control => drop(cx.control()),
             Icons => drop(cx.icons().clone()),
+            Own => drop(cx.own::<ProbeLook>().turn),
             Scale => drop(cx.scale()),
             Direction => drop(cx.right_to_left()),
             Focused => drop(cx.focused()),
@@ -162,7 +171,7 @@ fn widget(probe: &Probe) -> Element {
     })
 }
 
-const HAPPENS: [Happens; 13] = [
+const HAPPENS: [Happens; 14] = [
     (
         "another size of text",
         |app, probe| style(app, probe, |s| s.font_size(20.0)),
@@ -186,6 +195,11 @@ const HAPPENS: [Happens; 13] = [
             app.ui.set_style(&[sheet], &[]).expect("a sheet");
         },
         &[Icons],
+    ),
+    (
+        "a property of its own",
+        |app, probe| style(app, probe, |s| s.own(ProbeLook::TURN, 7.0)),
+        &[Own],
     ),
     (
         "another direction",
@@ -400,7 +414,7 @@ struct Text {
     texts: [Held<String>; 2],
 }
 
-static TEXT: KindSpec = KindSpec::new("Text");
+static TEXT: KindSpec = KindSpec::new("tried.text");
 
 impl Text {
     fn text(&self) -> String {
@@ -528,7 +542,7 @@ fn a_widget_that_lies_in_one_hidden_is_told_no_box() {
 #[derive(Clone, Debug, PartialEq)]
 struct Told;
 
-static TOLD: KindSpec = KindSpec::new("Told");
+static TOLD: KindSpec = KindSpec::new("tried.told");
 
 impl Behaviour for Told {
     type State = ();
@@ -580,7 +594,7 @@ impl PartialEq for Sly {
     }
 }
 
-static SLY: KindSpec = KindSpec::new("Sly");
+static SLY: KindSpec = KindSpec::new("tried.sly");
 
 impl Behaviour for Sly {
     type State = ();
@@ -620,7 +634,7 @@ struct Shy {
     means: Held<bool>,
 }
 
-static SHY: KindSpec = KindSpec::new("Shy").sets_value();
+static SHY: KindSpec = KindSpec::new("tried.shy").sets_value();
 
 impl Behaviour for Shy {
     /// The width of its box, and the text that it was given.

@@ -216,7 +216,7 @@ judge SlimeEngine's code are [in its quality bar](https://github.com/Slime-Corp/
 | The GPU's device lost in the middle of a frame | the run goes on, on a new device, or stops with an error past its bound | `uwui-desktop`'s tests of losses, on lavapipe, WARP and Metal | met; that nothing holds the old device is not checked |
 | A document of an older version: a layout, a theme, a style sheet, a table of shortcuts | read, migrated, or refused and set aside; never lost | a fixture of each version, in CI | met |
 | A tool that floods the channel for agents | the program's frames within their budget, its memory bounded | `uwui-agent-channel`'s tests | met, within estimated bounds |
-| An element added outside its crate | added without editing a central list | `crates/uwui/tests/behaviour`, whose widgets stand outside the core | met for one that measures, draws and takes a press, a key or a value; what the others lack comes with [Stage 1](rules/behaviour.md#not-built-yet) |
+| An element added outside its crate | added without editing a central list | `crates/uwui/tests/behaviour`, whose widgets stand outside the core | met for one that measures, draws, takes a press, a key or a value, and that a sheet styles with properties of its own; what the others lack comes with [Stage 1](rules/behaviour.md#not-built-yet) |
 | uwui released apart, SlimeEngine on an older release | the tools of either release drive a program of the other | nothing yet | not met: a tool refuses a program that serves another version of its family, until [ADR-0278](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0278-families-versioned-by-major-and-minor-tools-speaking-several-majors.md) is built |
 
 ## Without a figure

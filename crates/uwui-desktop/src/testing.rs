@@ -113,6 +113,7 @@ pub fn open<A: App>(look: Look, window: WindowSettings, app: A) -> Tested<Window
     match Windowless::start(look, window, app) {
         Ok(program) => Tested::new(program, START),
         Err(StartError::Look(errors)) => panic!("the application's look does not read:\n{errors}"),
+        Err(StartError::Kinds(error)) => panic!("the application's look is refused:\n{error}"),
         Err(StartError::App(error)) => panic!(
             "the application cannot start: {error}\n  fix: give the test what `App::start` asks for, or \
              mend what it refuses"

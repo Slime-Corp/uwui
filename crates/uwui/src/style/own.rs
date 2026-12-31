@@ -11,12 +11,13 @@ use crate::color::Color;
 use super::{
     Align, ControlStyleDeclaration, Dimension, Display, Easing, FlexDirection,
     GridPlaceDeclaration, IconsDeclaration, Justify, LayoutStyleDeclaration, PaintStyleDeclaration,
-    Same, Shadow, Sides, SidesDeclaration, StyleDeclaration, TextLookDeclaration, Track,
-    TransitionDeclaration,
+    PropertyValuesDeclaration, Same, Shadow, Sides, SidesDeclaration, StyleDeclaration,
+    TextLookDeclaration, Track, TransitionDeclaration,
 };
+use crate::behaviour::{Properties, Property, PropertySpec};
 use crate::text::{Alignment, Direction, TextStyleDeclaration};
 use crate::theme::{
-    Duration, Erased, Length, Number, Resolved, StateName, TokenKind, TokenOr, TokenValues,
+    Duration, Erased, Length, Number, Resolved, StateName, TokenKind, TokenOr, TokenValues, wrapped,
 };
 
 /// What an element's code wrote of its style ([`Element::style`](crate::tree::Element::style)):
@@ -78,7 +79,28 @@ const _: () = assert!(
 #[derive(Clone, Copy, Debug)]
 struct OwnToken {
     token: Erased,
-    declare: fn(Resolved) -> StyleDeclaration,
+    sets: Sets,
+}
+
+/// What the value of a token sets.
+#[derive(Clone, Copy, Debug)]
+enum Sets {
+    /// A field of the style, by what makes its declaration.
+    Field(fn(Resolved) -> StyleDeclaration),
+    /// One of the properties that a kind has of its own.
+    Property(&'static PropertySpec),
+}
+
+impl Sets {
+    /// The declaration that sets it to `value`.
+    fn to(self, value: Resolved) -> StyleDeclaration {
+        match self {
+            Self::Field(declare) => declare(value),
+            Self::Property(property) => {
+                StyleDeclaration::Own(PropertyValuesDeclaration { property, value })
+            }
+        }
+    }
 }
 
 impl Own {
@@ -188,7 +210,7 @@ impl OwnStyle {
                     // Past 65 536 tokens in one style, the declaration takes the token's fallback.
                     Err(_) => {
                         let named = builder.tokens[usize::from(token)];
-                        own.declaration = (named.declare)(named.token.fallback_value(&|_, _| None));
+                        own.declaration = named.sets.to(named.token.fallback_value(&|_, _| None));
                         own.token = None;
                     }
                 }
@@ -209,7 +231,7 @@ impl OwnStyle {
             None => Cow::Borrowed(&own.declaration),
             Some(token) => {
                 let named = &self.tokens[usize::from(token)];
-                Cow::Owned((named.declare)(values.value(&named.token)))
+                Cow::Owned(named.sets.to(values.value(&named.token)))
             }
         }
     }
@@ -231,6 +253,18 @@ impl OwnStyle {
         self.declarations.iter().filter_map(|own| {
             let named = &self.tokens[usize::from(own.token?)];
             Some((&named.token, own.place))
+        })
+    }
+
+    /// The properties of a kind's own that it sets, each as often as it sets it, with where it does.
+    pub(crate) fn properties(
+        &self,
+    ) -> impl Iterator<Item = (&'static PropertySpec, &'static Location<'static>)> {
+        self.declarations.iter().filter_map(|own| {
+            let StyleDeclaration::Own(set) = &own.declaration else {
+                return None;
+            };
+            Some((set.property, own.place))
         })
     }
 
@@ -348,11 +382,22 @@ pub trait LaysOut: sealed::Sealed {}
 impl LaysOut for Base {}
 impl LaysOut for State {}
 
+/// Where a [`StyleBuilder`] may set a [`Property`] that lays out, `LAYS_OUT`, or one that does not: a state
+/// of the pointer, the second alone.
+#[diagnostic::on_unimplemented(
+    message = "a hover or a press cannot set a property that lays out",
+    note = "an element that shrank under the pointer would leave it and come back without end"
+)]
+pub trait Takes<const LAYS_OUT: bool>: sealed::Sealed {}
+impl<S: LaysOut> Takes<true> for S {}
+impl<S: sealed::Sealed> Takes<false> for S {}
+
 mod sealed {
-    /// Keeps [`LaysOut`](super::LaysOut) to uwui's own kinds of builders.
+    /// Keeps [`LaysOut`](super::LaysOut) and [`Takes`](super::Takes) to uwui's own kinds of builders.
     pub trait Sealed {}
     impl Sealed for super::Base {}
     impl Sealed for super::State {}
+    impl Sealed for super::PointerState {}
 }
 
 impl StyleBuilder {
@@ -453,18 +498,36 @@ impl<S> StyleBuilder<S> {
         self
     }
 
-    /// Adds the declaration that `declare` makes of the value of `token`, read when the element is
+    /// The property `property` of its kind's own, a value or a token of its kind: `own(KnobLook::SWEEP,
+    /// 180.0)`, of a struct that derives [`Properties`]. An element of another kind has no such property, and
+    /// a [problem](crate::tree::Ui::problems) tells it.
+    pub fn own<P: Properties, K: TokenKind, const LAYS_OUT: bool>(
+        self,
+        property: Property<P, K, LAYS_OUT>,
+        value: impl Into<TokenOr<K::Value, K>>,
+    ) -> Self
+    where
+        S: Takes<LAYS_OUT>,
+    {
+        let sets = Sets::Property(property.spec());
+        match value.into() {
+            TokenOr::Literal(value) => self.set(sets.to(wrapped::<K>(value))),
+            TokenOr::Token(token) => self.set_token(token.erased(), sets),
+        }
+    }
+
+    /// Adds the declaration that `sets` makes of the value of `token`, read when the element is
     /// styled, in the builder's state. Past 65 536 tokens in one builder, it takes the token's
     /// fallback instead.
-    fn set_token(mut self, token: Erased, declare: fn(Resolved) -> StyleDeclaration) -> Self {
+    fn set_token(mut self, token: Erased, sets: Sets) -> Self {
         let Ok(at) = u16::try_from(self.tokens.len()) else {
-            return self.set(declare(token.fallback_value(&|_, _| None)));
+            return self.set(sets.to(token.fallback_value(&|_, _| None)));
         };
-        self.tokens.push(OwnToken { token, declare });
+        self.tokens.push(OwnToken { token, sets });
         self.declarations.push(Own {
             state: self.state,
             token: Some(at),
-            declaration: declare(token.kind.placeholder()),
+            declaration: sets.to(token.kind.placeholder()),
             place: self.place,
         });
         self
@@ -518,10 +581,10 @@ macro_rules! setter {
         pub fn $name(self, $value: impl Into<TokenOr<$ty, $kind>>) -> Self {
             match $value.into() {
                 TokenOr::Literal($value) => self.set($declaration),
-                TokenOr::Token(token) => self.set_token(token.erased(), |resolved| {
+                TokenOr::Token(token) => self.set_token(token.erased(), Sets::Field(|resolved| {
                     let $value = <$ty as FromKind<$kind>>::from_kind(resolved);
                     $declaration
-                }),
+                })),
             }
         }
     };

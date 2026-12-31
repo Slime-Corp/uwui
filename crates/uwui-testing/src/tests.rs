@@ -42,7 +42,8 @@ impl Small {
         let base = include_str!("../../uwui/tests/look/base.theme.kdl");
         let dark = include_str!("../../uwui/tests/look/dark.theme.kdl");
         let themes = [("base", base), ("dark", dark)];
-        ui.declare_kinds(uwui_components::KINDS);
+        ui.declare_kinds(uwui_components::KINDS)
+            .expect("declared once");
         ui.set_style(
             &[StyleSheet::from_text("tests.style", sheet)],
             &themes.map(|(name, text)| Theme::from_text(name, text)),

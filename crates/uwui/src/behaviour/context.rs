@@ -3,6 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use super::Properties;
 use super::reads::{Facts, Reads, bit};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue, Origin};
@@ -96,6 +97,17 @@ pub trait World: sealed::Context {
     /// The glyphs of its look's font of icons.
     fn icons(&mut self) -> &Icons {
         &self.noted(bit::ICONS).style.icons
+    }
+
+    /// The properties that its kind has of its own, as the sheets, the element's own style and a transition
+    /// make them: `P` is the struct that the kind names ([`KindSpec::own`](super::KindSpec::own)).
+    ///
+    /// # Panics
+    ///
+    /// If its kind names another struct, or none.
+    #[track_caller]
+    fn own<P: Properties>(&mut self) -> P {
+        self.noted(bit::OWN).style.own.read()
     }
 
     /// The pixels of the screen in a logical pixel.

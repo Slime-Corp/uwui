@@ -9,7 +9,9 @@ them from a style sheet's nodes of KDL. The cascade applies a rule's declaration
 `Style`; no reflection runs when an element is styled or a sheet read. It numbers a style's leaves,
 for the cascade's mask order, and says which lay out, which a hover or a press written in code may
 not set. It lists a style's colors, which transitions move, and their paths, which uwui's tests
-read. `Identifiers` lists an enum's variants by their names and reads one from its name.
+read. `Identifiers` lists an enum's variants by their names and reads one from its name. `Properties`, the
+one that programs and crates of widgets use, makes a struct of theirs the properties that a kind has of its
+own ([the rules](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/behaviour.md#what-a-sheet-reaches)).
 
 ## Role
 
@@ -22,7 +24,10 @@ read. `Identifiers` lists an enum's variants by their names and reads one from i
   `f32`, which it may not lack: what its numbers measure, as a style sheet writes them.
 - `#[derive(Identifiers)]` on an enum of unit variants, which a style sheet names by an
   identifier, `direction=Column`.
-- The generated code names `crate::style::Same`, `crate::style::Colors`, `crate::theme::sheet`,
+- `#[derive(Properties)]` on a struct of named fields, numbers, colors and times, each with
+  `#[property(…)]`. `uwui::behaviour::Properties` re-exports it, and its rustdoc says how it is written. Its
+  code names `::uwui` alone, by what the crate shows or hides from its documentation.
+- The code of `Declare` and `Identifiers` names `crate::style::Same`, `crate::style::Colors`, `crate::theme::sheet`,
   `uwui_kdl` and `crate::color::Color`: it serves uwui's own styles alone, and its items are
   `pub(crate)`. It reads style sheets in KDL
   ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).

@@ -45,6 +45,11 @@ What gives an element of uwui its style, which source wins, and how a change of 
 - **Each call keeps its place in the code,** with what it set, for [agents](agent-interface.md) and the live inspector to come.
 - **The marks that controls draw,** ticks and chevrons, are glyphs that the style names with their font (`Style::icons`), else plain shapes.
 
+## A kind's own properties
+
+- **A rule that names [a kind of any crate](behaviour.md#what-a-sheet-reaches) sets what it has of its own under `own`,** `own sweep=200`; code, by `s.own(KnobLook::SWEEP, 200.0)`. They follow the order above. The colours move in a
+  transition; the numbers and the times change at once. One set in code on an element that lacks it is a [problem](errors.md).
+
 ## What a change makes again
 
 - **Only what a change may touch is styled again:** the element, when it is new, for its state or its own style; it and all below it, for its classes, since rules select by ancestors;
@@ -66,8 +71,6 @@ They come at uwui's [Stage 1](stages.md).
 
 - **A rule for a [part](parts.md) of a component** sets only what that part reads.
 - **A sheet's hover or press cannot change the element's box** either, once rules are typed for each state. Until then, nothing checks it.
-- **A sheet reaches the kinds of any crate,** by a name with the crate's prefix, `mixer.knob`, and sets their own typed properties under the word `own`: `own sweep=200`. Two kinds of one
-  name are an error at the start. uwui's kinds keep their names, so that today's sheets still reach them. A name that no crate declares is refused at its line.
 - **A theme may add a group of fields of its own to a style,** with the look that a root is given. Sheets take it once the theme names its type, and its colours are listed as the core's are,
   for transitions.
 - **Constructors of elements get new names;** what is written within `style` stays.

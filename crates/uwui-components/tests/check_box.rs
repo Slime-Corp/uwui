@@ -26,7 +26,7 @@ fn interface(scale: f32, direction: LayoutDirection) -> (Ui, ElementId) {
     }
     let mut ui = Ui::new(fonts);
     ui.check_behaviours(true);
-    ui.declare_kinds(KINDS);
+    ui.declare_kinds(KINDS).expect("declared once");
     let size = [(400.0 * scale) as u32, (300.0 * scale) as u32];
     ui.set_target_size(MAIN, TargetSize::new(size, scale).expect("a size"));
     let settings = RootSettings::on(MAIN).direction(direction);
