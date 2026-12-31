@@ -35,17 +35,18 @@ A program tells the person something in the system's own way, while its windows 
 - **Toasts, through Windows' own interfaces,** for a program that nothing installed.
 - **What it writes in the person's profile goes with their session** (owner): a volatile key of the registry, by which Windows knows the program and the name that a person reads. Without it, Windows takes each toast and
   shows none, without a word. Refused: a shortcut in the Start menu, which stays once the program is gone. The key that holds those of every program is made to last, empty, where it is missing: volatile, it would refuse
-  what installers write there. An installer's own name is left as it is.
+  what installers write there. A name that an installer wrote, for the person or the whole machine, is left as it is.
 - **A press comes to the program that runs,** by the toast's own event, on a thread of Windows': no class of COM's is registered, which only a press on a program that has ended would need.
 - **A key that is none is pressed and let go as a press comes,** as Chrome does: Windows lends the right to come to the front to the process that had the last input, and the press went to its shell's. It writes nothing.
   Tried without it on Windows Server 2025, and refused each time: `SetForegroundWindow` from the event, a right asked by `AllowSetForegroundWindow`, and both from a class of COM's that Windows calls for the press.
   Held by the test on Windows that is named above.
 - **A thread of the crate's asks Windows,** from the first notification on, and sleeps in between: Windows takes the time of several frames for each, and up to a second for a program's first.
   It is told what is to show, never each order given: a system that hangs is owed no more than twenty.
-- **Asked while its notifications start, Windows is asked again,** for ten seconds, then they are taken for absent: it refuses them for some two seconds as "do not disturb" is turned off, and what the program said then
-  would be lost. Checked by `windows_is_asked_again_while_its_notifications_start_and_no_longer`.
-- **An image is a bitmap in a file of the person's temporary folder,** which Windows reads by itself: it keeps the opacity, so that nothing encodes. The file goes with its toast. A folder for each start, and a file held open in
-  it, tell the next start which images and which toasts were left by one that was killed.
+- **Asked while its notifications start, Windows is asked again,** for ten seconds, then they are taken for absent: it refuses everything for two to four seconds after "do not disturb" changes, and what the program said or took back
+  then would be lost. Checked by `windows_is_asked_again_while_its_notifications_start_and_no_longer`.
+- **An image is a bitmap in a file of the person's temporary folder,** which Windows reads by itself: it keeps the opacity, so that nothing encodes. The file goes with its toast. A folder for each start, and a file held open beside
+  it, tell the next start which images and which toasts were left by one that was killed, or that ended while Windows refused. The folder that holds them all stays, empty.
+- **What gave way is not shown,** though Windows was asked for it: a question answered elsewhere would come up for an instant.
 - **A toast that the banner lets go waits in the notification centre,** where a press still counts. Only the person's own word ends it, or the program's.
 - **`unsafe` is for calls of Win32 alone,** the registry's and the key's, in one module (owner).
 

@@ -22,7 +22,7 @@ mod board;
 const PARTING: Duration = Duration::from_secs(1);
 
 /// How long Windows may say that its notifications are not there before it is believed: they start again as a person turns "do not
-/// disturb" off, for one, which took 1.7 s on two processors.
+/// disturb" on or off, for one, which took 2 to 4 s on two processors.
 const STARTING: Duration = Duration::from_secs(10);
 
 /// How long the thread that shows sleeps before it asks again.
@@ -313,7 +313,13 @@ impl Shared {
         let mut board = None;
         let mut absent = None;
         loop {
-            match shared.wait() {
+            let next = shared.lock().todo();
+            let next = next.unwrap_or_else(|| {
+                // What comes later has a wait of its own.
+                absent = None;
+                shared.wait()
+            });
+            match next {
                 Todo::Show {
                     place,
                     ask,
@@ -323,10 +329,18 @@ impl Shared {
                     // Whatever happens to this thread.
                     promise.tell(Err(NotificationError::Gone));
                     let shown = shared.insist(&mut absent, || {
+                        // One that gave way meanwhile would show for an instant.
+                        if !shared.shows(ask) {
+                            return Ok(());
+                        }
                         let board = match &mut board {
                             Some(board) => board,
                             none => none.insert(Board::open(identity, program)?),
                         };
+                        // A program's first call of Windows takes up to a second.
+                        if !shared.shows(ask) {
+                            return Ok(());
+                        }
                         board.show(place, ask, &asked, shared)
                     });
                     if let Err(error) = &shown {
@@ -337,8 +351,11 @@ impl Shared {
                     promise.tell(shown.map_err(board::refusal));
                 }
                 Todo::Remove(place) => {
-                    if let Some(board) = &mut board {
-                        board.remove(place);
+                    let removed = shared.insist(&mut absent, || {
+                        board.as_mut().map_or(Ok(()), |board| board.remove(place))
+                    });
+                    if let Err(error) = removed {
+                        tracing::warn!(%error, "a notification that was withdrawn stays");
                     }
                 }
                 Todo::End => return,
@@ -347,7 +364,7 @@ impl Shared {
     }
 
     /// What Windows answers to `ask`, asked again for a while where its notifications are not there: `absent` holds since when, so
-    /// that a system without them has each of the next wait for nothing.
+    /// that what waits meanwhile does not wait for as long again.
     fn insist<T>(
         &self,
         absent: &mut Option<Instant>,
@@ -370,6 +387,11 @@ impl Shared {
                 return answer;
             }
         }
+    }
+
+    /// Whether the notification `ask` is still to show.
+    fn shows(&self, ask: u64) -> bool {
+        self.lock().live.iter().any(|each| each.ask == ask)
     }
 
     /// The next thing to do, once there is one.

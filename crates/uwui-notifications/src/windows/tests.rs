@@ -1,6 +1,6 @@
 //! What the crate tells Windows and hears of it, without Windows: its toasts are shown, and pressed, by the tests of uwui's host.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::pin::pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -244,6 +244,21 @@ fn a_thread_that_is_no_more_leaves_nobody_waiting() {
 }
 
 #[test]
+fn one_that_gave_way_is_no_longer_to_show() {
+    let notifications = stage();
+    let _first = notifications.show("a", note("A"));
+    let (_, _, first) = shows(&notifications).expect("one to show");
+    let shared = &notifications.0.shared;
+    assert!(shared.shows(first));
+    let _second = notifications.show("a", note("Another"));
+    assert!(!shared.shows(first), "it was replaced");
+    let (_, _, second) = shows(&notifications).expect("one to show");
+    assert!(shared.shows(second));
+    notifications.withdraw("a");
+    assert!(!shared.shows(second));
+}
+
+#[test]
 fn windows_is_asked_again_while_its_notifications_start_and_no_longer() {
     let shared = Shared::default();
     let starts = || windows::core::Error::from_hresult(WPN_E_PLATFORM_UNAVAILABLE);
@@ -265,7 +280,7 @@ fn windows_is_asked_again_while_its_notifications_start_and_no_longer() {
     });
     assert_eq!((answer.err(), asked), (Some(refused), 1));
 
-    // Without them for long, each of the next asks once.
+    // Without them for long, each of those that waited asks once.
     let mut absent = Instant::now().checked_sub(STARTING);
     assert!(absent.is_some(), "the machine started long ago");
     for _ in 0..2 {
@@ -340,22 +355,37 @@ fn an_image_is_written_from_its_top_with_its_opacity() {
 fn the_images_of_a_start_that_ended_badly_go_and_those_of_one_that_runs_stay() {
     let all = std::env::temp_dir().join(format!("uwui-notifications-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&all);
-    // Killed: its file is held no more.
+    // Killed: their files are held no more. The second was killed before its folder was made.
     fs::create_dir_all(all.join("1-0")).expect("a folder");
-    fs::write(all.join("1-0/held"), "").expect("a file");
+    fs::write(all.join("1-0.held"), "").expect("a file");
     fs::write(all.join("1-0/7.bmp"), "").expect("a file");
+    fs::write(all.join("1-1.held"), "").expect("a file");
     let left = RefCell::new(Vec::new());
+    let gone = Cell::new(false);
     let open = |mine: &str| {
-        let tell = |each: &str| left.borrow_mut().push(each.to_owned());
+        let tell = |each: &str| {
+            left.borrow_mut().push(each.to_owned());
+            gone.get()
+        };
         Images::open(&all, mine, tell).expect("a folder")
     };
+    let told = || {
+        let mut left = left.take();
+        left.sort();
+        left
+    };
+    // Windows did not take their notifications back: they wait for the next start.
     let first = open("2-0");
-    assert_eq!(left.take(), ["1-0"]);
-    assert!(!all.join("1-0").exists());
+    assert_eq!(told(), ["1-0", "1-1"]);
+    assert!(all.join("1-0/7.bmp").exists());
+    gone.set(true);
     let second = open("2-1");
-    assert!(left.take().is_empty());
-    assert!(all.join("2-0/held").exists());
-    drop((first, second));
+    assert_eq!(told(), ["1-0", "1-1"]);
+    assert!(!all.join("1-0").exists());
+    let third = open("2-2");
+    assert!(told().is_empty(), "one that runs is left alone");
+    assert!(all.join("2-0").exists());
+    drop((first, second, third));
     let rest = fs::read_dir(&all).expect("the folder").count();
     assert_eq!(rest, 0);
     let _ = fs::remove_dir_all(&all);

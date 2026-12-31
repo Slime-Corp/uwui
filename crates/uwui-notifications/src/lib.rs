@@ -26,7 +26,8 @@ pub use image::{Image, ImageError};
 /// The most buttons that every system shows: Windows' own bound.
 const BUTTONS: usize = 5;
 
-/// The most characters of a title and of a text: more than any system shows, and few enough for Windows, which takes 5 KiB in all.
+/// The most characters of a title and of a text: more than any system shows, and few enough for Windows, which refuses a
+/// long one whole: the longest that these and the buttons make, all of it escaped, was tried there.
 const TITLE: usize = 200;
 const TEXT: usize = 1000;
 
@@ -210,8 +211,8 @@ pub enum NotificationError {
 /// Its clones are the same. Once the last goes, as when the program ends, what still shows is withdrawn: nobody would answer its
 /// press. On Linux, the system is told at the next turn of the program's loop, one more of which a program that ends makes, as uwui's
 /// host does; on Windows, from that last one's end, which waits for it, a second at most. A program that is killed leaves them on the
-/// screen, as one does on Linux that panics or ends before the system said that it has a notification. On Windows, its next start
-/// takes them back.
+/// screen, as one does on Linux that panics or ends before the system said that it has a notification. On Windows, the first
+/// notification of its next start takes them back.
 #[derive(Clone, Debug)]
 pub struct Notifications(Rc<platform::Desk>);
 

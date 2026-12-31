@@ -800,6 +800,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   5 s with a notification shown. A press by a pointer, whose token a server alone gives, was not tried there; GNOME's and KDE's servers were not either.
 - **Windows' notifications were tried on GitHub's machines alone,** Windows Server 2025 and, by a program of trial, Windows 11 on ARM (`crates/uwui-notifications/src/windows`).
   They run as an administrator: under an ordinary account's rights, the trial's banner showed, and its press was not tried. Windows 10 was not tried at all, nor how a notification looks to a person on a real screen.
+- **On Windows, a notification stays where its program is killed,** or ends in the two to four seconds that "do not disturb" takes to change, until the program's next start shows one (`crates/uwui-notifications/src/windows/board.rs`).
+  Its press then does nothing. Left so until a press can start the program again, with Pluto.
 - **On Linux, a notification stays on the screen where its program panics, is killed, or ends before the desktop's server numbered it** (`crates/uwui-notifications/src/linux.rs`).
   Its number, by which it is withdrawn, is not known yet in the last case, which lasts the time of the server's answer. Its press then does nothing. To wait for the answer would hold the end of a program for a
   server that hangs. Left so until a press can start the program again, with Pluto.
