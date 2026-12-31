@@ -5,7 +5,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 
 ## In progress
 
-- [1.8](plan/1.08-contract.md), the contract, and the first kind on it: branch `1.8-contract`, since 2026-12-31. It starts once the owner has run [L](#beside-it).
+- [1.8](plan/1.08-contract.md), the contract, and the first kind on it: branch `1.8-contract`, since 2026-12-31.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
@@ -43,7 +43,6 @@ The names of these milestones are SlimeEngine's, where uwui was written until 20
 
 Each in a session of its own.
 
-- **L. The modest laptop measured,** by the owner alone, before 1.8: [the command](quality-bar.md#on-the-lowest-machine), a few minutes on battery. *Done when* its figures stand beside the high tier's.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
   waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of [the trial](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#wgpu-beside-vulkan-alone-2026-12-27); on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.
@@ -60,5 +59,5 @@ Each in a session of its own.
 
 ## Waiting for the owner
 
-- [L](#beside-it); the trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
+- The trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
 - The [decisions left open](debt.md#decisions-left-open), each put when a milestone needs it.

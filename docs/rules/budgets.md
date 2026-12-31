@@ -46,7 +46,7 @@ figures are in [the quality bar](../quality-bar.md); how they are taken is [anot
 
 - **An application must stay smooth on the lowest of uwui's machines,** which
   [its quality bar](../quality-bar.md#machines) names apart from the engine's
-  tiers: the owner's very modest laptop, measured before anything is bought, and an entry-level Android phone, of the
+  tiers: a very modest computer, [to be chosen](../debt.md#decisions-left-open) since the owner's laptop no longer starts, and an entry-level Android phone, of the
   class of a Helio G99 with 4 GB of memory. Neither is measured yet. The owner's Pixel serves for phones, and the
   owner's Steam Deck measures the handheld tier. ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md),
   [ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
