@@ -59,8 +59,8 @@ The calls to the stream, which a real one makes calls to the system, and which n
 | The property | 1 write, 18 reads | 3 waits, 1 write, 3 reads |
 
 - For orders, events and questions, `uwui-x11` takes half to a quarter of the instructions, less time, and nothing from the heap.
-- For a long property, the instructions are about equal: with the C library as it is, the processor itself counted 7,894 beside 7,690. The queue of `uwui-x11` grows from 64 to 128 KiB to hold the answer, then gives the half back,
-  which Valgrind counts as a second block. Not mended: a window manager is to read a property in pieces.
+- For a long property, the instructions are about equal. Valgrind counts the C library's large copies as loops; with the library as it is, the processor itself counted 7,894 for `uwui-x11` and 7,690 for x11rb. The queue of `uwui-x11` grows from 64 to 128 KiB to hold the answer, then gives the half back,
+  which Valgrind counts as a second block: the memory that is new is 131 KB, x11rb's, and the next long property takes it again. Not mended: a window manager is to read a property in pieces.
 - x11rb waits for the stream before each request, even one that only goes into its buffer. The caller of `uwui-x11` waits for it itself, for an answer or to write when the stream is full, which the
   program measured does not show. To sleep until an event comes, the program waits by itself with both. A long property costs `uwui-x11` more reads, by its caller's buffer of 4 KiB.
 - x11rb's times hold a call to the system at each reading, `futex`, to wake its other threads: one for each question asked alone and each property, one for 64 messages elsewhere. It is probably much of the 439 ns; it was not measured apart.

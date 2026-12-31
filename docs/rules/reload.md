@@ -58,7 +58,7 @@ Android, with their hosts.
 - **A function's body is reloaded by a patch, applied between two frames,** never during one. The client, on a thread of its own, hands
   it over through the host's waker. The host then runs each root's view again: the new body runs, and [each kept
   signal](#what-a-reload-keeps) takes its value back. Refused: the program built and started again, its values written to a file. cargo takes about as long, 2.18 s against 2.04 at Slatty's
-  size, but the data is loaded again, the window and what the GPU holds made anew. ([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
+  size, both with full debug information, but the data is loaded again, the window and what the GPU holds made anew. ([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
 - **A patch is applied only if it names the program's build and its process:** a table made for another program would replace
   functions with wrong ones. ([ADR-0212](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0212-a-functions-body-reloaded-through-subsecond-and-dx.md))
 - **`uwui dev` compiles with line tables alone:** full debug information breaks the [budget of a change seen](budgets.md) at the size
@@ -77,7 +77,7 @@ Android, with their hosts.
 
 - **A [signal](state.md) keeps its value if its author names it:** `Signal::kept("selected", || 0)`. Its first value comes from the closure, run only when no reload kept one. A signal without a name
   starts again; none is ever matched by the order in which it was made: on the prototype, one signal added before the others lost the
-  whole state. What a program loads is better loaded again than kept: 100,000 lines took 13 ms, the state of a screen 0.14.
+  selection and the page. What a program loads is better loaded again than kept: 100,000 lines took 13 ms, the state of a screen 0.14, on a Ryzen 7 5800X.
   ([ADR-0210](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0210-signals-named-for-a-reload.md))
 - **A name is unique in its [scope](state.md),** the root's, a row's or a dynamic view's: a second one alike panics, at the first run.
   A part that keeps a signal, used twice in one scope, panics so: whether it gets a scope of its own is settled as signals are built.

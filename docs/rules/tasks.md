@@ -22,8 +22,8 @@ All of it comes with uwui's [Stage 1](stages.md), but tokio's adapter. Until the
 
 ### Tasks
 
-- **`spawn` starts a task on the interface's thread;** its future need not be `Send`. The scope that runs the call owns it: once that scope is disposed, the task is cancelled and its future dropped, with what it holds. A
-  task started by another belongs to its parent's scope. SwiftUI and Floem do the same; GPUI and Rune bind a task to a handle that the code must keep, or lose the task. An application closed drops the tasks that still wait.
+- **`spawn` starts a task on the interface's thread;** its future need not be `Send`. The scope that runs the call owns it: once that scope is disposed, the task is cancelled and its future dropped, with what it holds, as in SwiftUI and Floem; GPUI and Rune bind it to a value that the code keeps. A
+  task started by another belongs to its parent's scope. An application closed drops the tasks that still wait.
 - **The *executor* runs them within a frame, after its input, or at a *wake*,** which draws nothing: the tasks run, then the closures that read what they changed; styles, layout and drawing wait for a frame. It outlives
   a [reload](reload.md), and the waker of a task that a reload cancelled wakes no other.
 - **A task woken outside a frame asks for a wake, not a frame,** as by another thread's message. The wake asks for a frame when what changed shows in a tree on screen. A hidden window runs its tasks and never draws for them.

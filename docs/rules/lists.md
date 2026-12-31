@@ -20,7 +20,7 @@ All of it comes with uwui's [Stage 1](stages.md). Until then, the above holds.
   row's number.
 - **Two equal keys stop nothing.** The second is shown under its key and its rank; a message, in every build, names the key and the list. Refused: an error, which a debug build alone finds late, and which in every build stops a program for a fault of its data.
 - **A row where a person is busy is *held*:** it has the focus, a drag or an open layer. It stays though it scrolls away, is filtered out or leaves the data, so that nothing typed is lost. A key pressed while it is out of
-  view brings it back; Enter or Space then presses nothing. Masonry and egui lose what a person types in a row that scrolls away. Once its entry has left, what it commits says so, and an agent is refused in it.
+  view brings it back; Enter or Space then presses nothing. In Masonry and egui, a row that scrolls away no longer takes what the person types. Once its entry has left, what it commits says so, and an agent is refused in it.
 - **The program tells two things:** `let_go`, when the person removes an entry, whose row then goes at once; `rekey(old, new)`, when an entry changes its key, before the build that gives the new one.
 - **Every other row that leaves drops its state,** and no element takes its state from one parent to another: the program keeps what must last.
 
@@ -29,7 +29,7 @@ All of it comes with uwui's [Stage 1](stages.md). Until then, the above holds.
 - **Rows may have any height.** While the heights above are corrected, what the person looks at stays in place, to the pixel.
 - **What is chosen in a list has a type of uwui's, closed:** *these keys*, or *all but these*. *All*, which only the person may ask, is the whole list as it was filtered, with what is not loaded and what comes later: a
   program that acts on it, by an *Add to playlist*, must take *all but these*. Another filter chooses nothing. What the person left out stays out, though it leaves the list and comes back.
-  On the prototype, *all* took 0.7 ms on 100,000 rows; from the first to the last, Shift+End, wrote each key, 28 ms, some seven images at 240 Hz: ranges beside the keys would save it, without a change for programs.
+  On the prototype, on a Ryzen 7 7800X3D, *all* took 0.7 ms on 100,000 rows; from the first to the last, Shift+End, wrote each key, 28 ms, some seven images at 240 Hz: ranges beside the keys would save it, without a change for programs.
 
 ## See also
 

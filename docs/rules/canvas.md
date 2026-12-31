@@ -21,7 +21,7 @@ it into a *canvas*, whose *items* the GPU draws over a *target*, a window's imag
   ([ADR-0139](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0139-text-drawn-and-the-display-list.md))
 - **What a frame sends is bounded by what shows,** whatever the tree holds: one item for each box, shadow, gradient, image and
   letter that shows, or a few for a shadow drawn around its box. What a clip hides whole is left out, a shadow judged with its
-  blur, a text with the letters that pass its box. In a tree of 12,500 elements that shows few, a still frame fell so from 7.2 to 1.3 ms.
+  blur, a text with the letters that pass its box. In a tree of 12,500 elements that shows few, a still frame fell so from 7.2 to 1.3 ms on a Ryzen 7 7800X3D.
   ([ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md),
   [U1](https://github.com/Slime-Corp/SlimeEngine/blob/21a3c678541b01d74cd614354d939970b984b0a2/docs/stage-6d.md#u1--two-faults-of-uwui-settled-before-the-prototype))
 - **An image is named by a key** that the program chooses as it builds the list. As it draws the list, it gives the image of

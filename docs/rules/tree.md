@@ -41,7 +41,7 @@ does again. The code is `uwui::tree`.
 ## What a frame does again
 
 - **Each element marks what changed in it:** its style, its layout, its drawing, its meaning for screen readers and agents. A frame redoes that alone. A change of layout also marks the elements above, up to the root, or
-  to the list for what a row holds, and draws again what moved. Meaning is marked apart from drawing: GPUI, whose cache of drawings held both, lost it. Where nothing changed, the frame only gathers what each element drew before.
+  to the list for what a row holds, and draws again what moved. Meaning is marked apart from drawing: GPUI makes it as it draws, and a view drawn from its cache lost it. Where nothing changed, the frame only gathers what each element drew before.
 
 ## Not built yet
 
