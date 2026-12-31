@@ -37,6 +37,8 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | Input methods, for Chinese, Japanese or Korean | Available (6) | — (7) | Available | Planned |
 | Screen readers | Available (8) | Available (8) | Available (8) | Planned |
 | The system's preferences: light or dark, contrast, less motion | Available (9) | Available (9) | Available (9) | Planned |
+| Files chosen in the system's own window | Available (11) | Available (11) | Available | Planned |
+| A window brought to the front by another program's word | Available (12) | Experimental (4) | Not checked | Planned |
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
 | A report left by a crash | Available | Not checked | Available | Experimental (10) |
@@ -47,7 +49,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 1. What the system sends is translated by code that tests cover, but no test sends it to a window.
 2. One scale for the whole screen, from the X resources' `Xft.dpi`.
 3. Its windows are drawn at the display's scale; no test moves one to another scale.
-4. The window manager's own. A test reads what uwui asks of it, to maximize, restore and minimize; none runs
+4. The window manager's own. A test reads what uwui asks of it, to maximize, restore, minimize and come to the front; none runs
    under a window manager.
 5. The system's own: uwui's comes after the 1.0.
 6. Tested in Yuna, sway and KWin. GNOME takes no other input method than its own: tried there by hand.
@@ -59,6 +61,9 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
    size of text comes from GNOME alone, less transparency from none. Windows says them all. The interface follows the size of text, less motion and
    less transparency; light or dark and contrast reach the program, which chooses its look by them.
 10. A test checks how the program ends after a panic, not the report that it leaves.
+11. Asked of the desktop's portal; the tests answer in its place. GTK's own was tried by hand. The window stands over the program's
+    where the compositor lets one program name its window to another, which Yuna does not yet.
+12. By the token that comes with it. The compositor decides: sway, as it is set at first, only marks the window.
 
 ## What is planned
 
@@ -120,6 +125,12 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
 - **The system's preferences: light or dark, contrast, less motion**
   - Linux: `the_desktops_preferences_reach_the_window_and_the_next_start`
   - Windows: `the_persons_settings_reach_the_window_as_they_change`
+- **Files chosen in the system's own window**
+  - Linux: `the_window_that_chooses_a_file_stands_on_the_programs_and_closes_with_it`
+  - Windows: `windows_own_window_that_chooses_a_file_stands_over_the_examples_and_goes_with_it`
+- **A window brought to the front by another program's word**
+  - Wayland: `another_programs_token_brings_the_window_to_the_front`
+  - X11: `a_start_from_another_program_brings_the_window_to_the_front`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
   - macOS: `it_draws_again_after_its_device_and_its_surface_are_lost`
@@ -139,42 +150,46 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
 
 The desktop host's example, `application`, run without a screen in five compositors: Yuna, in which
 `scripts/check.sh` runs too, and the reference of each family, sway (wlroots), KWin (KDE), Mutter (GNOME),
-and X11 through Xvfb. [`scripts/compositors.sh`](../scripts/compositors.sh) observes each row and fails where
+and X11 through Xvfb. Niri runs beside them for two rows alone, the window that chooses a file and
+the window brought to the front. [`scripts/compositors.sh`](../scripts/compositors.sh) observes each row and fails where
 an observation differs from its cell: a change of behaviour then changes the table, or the code. CI's
 `compositors` workflow runs it for each.
 
 ```sh
-nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11
+nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|niri|x11
 ```
 
 Each run writes its report, the compositor's protocols as `wayland-info` lists them, and its logs to
 `target/compositors/<compositor>/`. KWin and Mutter draw with Mesa on the CPU, as on CI's runners, which have
 no GPU; on a machine that has one, Mutter still opens it to allocate its buffers. Since 6.8, KWin draws
 nothing without a graphics card or `/dev/udmabuf`, the kernel's buffers in memory, which CI's workflow opens
-to it. CI's runs set the table. A cell that starts with "—" is not observed: what it says comes from
+to it. Niri has no output without a screen: it runs in a window that fills a headless sway's, on CI's machines
+alone, since on a developer's it may be the session's own. CI's runs set the table. A cell that starts with "—" is not observed: what it says comes from
 elsewhere.
 
-| | Yuna | sway | KWin | Mutter | X11 (Xvfb) |
-|---|---|---|---|---|---|
-| Version | — 0.1.0 | — 1.12 | — 6.8.4 | — 51.1 | — 21.1.25 |
-| Input | — wlroots' virtual pointer and keyboard | — wlroots' virtual pointer and keyboard | — libei | — libei | — XTest |
-| Output's refresh | 240 Hz | 240 Hz | 60 Hz | 240 Hz | — none |
-| Presentation times | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | — none |
-| At rest | pass | pass | pass | pass | pass |
-| Hidden | a timer ends and a message comes without a frame | not run, the window still shows | a timer ends and a message comes without a frame | a timer ends and a message comes without a frame | not run, the window still shows |
-| Bar | the compositor's | the compositor's | the compositor's | uwui's, no protocol | — no window manager under Xvfb |
-| Bar's parts | not run, the compositor's | not run, the compositor's | not run, the compositor's | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | — the window manager's |
-| Frame | not run, the compositor's | not run, the compositor's | not run, the compositor's | margins, regions and alpha given | — the window manager's |
-| Period told | 4.167 ms | none, measured from the signals | 16.667 ms | 4.167 ms | none, measured from the signals |
-| Keys | typed | typed | typed | typed | typed |
-| Cursor | by shape | by shape | by shape | by shape | by shape |
-| Scale | 1.5 | 1.5 | 1.5 | 1.5 | 1.5 |
-| Losses | drawn again | drawn again | drawn again | drawn again | drawn again |
-| Windows | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one |
-| Clipboard | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, kept after its program's end | copied and pasted, lost after its program's end |
-| Preferences | followed | followed | followed | followed, the bar's buttons placed | followed |
-| Input method | kept when left; at rest; never ends; composed, written | kept when left; at rest; ends, another comes; composed, written, deleted, told | kept when left; at rest; never ends; composed, written, deleted, told | — GNOME Shell's alone, checked by hand | — not served |
-| Screen readers | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 24 and 22 | read and used, right on the screen, the window moved |
+| | Yuna | sway | KWin | Mutter | Niri | X11 (Xvfb) |
+|---|---|---|---|---|---|---|
+| Version | — 0.1.0 | — 1.12 | — 6.8.4 | — 51.1 | — 26.04 | — 21.1.25 |
+| Input | — wlroots' virtual pointer and keyboard | — wlroots' virtual pointer and keyboard | — libei | — libei | — wlroots' virtual pointer and keyboard | — XTest |
+| Output's refresh | 240 Hz | 240 Hz | 60 Hz | 240 Hz | 60 Hz | — none |
+| Presentation times | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | — none |
+| At rest | pass | pass | pass | pass | — not run | pass |
+| Hidden | a timer ends and a message comes without a frame | not run, the window still shows | a timer ends and a message comes without a frame | a timer ends and a message comes without a frame | — not run | not run, the window still shows |
+| Bar | the compositor's | the compositor's | the compositor's | uwui's, no protocol | — not run | — no window manager under Xvfb |
+| Bar's parts | not run, the compositor's | not run, the compositor's | not run, the compositor's | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | — not run | — the window manager's |
+| Frame | not run, the compositor's | not run, the compositor's | not run, the compositor's | margins, regions and alpha given | — not run | — the window manager's |
+| Period told | 4.167 ms | none, measured from the signals | 16.667 ms | 4.167 ms | — not run | none, measured from the signals |
+| Keys | typed | typed | typed | typed | — not run | typed |
+| Cursor | by shape | by shape | by shape | by shape | — not run | by shape |
+| Scale | 1.5 | 1.5 | 1.5 | 1.5 | — not run | 1.5 |
+| Losses | drawn again | drawn again | drawn again | drawn again | — not run | drawn again |
+| Windows | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | two at rest, closed one by one | — not run | two at rest, closed one by one |
+| Clipboard | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, lost after its program's end | copied and pasted, kept after its program's end | — not run | copied and pasted, lost after its program's end |
+| Preferences | followed | followed | followed | followed, the bar's buttons placed | — not run | followed |
+| File dialog | alone, closed with it | over its window, closed with it | over its window, closed with it | over its window, closed with it | over its window, closed with it | over its window, closed with it |
+| Front | comes with another program's token, and not without | stays behind | comes with another program's token, and not without | comes with another program's token, and not without | comes with another program's token, and not without | — not run, no window manager under Xvfb |
+| Input method | kept when left; at rest; never ends; composed, written | kept when left; at rest; ends, another comes; composed, written, deleted, told | kept when left; at rest; never ends; composed, written, deleted, told | — GNOME Shell's alone, checked by hand | — not run | — not served |
+| Screen readers | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 24 and 22 | — not run | read and used, right on the screen, the window moved |
 
 The rows:
 
@@ -224,6 +239,10 @@ The rows:
 - **Preferences**: the desktop's settings, given by a portal that the test plays on a bus of its own: those of the start, then
   each change, written on the example's screen, at rest between them; where uwui draws the bar, its buttons at the ends that the
   desktop gives them, and none that it leaves out; then a second run whose portal never answers, which starts on the last ones.
+- **File dialog**: the item *Open…* of the example's menu chosen, a portal that the test plays on a bus of its own asked for a window, and over
+  which; the example at rest while it shows; what it answers written; then one asked again and the example's window closed, which takes it back.
+- **Front**: the example behind another program's window, maximized, which the person presses; asked to come without a token, then with
+  the one that the compositor gave the other for that press.
 - **Input method**: the example's fields written in through the compositor's input method, `zwp_text_input_v3`,
   which the test drives: what it composes, commits and deletes around the caret, the text and the caret's place
   told back to it; a composition kept as its field, or its window, is left, or ended by the program's own text,
@@ -239,6 +258,10 @@ The rows:
 
 - **The bar.** Mutter draws none: uwui draws its own there. Yuna takes the server's side of xdg-decoration and
   draws no bar, as a tiling compositor may: a window there has none.
+- **The window that chooses files.** Yuna has no `xdg_foreign`, by which a window of the portal's is told to stand on the program's: it stands alone
+  there, and closes with it still.
+- **Coming to the front.** sway only marks a window that asks for it, even with another program's token, unless its `focus_on_window_activation` says
+  otherwise. X11 has no token of the compositor's to give: `uwui-windowing`'s own test reads what is asked of a window manager.
 - **The clipboard.** On Wayland, the host reads and writes through the core protocol, which all four give to the
   program that holds the keyboard. Mutter alone keeps a copy once its program ended; it refuses, without a word, a
   second copy that names the same press while the first lives, which the host lets go of before.

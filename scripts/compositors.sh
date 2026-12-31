@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs uwui's desktop host's example, `application`, in one compositor of the series, headless, and
-# writes what it found: Yuna, sway, KWin, Mutter, or X11 through Xvfb. CI's `compositors` workflow runs
+# writes what it found: Yuna, sway, KWin, Mutter, Niri, or X11 through Xvfb. CI's `compositors` workflow runs
 # it for each, side by side.
 #
-#     nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11
+#     nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|niri|x11
 #
 # On an output of 1920 by 1080 logical pixels, at 240 Hz where the compositor allows it, it lists the
 # compositor's protocols (`wayland-info`); runs the example at rest, typed into, and reads who draws its
@@ -11,7 +11,8 @@
 # surface; copies and pastes between two of it; writes in it through an input method that a test
 # drives, where the compositor takes one; where uwui draws the bar, moves, resizes, maximizes, restores,
 # minimizes and closes the window by it; reads it and uses it as a screen reader does; then reads the
-# window's scale on an output at a fractional scale. What it observes must match the compositor's column
+# window's scale on an output at a fractional scale. In Niri, it runs only what the system does with the
+# window: its own that chooses a file, and a token that brings it to the front. What it observes must match the compositor's column
 # of docs/platforms.md, or it fails. Its report and logs go to target/compositors/<compositor>/; drawn
 # with lavapipe, on a session bus of its own.
 set -euo pipefail
@@ -19,13 +20,18 @@ cd "$(dirname "$0")/.."
 
 name=${1:-}
 case "$name" in
-    yuna | sway | kwin | mutter | x11) ;;
+    yuna | sway | kwin | mutter | niri | x11) ;;
     *)
-        echo "usage: scripts/compositors.sh yuna|sway|kwin|mutter|x11" >&2
+        echo "usage: scripts/compositors.sh yuna|sway|kwin|mutter|niri|x11" >&2
         exit 2
         ;;
 esac
 : "${SLIME_COMPOSITORS:?run this script in the shell of the series: nix develop .#compositors}"
+# Niri on a developer's machine may be the session's own, which a second one must not touch.
+if [ "$name" = niri ] && [ -z "${CI:-}" ]; then
+    echo "Niri runs in CI alone: gh workflow run compositors.yml --ref <branch>" >&2
+    exit 2
+fi
 unset VK_LOADER_DRIVERS_SELECT VK_LOADER_DRIVERS_DISABLE
 
 # A session bus of its own, which activates no service: KWin and Mutter give their input there,
@@ -59,12 +65,13 @@ mkdir -p "$report"
 observations=$report/observations.txt
 work=$(mktemp -d)
 compositor_pid=
+host_pid=
 input_pid=
 method_pid=
 # Stops the input's servers, then the compositor, each by its own pid, killed if it has not ended
 # within 10 s.
 stop_compositor() {
-    for pid in $input_pid $method_pid $compositor_pid; do
+    for pid in $input_pid $method_pid $compositor_pid $host_pid; do
         kill "$pid" 2>/dev/null || true
         for _ in $(seq 100); do
             kill -0 "$pid" 2>/dev/null || break
@@ -73,7 +80,7 @@ stop_compositor() {
         kill -KILL "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
     done
-    input_pid= method_pid= compositor_pid=
+    input_pid= method_pid= compositor_pid= host_pid=
 }
 trap 'stop_compositor; rm -rf "$work"' EXIT
 
@@ -168,6 +175,23 @@ json.dump(settings, open(path, "w"), indent=4)' "$XDG_CONFIG_HOME/kwinoutputconf
             "${egl[@]}" GSETTINGS_BACKEND=memory mutter --no-x11 --headless \
                 --virtual-monitor 1920x1080@240 --wayland-display $socket >"$log" 2>&1 &
             ;;
+        niri)
+            # Niri has no output without a screen: it runs in a window that fills sway's.
+            printf 'output HEADLESS-1 mode --custom 1920x1080@240Hz\nxwayland disable\ndefault_border none\n' \
+                >"$work/host.config"
+            WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+                sway -c "$work/host.config" >"$report/host-$scale.log" 2>&1 &
+            host_pid=$!
+            for _ in $(seq 100); do
+                [ -S "$work/runtime/wayland-1" ] && break
+                sleep 0.1
+            done
+            # Its corner at the top left opens its overview, where no window takes the pointer: the tests begin there.
+            printf '%s\n' "output \"winit\" { scale $scale; }" 'hotkey-overlay { skip-at-startup; }' \
+                'gestures { hot-corners { off; }; }' >"$work/niri.kdl"
+            WAYLAND_DISPLAY=wayland-1 "${egl[@]}" niri -c "$work/niri.kdl" >"$log" 2>&1 &
+            socket=wayland-2
+            ;;
         x11)
             # Xvfb gives no refresh rate, and no scale.
             Xvfb -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp 3>"$work/display" >"$log" 2>&1 &
@@ -250,6 +274,34 @@ run() {
 # The same with Vulkan's validation layer, any message of which fails the test.
 run_validated() { run VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" "$@"; }
 
+# What the system does with the example's window: its own that chooses a file over it, and another program that brings it to the
+# front.
+system_windows() {
+    # The window that chooses a file, which a portal of the test's own is asked for over the example's.
+    run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+        the_window_that_chooses_a_file_stands_on_the_programs_and_closes_with_it \
+        2>"$report/application-file-dialog.log" | tee "$work/application-file-dialog.txt" ||
+        { cat "$report/application-file-dialog.log"; exit 1; }
+    observe "File dialog" \
+        "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}file dialog: //p' "$work/application-file-dialog.txt")"
+    # X11 has no compositor to give a token.
+    [ "$name" != x11 ] || return 0
+    # The example behind another program, whose token brings it to the front.
+    run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+        another_programs_token_brings_the_window_to_the_front \
+        2>"$report/application-front.log" | tee "$work/application-front.txt" ||
+        { cat "$report/application-front.log"; exit 1; }
+    observe "Front" \
+        "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}front: //p' "$work/application-front.txt")"
+}
+
+# Ends the run by what it observed against the table.
+compared() {
+    stop_compositor
+    step "Compared with docs/platforms.md"
+    scripts/compositors.py compare docs/platforms.md "$name" "$observations" | tee "$report/compared.txt"
+}
+
 start_compositor 1
 
 step "Protocols"
@@ -258,6 +310,14 @@ if [ "$name" = x11 ]; then
 else
     wayland-info >"$report/protocols.txt"
     scripts/compositors.py protocols "$report/protocols.txt" | tee -a "$observations"
+fi
+
+# Niri runs in a window of another compositor's, and is not of the series but for this.
+if [ "$name" = niri ]; then
+    step "The example's window among the system's and other programs'"
+    system_windows
+    compared
+    exit
 fi
 
 step "The example at rest, woken by the pointer, typed into, ended by a signal, its device and surface lost, several windows"
@@ -333,6 +393,7 @@ run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest 
     { cat "$report/application-preferences.log"; exit 1; }
 observe "Preferences" \
     "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}preferences: //p' "$work/application-preferences.txt")"
+system_windows
 if [ "$name" != x11 ]; then
     # uwui's frame, its shadow forced on lavapipe: its margins, geometry, input and
     # opaque regions and its image's alpha, read in its protocol.
@@ -412,7 +473,4 @@ else
     # At this scale, and in a frame whose margins uwui draws where the compositor draws none.
     screen_reader
 fi
-stop_compositor
-
-step "Compared with docs/platforms.md"
-scripts/compositors.py compare docs/platforms.md "$name" "$observations" | tee "$report/compared.txt"
+compared

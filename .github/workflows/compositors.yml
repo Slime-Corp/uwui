@@ -1,5 +1,5 @@
 # Runs the desktop host's example in each compositor of the series, headless: Yuna, sway, KWin, Mutter,
-# and X11 through Xvfb, in the series' development shell, and compares what each gives with
+# Niri for what the system does with a window alone, and X11 through Xvfb, in the series' development shell, and compares what each gives with
 # docs/platforms.md. One job for each compositor, side by side, each within the owner's limit of 20
 # minutes; each writes its report to the run's summary and keeps it as an artifact. Actions are pinned to
 # commit SHAs, with the release they correspond to in a comment.
@@ -18,6 +18,8 @@ on:
     paths:
       - "crates/uwui-desktop/**"
       - "crates/uwui-windowing/**"
+      - "crates/uwui-system/**"
+      - "crates/uwui-file-dialogs/**"
       - "crates/uwui-system-preferences/**"
       - "crates/uwui-dbus/**"
       - "crates/uwui-types/**"
@@ -48,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compositor: [yuna, sway, kwin, mutter, x11]
+        compositor: [yuna, sway, kwin, mutter, niri, x11]
     name: compositors (${{ matrix.compositor }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
