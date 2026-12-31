@@ -213,12 +213,8 @@ fn exit_status(
             EXIT_HOST_FAILED
         }
         (Some(Failure::Start(error)), _) => {
-            let what = match error {
-                StartError::Look(_) => "the application's look does not read",
-                StartError::App(_) => "the application cannot start",
-            };
             // Its `Display` holds the cause alone.
-            report(what, &error);
+            report(error.what(), &error);
             EXIT_START_FAILED
         }
         (Some(Failure::Run(error)), _) => {

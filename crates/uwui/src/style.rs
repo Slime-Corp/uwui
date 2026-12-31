@@ -12,9 +12,11 @@ use uwui_macros::{Declare, Identifiers};
 use crate::text::{TextStyle, TextStyleDeclaration};
 
 mod own;
+mod properties;
 
-pub use own::{Base, LaysOut, OwnStyle, PointerState, State, StyleBuilder};
+pub use own::{Base, LaysOut, OwnStyle, PointerState, State, StyleBuilder, Takes};
 pub(crate) use own::{OWN_STATES, state_bit};
+pub(crate) use properties::{PropertyValues, PropertyValuesDeclaration};
 
 /// How an element is laid out and drawn.
 #[derive(Clone, Debug, Default, PartialEq, Declare)]
@@ -41,6 +43,11 @@ pub struct Style {
     /// (`docs/adr/0150-layers.md`).
     #[declare(nested)]
     pub icons: Icons,
+    /// The values of the properties that its kind has of its own
+    /// ([`Properties`](crate::behaviour::Properties)). The last field: their number is their kind's.
+    /// Which of them lay out, the type of each says ([`Property`](crate::behaviour::Property)).
+    #[declare(nested, lays_out)]
+    pub(crate) own: PropertyValues,
 }
 
 /// The glyphs of a font of icons that controls draw, each a text of one character of `font`, empty

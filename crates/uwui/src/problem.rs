@@ -123,6 +123,10 @@ pub(crate) enum Silent {
     VainPress,
     /// The rows or the chosen tab asked by a view.
     AskedOnce,
+    /// Another kind of one name.
+    SameKind,
+    /// A property that the element's kind does not have.
+    NoSuchProperty,
 }
 
 /// What a problem comes from, which the program may change as it runs.

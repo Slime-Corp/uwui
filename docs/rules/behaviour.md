@@ -46,13 +46,6 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
   `what_a_widget_does_of_its_box_frames_later_comes_of_who_changed_it`.
 - **A press that a behaviour refuses is the program's,** as a button's. One that it keeps, while the element has an `on_press` that never runs, is told at the first press.
 
-## What a sheet reaches
-
-- **A kind names each part of the style that it reads** (`KindSpec::reads`), with the role that a colour takes where nothing sets it. A rule that names the kind and sets anything else is refused at its
-  line.
-- **A program declares a crate's kinds before it gives its sheets,** `Ui::declare_kinds`, or with its host's look, `Look::kinds`; else a sheet that names one is refused. Refused: a registry that fills itself as the program
-  is linked, which the web lacks and which hides what a program holds.
-
 ## What it costs
 
 - **A widget on the contract costs 1.2 µs more than a kind of the core at each frame that changes it, 0.12 µs more where it is given again the same:** 2.8 and 1.6 µs a check box, each laid out by nobody and
@@ -61,13 +54,14 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 
 ## Not built yet
 
-- **What each milestone of [Stage 1](stages.md) adds to the contract:** names with the crate's prefix and properties of its own, at [1.9](../plan/1.09-kinds-of-any-crate.md); a panic held, at
+- **What each milestone of [Stage 1](stages.md) adds to the contract:** a panic held, at
   [1.10](../plan/1.10-kit-of-tests.md); parts, at [1.11](../plan/1.11-parts-and-looks.md); the wheel, the pointer's shape, its device and its button, at [1.14](../plan/1.14-pointers.md); typing, a wake at a given
   time and the clipboard, at [1.15](../plan/1.15-field-moves.md); rows and the view of what scrolls, at [1.17](../plan/1.17-one-list.md); a layer, at [1.19](../plan/1.19-layers.md); acts of its own, named, and whether it is selected or open, at
   [1.21](../plan/1.21-simple-controls.md). Until then a widget that needs one stays a kind of the core.
 
 ## See also
 
+- [Kinds](kinds.md): how a sheet reaches a widget, and what it sets of it
 - [Widgets](widgets.md): what every widget keeps, and tells
 - [The tree of elements](tree.md): what a frame does again
 - [Styles](styles.md): which source wins

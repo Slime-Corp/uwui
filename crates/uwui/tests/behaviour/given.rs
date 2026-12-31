@@ -23,7 +23,7 @@ struct Meter {
     heard: Option<f32>,
 }
 
-static METER: KindSpec = KindSpec::new("Meter").reads(&[
+static METER: KindSpec = KindSpec::new("tried.meter").reads(&[
     StyleLeaf::color("text", CANVAS_TEXT),
     StyleLeaf::color("control.fill", ACCENT),
 ]);
@@ -173,8 +173,8 @@ fn elements_made_of_one_description_each_change_their_own() {
 fn styled(declared: bool, sheet: &str) -> Result<App, String> {
     let mut app = App::empty();
     if declared {
-        app.ui.declare_kinds(&[&METER]);
-        app.ui.declare_kinds(&[&METER]);
+        app.ui.declare_kinds(&[&METER]).expect("declared once");
+        app.ui.declare_kinds(&[&METER]).expect("declared once");
     }
     let sheet = StyleSheet::from_text("look.style.kdl", sheet);
     app.ui
@@ -185,7 +185,7 @@ fn styled(declared: bool, sheet: &str) -> Result<App, String> {
     Ok(app)
 }
 
-const SELECTED: &str = "meter {\n    select kind=Meter\n    control fill=\"#ff0000\"\n}\n";
+const SELECTED: &str = "meter {\n    select kind=tried.meter\n    control fill=\"#ff0000\"\n}\n";
 
 #[test]
 fn a_sheet_names_a_kind_declared_and_sets_what_it_reads() {
@@ -195,7 +195,7 @@ fn a_sheet_names_a_kind_declared_and_sets_what_it_reads() {
     let refused = styled(false, SELECTED).err().expect("an unknown kind");
     assert!(refused.contains("look.style.kdl:2"), "{refused}");
     assert!(
-        refused.contains("`Meter` is not one of the names"),
+        refused.contains("no crate declares the kind `tried.meter`"),
         "{refused}"
     );
     // The size of a control, which it never reads.
@@ -204,6 +204,7 @@ fn a_sheet_names_a_kind_declared_and_sets_what_it_reads() {
     assert!(refused.contains("look.style.kdl:3"), "{refused}");
     // One declared later is named by the sheets given from then on.
     let mut app = styled(false, "").expect("a sheet");
+    app.ui.declare_kinds(&[&METER]).expect("declared once");
     assert!(
         app.ui
             .set_style(&[StyleSheet::from_text("look", SELECTED)], &[])
@@ -239,7 +240,7 @@ fn a_text_without_a_font_is_told_of_a_widget_that_writes_one() {
     let told = problems("CPU");
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(
-        told[0].contains("the text of a `Meter` shows nothing"),
+        told[0].contains("the text of a `tried.meter` shows nothing"),
         "{told:?}"
     );
 }
@@ -248,7 +249,7 @@ fn a_text_without_a_font_is_told_of_a_widget_that_writes_one() {
 #[derive(Clone, Debug, PartialEq)]
 struct Stuck(Signal<u32>);
 
-static STUCK: KindSpec = KindSpec::new("Stuck");
+static STUCK: KindSpec = KindSpec::new("tried.stuck");
 
 impl Behaviour for Stuck {
     type State = u32;

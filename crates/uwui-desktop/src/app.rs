@@ -21,7 +21,8 @@ pub struct Look {
     /// The fonts that the interface lays its text out with.
     pub fonts: Fonts,
     /// The kinds that the style sheets may name beside the core's: those of each crate of widgets that the
-    /// application draws on, `uwui_components::KINDS` among them.
+    /// application draws on, `uwui_components::KINDS` among them. Two of one name, and the application does
+    /// not start.
     pub kinds: Vec<&'static KindSpec>,
     /// The style sheets, the last one's rules winning.
     pub sheets: Vec<StyleSheet>,

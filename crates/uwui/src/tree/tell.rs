@@ -1,17 +1,21 @@
 //! What the interface tells of the program that runs on with something wrong: its problems, and those that
 //! styling an element finds.
 
+use std::panic::Location;
 use std::sync::Arc;
 
-use super::{ElementId, OwnStyle, StateName, Style, Ui, kind_name, state_bit};
-use crate::problem::{Cause, Problem};
-use crate::theme::{self, KindRef};
+use super::{ElementId, StateName, Style, Ui, kind_name, state_bit};
+use crate::behaviour::PropertySpec;
+use crate::document::Fault;
+use crate::problem::{Cause, Problem, Silent};
+use crate::theme::{self, Erased, KindRef};
 
 impl Ui {
     /// What is wrong in the program, that no call told it and that it runs on with, in the order found:
     /// a token that no list declared, a text whose style names no font that is there, a shortcut that runs
-    /// nothing. Each is logged as it is found, as a warning, and a test on `uwui-testing` fails on it. One
-    /// that the look, the fonts, the actions or the shortcuts given next mend goes. The first 64 are kept.
+    /// nothing, a property that a style sets and its element lacks, two kinds of one name. Each is logged as it
+    /// is found, as a warning, and a test on `uwui-testing` fails on it. One that the look, the fonts, the
+    /// actions or the shortcuts given next mend goes. The first 64 are kept.
     pub fn problems(&self) -> impl Iterator<Item = &Problem> {
         self.problems.standing()
     }
@@ -23,10 +27,27 @@ impl Ui {
         self.problems.for_agents()
     }
 
-    /// Tells of each token that `own` names and that no list declared, in its kind: it takes its
-    /// fallback, the themes unread.
-    pub(super) fn tell_undeclared(&mut self, own: &OwnStyle, persons: bool) {
-        for (token, place) in own.tokens() {
+    /// Tells what is wrong in what the code of `id` writes of its style, and in its kind: for each element,
+    /// whether or not it shares its style with others, which another line or another kind may have made.
+    pub(super) fn tell_of_element(&mut self, id: ElementId, persons: bool) {
+        self.tell_vain_states(id, persons);
+        self.tell_lacked(id, persons);
+        let element = &self.node(id).expect("an element styled").element;
+        if let KindRef::Declared(kind) = kind_name(&element.kind)
+            && self.looks_at_tokens(kind, persons)
+        {
+            self.tell_undeclared(kind.tokens(), persons);
+        }
+    }
+
+    /// Tells of each of `named`, tokens with where the code names them, that no list declared, in its kind: it
+    /// takes its fallback, the themes unread.
+    pub(super) fn tell_undeclared(
+        &mut self,
+        named: impl Iterator<Item = (Erased, &'static Location<'static>)>,
+        persons: bool,
+    ) {
+        for (token, place) in named {
             let declared = self
                 .declared
                 .iter()
@@ -39,9 +60,33 @@ impl Ui {
         }
     }
 
+    /// Tells of each property that the own style of `id` sets and its kind has not: it sets nothing.
+    fn tell_lacked(&mut self, id: ElementId, persons: bool) {
+        let element = &self.node(id).expect("an element styled").element;
+        let kind = kind_name(&element.kind);
+        let has = kind.properties().first();
+        let lacks = |property: &PropertySpec| has.is_none_or(|has| has.of != property.of);
+        let set = element.style.properties();
+        let lacked: Vec<_> = set.filter(|(property, _)| lacks(property)).collect();
+        for (property, place) in lacked {
+            let tell = || {
+                let name = property.name();
+                let fault = Fault::new(
+                    format!(
+                        "a `{kind:?}` has no property `{name}` of its own, which its style sets"
+                    ),
+                    "set it on an element of the kind that has it, or leave it out",
+                );
+                Problem::in_code(place, fault)
+            };
+            let cause = Cause::Code(Silent::NoSuchProperty, place);
+            self.problems.tell(cause, persons, tell);
+        }
+    }
+
     /// Tells, in a debug build, of the hover or the press that the own style of `id` writes where its kind
     /// is never hovered nor pressed.
-    pub(super) fn tell_vain_states(&mut self, id: ElementId, persons: bool) {
+    fn tell_vain_states(&mut self, id: ElementId, persons: bool) {
         let element = &self.node(id).expect("an element styled").element;
         let pointer = state_bit(StateName::Hovered) | state_bit(StateName::Pressed);
         if !cfg!(debug_assertions)

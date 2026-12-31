@@ -30,7 +30,7 @@ pub(super) struct Turned {
     unsettled: bool,
 }
 
-pub(super) static KNOB: KindSpec = KindSpec::new("Knob").sets_value();
+pub(super) static KNOB: KindSpec = KindSpec::new("tried.knob").sets_value();
 
 impl Behaviour for Knob {
     type State = Turned;
@@ -503,7 +503,7 @@ struct Pad {
     keeps: bool,
 }
 
-static PAD: KindSpec = KindSpec::new("Pad").press();
+static PAD: KindSpec = KindSpec::new("tried.pad").press();
 
 impl Behaviour for Pad {
     type State = ();
@@ -560,7 +560,7 @@ fn a_press_that_a_widget_leaves_is_the_programs_and_one_that_it_keeps_is_told() 
     let problems = app.problems();
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
-        problems[0].contains("a `Pad` keeps its press: this closure never runs"),
+        problems[0].contains("a `tried.pad` keeps its press: this closure never runs"),
         "{problems:?}"
     );
 }

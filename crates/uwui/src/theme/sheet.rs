@@ -8,13 +8,14 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use crate::behaviour::is_kinds_name;
 use crate::color::Color;
 use uwui_kdl::{Entry, Node, Value as Kdl};
 
 pub(crate) use super::values::Refusal;
 use super::values::{self, Group, ThemeValue, Values, number, shown, theme_name};
 use super::{Ancestor, KindRef, Rule, Selector, StateName, StyleSheet, reads};
-use crate::document::{DocumentError, DocumentErrors, Fault, one_of};
+use crate::document::{DocumentError, DocumentErrors, Fault, closest, one_of};
 use crate::style::{Dimension, Shadow, Style, Track};
 
 /// What a number of a style measures, as the derive marks its field: what a value written there,
@@ -35,9 +36,21 @@ pub(crate) struct Reading<'a> {
     pub(crate) values: &'a Values,
     /// The kinds that a selector names.
     kinds: &'a [(&'a str, KindRef)],
+    /// The kind that the rule being read selects.
+    pub(crate) selected: Selected,
     name: &'a str,
     text: &'a str,
     errors: &'a mut DocumentErrors,
+}
+
+/// The kind that a rule selects.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Selected {
+    /// It names none.
+    Any,
+    /// It names one that is none, which was told.
+    Unknown,
+    Kind(KindRef),
 }
 
 impl Reading<'_> {
@@ -143,6 +156,7 @@ pub(crate) fn read(
     let mut reading = Reading {
         values,
         kinds,
+        selected: Selected::Any,
         name,
         text,
         errors,
@@ -158,6 +172,7 @@ pub(crate) fn read(
             continue;
         }
         names.insert(rule, start);
+        reading.selected = Selected::Any;
         let mut selector = None;
         for child in node
             .children()
@@ -784,6 +799,28 @@ pub(crate) fn identifier<T: Copy>(
         })
 }
 
+/// The kind of `kinds` that `entry` names. One that a crate would declare is told as such: forgetting to is
+/// likelier than a wrong letter.
+fn read_kind(entry: &Entry<'_, '_>, kinds: &[(&str, KindRef)]) -> Result<KindRef, Refusal> {
+    identifier(entry, kinds).map_err(|refusal| {
+        let name = match entry.value() {
+            Kdl::String(string) if entry.annotation().is_none() => string.text(),
+            _ => return refusal,
+        };
+        if !is_kinds_name(&name) {
+            return refusal;
+        }
+        let declare = "give the kinds of its crate to `Ui::declare_kinds`, or to the look of the host, before \
+                       the sheet";
+        let fix = match closest(&name, kinds.iter().map(|&(known, _)| known)) {
+            Some(known) => format!("write `{known}`, or {declare}"),
+            None => declare.to_owned(),
+        };
+        let message = format!("no crate declares the kind `{name}`");
+        (entry.span().start, Fault::new(message, fix))
+    })
+}
+
 /// The name of a class or a key that `entry` writes in a selector. A theme's value is named where a
 /// value goes, never in a name: a name that starts with `$` is refused, without an escape, so that
 /// a name written as a value is written, `classes $panel`, is not taken as a class that selects
@@ -838,9 +875,15 @@ fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Selector {
         FIELDS,
         &[],
         &mut |index, item, reading| match (index, item) {
-            (0, Item::Property(entry)) => match identifier(&entry, reading.kinds) {
-                Ok(kind) => selector.kind = Some(kind),
-                Err(fault) => reading.fail(fault),
+            (0, Item::Property(entry)) => match read_kind(&entry, reading.kinds) {
+                Ok(kind) => {
+                    selector.kind = Some(kind);
+                    reading.selected = Selected::Kind(kind);
+                }
+                Err(fault) => {
+                    reading.selected = Selected::Unknown;
+                    reading.fail(fault);
+                }
             },
             (1, Item::Node(node)) => {
                 let mut classes = Vec::new();
@@ -941,7 +984,7 @@ fn read_ancestor(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Ancestor {
             return;
         };
         let read = if index == 0 {
-            identifier(&entry, reading.kinds).map(|kind| ancestor.kind = Some(kind))
+            read_kind(&entry, reading.kinds).map(|kind| ancestor.kind = Some(kind))
         } else {
             selector_text(&entry).map(|class| ancestor.class = Some(class))
         };

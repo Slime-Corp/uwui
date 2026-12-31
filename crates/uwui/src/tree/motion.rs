@@ -7,6 +7,7 @@
 //! game holds (`docs/adr/0227-the-time-that-motion-reads.md`).
 
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,12 +23,50 @@ use crate::time::RootTime;
 /// The number of colors that a transition moves: every color of a style, as the derive lists them.
 const COLORS: usize = <Style as Colors>::COUNT;
 
-/// What a transition moves: a style's colors, those that the derive lists (`Colors`), and its
-/// opacity.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a transition moves: a style's colors, those that the derive lists (`Colors`), those of its kind's
+/// own properties, and its opacity.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shown {
     colors: [Color; COLORS],
     opacity: f32,
+    own: OwnColors,
+}
+
+/// The colors of a kind's own properties, in their order; none for a kind without any, the most, which
+/// allocates nothing.
+#[derive(Clone, Debug, Default)]
+struct OwnColors(Option<Arc<[Color]>>);
+
+impl OwnColors {
+    fn of(colors: impl Iterator<Item = Color>) -> Self {
+        let mut colors = colors.peekable();
+        Self(colors.peek().is_some().then(|| colors.collect()))
+    }
+
+    fn each(&self) -> impl Iterator<Item = Color> {
+        self.0.iter().flat_map(|colors| colors.iter().copied())
+    }
+
+    fn bits(&self) -> impl Iterator<Item = [u32; 4]> {
+        self.each().map(|color| color.to_linear().map(f32::to_bits))
+    }
+}
+
+/// By their bits, as [`Shown::bits`] tells the others apart.
+impl PartialEq for OwnColors {
+    fn eq(&self, other: &Self) -> bool {
+        self.bits().eq(other.bits())
+    }
+}
+
+impl Eq for OwnColors {}
+
+impl Hash for OwnColors {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for bits in self.bits() {
+            bits.hash(state);
+        }
+    }
 }
 
 impl Shown {
@@ -42,6 +81,7 @@ impl Shown {
         Self {
             colors,
             opacity: style.paint.opacity,
+            own: OwnColors::of(style.own.colors()),
         }
     }
 
@@ -51,25 +91,29 @@ impl Shown {
         let mut colors = self.colors.into_iter();
         style.write(&mut || colors.next().expect("as many colors as the style holds"));
         style.paint.opacity = self.opacity;
+        style.own.set_colors(self.own.each());
         style
     }
 
     /// What shows `share` of the way from these to `to`: these exactly at the start, so that the
     /// frame that starts a transition shows what showed, a transparent color's channels kept.
-    fn toward(self, to: Self, share: f32) -> Self {
+    fn toward(&self, to: &Self, share: f32) -> Self {
         if share <= 0.0 {
-            return self;
+            return self.clone();
         }
         Self {
             colors: std::array::from_fn(|place| {
                 between(self.colors[place], to.colors[place], share)
             }),
             opacity: self.opacity + (to.opacity - self.opacity) * share,
+            own: OwnColors::of(
+                (self.own.each().zip(to.own.each())).map(|(from, to)| between(from, to, share)),
+            ),
         }
     }
 
     /// Its colors' channels and its opacity by their bits, which tell two apart as `Same` does.
-    fn bits(self) -> [u32; COLORS * 4 + 1] {
+    fn bits(&self) -> [u32; COLORS * 4 + 1] {
         let mut bits = [0; COLORS * 4 + 1];
         for (place, color) in self.colors.iter().enumerate() {
             for (channel, value) in color.to_linear().into_iter().enumerate() {
@@ -94,10 +138,11 @@ pub(crate) struct ShownStyles {
 
 /// What elements that move alike share: the style that they go to, by its place, the colors that
 /// they started from, by their bits, and when they started.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct Alike {
     target: usize,
     from: [u32; COLORS * 4 + 1],
+    own: OwnColors,
     started: Moment,
 }
 
@@ -108,10 +153,11 @@ impl ShownStyles {
             // The style's place, which the map keeps alive with it.
             target: Arc::as_ptr(&motion.target) as usize,
             from: motion.from.bits(),
+            own: motion.from.own.clone(),
             started: motion.started,
         };
         let (_, made) = self.made.entry(alike).or_insert_with(|| {
-            let shown = motion.from.toward(Shown::of(&motion.target), share);
+            let shown = motion.from.toward(&Shown::of(&motion.target), share);
             (
                 Arc::clone(&motion.target),
                 Arc::new(shown.applied(&motion.target)),
