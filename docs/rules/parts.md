@@ -1,6 +1,6 @@
 # What draws a widget, and who may replace it
 
-Concerns: `crates/uwui/src/behaviour/parts.rs`, `crates/uwui/src/behaviour/pieces.rs`, `crates/uwui/src/tree/cascade.rs`, `crates/uwui/src/tree/motion.rs`, `crates/uwui/src/tree/look.rs`, `crates/uwui-testing/tests/parts`
+Concerns: `crates/uwui/src/behaviour/part.rs`, `crates/uwui/src/behaviour/pieces.rs`, `crates/uwui/src/tree/cascade.rs`, `crates/uwui/src/tree/motion.rs`, `crates/uwui/src/tree/look.rs`, `crates/uwui-testing/tests/parts`
 
 A [widget written on the contract](behaviour.md) is drawn by named *parts*, a slider's rail and its knob, which its [kind](kinds.md) lists. This page says what stays the widget's, and what a [look](themes.md) or a program may
 change, from its own crate. How to write each is in the rustdoc of `Parts` and `Piece`.

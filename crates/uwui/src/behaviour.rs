@@ -82,7 +82,7 @@ use crate::theme::{Erased, ErasedFallback, Token};
 
 mod context;
 mod erased;
-mod parts;
+mod part;
 mod pieces;
 mod properties;
 mod reads;
@@ -98,8 +98,8 @@ pub use context::{
 pub(crate) use context::{Ask, Core, Drawn, Held, Meant};
 pub use erased::AnyBehaviour;
 pub(crate) use erased::StateBox;
-pub use parts::PartSpec;
-pub(crate) use parts::{PartStyle, PartStyles, PartsShown};
+pub use part::PartSpec;
+pub(crate) use part::{PartStyle, PartStyles, PartsShown};
 pub(crate) use pieces::{Group, own_piece_takes};
 pub use pieces::{Parts, Piece};
 pub(crate) use properties::MOST_PROPERTIES;
