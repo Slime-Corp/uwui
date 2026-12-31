@@ -403,6 +403,12 @@ impl Ui {
             self.mark_style(id);
             self.mark_paint(id);
             self.mark_meaning(id);
+            if matches!(kind, Kind::Split { .. }) {
+                // Each is laid out by its share.
+                for panel in self.children(id).to_vec() {
+                    self.mark_layout(panel);
+                }
+            }
         }
     }
 
