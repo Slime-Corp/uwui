@@ -398,7 +398,8 @@ Another changes the person's settings, light or dark, transparency, high contras
 two in Windows' own Settings, and finds each on the example's screen, where `UWUI_TEST_SETS_PREFERENCES=1` asks, as there too; the same
 variable lets every test turn Windows' animations on for the session, which a server has off and the example follows.
 Another presses a button of the example's notification behind another program's window, once Windows' "do not disturb" is
-turned off, for good, where `UWUI_TEST_SETS_DO_NOT_DISTURB=1` asks, as there too; elsewhere it writes that it did not.
+turned off, for good, where `UWUI_TEST_SETS_DO_NOT_DISTURB=1` asks, as there too; elsewhere it writes that it did not. One
+more changes "do not disturb" twice, then presses in the notification centre what showed before.
 Each run keeps its state in a directory of its own, which `LOCALAPPDATA` names, and fails on any
 message of Direct3D's debug layer or DXGI's where they are installed. CI's
 `windows (host)` job runs it on its runner's desktop; `scripts/check.sh lint` lints it for

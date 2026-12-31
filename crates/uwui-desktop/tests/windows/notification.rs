@@ -43,18 +43,32 @@ fn banners(client: &Client) -> bool {
         );
         return false;
     }
+    opens_the_centre();
+    presses_the_bell(client);
+    assert!(within(FOREGROUND, disturbs), "the bell changes nothing");
+    Keys::default().tap(SCAN_ESCAPE);
+    true
+}
+
+/// Opens the notification centre, as a person does by the keyboard.
+fn opens_the_centre() {
     let mut keys = Keys::default();
     keys.press(SCAN_WINDOWS);
     keys.tap(SCAN_N);
     keys.release(SCAN_WINDOWS);
+}
+
+/// Turns "do not disturb" on or off in the notification centre.
+fn presses_the_bell(client: &Client) {
     // Beside the bell, a text says the same in other letters.
     let bell = client.on_screen(SHOWS, |name, _| name == "Do Not Disturb");
-    move_mouse(bell.expect("a bell"));
+    presses(bell.expect("a bell"));
+}
+
+fn presses(at: [i32; 2]) {
+    move_mouse(at);
     std::thread::sleep(Duration::from_millis(200));
     click();
-    assert!(within(FOREGROUND, disturbs), "the bell changes nothing");
-    keys.tap(SCAN_ESCAPE);
-    true
 }
 
 /// The titles of the example's notifications that Windows holds.
@@ -70,21 +84,21 @@ fn holds(count: usize) -> bool {
     within(FOREGROUND, || held() == count)
 }
 
-/// Finds the example at rest: a whole watch of ten seconds without a wake-up, of three at most. Windows' threads in it, its pool's and
-/// one of `shcore.dll`, may still end what a press or a reading of the screen began; what wakes for as long as a notification shows
-/// would wake in each.
+/// Finds the example at rest: a whole watch of ten seconds without a wake-up, of three at most. Another is made only where threads that
+/// have no name ran, all Windows' own, which end what a press or a reading of the screen began; the program's have one each.
 fn rests(example: &Example, when: &str) {
-    let mut woke = Vec::new();
-    for _ in 0..3 {
-        match example.at_rest() {
-            Ok(()) => return,
-            Err(error) => {
-                println!("notification: {when}, a watch made again: {error}");
-                woke.push(error);
-            }
-        }
+    for watch in 1..=3 {
+        let Err(woke) = example.at_rest() else {
+            return;
+        };
+        let [ran, unnamed] =
+            [" cycles\"", "\\\"?\\\" from "].map(|each| woke.matches(each).count());
+        assert!(
+            watch < 3 && ran > 0 && ran == unnamed,
+            "{when}, the example wakes at rest: {woke}"
+        );
+        println!("notification: {when}, Windows' threads ran in the example: {woke}");
     }
-    panic!("{when}, the example wakes at rest: {woke:?}");
 }
 
 /// The files of the example's images.
@@ -98,17 +112,23 @@ fn images() -> usize {
     images.count()
 }
 
+fn next(example: &Example) -> String {
+    let line = example.lines.recv_timeout(SHOWS);
+    line.expect("the example says something")
+}
+
+/// Whether `window` comes to the front.
+fn front(window: HWND) -> bool {
+    // SAFETY: a plain read.
+    within(FOREGROUND, || unsafe { GetForegroundWindow() } == window)
+}
+
 #[test]
 fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() {
     let client = Client::new();
     let shows = banners(&client);
     let mut example = Example::start("notification", &["--commands"]);
     let window = window_of(example.pid());
-    let next = |example: &Example| {
-        let line = example.lines.recv_timeout(SHOWS);
-        line.expect("the example says something")
-    };
-
     let begun = Instant::now();
     example.command("tell list Keep the list?", "telling of list");
     assert_eq!(next(&example), "told of list");
@@ -134,9 +154,6 @@ fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() 
         other.takes_the_front();
         move_mouse([(left + right) / 2, (top + bottom) / 2]);
         click();
-        // SAFETY: a plain read, here and below.
-        let front =
-            |wanted: HWND| within(FOREGROUND, || unsafe { GetForegroundWindow() } == wanted);
         assert!(front(other.hwnd()), "the other window is not in front");
         let pid = example.pid();
         // A banner leaves after some seconds, which a busy machine takes to look over its screen: another comes then.
@@ -149,9 +166,7 @@ fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() 
                 break;
             }
         }
-        move_mouse(button.expect("a banner with the button"));
-        std::thread::sleep(Duration::from_millis(200));
-        click();
+        presses(button.expect("a banner with the button"));
         assert_eq!(next(&example), "pressed remove of list");
         assert!(front(window), "the window stays behind");
         println!("notification: a press on its button brings the window to the front");
@@ -185,5 +200,43 @@ fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() 
     assert!(holds(1), "what was left stays: Windows holds {}", held());
     assert_eq!(images(), 1, "an image that was left stays");
     later.command("untell mine", "telling of mine no more");
+    assert!(holds(0), "Windows still holds {}", held());
+}
+
+/// Windows' service of notifications starts again as "do not disturb" changes: what showed stays in the centre, and its event is lost.
+#[test]
+fn a_notification_is_pressed_in_the_centre_once_do_not_disturb_changed() {
+    let client = Client::new();
+    if std::env::var_os(SETS_QUIET).is_none() || !banners(&client) {
+        println!("notification: {SETS_QUIET} does not let the test change \"do not disturb\"");
+        return;
+    }
+    let mut example = Example::start("notification-centre", &["--commands"]);
+    let (window, pid) = (window_of(example.pid()), example.pid());
+    example.command("tell list Still there?", "telling of list");
+    assert_eq!(next(&example), "told of list");
+    let serves =
+        || ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(NAME)).is_ok();
+    opens_the_centre();
+    for quiet in [true, false] {
+        presses_the_bell(&client);
+        // It ends a moment after. While it does, the mode asked waits for it.
+        let ended = within(Duration::from_secs(3), || !serves());
+        assert!(
+            within(SHOWS, serves),
+            "Windows' notifications do not come back"
+        );
+        assert!(
+            within(FOREGROUND, || disturbs() != quiet),
+            "the bell changes nothing"
+        );
+        println!("notification: do not disturb {quiet}, Windows' service started again: {ended}");
+    }
+    let shown = client.on_screen(SHOWS, |name, process| {
+        name == "Still there?" && process != pid
+    });
+    presses(shown.expect("the notification in the centre"));
+    assert_eq!(next(&example), "pressed list");
+    assert!(front(window), "the window stays behind");
     assert!(holds(0), "Windows still holds {}", held());
 }
