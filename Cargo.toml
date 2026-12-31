@@ -54,9 +54,10 @@ getrandom = "0.4.3"
 # The Unicode writing system of each character, by which the system's font found for a writing
 # system is named for its characters. Already built for parley, with its data.
 icu_properties = "2.4.0"
-# What macOS alone gives a program through its C library: for the channel for agents, a socket's
-# peer, a process's executable, the user's folder; for the desktop host, its two clocks.
-libc = "0.2.190"
+# What a system gives through its C library alone. On macOS, for the channel for agents, a socket's peer,
+# a process's executable, the user's folder; for the desktop host, its two clocks. On Linux and macOS, the
+# zone where the person is, for the time of day (`tzset`).
+libc = "0.2.192"
 # uwui-render's build script alone, with its `vulkan` feature: turns the canvas's shader from WGSL
 # into SPIR-V as the crate is built, and enters no program; and its tests, which write it in HLSL and
 # in Metal's language (`hlsl-out`, `msl-out`).

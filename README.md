@@ -35,13 +35,11 @@ XDG_STATE_HOME=$(mktemp -d) cargo run -p uwui-desktop --example application
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the crates, in one page, and where to start reading the code.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to set up, run, check and measure.
 - [`docs/rules/`](docs/rules/README.md): the rules that a change respects, a page for each topic.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md): what uwui is, its quality bar, its open decisions and its
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): what uwui is, its open decisions and its
   stages; [`docs/PLAN.md`](docs/PLAN.md), the work in progress; [`docs/debt.md`](docs/debt.md), what is missing or wrong.
-- [`docs/measurements.md`](docs/measurements.md): what the programs of uwui's pilots and their
-  rivals measured, on its screens of reference; [`benches/`](benches/README.md), uwui's own benchmarks.
-- [`docs/survey-writing-an-application.md`](docs/survey-writing-an-application.md): what other
-  frameworks do on how an application is written, read for the decisions still open; and
-  [`docs/ideal-code/`](docs/ideal-code/README.md), each screen of reference as an author would want
+- [`docs/quality-bar.md`](docs/quality-bar.md): what uwui must equal or beat, its budgets and the latest figure of each;
+  [`benches/`](benches/README.md), uwui's own benchmarks.
+- [`docs/ideal-code/`](docs/ideal-code/README.md): each screen of reference as an author would want
   to write it.
 - [`scripts/measure.py`](scripts/measure.py) and the tools beside it, which measure any application from outside, without a
   probe in its code; [`references/hello-world/`](references/hello-world/README.md), the screen "Hello, World!" in ten

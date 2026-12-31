@@ -21,7 +21,7 @@ it into a *canvas*, whose *items* the GPU draws over a *target*, a window's imag
   ([ADR-0139](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0139-text-drawn-and-the-display-list.md))
 - **What a frame sends is bounded by what shows,** whatever the tree holds: one item for each box, shadow, gradient, image and
   letter that shows, or a few for a shadow drawn around its box. What a clip hides whole is left out, a shadow judged with its
-  blur, a text with the letters that pass its box.
+  blur, a text with the letters that pass its box. In a tree of 12,500 elements that shows few, a still frame fell so from 7.2 to 1.3 ms on a Ryzen 7 7800X3D.
   ([ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md),
   [U1](https://github.com/Slime-Corp/SlimeEngine/blob/21a3c678541b01d74cd614354d939970b984b0a2/docs/stage-6d.md#u1--two-faults-of-uwui-settled-before-the-prototype))
 - **An image is named by a key** that the program chooses as it builds the list. As it draws the list, it gives the image of
@@ -37,7 +37,7 @@ it into a *canvas*, whose *items* the GPU draws over a *target*, a window's imag
   ([ADR-0180](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0180-one-canvas-and-the-frameworks-foundations.md),
   [ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md))
 - **One shader reads each item by its number, from a storage buffer,** in both of its stages, each field only when the item's
-  kind needs it. Items handed from the first stage to the second were measured slower, for the many small ones of a text. uwui
+  kind needs it. Items handed from the first stage to the second were measured slower, for the many small ones of a text; so was a texture read by index, 13 to 20 % more of the GPU's time. uwui
   has no second way for WebGL2 and OpenGL ES, which lack such buffers. ([ADR-0137](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0137-the-canvas.md),
   [ADR-0243](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0243-the-canvas-reads-its-items-by-index-from-a-buffer-or-a-texture.md),
   [ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md))

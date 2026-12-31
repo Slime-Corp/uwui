@@ -85,9 +85,9 @@ Until these are built, what moves asks for every frame ([known debt](../debt.md)
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
   [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
 - **Scrolling has each platform's own physics,** Android's at Stage 5. ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
-- **What moves runs no code of the application's.** It is read as it is drawn: a [live value](state.md), a *phase* that moves at a
+- **What moves runs no code of the application's.** It is read as it is drawn: a [live value](tasks.md), a *phase* that moves at a
   speed from a start in whole nanoseconds, a curve, a spring. Code that must truly run at each frame is a task that awaits
-  [`next_frame`](time.md). ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md))
+  [`next_frame`](time.md). Refused: the view run again at each frame of an animation, as GPUI and Iced do. ([ADR-0205](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0205-signals-change-uwuis-interface.md), [ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md))
 - **A motion's target has a name that stays, and its time can be set from outside,** for the engine's visual timeline.
   ([ADR-0354](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0354-uwuis-stages-to-its-1-0-each-ended-by-a-program-the-core-alone-frozen.md))
 

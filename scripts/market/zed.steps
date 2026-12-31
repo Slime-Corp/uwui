@@ -1,4 +1,4 @@
-# The screen of reference "Zed's file" (docs/ROADMAP.md), measured by scripts/measure.py as
+# The screen of reference "Zed's file" (docs/quality-bar.md), measured by scripts/measure.py as
 # scripts/market.sh runs it. Positions are in logical pixels of Zed's window, 2560 x 1440, alone on
 # its output. Zed stands still at rest: its caret does not blink there.
 sleep 3

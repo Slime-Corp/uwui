@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Measures a rival of the screens of reference (docs/ROADMAP.md), those that SlimeEngine's ADR-0201
+# Measures a rival of the screens of reference (docs/quality-bar.md), those that SlimeEngine's ADR-0201
 # kept, by scripts/measure.py, with the steps of scripts/market/<application>.steps: 10 starts, then
-# its screen opened, at rest, scrolled and closed (docs/measurements.md).
+# its screen opened, at rest, scrolled and closed.
 #
 #     scripts/market.sh <application> <folder> [<data>]
 #

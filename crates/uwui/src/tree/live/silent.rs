@@ -1,0 +1,157 @@
+//! What a program's code compiles to and that would stay silent: a press that nothing gives, a signal read
+//! once, a builder given again that would build something else. Each is told where it was written.
+
+use std::rc::Rc;
+
+use super::{At, Builder, Handler};
+use crate::document::Fault;
+use crate::problem::{Cause, Problem, Silent};
+use crate::signals::graph::ReadOnce;
+use crate::tree::{Children, Element, ElementId, Kind, Ui, kind_name};
+
+/// What a builder tried beside what is there gives.
+pub(in crate::tree) struct Trial {
+    /// Each child, by its path from the builder's element, in the order given; one with nothing for a list
+    /// of children that ends.
+    pub(in crate::tree) given: Vec<(String, Option<Element>)>,
+    /// Whether all is as it is there.
+    pub(in crate::tree) as_there: bool,
+}
+
+impl Default for Trial {
+    fn default() -> Self {
+        Self {
+            given: Vec::new(),
+            as_there: true,
+        }
+    }
+}
+
+impl Trial {
+    /// The path of the first child that `other` gives otherwise.
+    fn differs(&self, other: &Self) -> Option<String> {
+        let mut pairs = self.given.iter().zip(&other.given);
+        let (one, other) = pairs.find(|(one, other)| one != other)?;
+        // Where one ends before the other, the child that only one of them has.
+        let child = if other.1.is_some() { other } else { one };
+        Some(child.0.clone())
+    }
+}
+
+impl Ui {
+    /// Tells of an [`Element::on_press`] that nothing ever runs.
+    pub(super) fn tell_vain_press(&mut self, id: ElementId, handlers: &[Handler]) {
+        let Some(made) = handlers.iter().find_map(|handler| match handler {
+            Handler::Press { made, .. } => Some(*made),
+            Handler::Action { .. } => None,
+        }) else {
+            return;
+        };
+        let element = &self.node(id).expect("an element there").element;
+        let fault = match &element.kind {
+            Kind::Button { .. } | Kind::MenuItem { .. } if element.runs.is_none() => return,
+            Kind::Button { .. } | Kind::MenuItem { .. } => Fault::new(
+                "a press here runs the action that `runs` names, never this closure",
+                "keep one of the two: `runs` for an action that agents, shortcuts and the palette \
+                 run too",
+            ),
+            kind => Fault::new(
+                format!(
+                    "a `{:?}` gives no press: this closure never runs",
+                    kind_name(kind)
+                ),
+                "take what it gives by `on_action`, or make it an `Element::button`",
+            ),
+        };
+        self.tell_silent(Silent::VainPress, made, fault);
+    }
+
+    /// Tells that a builder that runs once asks, at `at`, what changes as the person acts.
+    pub(in crate::tree) fn tell_asked_once(&mut self, at: At, asked: &str) {
+        let fault = Fault::new(
+            format!("a view, which runs once, asks {asked}: it never shows another"),
+            "ask it in the builder of a `Children::live`, which runs again as it changes",
+        );
+        self.tell_silent(Silent::AskedOnce, at, fault);
+    }
+
+    /// Tells of the signals that builders that run once read.
+    pub(super) fn tell_read_once(&mut self) {
+        for ReadOnce { made, at } in self.lives.graph.take_read_once() {
+            let fault = Fault::new(
+                format!(
+                    "the signal made at {made} is read by a builder that does not run again as it changes"
+                ),
+                "give a closure where the value goes, `move || signal.get()`; add children that depend on it \
+                 by `Children::live`; or read it within `signals::untracked`, for its value as it is now",
+            );
+            self.tell_silent(Silent::ReadOnce, at, fault);
+        }
+    }
+
+    /// Tries, in a debug build, the builders given again to children that keep their first: one that would
+    /// build another thing captured a value that changed since, which nothing shows.
+    pub(super) fn try_later(&mut self) {
+        let graph = Rc::clone(&self.lives.graph);
+        for (id, made, builder) in std::mem::take(&mut self.lives.later) {
+            let live = self.held(id).and_then(|held| held.live.as_ref());
+            let Some(observer) = live.map(|live| live.observer) else {
+                continue;
+            };
+            let first = Rc::clone(
+                &self
+                    .held(id)
+                    .and_then(|held| held.live.as_ref())
+                    .expect("above")
+                    .builder,
+            );
+            let mut gives = |builder: &Builder| {
+                self.lives.trial = Trial::default();
+                graph.tried(observer, || self.try_builder(id, builder));
+                std::mem::take(&mut self.lives.trial)
+            };
+            let later = gives(&builder);
+            if later.as_there {
+                continue;
+            }
+            // What is there may be of another moment than what a builder reads now: the first one, tried now
+            // too, says what the later would change.
+            let Some(child) = gives(&first).differs(&later) else {
+                continue;
+            };
+            let key = self.node(id).expect("held above").key.clone();
+            let fault = Fault::new(
+                format!(
+                    "the builder of `{key}` captured a value that changed: the first builder given \
+                     stays, and this one would build `{child}` otherwise"
+                ),
+                "read the value from a signal within the builder, or put the value in the child's key",
+            );
+            self.tell_silent(Silent::Later, made, fault);
+        }
+    }
+
+    /// Runs `builder`, given to `id`, comparing what it gives with what is there.
+    pub(in crate::tree) fn try_builder(&mut self, id: ElementId, builder: &Builder) {
+        let mut children = Children::new(self, id, id);
+        builder(&mut children);
+        children.finish();
+    }
+
+    /// Tries `builder`, given to the live child `id` within a builder tried itself.
+    pub(in crate::tree) fn try_live(&mut self, id: ElementId, builder: &Builder) {
+        let live = self.held(id).and_then(|held| held.live.as_ref());
+        match live.map(|live| live.observer) {
+            Some(observer) => {
+                let graph = Rc::clone(&self.lives.graph);
+                graph.tried(observer, || self.try_builder(id, builder));
+            }
+            None => self.try_builder(id, builder),
+        }
+    }
+
+    fn tell_silent(&mut self, silent: Silent, at: At, fault: Fault) {
+        let tell = || Problem::in_code(at, fault);
+        self.problems.tell(Cause::Code(silent, at), false, tell);
+    }
+}

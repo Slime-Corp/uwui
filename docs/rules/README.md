@@ -23,7 +23,7 @@ One page for each topic: what a change must respect, why, and what was refused. 
 These pages were written from SlimeEngine's [ADRs](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/README.md), and nobody checked them since. **For a topic of this list, the
 ADRs that the page cites rule, not the page;** a milestone that touches one checks its page first, ADRs in hand, then takes away the page's note and its name here.
 
-- Written, not reread by another agent: [dock](dock.md), [time](time.md).
+- Written, not reread by another agent: [dock](dock.md).
 - Drafts, which their author did not finish:
   [agent-protocol](agent-protocol.md),
   [agent-rights](agent-rights.md), [clipboard](clipboard.md),
@@ -34,7 +34,7 @@ ADRs that the page cites rule, not the page;** a milestone that touches one chec
   [reload](reload.md), [resume](resume.md), [scope](scope.md), [screens](screens.md), [stages](stages.md),
   [start](start.md), [targets](targets.md), [text](text.md),
   [themes](themes.md), [windows-bar](windows-bar.md), [windows-input](windows-input.md),
-  [windows](windows.md), [yuna-failures](yuna-failures.md), [yuna](yuna.md).
+  [windows](windows.md).
 
 ## Writing a page
 

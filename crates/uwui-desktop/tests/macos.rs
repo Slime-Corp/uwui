@@ -1394,6 +1394,10 @@ fn each_window_opens_below_and_right_of_the_one_in_use_and_goes_alone() {
         );
         frames.push(frame);
     }
+    // A timer of the program's, then a word that another thread sends it, each of which wakes the run.
+    example.command("wait 500", "waiting");
+    assert_eq!(example.line("the timer"), "waited");
+    assert_eq!(example.line("the thread"), "heard");
     example.command("close 1", "closing window 1");
     assert_eq!(example.line("the close"), "window 1 closed");
     assert!(

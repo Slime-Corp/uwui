@@ -555,7 +555,7 @@ impl Ui {
         }
         let name = name_of(node).into_owned();
         let mut actions = Vec::new();
-        if self.in_scope(id) {
+        if self.reached_by_focus(id) {
             if self.pressable(id) {
                 actions.push(ElementAction::Press);
             }

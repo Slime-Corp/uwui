@@ -65,10 +65,11 @@ that uwui lacks.
 
 uwui's [Stage 1](stages.md) opens one public path, tried on a prototype. Until then every rule above holds. The calls, and what the
 prototype did not try, are in
-[ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md).
+[ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md);
+what the other frameworks do, read on 2026-12-26, is [in Git](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/survey-writing-an-application.md#11-what-an-element-is-a-programs-widget-an-items-identity-what-is-drawn-again).
 
 - **What a widget of uwui's can do, a program's can** (owner). A faster path inside uwui must be measured, and give uwui's widgets nothing
-  that a program's lack.
+  that a program's lack. On the prototype, a check box and a list to choose from written outside took 1.6 to 1.8 µs more each time that they changed, 0.2 to 0.3 where they did not, on a Ryzen 7 7800X3D.
 - **Most widgets are composed:** a function puts elements together. An element may then declare its role, name, value and actions, the
   keys that it claims, and a layer that it opens. `Children::once` makes a signal or a task one time for each place that shows the widget.
 - **One that measures, draws or takes input is a *behaviour*,** the public trait `Behaviour`. The program gives its *description* at each

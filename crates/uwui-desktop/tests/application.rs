@@ -5,7 +5,8 @@ use std::collections::HashSet;
 use std::process::Command;
 use std::time::Duration;
 
-use uwui::host::TargetId;
+use uwui::host::{TargetId, TargetSize};
+use uwui::tree::{RootSettings, Ui};
 use uwui_desktop::testing::{self, Role, Tested, Windowless};
 
 #[path = "../examples/application.rs"]
@@ -13,6 +14,7 @@ use uwui_desktop::testing::{self, Role, Tested, Windowless};
 mod application;
 
 use application::Application;
+use application::view::{self, Shown};
 
 fn open() -> Tested<Windowless<Application>> {
     testing::open(
@@ -20,6 +22,42 @@ fn open() -> Tested<Windowless<Application>> {
         application::window(),
         Application::default(),
     )
+}
+
+#[test]
+fn its_view_runs_once_and_one_label_changed_draws_one_element() {
+    let look = application::look::look();
+    let mut ui = Ui::new(look.fonts);
+    ui.set_style(&look.sheets, &look.themes).expect("its look");
+    let size = TargetSize::new([720, 480], 1.0).expect("a size");
+    ui.set_target_size(TargetId::MAIN, size);
+    let shown = Shown::new(&ui);
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    let mut ran = 0;
+    ui.view(root, |children| {
+        ran += 1;
+        view::main(children, shown);
+    });
+    // The list builds its rows once a frame gave it its height.
+    while ui.needs_frame(TargetId::MAIN) {
+        ui.frame(TargetId::MAIN);
+    }
+
+    shown
+        .rows
+        .update(&2, |name| "Milk".clone_into(name))
+        .expect("the third row");
+    let (_, stats) = ui.frame(TargetId::MAIN);
+    assert_eq!((stats.painted, stats.built), (1, 0), "{stats:?}");
+    assert!(!ui.needs_frame(TargetId::MAIN));
+
+    // A row more is built, and neither the bar nor the rows that show already.
+    shown.rows.push(40, "Eggs".to_owned());
+    let (_, stats) = ui.frame(TargetId::MAIN);
+    assert!(stats.built <= 1, "{stats:?}");
+    assert_eq!(ran, 1);
+    let problems: Vec<String> = ui.problems().map(ToString::to_string).collect();
+    assert!(problems.is_empty(), "{problems:#?}");
 }
 
 #[test]

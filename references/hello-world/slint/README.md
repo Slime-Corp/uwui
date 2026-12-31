@@ -56,5 +56,5 @@ settings, and prints an error when there is none.
 documentation runs it ("Live Preview in Your Application", read on 2026-11-07,
 <https://github.com/slint-ui/slint/blob/master/docs/astro/src/content/docs/guide/tooling/live-preview.mdx>):
 a debug build with the feature `slint/live-preview` and `SLINT_LIVE_PREVIEW=1`, run by `cargo run`.
-The interpreter reads `ui/app-window.slint` again; no Rust is compiled. How each save is written,
-and why, is in [`docs/measurements.md`](../../../docs/measurements.md#the-rivals-reloads-2026-11-07).
+The interpreter reads `ui/app-window.slint` again; no Rust is compiled. Each save is written
+in place: Slint 1.18.1 reloads only a file written over itself, never one saved by a rename, which `reload.steps` shows once.

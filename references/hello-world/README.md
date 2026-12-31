@@ -1,11 +1,11 @@
 # "Hello, World!" in twelve frameworks
 
-The screen of reference "Hello, World!" ([`docs/ROADMAP.md`](../../docs/ROADMAP.md#screens-of-reference)),
+The screen of reference "Hello, World!" ([`docs/quality-bar.md`](../../docs/quality-bar.md#screens-of-reference)),
 written in each framework as its own documentation shows, and frozen: each folder holds its
 sources and every lock of its versions. They are measured by
 [`scripts/hello-world.sh`](../../scripts/hello-world.sh), and their reloads timed by
-[`scripts/reloads.sh`](../../scripts/reloads.sh); their figures are in
-[`docs/measurements.md`](../../docs/measurements.md). Dioxus's and Makepad's, added for the
+[`scripts/reloads.sh`](../../scripts/reloads.sh); the best of them are in
+[the quality bar](../../docs/quality-bar.md#the-bar-of-each-screen), each one's [in Git](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#hello-world-in-ten-frameworks-2026-11-06). Dioxus's and Makepad's, added for the
 reloads, have no figures of their start yet. CI does not build them.
 
 Each folder's `README.md` names the pages followed, the versions, every change from the docs and

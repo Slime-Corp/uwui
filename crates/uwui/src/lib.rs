@@ -6,18 +6,22 @@
 pub mod action;
 #[cfg(feature = "unstable-agents")]
 pub mod agents;
+pub mod clock;
 pub mod declaration;
 pub mod display;
 pub mod dock;
 mod document;
 pub mod host;
 mod layout;
+pub mod live;
 mod one_line;
 mod paint;
 pub mod problem;
 mod rect;
 pub mod shortcuts;
+pub mod signals;
 pub mod style;
+pub mod tasks;
 pub mod text;
 pub mod theme;
 pub mod tree;

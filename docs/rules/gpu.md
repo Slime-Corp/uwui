@@ -13,7 +13,15 @@ crate `uwui-render`, and its *host*: the program that runs uwui and opens the GP
   ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md))
 - **No crate of uwui's names wgpu,** the library through which the engine still draws: not in its code, its features or
   its tree of dependencies, tests included. `scripts/check.sh` checks it.
-  ([ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md))
+  Refused: wgpu kept, or mended. It is a large dependency, which breaks its interface several times a year and would set
+  uwui's pace, and it costs much on a phone. On a Pixel 10, two programs drew the same 2,000 rounded rectangles in 40
+  draws, off screen at 1024 × 2304; wgpu 30.0.2 against Vulkan alone took 228 ms against 170 to the first image, and 4.5
+  to 4.7 ms against 1.6 to 1.7 to record and submit a frame at 120 a second, of the 8.3 that a frame has. The two differ
+  in more than wgpu's own work: it translated the shader at each start, copied the items through a staging buffer and
+  had the driver check each access to a buffer. On a PC the gap is small.
+  ([The trial of 2026-12-27](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#wgpu-beside-vulkan-alone-2026-12-27),
+  [ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md),
+  [ADR-0406](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0406-wgpu-out-of-uwui-the-engine-keeps-the-half-that-draws-uwui-with-it.md))
 - **To reach the GPU, uwui depends on bindings alone:** thin crates that name a system's functions, `ash`, `windows` and
   `objc2-metal`. For the web, `wasm-bindgen` and a small JavaScript module of uwui's own, not `web-sys`, whose WebGPU asks
   an unstable option of every program that builds uwui.
@@ -76,7 +84,7 @@ crate `uwui-render`, and its *host*: the program that runs uwui and opens the GP
   Stage 5b, Metal on iOS and tvOS after the 1.0.
   ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md))
 - **A second way to be lent a GPU, for a compositor,** beside the first: uwui submits its own work, through a door that
-  the host holds. It comes with the interfaces of [Yuna](yuna.md), the owner's compositor.
+  the host holds. The [contract](yuna.md) is written, in `uwui-hosting`; what draws by it comes with the interfaces of Yuna, the owner's compositor.
   ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
   [ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md))
 - **`parts` goes** once the engine draws with its own Vulkan and Direct3D 12: it then lends its device as any host does.

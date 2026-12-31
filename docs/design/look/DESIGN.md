@@ -52,8 +52,9 @@ touches its neighbours. The table says what comes beside them.
 
 - **More contrast:** black or white, texts at 7 to 1, an edge around every part, no shadow. The usual themes hold 4.5 to 1 for a text and 3 to 1 for an edge or a mark.
 - **Density:** the compact one has a text of 13 and controls of 28 in place of 15 and 32.
-- **Size of the text:** icons, check boxes and switches [grow with it](../../rules/preferences.md#not-built-yet) (owner). Every height is a least height and gives way. What stood on one line takes two where the room is short. A tab's and a row's name end with dots, and
-  their tooltip says them whole. The window's bar keeps its height.
+- **Size of the text:** icons, check boxes, switches and the buttons that hold an icon alone grow with it (owner): kept at their size, they are lost beside a text at
+  200 %, for the very person who enlarged it. Every height is a least height and gives way. What stood on one line takes two where the room is short. The name of a tab or
+  a row ends with dots, and its tooltip says it whole. The window's bar keeps its height, and its buttons their size.
 - **Less motion:** what moves or changes its size does so at once; a colour keeps its short fade.
 - **Less transparency:** nothing changes but the frame of the window, solid. The look has no glass; its veil and its washes are there to be read through.
 

@@ -1,6 +1,7 @@
 //! An application on uwui alone, in a window of its own: a bar of buttons and a field, a list that
 //! scrolls, and a dialog, in the small look of uwui's tests; and other windows that it opens on
-//! command. It rests between inputs, its windows drawing nothing.
+//! command. It rests between inputs, its windows drawing nothing. What its windows show is in
+//! `application/view.rs`, views that run once and follow signals; what it asks of its host is here.
 //!
 //! ```sh
 //! cargo run -p uwui-desktop --example application
@@ -51,6 +52,8 @@
 //!   moves at each frame: `spinning`. Frames then run until each window holds them.
 //! - `title <text>` gives the first window another title (`Window::set_title`): `naming the window`.
 //!   `notify <text>` shows a notification: `notifying`.
+//! - `wait <n>` changes the text of the bar's field after `n` milliseconds, as a task does, then as another
+//!   thread sends it a word: `waiting`, then `waited`, then `heard`.
 //! - `slow` makes each step last [`SLOW`] at least from then on, longer than a refresh at 20 Hz
 //!   and above, as a turn on a slow processor's GPU does: `slowing`.
 //! - `where <path>` finds the element at a path of the interface, the prompt's buttons and the
@@ -94,14 +97,13 @@ use std::io::BufRead;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use uwui::action::{ActionKind, FieldValue, Intent};
+use uwui::action::{ActionKind, Intent};
 use uwui::declaration::{Actions, Declaration};
 use uwui::host::TargetId;
 use uwui::shortcuts::Shortcuts;
-use uwui::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
-use uwui::tree::{
-    Children, Element, ElementId, Notification, NotificationKind, Role, RootSettings, Ui,
-};
+use uwui::style::FlexDirection;
+use uwui::tasks::{channel, sleep, spawn};
+use uwui::tree::{Notification, NotificationKind, RootSettings, Ui};
 use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
 
 #[path = "application/look.rs"]
@@ -110,9 +112,10 @@ pub mod look;
 mod preferences;
 #[path = "application/told.rs"]
 mod told;
+#[path = "application/view.rs"]
+pub mod view;
 
-/// The height of the list's rows, in logical pixels.
-const ROW: f32 = 28.0;
+use view::Shown;
 
 /// How long after its key the window asks for the front or for attention: time to bring another
 /// program to the front first, as the system refuses a window that the person did not last use.
@@ -154,21 +157,11 @@ impl Default for Asks {
     }
 }
 
-/// The application: its list's rows and the field's name, and the elements whose actions it reads.
+/// The application: what its windows show, and what it keeps for its commands.
 #[derive(Default)]
 pub struct Application {
-    root: Option<ElementId>,
-    rows: Vec<String>,
-    name: String,
-    added: usize,
-    /// The line of the person's preferences, as it shows.
-    preferences: String,
-    /// Changed at each change of what the main root shows, which builds it again.
-    revision: u64,
-    buttons: Buttons,
-    list: Option<ElementId>,
-    /// The dialog's root and its button, while it is open.
-    dialog: Option<(ElementId, ElementId)>,
+    /// Made as it starts.
+    shown: Option<Shown>,
     /// Whether it reads commands on its standard input, and their lines once it started.
     commands: Commands,
     /// Whether it keeps its window open when asked to close.
@@ -186,14 +179,10 @@ pub struct Application {
     filling_asked: bool,
     /// Whether it stays open without a window, with `stay`.
     stays: bool,
-    /// Whether the bar of progress without a share shows, with `spin`.
-    spinning: bool,
-    /// Whether the fields `secret` and `notes` show, with `fields`.
-    fields: bool,
     /// Whether each step lasts [`SLOW`], with `slow`.
     slow: bool,
-    /// The other windows that it opened, each its target, its root and its button *Close*.
-    others: Vec<(TargetId, ElementId, ElementId)>,
+    /// How many other windows it opened.
+    opened: usize,
 }
 
 /// The lines of its standard input, with `--commands`.
@@ -206,18 +195,6 @@ enum Commands {
     Reading(mpsc::Receiver<String>),
 }
 
-#[derive(Clone, Copy, Default)]
-struct Buttons {
-    add: Option<ElementId>,
-    /// The bar's field, whose text names the next row.
-    name: Option<ElementId>,
-    remove: Option<ElementId>,
-    about: Option<ElementId>,
-    /// Turns listening for agents on, or off.
-    #[cfg(feature = "agents")]
-    agents: Option<ElementId>,
-}
-
 impl App for Application {
     fn start(&mut self, ui: &mut Ui, windows: &mut Windows) -> Result<(), Box<dyn Error>> {
         if self.panic_in.as_deref() == Some("start") {
@@ -228,10 +205,12 @@ impl App for Application {
         {
             window.set_fullscreen(true);
         }
-        self.rows = (1..=40).map(|row| format!("Row {row}")).collect();
-        self.root = Some(ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
+        let shown = Shown::new(ui);
+        self.shown = Some(shown);
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| {
             s.direction(FlexDirection::Column)
-        }));
+        });
+        ui.view(root, |children| view::main(children, shown));
         // The person's alone, as an action is until it says that agents run it too.
         let declared = [
             Declaration::new("fullscreen", "Fill the screen, or not", "window"),
@@ -240,7 +219,7 @@ impl App for Application {
         ];
         ui.set_actions(Actions::new(declared)?);
         ui.set_shortcuts(&[Shortcuts::from_text("application.keys", KEYS)])?;
-        self.build(ui);
+        shown.preferences.set(preferences::said(ui.preferences()));
         if matches!(self.commands, Commands::Asked) {
             let (send, lines) = mpsc::channel();
             let waker = ui.waker().clone();
@@ -260,6 +239,7 @@ impl App for Application {
     }
 
     fn step(&mut self, ui: &mut Ui, windows: &mut Windows) {
+        let shown = self.shown();
         if self.slow {
             std::thread::sleep(SLOW);
         }
@@ -348,13 +328,11 @@ impl App for Application {
                 }
                 "spin" => {
                     println!("spinning");
-                    self.spinning = true;
-                    self.revision += 1;
+                    shown.spinning.set(true);
                 }
                 "fields" => {
                     println!("showing the fields");
-                    self.fields = true;
-                    self.revision += 1;
+                    shown.fields.set(true);
                 }
                 command if command.starts_with("focus ") => {
                     let element = ui.element_by_path(command["focus ".len()..].trim());
@@ -370,8 +348,9 @@ impl App for Application {
                 }
                 command if command.starts_with("write ") => {
                     println!("writing");
-                    self.name = command["write ".len()..].to_owned();
-                    self.revision += 1;
+                    // Told though the name is the same: the field may hold what was typed since.
+                    let name = command["write ".len()..].to_owned();
+                    shown.name.update(|shown| *shown = name);
                 }
                 command if command.starts_with("set ") => {
                     let (path, text) = command["set ".len()..].split_once(' ').unwrap_or_default();
@@ -389,11 +368,10 @@ impl App for Application {
                 }
                 command if command.starts_with("notify ") => {
                     println!("notifying");
-                    ui.notify(Notification::new(
-                        NotificationKind::Information,
-                        &command["notify ".len()..],
-                    ));
+                    let text = &command["notify ".len()..];
+                    ui.notify(Notification::new(NotificationKind::Information, text));
                 }
+                command if command.starts_with("wait ") => self.wait(ui, &command["wait ".len()..]),
                 "preferences" => println!("{}", preferences::said(ui.preferences())),
                 "slow" => {
                     println!("slowing");
@@ -410,7 +388,8 @@ impl App for Application {
                 other => eprintln!("unknown command: {other:?}"),
             }
         }
-        // Taken without a window too: an agent's or a notification's would wait for the next one.
+        shown.preferences.set(preferences::said(ui.preferences()));
+        // What no element's handler took. Taken without a window too: an agent's or a notification's would wait for the next one.
         let actions = ui.take_actions();
         let Some(window) = first(windows) else {
             return;
@@ -427,52 +406,9 @@ impl App for Application {
                 }
             }
         }
-        let mut changed = false;
-        let mut closing = Vec::new();
-        #[cfg(feature = "agents")]
-        let mut agents_pressed = false;
         for action in actions {
-            let element = action.element;
             match action.kind {
-                ActionKind::Press if element.is_some() && element == self.buttons.add => {
-                    self.added += 1;
-                    let name = if self.name.trim().is_empty() {
-                        format!("Added {}", self.added)
-                    } else {
-                        self.name.trim().to_owned()
-                    };
-                    println!("added {name}");
-                    self.rows.push(name);
-                    changed = true;
-                }
-                ActionKind::Press if element.is_some() && element == self.buttons.remove => {
-                    changed |= self.rows.pop().is_some();
-                }
-                ActionKind::Press if element.is_some() && element == self.buttons.about => {
-                    self.open_dialog(ui);
-                }
-                // Listening is the person's choice alone: an agent's press of it does nothing.
-                #[cfg(feature = "agents")]
-                ActionKind::Press if element.is_some() && element == self.buttons.agents => {
-                    agents_pressed |= !action.origin.is_agent();
-                }
-                ActionKind::Press
-                    if element.is_some() && element == self.dialog.map(|(_, close)| close) =>
-                {
-                    self.close_dialog(ui);
-                }
-                ActionKind::Press
-                    if let Some(&(target, ..)) = self
-                        .others
-                        .iter()
-                        .find(|(.., close)| element == Some(*close)) =>
-                {
-                    closing.push(target);
-                }
-                ActionKind::Intent(Intent::Cancel) => self.close_dialog(ui),
-                ActionKind::Committed(FieldValue::Text(name)) if element == self.buttons.name => {
-                    self.name = name;
-                }
+                ActionKind::Intent(Intent::Cancel) => shown.close_dialog(ui),
                 ActionKind::Run(call) => match call.name() {
                     "fullscreen" => {
                         self.filling_asked = true;
@@ -489,21 +425,19 @@ impl App for Application {
                 _ => {}
             }
         }
-        if changed {
-            self.revision += 1;
-        }
-        self.build(ui);
         self.tell_window(window);
         #[cfg(feature = "agents")]
-        if agents_pressed {
+        if shown.agents_asked.get() {
+            shown.agents_asked.set(false);
             toggle_agents(windows);
         }
-        for target in closing {
+        for target in shown.closing.get() {
             if let Some(window) = windows.get_mut(target) {
                 println!("closing window {}", target.0);
                 window.close();
             }
         }
+        shown.closing.set(Vec::new());
     }
 
     fn close_requested(&mut self, ui: &mut Ui, _: &mut Windows, asked: Asked) -> Close {
@@ -525,13 +459,9 @@ impl App for Application {
 
     fn window_closed(&mut self, _: &mut Ui, _: &mut Windows, target: TargetId) {
         println!("window {} closed", target.0);
-        self.others.retain(|(other, ..)| *other != target);
-        // The first window's roots go with it: the main root, the list and the dialog.
+        // The dialog's root goes with the first window, as the main root does.
         if target == TargetId::MAIN {
-            self.root = None;
-            self.list = None;
-            self.dialog = None;
-            self.buttons = Buttons::default();
+            self.shown().dialog.set(None);
         }
     }
 
@@ -618,7 +548,8 @@ fn ask(window: &mut Window, command: &str) -> &'static str {
 impl Application {
     /// Opens another window, its title and its button *Close* on a target of its own.
     fn open_window(&mut self, ui: &mut Ui, windows: &mut Windows) {
-        let number = self.others.len() + 1;
+        self.opened += 1;
+        let number = self.opened;
         let target = windows.open(
             WindowSettings::new(format!("uwui application {number}"), "dev.uwui.Application")
                 .size(360, 200),
@@ -626,25 +557,44 @@ impl Application {
         let root = ui.add_root("other", RootSettings::on(target), |s| {
             s.direction(FlexDirection::Column)
         });
-        let mut close = None;
-        let shows = self.shows();
-        ui.build(root, self.revision, |children| {
-            close = Some(build_other(children, target, shows));
-        });
-        if let Some(close) = close {
-            self.others.push((target, root, close));
-        }
+        let shown = self.shown();
+        ui.view(root, |children| view::other(children, target, shown));
         println!("opened window {}", target.0);
     }
 
-    /// Has `ask` sent after `ASK_AFTER`, and the step woken to take it.
+    /// Has `ask` sent after `ASK_AFTER`, for the step that follows to take.
     fn ask_later(&self, ui: &Ui, ask: Ask) {
-        let (send, waker) = (self.asks.send.clone(), ui.waker().clone());
-        std::thread::spawn(move || {
-            std::thread::sleep(ASK_AFTER);
-            if send.send(ask).is_ok() {
-                waker.wake_by_ref();
-            }
+        let send = self.asks.send.clone();
+        ui.in_scope(|| {
+            spawn(async move {
+                sleep(ASK_AFTER).await;
+                // It fails once the application is gone, and nothing is left to ask of.
+                let _ = send.send(ask);
+            });
+        });
+    }
+
+    /// Changes what the bar's field shows once `time`, in milliseconds, has passed, then once another thread
+    /// says so.
+    fn wait(&self, ui: &Ui, time: &str) {
+        println!("waiting");
+        let (name, time) = (self.shown().name, time.trim().parse().unwrap_or(0));
+        ui.in_scope(|| {
+            spawn(async move {
+                sleep(Duration::from_millis(time)).await;
+                name.set("waited".to_owned());
+                println!("waited");
+                let (sender, heard) = channel(1);
+                std::thread::spawn(move || {
+                    // Once the program rests again, which the message then wakes.
+                    std::thread::sleep(Duration::from_millis(200));
+                    sender.send_blocking("heard")
+                });
+                while let Some(text) = heard.recv().await {
+                    name.set(text.to_owned());
+                    println!("{text}");
+                }
+            });
         });
     }
 
@@ -662,223 +612,10 @@ impl Application {
         }
     }
 
-    /// What the commands had every window show more.
-    fn shows(&self) -> Shows {
-        Shows {
-            progress: self.spinning,
-            fields: self.fields,
-        }
+    /// What the windows show.
+    fn shown(&self) -> Shown {
+        self.shown.expect("the host starts it before all else")
     }
-
-    /// Builds the other windows' roots and the main root where what they show changed, and the
-    /// list's rows that show.
-    fn build(&mut self, ui: &mut Ui) {
-        let said = preferences::said(ui.preferences());
-        if said != self.preferences {
-            self.preferences = said;
-            self.revision += 1;
-        }
-        let shows = self.shows();
-        for &(target, root, _) in &self.others {
-            ui.build(root, self.revision, |children| {
-                build_other(children, target, shows);
-            });
-        }
-        let Some(root) = self.root else {
-            return;
-        };
-        let (mut buttons, mut list) = (Buttons::default(), None);
-        let count = self.rows.len();
-        let (name, said) = (self.name.as_str(), self.preferences.as_str());
-        ui.build(root, self.revision, |children| {
-            build(
-                children,
-                (name, said),
-                count,
-                shows,
-                &mut buttons,
-                &mut list,
-            );
-        });
-        if buttons.add.is_some() {
-            self.buttons = buttons;
-        }
-        self.list = list.or(self.list);
-        if let Some(list) = self.list {
-            let rows = &self.rows;
-            ui.build(list, self.revision, |children| {
-                for row in children.rows() {
-                    if let Some(name) = rows.get(row) {
-                        let line = Element::container()
-                            .style(|s| s.grow(1.0).padding_start(8.0).align_items(Align::Center))
-                            .class("row");
-                        children.add(row, line, |children| {
-                            children.add("name", Element::label(name.as_str()), |_| {});
-                        });
-                    }
-                }
-            });
-        }
-    }
-
-    /// Opens the dialog, a modal root over the window.
-    fn open_dialog(&mut self, ui: &mut Ui) {
-        if self.dialog.is_some() {
-            return;
-        }
-        let settings = RootSettings::on(TargetId::MAIN).modal();
-        let root = ui.add_root("dialog", settings, |s| s.direction(FlexDirection::Column));
-        let mut close = None;
-        ui.build(root, 0, |children| {
-            let scrim = Element::container()
-                .style(|s| {
-                    s.grow(1.0)
-                        .justify(Justify::Center)
-                        .align_items(Align::Center)
-                })
-                .class("scrim");
-            children.add("scrim", scrim, |children| {
-                let dialog = Element::container()
-                    .style(|s| {
-                        sized(s, 340.0, 140.0)
-                            .direction(FlexDirection::Column)
-                            .padding(20.0)
-                            .row_gap(16.0)
-                    })
-                    .class("panel")
-                    .role(Role::Dialog)
-                    .named("about");
-                children.add("dialog", dialog, |children| {
-                    let text = "An application on uwui alone, in a window of its own.";
-                    children.add("text", Element::label(text), |_| {});
-                    let row = Element::container().style(|s| s.justify(Justify::End));
-                    children.add("buttons", row, |children| {
-                        let button = Element::button("Close").style(|s| sized(s, 88.0, 28.0));
-                        close = Some(children.add("close", button, |_| {}));
-                    });
-                });
-            });
-        });
-        self.dialog = close.map(|close| (root, close));
-    }
-
-    /// Closes the dialog, if it is open: the focus goes back to what held it.
-    fn close_dialog(&mut self, ui: &mut Ui) {
-        if let Some((root, _)) = self.dialog.take() {
-            ui.remove(root);
-        }
-    }
-}
-
-/// What commands had the windows show more.
-#[derive(Clone, Copy)]
-struct Shows {
-    /// The bar of progress without a share, with `spin`.
-    progress: bool,
-    /// The fields, with `fields`.
-    fields: bool,
-}
-
-/// Builds another window's root, the window of `target`: its number, what it `shows` more, and its
-/// button *Close*, which it answers.
-fn build_other(children: &mut Children<'_>, target: TargetId, shows: Shows) -> ElementId {
-    let mut close = None;
-    let panel = Element::container()
-        .style(|s| {
-            s.grow(1.0)
-                .direction(FlexDirection::Column)
-                .padding(20.0)
-                .row_gap(16.0)
-        })
-        .class("panel");
-    children.add("panel", panel, |children| {
-        let text = format!("Window {}", target.0);
-        children.add("text", Element::label(text.as_str()), |_| {});
-        if shows.fields {
-            let field = Element::text_field("").style(|s| sized(s, 200.0, 28.0));
-            children.add("name", field.named("other name"), |_| {});
-        }
-        if shows.progress {
-            let progress = Element::progress(None).style(|s| sized(s, 88.0, 4.0));
-            children.add("progress", progress, |_| {});
-        }
-        let button = Element::button("Close").style(|s| sized(s, 88.0, 28.0));
-        close = Some(children.add("close", button, |_| {}));
-    });
-    close.expect("the panel's children are added at once")
-}
-
-/// The main root's elements: its bar, with its field's `name`, its list, and the line `said` of the
-/// person's preferences.
-fn build(
-    children: &mut Children<'_>,
-    (name, said): (&str, &str),
-    count: usize,
-    shows: Shows,
-    buttons: &mut Buttons,
-    list: &mut Option<ElementId>,
-) {
-    let window = Element::container()
-        .style(|s| {
-            s.direction(FlexDirection::Column)
-                .grow(1.0)
-                .min_height(Dimension::Pixels(0.0))
-        })
-        .class("window");
-    children.add("window", window, |children| {
-        let bar = Element::container()
-            .style(|s| {
-                s.height(Dimension::Pixels(44.0))
-                    .padding(Sides::symmetric(12.0, 8.0))
-                    .column_gap(8.0)
-                    .align_items(Align::Center)
-            })
-            .class("bar")
-            .role(Role::Toolbar)
-            .named("bar");
-        children.add("bar", bar, |children| {
-            let button = |label| Element::button(label).style(|s| sized(s, 88.0, 28.0));
-            buttons.add = Some(children.add("add", button("Add"), |_| {}));
-            buttons.remove = Some(children.add("remove", button("Remove"), |_| {}));
-            let field = Element::text_field(name)
-                .style(|s| sized(s, 200.0, 28.0))
-                .named("name");
-            buttons.name = Some(children.add("name", field, |_| {}));
-            buttons.about = Some(children.add("about", button("About"), |_| {}));
-            #[cfg(feature = "agents")]
-            {
-                buttons.agents = Some(children.add("agents", button("Agents"), |_| {}));
-            }
-            if shows.progress {
-                let progress = Element::progress(None).style(|s| sized(s, 88.0, 4.0));
-                children.add("progress", progress, |_| {});
-            }
-        });
-        if shows.fields {
-            let row = Element::container()
-                .style(|s| s.padding(12.0).column_gap(8.0))
-                .class("bar");
-            children.add("fields", row, |children| {
-                let secret = Element::secret_field("").style(|s| sized(s, 200.0, 28.0));
-                children.add("secret", secret.named("secret"), |_| {});
-                let notes = Element::text_area("").style(|s| sized(s, 300.0, 64.0));
-                children.add("notes", notes.named("notes"), |_| {});
-            });
-        }
-        let panel = Element::container()
-            .style(|s| s.grow(1.0).min_height(Dimension::Pixels(0.0)).padding(12.0))
-            .class("panel");
-        children.add("panel", panel, |children| {
-            let element = Element::list(count, ROW).style(|s| s.grow(1.0));
-            *list = Some(children.add_slot("list", element));
-        });
-        let line = Element::container()
-            .style(|s| s.padding(Sides::symmetric(12.0, 6.0)))
-            .class("bar");
-        children.add("preferences", line, |children| {
-            children.add("said", Element::label(said), |_| {});
-        });
-    });
 }
 
 /// Where the middle of the element at `path` lies in its window's image, in pixels, and whether it
@@ -954,12 +691,6 @@ fn cloak(cloaks: bool) -> bool {
         )
     };
     set == 0
-}
-
-fn sized(s: StyleBuilder, width: f32, height: f32) -> StyleBuilder {
-    s.width(Dimension::Pixels(width))
-        .height(Dimension::Pixels(height))
-        .shrink(0.0)
 }
 
 /// The settings of its first window.

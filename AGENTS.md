@@ -15,7 +15,7 @@ past session: the repository tells what you need.
   checked yet, and say so: there, the ADRs that they cite rule.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the crates and the main flows, in one page. Before a crate, its `README.md`.
 - [`docs/debt.md`](docs/debt.md): what is missing or wrong, and why. Search it before you report a fault.
-- To plan only: [`docs/ROADMAP.md`](docs/ROADMAP.md), with the quality bar and its budgets.
+- To measure: [`docs/quality-bar.md`](docs/quality-bar.md), the budgets and the latest figure of each. To plan only: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 The code and its checks are the truth. Where a document and the code disagree, follow the code and say so, unless the document says that the rule is not built yet. A session does one milestone of the
 plan, or what the owner asks; an idea outside it is written down, not done on the side.
@@ -66,8 +66,8 @@ These are uwui's own; SlimeEngine, where they began, changes its own apart.
 
 ## Documents and commits
 
-- **A fact has one home:** a public item's contract in its rustdoc, a rule on its page, a crate's role in its README, a figure in `docs/measurements.md`, a budget in the roadmap. Elsewhere, a sentence
-  and a link.
+- **A fact has one home:** a public item's contract in its rustdoc, a rule on its page, a crate's role in its README, a budget and its latest figure in `docs/quality-bar.md`, a figure
+  that justifies a rule beside the rule, how it was taken in the commit's message. Elsewhere, a sentence and a link.
 - A page changes in the commit that changes its rule. Everything in the repository is in English.
 - One logical change for each commit, its subject in the imperative; its body says why. No secret, no personal data, no path of one's own machine.
 
@@ -82,7 +82,7 @@ These are uwui's own; SlimeEngine, where they began, changes its own apart.
 
 - `scripts/check.sh` passes before the merge, CI after the push, and the example was run and did what was expected.
 - New behaviour has a test. [`docs/platforms.md`](docs/platforms.md) says what now works, where, and names it.
-- The [budgets](docs/ROADMAP.md#budgets) and the counters that the change touches are measured; one missed is debt.
+- The [budgets](docs/quality-bar.md#budgets) and the counters that the change touches are measured; one missed is debt.
 - The pages of rules, the README of the crate and the rustdoc say what is now true; what is left is in `docs/debt.md`.
 - `docs/PLAN.md` is up to date. The milestone's file is deleted, once what it alone says is on a page or in the debt.
 

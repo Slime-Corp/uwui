@@ -1,4 +1,4 @@
-# The screen of reference "Slatty's library" (docs/ROADMAP.md) in Nautilus, on the folder of
+# The screen of reference "Slatty's library" (docs/quality-bar.md) in Nautilus, on the folder of
 # Slatty's 10,000 covers, measured by scripts/measure.py as scripts/market.sh runs it. Positions
 # are in logical pixels of the window, 2560 x 1440, alone on its output.
 still

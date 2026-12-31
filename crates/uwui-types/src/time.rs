@@ -229,6 +229,55 @@ pub enum EventSource {
     Simulated,
 }
 
+/// The time of day where the person is, as the system gives it: a time of the world's clock, which the person
+/// or the network may set back, never one to measure a gap with, which [`Instant`] is for.
+///
+/// It names its zone and does not know the zone's rules, nor a calendar: those are a library's of the
+/// application's, which reads [`utc`](Self::utc) and [`zone`](Self::zone).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TimeOfDay {
+    /// The time since the start of 1970, UTC, leap seconds left out.
+    pub utc: Duration,
+    /// The zone's name, as the system writes it: `Europe/Paris`, or on Windows `Romance Standard Time`; empty
+    /// where it tells none.
+    pub zone: String,
+    /// How far the zone is ahead of UTC now, in seconds; below zero west of it.
+    pub offset: i32,
+}
+
+impl TimeOfDay {
+    /// The time `utc` since the start of 1970, UTC, in the zone named `zone`, `offset` seconds ahead of UTC.
+    pub fn new(utc: Duration, zone: impl Into<String>, offset: i32) -> Self {
+        Self {
+            utc,
+            zone: zone.into(),
+            offset,
+        }
+    }
+
+    /// The hour, from 0 to 23.
+    pub fn hour(&self) -> u32 {
+        self.of_day() / 3600
+    }
+
+    /// The minute, from 0 to 59.
+    pub fn minute(&self) -> u32 {
+        self.of_day() / 60 % 60
+    }
+
+    /// The second, from 0 to 59.
+    pub fn second(&self) -> u32 {
+        self.of_day() % 60
+    }
+
+    /// The seconds since the day started there, those of a day of 24 hours.
+    fn of_day(&self) -> u32 {
+        let seconds = i128::from(self.utc.as_secs()) + i128::from(self.offset);
+        u32::try_from(seconds.rem_euclid(24 * 3600)).expect("less than a day")
+    }
+}
+
 /// A root's clock at a frame, as its host gives it (`uwui::tree::Ui::set_root_clock`): its time,
 /// and its *speed*, 1 for the host's pace, 0 for a pause, less to slow it, more to hasten it.
 ///
@@ -271,6 +320,21 @@ mod tests {
         let late = Instant::from_nanos(25);
         assert_eq!(late - early, Duration::from_nanos(15));
         assert_eq!(early - late, Duration::ZERO);
+    }
+
+    #[test]
+    fn a_time_of_day_is_the_zones_whatever_side_of_midnight() {
+        // 2026-12-31, 23:30:05 UTC.
+        let utc = Duration::from_secs(1_798_759_805);
+        let read = |offset| {
+            let time = TimeOfDay::new(utc, "", offset);
+            (time.hour(), time.minute(), time.second())
+        };
+        assert_eq!(read(0), (23, 30, 5));
+        assert_eq!(read(3600), (0, 30, 5));
+        assert_eq!(read(-(9 * 3600 + 1800)), (14, 0, 5));
+        let first = TimeOfDay::new(Duration::ZERO, "", -60);
+        assert_eq!((first.hour(), first.minute()), (23, 59));
     }
 
     #[test]

@@ -916,48 +916,70 @@ fn hit_at(window: HWND, at: [i32; 2]) -> Option<u32> {
 /// The middles on the screen of the buttons of uwui's bar, from its start to its end, as the hit
 /// test finds them along the bar's middle: the runs of a button's code between the caption's.
 fn bar_buttons(window: HWND) -> Vec<[i32; 2]> {
+    buttons_among(&bar_answers(window))
+}
+
+/// What the window answers Windows' hit test at each point of the screen along the middle of
+/// uwui's bar, from its start to its end; none where it did not answer.
+fn bar_answers(window: HWND) -> Vec<([i32; 2], Option<u32>)> {
     let [left, y] = on_screen(window, [0.0, f64::from(BAR_HEIGHT) / 2.0]);
-    let right = left + client_width(window);
-    let mut buttons = Vec::new();
-    let mut run: Option<i32> = None;
-    for x in left..right {
-        let button = matches!(
-            hit_at(window, [x, y]),
-            Some(HTMINBUTTON | HTMAXBUTTON | HTCLOSE)
-        );
-        match (button, run) {
-            (true, None) => run = Some(x),
-            (false, Some(start)) => {
-                buttons.push([(start + x - 1) / 2, y]);
-                run = None;
-            }
-            _ => {}
-        }
-    }
-    if let Some(start) = run {
-        buttons.push([(start + right - 1) / 2, y]);
-    }
-    buttons
+    (left..left + client_width(window))
+        .map(|x| ([x, y], hit_at(window, [x, y])))
+        .collect()
+}
+
+/// The middles of the buttons among a bar's `answers`.
+fn buttons_among(answers: &[([i32; 2], Option<u32>)]) -> Vec<[i32; 2]> {
+    let button = |answer| matches!(answer, Some(HTMINBUTTON | HTMAXBUTTON | HTCLOSE));
+    answers
+        .chunk_by(|before, after| button(before.1) == button(after.1))
+        .filter(|run| button(run[0].1))
+        .map(|run| {
+            let ([first, y], _) = run[0];
+            let ([last, _], _) = run[run.len() - 1];
+            [(first + last) / 2, y]
+        })
+        .collect()
 }
 
 /// The bar's buttons once the window's layout follows its size, waited for 2 s at most: as many,
 /// and each as far from the client area's right side, as `from_right` says; a scan of the layout
 /// before, as the window maximized or moved but not drawn yet, answers the buttons where they lay.
-/// The last scan where they never settled, for the failure.
-fn buttons_laid_out(window: HWND, from_right: &[i32]) -> Result<Vec<[i32; 2]>, Vec<[i32; 2]>> {
-    let deadline = Instant::now() + Duration::from_secs(2);
+/// Where they never settled, what the last scan found, for the failure: each answer of the hit test
+/// from the first point that gives it, and the window's place and state, which tell apart a window
+/// that does not answer, one whose host is not asked or has no answer, and one laid out elsewhere.
+fn buttons_laid_out(window: HWND, from_right: &[i32]) -> Result<Vec<[i32; 2]>, String> {
+    let started = Instant::now();
+    let mut scans = 0;
     loop {
-        let buttons = bar_buttons(window);
-        let right = client_bounds(window)[2];
+        let scanned = Instant::now();
+        let answers = bar_answers(window);
+        let buttons = buttons_among(&answers);
+        let client = client_bounds(window);
         if buttons
             .iter()
-            .map(|at| right - at[0])
+            .map(|at| client[2] - at[0])
             .eq(from_right.iter().copied())
         {
             return Ok(buttons);
         }
-        if Instant::now() >= deadline {
-            return Err(buttons);
+        scans += 1;
+        if started.elapsed() >= Duration::from_secs(2) {
+            let took = scanned.elapsed();
+            let codes: Vec<([i32; 2], Option<u32>)> = answers
+                .chunk_by(|before, after| before.1 == after.1)
+                .map(|run| run[0])
+                .collect();
+            // SAFETY: a plain read of the window's state.
+            let minimized = unsafe { IsIconic(window) } != 0;
+            return Err(format!(
+                "{buttons:?} (scan {scans} in {:?}, which took {took:?}; the hit test's answers, each \
+                 from its first point: {codes:?}; client area {client:?}, window {:?}, maximized {}, \
+                 minimized {minimized})",
+                started.elapsed(),
+                bounds(window),
+                zoomed(window)
+            ));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -2615,7 +2637,7 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
     let from_right: Vec<i32> = buttons.iter().map(|at| client[2] - at[0]).collect();
     let laid_out = |what: &str| {
         buttons_laid_out(window, &from_right).unwrap_or_else(|found| {
-            panic!("{what}: the bar's buttons lie at {found:?}, not {from_right:?} from its right")
+            panic!("{what}: the bar's buttons lie at {found}, not {from_right:?} from its right")
         })
     };
     let placed = bounds(window);
@@ -3115,7 +3137,7 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
     let from_right: Vec<i32> = bar_buttons(window).iter().map(|at| right - at[0]).collect();
     let maximize = |what: &str| {
         buttons_laid_out(window, &from_right).unwrap_or_else(|found| {
-            panic!("{what}: the bar's buttons lie at {found:?}, not {from_right:?} from its right")
+            panic!("{what}: the bar's buttons lie at {found}, not {from_right:?} from its right")
         })[1]
     };
 
@@ -4235,6 +4257,10 @@ fn two_windows_rest_and_the_program_hears_a_wake_and_ctrl_break_once_its_first_c
     example.command("window", "opened window 2");
     let third = window_titled(example.pid(), "uwui application 2");
     park_mouse_away_from(&[second, third]);
+    // A timer of the program's, then a word that another thread sends it, each of which wakes the run.
+    example.command("wait 500", "waiting");
+    example.told_within_ten_seconds("waited", "the timer did not end");
+    example.told_within_ten_seconds("heard", "the thread's word did not come");
     // At rest first, so that only the termination's wake can turn the loop.
     if let Err(error) = example.at_rest() {
         panic!("the example is not at rest with its second and third windows: {error}");

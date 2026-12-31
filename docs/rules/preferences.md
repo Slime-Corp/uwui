@@ -35,7 +35,7 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 ## The size of text
 
 - **It reaches every text, whoever wrote its size,** a rule or code, as [the last step of its style](styles.md#which-source-wins).
-  Icons alone keep theirs, so that they stay in their boxes: a text is an icon when its first font is its style's font of icons
+  Icons alone keep theirs, until [uwui's look](../design/look/DESIGN.md#what-a-preference-changes) makes them grow (owner): a text is an icon when its first font is its style's font of icons
   (`icons.font`).
 - **It is a curve,** from the size that the style gives to the size drawn, and not a factor alone: some systems enlarge large text
   less.
@@ -77,8 +77,6 @@ They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
   lasts stops, and shows a still state that its part gives.
 - **Less transparency:** glass and backdrops are drawn opaque. A look gives a set of values for it, reached by their names as for
   contrast.
-- **Icons grow with the text** (owner), and so do a check box, a switch and the button that holds an icon alone, with [uwui's look](../plan/1.30-uwuis-look.md). Kept at their
-  size, they are lost beside a text at 200 %, for the very person who enlarged it. The buttons of the window's bar, whose height stays, keep theirs. Until then icons keep their size.
 - **Saving power,** on battery or in the system's saving mode: effects [lighten](motion.md).
 - **The *couch* density,** for a screen across the room, enlarges a whole root, numbers written in code included, by a factor over
   its target's scale, with a theme for the named values. It is built with its first reader.
