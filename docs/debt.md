@@ -384,6 +384,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   An element is disabled by an effect that calls `Ui::set_state`.
   The entries of a `SignalList` that went run nothing again, unlike a signal that went: what stays and read one alone keeps its last value.
   A memo handed out by a signal may be worked out once more before what made it runs again and takes it back: where an effect made it, or where a closure of an element reads it.
+  An effect that has viewed nothing in a slot yet is not waited for: what a button viewed there runs once more before an effect that only empties the slot, so its labels read what may be gone without `expect`.
+  A slot that many effects have viewed, one for each row of a list, is waited for one effect at a time: 80 ms for 800 rows, in a build not optimised. One effect for the slot has no such cost.
   An action that a handler does may come, in the program's queue, before one whose handler went at the same time.
   A program that catches a panic of its own closure can only drop its `Ui`, as the desktop host does: what that closure had made may stay, and a memo that writes what it reads keeps the readers that wait for it. Followed at [1.10](plan/1.10-kit-of-tests.md).
   A program asks its windows of its host in its step: a handler that wants one closed leaves it in a signal that the step reads, as the example `application` does.

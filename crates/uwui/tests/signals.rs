@@ -2904,3 +2904,103 @@ fn another_page_that_uses_the_same_key_gives_its_own_live_child() {
     assert_eq!(app.text("page/content/text"), "Settings");
     assert_eq!(app.problems(), [""; 0]);
 }
+
+#[test]
+fn another_page_that_uses_the_same_key_keeps_nothing_of_the_first() {
+    let mut app = App::empty();
+    let (settings, value) = app.ui.in_scope(|| (Signal::new(false), Signal::new(0)));
+    app.ui.view(app.root, |children| {
+        children.live("window", Element::container(), move |children| {
+            if settings.get() {
+                children.live("content", Element::container(), |children| {
+                    let open = children.once("open", || Signal::new(false));
+                    let text = move || open.get().to_string();
+                    children.add("text", Element::label(text), |_| {});
+                });
+            } else {
+                children.live("content", Element::container(), move |children| {
+                    let slot = children.add_slot("chart", Element::container());
+                    children.once("draws", || {
+                        effect(move |ui| {
+                            let value = value.get();
+                            ui.view(slot, |children| {
+                                children.add("value", Element::label(value.to_string()), |_| {});
+                            });
+                        });
+                    });
+                    let open = children.once("open", || Signal::new(5));
+                    let text = move || open.get().to_string();
+                    children.add("text", Element::label(text), |_| {});
+                });
+            }
+        });
+    });
+    app.frame();
+    assert_eq!(app.text("window/content/text"), "5");
+    settings.set(true);
+    app.frame();
+    // The effect that the first page kept went with it.
+    value.set(1);
+    app.frame();
+    assert_eq!(app.text("window/content/text"), "false");
+    assert_eq!(app.problems(), [""; 0]);
+}
+
+/// The page of an album, viewed again for another: its live child reads a signal that the view made, as does
+/// the live child of that one.
+#[test]
+fn a_view_given_again_gives_its_live_children_again() {
+    let mut app = App::empty();
+    let album = app.ui.in_scope(|| Signal::new(1));
+    let filters = Rc::new(RefCell::new(Vec::new()));
+    let made = Rc::clone(&filters);
+    app.ui.view(app.root, |children| {
+        let slot = children.add_slot("page", Element::container());
+        effect(move |ui| {
+            let album = album.get();
+            ui.view(slot, |children| {
+                let filter = Signal::new("all");
+                made.borrow_mut().push(filter);
+                children.live("songs", Element::container(), move |children| {
+                    filter.get();
+                    children.live("shown", Element::container(), move |children| {
+                        let text = format!("{album} {}", filter.get());
+                        children.add("text", Element::label(text), |_| {});
+                    });
+                });
+            });
+        });
+    });
+    app.frame();
+    assert_eq!(app.text("page/songs/shown/text"), "1 all");
+    let shown = app.id("page/songs/shown/text");
+    album.set(2);
+    app.frame();
+    assert_eq!(app.text("page/songs/shown/text"), "2 all");
+    assert_eq!(app.id("page/songs/shown/text"), shown, "matched by its key");
+    filters.borrow()[1].set("some");
+    app.frame();
+    assert_eq!(app.text("page/songs/shown/text"), "2 some");
+    assert_eq!(app.problems(), [""; 0]);
+}
+
+#[test]
+fn a_live_list_that_scrolled_and_becomes_a_slot_asks_for_no_more_frames() {
+    let mut app = App::empty();
+    let live = app.ui.in_scope(|| Signal::new(true));
+    app.ui.view(app.root, |children| {
+        children.live("page", Element::container(), move |children| {
+            let list = Element::list(1000, 20.0).style(list_style);
+            if live.get() {
+                children.live("list", list, numbers);
+            } else {
+                children.add_slot("list", list);
+            }
+        });
+    });
+    app.frame();
+    at_rest(&mut app);
+    app.ui.scroll_to(app.id("page/list"), [0.0, 400.0]);
+    live.set(false);
+    at_rest(&mut app);
+}

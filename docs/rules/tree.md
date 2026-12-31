@@ -17,7 +17,8 @@ does again. The code is `uwui::tree`.
 
 - **A view runs once,** `Ui::view`, and gives a root its elements: [signals](state.md) then change what it shows.
 - **Where the elements themselves depend on a signal,** a program adds `Children::live(key, element, builder)`. The builder runs again each time a signal that it read changes; a list's, when other rows show too; one that made a bar of
-  [tabs](widgets.md), when another is chosen. The first builder given is kept as long as the child stays: changes come to it by signals, never by the values that a later builder captured, [which is told](state.md).
+  [tabs](widgets.md), when another is chosen. The first builder given is kept as long as the child stays, given again by a builder that runs again: changes come to it by signals, never by the values that a later one captured, [which is told](state.md).
+  A builder written elsewhere in the code takes its place, and so does one of a view given again, since what the first captured of the view before went with it.
 - **A builder of the program's own, `Ui::build`, runs again only for a reason:** the *revision*, a number that it takes and that the program moves when what the builder reads changes; a list below that shows rows not built yet; another
   tab chosen in a bar that it made; a dock that builds into a slot where another built last.
 - **A panel stands in a slot** (`Children::add_slot`): an element whose children a builder of its own gives, by its own revision. When its parent is built again, the slot takes its new description and its children stay as

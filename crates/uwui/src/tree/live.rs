@@ -175,6 +175,8 @@ struct Live {
     observer: Id,
     /// The type of its builder's closure.
     code: TypeId,
+    /// What gave that builder ([`Ui::given_by`]), and may have made what it captured.
+    given_by: Id,
     builder: Builder,
 }
 
@@ -513,8 +515,8 @@ impl Ui {
     }
 
     /// Has `builder`, given at `made`, make the children of `id` now, and again as what it reads changes;
-    /// unless one of the same `code`, the type of its closure, does already, which stays; `captures`: whether
-    /// it holds anything.
+    /// unless one of the same `code`, the type of its closure, does already, given by what gives this one:
+    /// that one stays. `captures`: whether it holds anything.
     pub(super) fn make_live(
         &mut self,
         id: ElementId,
@@ -522,8 +524,10 @@ impl Ui {
         (code, captures): (TypeId, bool),
         builder: Builder,
     ) {
+        let given_by = self.given_by(id);
         let live = self.held(id).and_then(|held| held.live.as_ref());
-        if live.is_some_and(|live| live.code == code) {
+        let same_code = live.is_none_or(|live| live.code == code);
+        if live.is_some_and(|live| same_code && live.given_by == given_by) {
             // Its element described again may show other rows.
             self.update_rows(id);
             // One that captured nothing is the same.
@@ -537,12 +541,32 @@ impl Ui {
         let observer = graph.observer(None, Rank::Builder, made);
         graph.set_work(observer, Work::Element(id));
         self.end_builder(id);
-        self.hold(id).live = Some(Live {
+        let held = self.hold(id);
+        if !same_code {
+            // Another page's, which keeps nothing of the one before.
+            held.kept.clear();
+            if let Some(scope) = held.scope.take() {
+                graph.leave(scope);
+            }
+        }
+        held.live = Some(Live {
             observer,
             code,
+            given_by,
             builder,
         });
         self.run_live(id);
+    }
+
+    /// What gave `id` last, and made what its closures captured: a live builder, or one run of a view;
+    /// `Id::NONE` for [`Ui::build`], each run of which gives the same.
+    fn given_by(&self, id: ElementId) -> Id {
+        let owner = self.node(id).and_then(|node| node.owner);
+        let Some(held) = owner.and_then(|owner| self.held(owner)) else {
+            return Id::NONE;
+        };
+        let live = held.live.as_ref().map(|live| live.observer);
+        live.or(held.run.filter(|_| held.once)).unwrap_or(Id::NONE)
     }
 
     /// Runs the live builder of `id`.
@@ -567,6 +591,9 @@ impl Ui {
         if let Some(live) = self.held_mut(id).and_then(|held| held.live.take()) {
             self.lives.graph.leave(live.observer);
             self.lives.later.retain(|(later, _, _)| *later != id);
+            // What asked it to run again asked no other.
+            self.node_mut(id).expect("held above").rebuild = false;
+            self.asked.retain(|&asked| asked != id);
         }
     }
 

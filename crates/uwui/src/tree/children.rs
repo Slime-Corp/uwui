@@ -101,8 +101,10 @@ impl<'a> Children<'a> {
     /// goes.
     ///
     /// `build` stays as long as the child: given again, by a builder around it that runs again, the same
-    /// closure of the program's code is not run; one written elsewhere takes its place, as where another page
-    /// uses the same key. It reads what changes from signals, never from a value that it captured of the builder
+    /// closure of the program's code is not run. Another takes its place where it is written elsewhere, as
+    /// where another page uses the same key, what the first kept by [`Children::once`] going too; or where
+    /// the view around it is [given again](Ui::view). Functions given as `fn` pointers of one type are not
+    /// told apart: the name of the page goes in the key then. `build` reads what changes from signals, never from a value that it captured of the builder
     /// around it; a debug build tries each later one, and tells one that would build something else
     /// ([`Ui::problems`]).
     ///
