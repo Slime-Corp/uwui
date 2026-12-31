@@ -138,7 +138,7 @@ pub fn drives(client: &Client<Uwui>, lines: &mpsc::Receiver<String>) {
         panic!("the dialog is not waited: {reply:?}");
     };
     assert_eq!(elements.len(), 1, "{elements:?}");
-    press(client, "dialog/scrim/dialog/buttons/close");
+    press(client, "dialog/middle/dialog/buttons/close");
 
     let capture = Request::CaptureElement {
         element: LISTEN.to_owned(),

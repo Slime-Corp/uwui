@@ -263,16 +263,14 @@ pub fn other(children: &mut Children<'_>, target: TargetId, shown: Shown) {
     });
 }
 
-/// The dialog, over a scrim.
+/// The dialog, in the middle of the window: nothing dims what lies below, which only a layer's backdrop does.
 fn dialog(children: &mut Children<'_>, shown: Shown) {
-    let scrim = Element::container()
-        .style(|s| {
-            s.grow(1.0)
-                .justify(Justify::Center)
-                .align_items(Align::Center)
-        })
-        .class("modal");
-    children.add("scrim", scrim, |children| {
+    let middle = Element::container().style(|s| {
+        s.grow(1.0)
+            .justify(Justify::Center)
+            .align_items(Align::Center)
+    });
+    children.add("middle", middle, |children| {
         let dialog = Element::container()
             .style(|s| {
                 sized(s, 340.0, 140.0)
