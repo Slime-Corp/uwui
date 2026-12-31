@@ -46,6 +46,7 @@ struct Question {
     call: u32,
     answer: Fate,
     fates: Fates,
+    given_up: Rc<Cell<bool>>,
     /// What it does as it is dropped.
     then: Option<Box<dyn FnOnce()>>,
 }
@@ -78,6 +79,10 @@ impl Conversation for Question {
     fn left(&mut self, service: &str, _: &mut Bus) -> bool {
         service == PORTAL
     }
+
+    fn is_given_up(&mut self, _: Option<&mut Bus>) -> bool {
+        self.given_up.get()
+    }
 }
 
 impl Drop for Question {
@@ -100,6 +105,7 @@ fn ask(system: &System, text: &'static str, fates: &Fates, then: Option<Box<dyn 
         call: 0,
         answer: Fate::Lost,
         fates: Rc::clone(fates),
+        given_up: Rc::default(),
         then,
     });
 }
@@ -393,6 +399,36 @@ fn a_bus_too_busy_is_tried_again_then_the_question_is_lost() {
     }
     assert!(tries >= 3, "{tries}");
     assert_eq!(*fates.borrow(), [Fate::Lost, Fate::Lost]);
+    std::fs::remove_dir_all(&folder).expect("removed");
+}
+
+/// What the program gives up does not wait for the bus, which is tried no more once nothing waits for it.
+#[test]
+fn a_question_given_up_while_the_bus_is_busy_ends_at_once() {
+    let folder = std::env::temp_dir().join(format!("uwui-tie-given-up-{}", std::process::id()));
+    let Busy {
+        listener: _listener,
+        held: _held,
+        system,
+        fates,
+    } = busy(&folder);
+    let given_up = Rc::new(Cell::new(false));
+    let later = System::on(identity(), Address::unix(folder.join("bus")));
+    later.converse(Question {
+        text: "two",
+        call: 0,
+        answer: Fate::Lost,
+        fates: Rc::clone(&fates),
+        given_up: Rc::clone(&given_up),
+        then: None,
+    });
+    later.read();
+    assert_eq!(*fates.borrow(), [], "it waits");
+    given_up.set(true);
+    later.read();
+    assert_eq!(*fates.borrow(), [Fate::Lost]);
+    assert!(later.due().is_none(), "nothing is to be tried for");
+    assert!(system.due().is_some(), "but for another's");
     std::fs::remove_dir_all(&folder).expect("removed");
 }
 

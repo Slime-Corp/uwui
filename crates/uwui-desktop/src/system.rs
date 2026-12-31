@@ -65,7 +65,7 @@ impl Tied {
         let _ = happened;
     }
 
-    /// A window of the program's closed: what stood on it is taken back.
+    /// A window of the program's closed, or all as the run ended: what stood on them is taken back.
     pub(crate) fn window_closed(&self) {
         #[cfg(target_os = "linux")]
         if let Some(system) = &self.system {

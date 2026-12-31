@@ -509,7 +509,7 @@ pub enum Control {
 }
 
 /// What the application asks of the system for its window.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Activation {
     /// Brought to the front, given the focus, on the word of the person's last press in the program.
@@ -520,6 +520,17 @@ pub enum Activation {
     FrontBy(String),
     /// Shown as asking for the person's attention, its focus left where it is.
     Attention,
+}
+
+impl fmt::Debug for Activation {
+    /// Without the token, with which another program could come to the front.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Front => "Front",
+            Self::FrontBy(_) => "FrontBy(..)",
+            Self::Attention => "Attention",
+        })
+    }
 }
 
 /// The process's exit status when a second termination signal, SIGTERM, SIGINT or SIGHUP, or on

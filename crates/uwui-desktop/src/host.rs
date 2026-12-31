@@ -176,7 +176,10 @@ impl<A: App> Host<A> {
                 #[cfg(feature = "agents")]
                 (self.agents.iter_mut()).for_each(|agents| agents.let_go(&mut session.ui));
             })) {
-                Ok(()) if dropped => drop(session),
+                Ok(()) if dropped => {
+                    drop(session);
+                    self.tied.window_closed();
+                }
                 Ok(()) => self.session = Some(session),
                 Err(payload) => {
                     self.failure = Some(Failure::Panicked(crash::message(&*payload)));
@@ -1679,6 +1682,17 @@ mod tests {
 
     /// What an application asks of a window in the step that opens it is asked of the system: what
     /// the opening itself does once, the rest after it.
+    /// Who reads it could come to the front in the program's place.
+    #[test]
+    fn a_window_written_in_a_log_leaves_out_the_token_that_brings_it_to_the_front() {
+        let mut windows = Windows::new(WindowSettings::new("Notes", "org.example.Notes"));
+        let window = windows.get_mut(TargetId::MAIN).expect("the first");
+        window.bring_to_front_with(&uwui_system::ActivationToken::new("secret"));
+        let written = format!("{window:?}");
+        assert!(written.contains("FrontBy(..)"), "{written}");
+        assert!(!written.contains("secret"), "{written}");
+    }
+
     #[test]
     fn what_is_asked_of_a_window_as_it_opens_is_kept() {
         let settings = WindowSettings::new("a window", "org.example.Test");

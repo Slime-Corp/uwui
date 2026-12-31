@@ -2402,6 +2402,15 @@ fn the_window_that_chooses_a_file_stands_on_the_programs_and_closes_with_it() {
     lines.sort();
     assert_eq!(lines, ["chose nothing", "window 0 closed"]);
     example.end_on_sigterm();
+
+    // Nor does it outlast the program, which ends with it open.
+    let mut example = Example::spawn_with(log, "", true, &state, &[], &environment).started();
+    opened(&example);
+    let origin = content_origin(&example);
+    ask_for_a_file(&mut example, origin);
+    assert!(matches!(chooser.asked(), Asked::Open { .. }));
+    example.end_on_sigterm();
+    assert_eq!(chooser.asked(), Asked::Close);
     println!(
         "file dialog: {}, closed with it",
         if named { "over its window" } else { "alone" }

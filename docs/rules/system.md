@@ -17,7 +17,7 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 ## A question and its answer
 
-- **A question gives a future,** which any executor runs. The window shows at the call, not at the first poll: a program that awaits it late would otherwise ask late.
+- **A question gives a future,** which any executor runs. The window is asked for at the call, not at the first poll: a program that awaits it late would otherwise ask late. One over a window of the program's waits for the host to name that window, a turn or two of its loop.
 - **A person who chooses nothing is no error.** `None` says that the window was closed; an error, that nobody could choose. GTK's portal says "ended in another way", and not
   "cancelled", when the person presses Escape: both are `None`.
 - **A future dropped gives up the answer alone,** and leaves the window: one asked from a menu's item would go with the menu, and the portal, up to 1.22.2, may leave open a dialog closed too early.
@@ -27,7 +27,7 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 - **uwui's desktop host turns all of this:** a program on it writes no line for one system. It reads what the system answered before the program's step, and nothing wakes it while a window of the system's
   waits for the person. Counted, on Linux, by `the_window_that_chooses_a_file_stands_on_the_programs_and_closes_with_it`.
-- **A window of the system's stands on the program's that asked for it,** and closes with it: the program then hears that nothing was chosen, as nobody is left to choose for. Where the system cannot
+- **A window of the system's stands on the program's that asked for it,** and closes with it, as the program ends too: the program then hears that nothing was chosen, as nobody is left to choose for. Where the system cannot
   say on which it stands, as a Wayland compositor without `xdg_foreign`, it stands alone, and closes with it still.
 - **A window has a name for other programs once one is asked,** not as it opens: any program that knows it may put a window over it.
 - **A window comes to the front for a reason from outside with the token that came with it,** which the program hands over and never reads: the log leaves it out, since who holds it comes to the front. The

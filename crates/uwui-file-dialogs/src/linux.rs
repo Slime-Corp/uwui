@@ -193,12 +193,12 @@ impl Conversation for Open {
 
     /// The program's window closed: this one goes with it, once the portal named the request, without which it may not know yet
     /// what to close.
-    fn is_given_up(&mut self, bus: &mut Bus) -> bool {
+    fn is_given_up(&mut self, bus: Option<&mut Bus>) -> bool {
         let closed = matches!(&self.under, Some((parent, _)) if parent.is_closed());
         if !closed || (self.call != 0 && self.request.is_none()) {
             return false;
         }
-        if let Some(request) = &self.request
+        if let (Some(request), Some(bus)) = (&self.request, bus)
             && let Err(error) = close(bus, request)
         {
             tracing::warn!(%error, "the window that chooses files stays, though the program's closed");

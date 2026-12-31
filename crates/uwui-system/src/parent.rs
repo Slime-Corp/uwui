@@ -20,7 +20,7 @@ pub struct Parent(Rc<RefCell<State>>);
 pub struct ParentWindow(Rc<RefCell<State>>);
 
 /// What names a window of the program's to the system.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WindowName {
     /// As Linux's portals take it: `wayland:` and the handle that the compositor exports, or `x11:` and the window's number
@@ -30,6 +30,13 @@ pub enum WindowName {
     /// Windows' handle of it, an `HWND`.
     #[cfg(windows)]
     Handle(isize),
+}
+
+impl fmt::Debug for WindowName {
+    /// Not the name itself, with which another program could put a window over the program's.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WindowName(..)")
+    }
 }
 
 type Waiting = Box<dyn FnOnce(Option<WindowName>)>;
@@ -150,6 +157,15 @@ mod tests {
         count(&window.parent());
         assert_eq!(named.get(), 3, "at once, from then on");
         assert!(!window.is_awaited());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_window_written_in_a_log_leaves_out_its_name() {
+        let window = ParentWindow::new();
+        window.name(Some(WindowName::Portal("wayland:secret".to_owned())));
+        let written = format!("{window:?}");
+        assert!(!written.contains("secret"), "{written}");
     }
 
     #[test]

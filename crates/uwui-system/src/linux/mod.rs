@@ -46,8 +46,9 @@ pub trait Conversation {
     fn left(&mut self, service: &str, bus: &mut Bus) -> bool;
 
     /// Whether the conversation is over by the program's own doing, as the window that it is about closed, which it then tells
-    /// the desktop on `bus`. Asked before it begins, and at each [`System::read`].
-    fn is_given_up(&mut self, bus: &mut Bus) -> bool {
+    /// the desktop on `bus`; none while it waits for one too busy, and did not begin. Asked before it begins, and at each
+    /// [`System::read`].
+    fn is_given_up(&mut self, bus: Option<&mut Bus>) -> bool {
         let _ = bus;
         false
     }
@@ -211,7 +212,13 @@ impl Session {
     fn read(&mut self) -> Over {
         match &mut self.state {
             State::Apart => Over::new(),
-            State::Busy { at, .. } if *at > Instant::now() => Over::new(),
+            State::Busy { at, waiting, .. } if *at > Instant::now() => {
+                let over = (waiting.extract_if(.., |each| each.is_given_up(None))).collect();
+                if waiting.is_empty() {
+                    self.state = State::Apart;
+                }
+                over
+            }
             State::Busy { .. } => {
                 let State::Busy {
                     address,
@@ -250,7 +257,7 @@ impl Joined {
     fn begin(&mut self, waiting: Vec<Box<dyn Conversation>>) -> Over {
         let mut over = Over::new();
         for mut conversation in waiting {
-            if conversation.is_given_up(&mut self.bus) {
+            if conversation.is_given_up(Some(&mut self.bus)) {
                 over.push(conversation);
                 continue;
             }
@@ -278,7 +285,7 @@ impl Joined {
             }));
         }
         let bus = &mut self.bus;
-        over.extend((self.conversations).extract_if(.., |each| each.is_given_up(bus)));
+        over.extend((self.conversations).extract_if(.., |each| each.is_given_up(Some(&mut *bus))));
         self.bus.flush();
         over
     }
