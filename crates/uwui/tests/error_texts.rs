@@ -451,7 +451,7 @@ fn of_a_view(view: impl FnOnce(&mut Children<'_>)) -> Vec<(u32, String)> {
     ui.problems()
         .map(|problem| {
             let place = problem.place.as_ref().expect("in the code");
-            assert_eq!(place.file, "crates/uwui/tests/error_texts.rs");
+            assert_eq!(place.file, file!());
             (
                 place.line,
                 format!("{}\n  fix: {}", problem.message, problem.fix),
