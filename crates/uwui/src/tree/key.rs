@@ -80,7 +80,7 @@ impl Ui {
     /// ([`Ui::path`]), joined by `/`, a name written as it is and a number after `#`:
     /// `window/bar/open`, `window/content/list/#57`, `palette/palette/search` for the palette of
     /// commands, `window/songs/song#2` for the second child [given one key](super::Children::add). A key's name that
-    /// holds `/`, or that `#` and digits make, cannot be read back ([`Ui::element_by_path`]).
+    /// holds `/`, or that ends in `#` and digits, may not be read back ([`Ui::element_by_path`]).
     pub fn path_text(&self, id: ElementId) -> Option<String> {
         let root = self.root_of(id)?;
         let mut text = self.node(root)?.key.to_string();
