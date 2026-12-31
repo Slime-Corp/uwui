@@ -6,6 +6,7 @@ use uwui::action::{ActionKind, FieldValue};
 use uwui::host::TargetId;
 use uwui::style::FlexDirection;
 use uwui::tree::{Element, ElementId, RootSettings, Ui};
+use uwui_components::check_box;
 use uwui_desktop::{App, Windows};
 
 const TOPPINGS: [&str; 5] = ["Mushrooms", "Olives", "Onions", "Peppers", "Capers"];
@@ -74,7 +75,7 @@ impl Program {
                 .class("window");
             children.add("page", page, |children| {
                 for (name, taken) in TOPPINGS.into_iter().zip(taken) {
-                    boxes.push(children.add(name, Element::check_box(name, taken), |_| {}));
+                    boxes.push(children.add(name, check_box(name, taken), |_| {}));
                 }
                 let status = Element::label(format!("Toppings: {count} of {MOST}"));
                 children.add("status", status, |_| {});

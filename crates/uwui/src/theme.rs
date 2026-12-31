@@ -46,7 +46,7 @@
 //! (`docs/adr/0229-styles-typed-as-declarations.md`). A rule that names a kind
 //! sets only what that kind reads of a style: its layout, its paint and its transition, which every
 //! kind reads but for a layer's backdrop, which a container alone reads, as a layer's root; and the
-//! parts of a style that it draws, a check box its control's colors and its tick, a label its text.
+//! parts of a style that it draws, a slider its control's size and colors, a label its text.
 //! A rule that sets more is refused.
 //!
 //! Code names a theme's value by a *token* of its kind, a color, a length, a duration or a number,
@@ -234,7 +234,6 @@ pub(crate) enum KindName {
     List,
     TextField,
     NumberField,
-    CheckBox,
     Slider,
     Section,
     TabBar,
@@ -259,7 +258,7 @@ pub(crate) enum KindName {
 
 impl KindName {
     /// Every kind, in the order of the enum, by which [`KindName::index`] numbers them.
-    pub(crate) const ALL: [Self; 29] = [
+    pub(crate) const ALL: [Self; 28] = [
         Self::Container,
         Self::Label,
         Self::Image,
@@ -268,7 +267,6 @@ impl KindName {
         Self::List,
         Self::TextField,
         Self::NumberField,
-        Self::CheckBox,
         Self::Slider,
         Self::Section,
         Self::TabBar,
@@ -580,16 +578,6 @@ pub(crate) fn read_by(kind: KindName) -> &'static [(&'static str, Option<Token<C
             ("control.size", None),
             ("control.track", Some(GRAY_TEXT)),
             ("control.mark", Some(CANVAS_TEXT)),
-        ],
-        KindName::CheckBox => &[
-            ("text", Some(CANVAS_TEXT)),
-            ("control.size", None),
-            ("control.radius", None),
-            ("control.track", Some(BUTTON_FACE)),
-            ("control.fill", Some(ACCENT)),
-            ("control.mark", Some(HIGHLIGHT_TEXT)),
-            ("icons.font", None),
-            ("icons.tick", None),
         ],
         KindName::Slider => &[
             ("control.size", None),

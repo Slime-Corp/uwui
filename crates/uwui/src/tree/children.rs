@@ -342,7 +342,7 @@ impl Ui {
         self.described(id, changes, meant);
     }
 
-    /// Gives the field, the check box or the slider `id` the value of `kind`, which the program gave.
+    /// Gives the field, the control or the behaviour `id` the value of `kind`, which the program gave.
     pub(super) fn give_value(&mut self, id: ElementId, kind: &Kind) {
         if let Kind::Behaviour(given) = kind {
             self.give_behaviour(id, given);
@@ -371,7 +371,7 @@ impl Ui {
                 self.leave_composition(id);
             }
         }
-        // A check box's or a slider's value, under the same rule.
+        // A control's value, under the same rule.
         let node = self.node_mut(id).expect("kept");
         if let Some(control) = node.control.as_mut()
             && control.give(kind, &mut node.state)
@@ -534,8 +534,7 @@ fn lays_out_again(before: &Kind, after: &Kind) -> bool {
     match (before, after) {
         (Kind::Label(before), Kind::Label(after)) => before != after,
         (Kind::Button { label: before }, Kind::Button { label: after }) => before != after,
-        (Kind::CheckBox { label: before, .. }, Kind::CheckBox { label: after, .. })
-        | (Kind::Section { title: before, .. }, Kind::Section { title: after, .. })
+        (Kind::Section { title: before, .. }, Kind::Section { title: after, .. })
         | (Kind::FloatingPanel { title: before, .. }, Kind::FloatingPanel { title: after, .. })
         | (Kind::Segment { title: before }, Kind::Segment { title: after })
         | (Kind::ToggleButton { label: before, .. }, Kind::ToggleButton { label: after, .. }) => {

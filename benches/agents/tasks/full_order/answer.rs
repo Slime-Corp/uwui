@@ -2,6 +2,7 @@ use std::error::Error;
 
 use uwui::action::{ActionKind, FieldValue};
 use uwui::tree::{Element, Ui};
+use uwui_components::check_box;
 use uwui_desktop::{App, Windows};
 
 use crate::common::{Part, enable, page};
@@ -68,7 +69,7 @@ impl Program {
         self.part.build(ui, |children, acts| {
             children.add("page", page(), |children| {
                 for (topping, name) in TOPPINGS.into_iter().enumerate() {
-                    let check = Element::check_box(name, taken[topping]);
+                    let check = check_box(name, taken[topping]);
                     acts.push((children.add(name, check, |_| {}), topping));
                 }
                 let status = Element::label(format!("Toppings: {count} of 3"));

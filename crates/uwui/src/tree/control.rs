@@ -16,11 +16,10 @@ mod progress;
 /// How many steps Page Up and Page Down move a slider by.
 const PAGE_STEPS: f64 = 10.0;
 
-/// What a check box or a slider keeps between two builds, and what an item of a menu shows of the
-/// program's state.
+/// What a control keeps between two builds, and what an item of a menu shows of the program's state.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Control {
-    /// A check box, a section or an item of a menu: the state that the program last gave; its
+    /// A button that toggles, a section or an item of a menu: the state that the program last gave; its
     /// state is its element's ([`ElementState::checked`], [`ElementState::expanded`]).
     Toggle {
         /// The state that the program last gave.
@@ -66,13 +65,9 @@ pub(crate) enum Control {
 
 impl Control {
     /// What an element of `kind` keeps as it is made, its state set in `state`; none for an element
-    /// that is no check box nor slider.
+    /// that keeps no value.
     pub(crate) fn new(kind: &Kind, state: &mut ElementState) -> Option<Self> {
         match *kind {
-            Kind::CheckBox { checked, .. } => {
-                state.checked = checked;
-                Some(Self::Toggle { given: checked })
-            }
             Kind::Section { open, .. } | Kind::FloatingPanel { open, .. } => {
                 state.expanded = open;
                 Some(Self::Toggle { given: open })
@@ -133,10 +128,7 @@ impl Control {
     /// whether what the element shows changed.
     pub(crate) fn give(&mut self, kind: &Kind, state: &mut ElementState) -> bool {
         match (self, kind) {
-            (
-                Self::Toggle { given },
-                Kind::CheckBox { checked, .. } | Kind::ToggleButton { on: checked, .. },
-            ) => {
+            (Self::Toggle { given }, Kind::ToggleButton { on: checked, .. }) => {
                 if *given == *checked {
                     return false;
                 }
@@ -859,8 +851,8 @@ impl Ui {
         }
     }
 
-    /// Toggles the check box or the button that toggles `id`, as a press does: the program reads
-    /// [`ActionKind::Changed`] then [`ActionKind::Committed`], whether it is checked now. A section
+    /// Toggles the button that toggles `id`, as a press does: the program reads
+    /// [`ActionKind::Changed`] then [`ActionKind::Committed`], whether it is on now. A section
     /// opens or folds, which only the interface keeps.
     pub(crate) fn toggle(&mut self, id: ElementId) {
         let Some(node) = self.node(id) else {
@@ -874,10 +866,7 @@ impl Ui {
             self.set_open(id, open);
             return;
         }
-        if !matches!(
-            node.element.kind,
-            Kind::CheckBox { .. } | Kind::ToggleButton { .. }
-        ) {
+        if !matches!(node.element.kind, Kind::ToggleButton { .. }) {
             return;
         }
         let checked = !node.state.checked;
@@ -1028,8 +1017,7 @@ impl Ui {
         Some((track, thumb))
     }
 
-    /// What a check box or a slider draws, besides its box: a check box's box, its mark and its
-    /// label; a slider's track, the part of it up to its value, and its thumb; an item of a menu's
+    /// What a control draws, besides its box: a slider's track, the part of it up to its value, and its thumb; an item of a menu's
     /// mark, label, shortcut and chevron.
     pub(crate) fn control_primitives(&mut self, id: ElementId) -> Vec<Primitive> {
         let scale = self.scale_of(id);
@@ -1059,60 +1047,6 @@ impl Ui {
         let mut primitives = Vec::new();
         match &node.element.kind {
             Kind::ColorWell { .. } | Kind::ColorPart(_) => return self.color_primitives(id),
-            Kind::CheckBox { label, .. } => {
-                let checked = node.state.checked;
-                let size = control.size * scale;
-                let x = match direction {
-                    LayoutDirection::LeftToRight => content.x,
-                    LayoutDirection::RightToLeft => content.x + content.width - size,
-                };
-                let boxed = Rect::new(x, content.y + (content.height - size) / 2.0, size, size);
-                let fill = if checked { control.fill } else { control.track };
-                primitives.push(filled(boxed, control.radius, fill));
-                let label = label.clone();
-                if checked {
-                    let inset = size * 0.3;
-                    let mark = Rect::new(
-                        boxed.x + inset,
-                        boxed.y + inset,
-                        size - 2.0 * inset,
-                        size - 2.0 * inset,
-                    );
-                    let tick =
-                        self.icon(&icons, &icons.tick, boxed, size * 0.8, scale, control.mark);
-                    primitives.push(
-                        tick.unwrap_or_else(|| filled(mark, control.radius / 2.0, control.mark)),
-                    );
-                }
-                let Some(node) = self.node(id) else {
-                    return primitives;
-                };
-                let gap = size / 2.0;
-                let width = (content.width - size - gap).max(0.0);
-                let look = node.style.text.clone();
-                let layout: std::sync::Arc<TextLayout> = self
-                    .texts
-                    .get(
-                        &mut self.fonts,
-                        &label,
-                        &look.style,
-                        scale,
-                        TextBounds::width(width / scale),
-                    )
-                    .clone();
-                let area = match direction {
-                    LayoutDirection::LeftToRight => content.x + size + gap,
-                    LayoutDirection::RightToLeft => content.x,
-                };
-                primitives.push(Primitive::Text(TextPrimitive {
-                    origin: [
-                        beside(direction, &layout, area, width),
-                        content.y + (content.height - layout.height()) / 2.0,
-                    ],
-                    layout,
-                    color: look.color,
-                }));
-            }
             Kind::Section { title, .. } | Kind::FloatingPanel { title, .. } => {
                 let panel = matches!(node.element.kind, Kind::FloatingPanel { .. });
                 let open = node.state.expanded;
@@ -1485,9 +1419,9 @@ impl Ui {
     }
 }
 
-/// The x of the origin of `layout`, a check box's label or a section's title, laid out across the
+/// The x of the origin of `layout`, a section's title, laid out across the
 /// area of `width` pixels from `area`, which places its glyphs against the area's side that faces
-/// the box or the mark: its left in a root laid out from left to right, its right from right to
+/// the mark: its left in a root laid out from left to right, its right from right to
 /// left, whatever the direction of the text, which aligns it to its own start.
 fn beside(direction: LayoutDirection, layout: &TextLayout, area: f32, width: f32) -> f32 {
     let drawn = layout.drawn_box();

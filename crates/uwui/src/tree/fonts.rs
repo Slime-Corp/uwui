@@ -39,7 +39,6 @@ impl Kind {
         match self {
             Self::Label(text)
             | Self::Button { label: text }
-            | Self::CheckBox { label: text, .. }
             | Self::ToggleButton { label: text, .. }
             | Self::Section { title: text, .. }
             | Self::FloatingPanel { title: text, .. }

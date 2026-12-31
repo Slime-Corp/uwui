@@ -12,6 +12,7 @@ workspace = true
 
 [dev-dependencies]
 uwui.workspace = true
+uwui-components.workspace = true
 uwui-desktop = { path = "../../crates/uwui-desktop", features = ["testing"] }
 
 # Each task's answer, judged by its hidden tests. Run by `scripts/agent-bench.py check` alone, which has

@@ -989,7 +989,7 @@ impl Ui {
     /// Whether the focus that `focus` holds takes the keys that move it and its widget's own: one
     /// that the keys, an agent or the program gave, a field, one in a layer that closes as the user
     /// leaves it or in a modal root, and one whose widget's layer is open. A focus that a press
-    /// gave to a button, a check box, a slider, a segment, a tab, a color well or a floating
+    /// gave to a button, a slider, a segment, a tab, a color well or a floating
     /// panel takes none (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
     fn takes_keys(&self, focus: ElementId) -> bool {
         let Some(node) = self.node(focus) else {
@@ -1201,12 +1201,11 @@ impl Ui {
                 if self.press_frame_button(id) || self.press_notice(id) {
                     return;
                 }
-                // A check box pressed toggles, which the program reads as its value; a section opens
-                // or folds; a tab is chosen.
+                // A button that toggles is turned, which the program reads as its value; a section
+                // opens or folds; a tab is chosen.
                 match self.node(id).map(|node| &node.element.kind) {
                     Some(
-                        Kind::CheckBox { .. }
-                        | Kind::Section { .. }
+                        Kind::Section { .. }
                         | Kind::FloatingPanel { .. }
                         | Kind::ToggleButton { .. },
                     ) => self.toggle(id),
@@ -2072,8 +2071,8 @@ impl Ui {
         true
     }
 
-    /// Whether `id` can be pressed: a button, a check box, a section, a tab, an item of a menu, a
-    /// list to choose from, a floating panel, a button that toggles or a segment that can hold the
+    /// Whether `id` can be pressed: a button, a section, a tab, an item of a menu, a list to choose
+    /// from, a floating panel, a button that toggles or a segment that can hold the
     /// focus.
     pub(super) fn pressable(&self, id: ElementId) -> bool {
         self.focusable(id)
@@ -2082,7 +2081,6 @@ impl Ui {
                 matches!(
                     kind,
                     Kind::Button { .. }
-                        | Kind::CheckBox { .. }
                         | Kind::Section { .. }
                         | Kind::Tab { .. }
                         | Kind::MenuItem { .. }

@@ -58,7 +58,6 @@ pub(super) fn kind_name(kind: &Kind) -> KindRef {
         Kind::List { .. } => KindName::List,
         Kind::TextField { .. } => KindName::TextField,
         Kind::NumberField { .. } => KindName::NumberField,
-        Kind::CheckBox { .. } => KindName::CheckBox,
         Kind::Slider { .. } => KindName::Slider,
         Kind::Section { .. } => KindName::Section,
         Kind::TabBar { .. } => KindName::TabBar,

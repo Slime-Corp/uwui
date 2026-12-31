@@ -1,6 +1,5 @@
-//! Check boxes and sliders, without a GPU (`docs/adr/0148-widgets.md`): toggled by the pointer, by
-//! the keys and by an agent, a slider dragged, pressed on its track and moved by the keys, in a
-//! root of either direction, logarithmic or reversed, each read by the program as its value changed
+//! Sliders, sections and shares, without a GPU: a slider dragged, pressed on its track and moved by
+//! the keys, in a root of either direction, logarithmic or reversed, each read by the program as its value changed
 //! and committed; the program's value, which replaces the user's only when it changes; their
 //! meaning and their state.
 
@@ -81,75 +80,6 @@ fn click(ui: &mut Ui, x: f32, y: f32) {
     ui.pointer_moved(x, y);
     ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
     ui.pointer_button(MouseButton::Left, ButtonState::Released);
-}
-
-#[test]
-fn a_check_box_toggles_by_the_pointer_the_keys_and_an_agent() {
-    let (mut ui, _, check) = interface(
-        LayoutDirection::LeftToRight,
-        Element::check_box("Shadows", false).style(|s| sized(s, 200.0)),
-    );
-    // Its meaning: a check box, named by its label, which takes a press, the focus.
-    let meaning = ui.meaning_of(check).expect("it means something");
-    assert_eq!(meaning.role, Role::CheckBox);
-    assert_eq!(meaning.name, "Shadows");
-    assert_eq!(
-        meaning.actions,
-        [ElementAction::Press, ElementAction::Focus]
-    );
-    assert!(!meaning.state.checked);
-    click(&mut ui, 5.0, 10.0);
-    assert_eq!(values(&mut ui), ["changed true", "committed true"]);
-    assert!(ui.state(check).expect("a check box").checked);
-    assert_eq!(ui.focus(), Some(check));
-    // The focus that a press gave leaves Space to the program: nothing is toggled.
-    assert!(!ui.key(&named(NamedKey::Space)));
-    assert!(values(&mut ui).is_empty());
-    // Space while the keys gave it the focus, as Enter: toggled back.
-    ui.set_focus(Some(check));
-    ui.key(&named(NamedKey::Space));
-    assert_eq!(values(&mut ui), ["changed false", "committed false"]);
-    // An agent's press.
-    ui.act(Action::new(
-        Some(check),
-        ActionKind::Press,
-        Origin::Agent(1),
-    ));
-    assert_eq!(values(&mut ui), ["changed true", "committed true"]);
-    // A press let go away from it toggles nothing.
-    ui.pointer_moved(5.0, 10.0);
-    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
-    ui.pointer_moved(300.0, 200.0);
-    ui.pointer_button(MouseButton::Left, ButtonState::Released);
-    assert!(values(&mut ui).is_empty());
-}
-
-#[test]
-fn a_check_box_keeps_what_the_user_toggled_until_the_program_changes_it() {
-    let (mut ui, root, check) = interface(
-        LayoutDirection::LeftToRight,
-        Element::check_box("Shadows", false).style(|s| sized(s, 200.0)),
-    );
-    let build = |ui: &mut Ui, revision: u64, checked: bool| {
-        ui.build(root, revision, |children| {
-            children.add(
-                "control",
-                Element::check_box("Shadows", checked).style(|s| sized(s, 200.0)),
-                |_| {},
-            );
-        });
-        ui.frame(TargetId::MAIN);
-    };
-    click(&mut ui, 5.0, 10.0);
-    ui.take_actions();
-    // Built again with the program's state of before: the user's toggle stays.
-    build(&mut ui, 1, false);
-    assert!(ui.state(check).expect("a check box").checked);
-    // The program's state changes: it replaces the user's, and tells no action.
-    build(&mut ui, 2, true);
-    build(&mut ui, 3, false);
-    assert!(!ui.state(check).expect("a check box").checked);
-    assert!(ui.take_actions().is_empty());
 }
 
 #[test]
@@ -690,12 +620,10 @@ fn a_third_child_of_two_panels_is_neither_drawn_nor_reached() {
 }
 
 #[test]
-fn a_check_box_s_label_and_a_section_s_title_lie_beside_their_box_from_either_side() {
+fn a_section_s_title_lies_beside_its_mark_from_either_side() {
     // Latin, and Hebrew, which the font lacks but which is laid out from right to left all the
-    // same: in a root of either direction, the glyphs lie against the box, or the mark.
+    // same: in a root of either direction, the glyphs lie against the mark.
     let elements = [
-        Element::check_box("shadows", true).style(|s| sized(s, 300.0)),
-        Element::check_box("צללים", true).style(|s| sized(s, 300.0)),
         Element::section("physics", true).style(|s| sized(s, 300.0)),
         Element::section("פיזיקה", true).style(|s| sized(s, 300.0)),
     ];
@@ -714,7 +642,7 @@ fn a_check_box_s_label_and_a_section_s_title_lie_beside_their_box_from_either_si
                     _ => {}
                 }
             }
-            let (boxed, text) = (boxed.expect("its box"), text.expect("its label"));
+            let (boxed, text) = (boxed.expect("its mark"), text.expect("its title"));
             // Where its glyphs start and end, the first at the line's start.
             let first = text
                 .layout

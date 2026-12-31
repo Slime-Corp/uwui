@@ -604,7 +604,7 @@ fn widgets_are_given_with_their_states_and_values_and_take_what_a_screen_reader_
     ui.build(root, 0, |children| {
         let page = Element::container().style(|s| s.direction(FlexDirection::Column));
         children.add("page", page, |children| {
-            let check = Element::check_box("Shadows", true).style(|s| sized(s, 200.0));
+            let check = uwui_components::check_box("Shadows", true).style(|s| sized(s, 200.0));
             children.add("check", check, |_| {});
             let slider = Element::slider(0.5, 0.0, 1.0, 0.1)
                 .style(|s| sized(s, 200.0))

@@ -273,17 +273,6 @@ pub enum Kind {
         /// (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
         single_precision: bool,
     },
-    /// A check box: its box, checked or not, then its label, in the middle of its box from top to
-    /// bottom. A press, or Enter or Space while it holds the focus, toggles it, which the program
-    /// reads as actions ([`FieldValue::Checked`](crate::action::FieldValue::Checked)). It keeps
-    /// what the user toggled; the program's state replaces it when it differs from the state that
-    /// the program gave before. Rules select it checked by the state `Checked`.
-    CheckBox {
-        /// Its label.
-        label: String,
-        /// Whether it is checked, as the program gives it.
-        checked: bool,
-    },
     /// A slider: a track from its least value to its most, or from its most to its least, linear or
     /// logarithmic, the part from its least value to its value filled, and a thumb at its value,
     /// which the pointer drags, or presses elsewhere on the track, and the arrows, Home, End, Page
@@ -291,8 +280,8 @@ pub enum Kind {
     /// value. It keeps the user's value, as a field of numbers does, which the
     /// program reads as actions, a number.
     Slider {
-        /// Its value, as the program gives it, under the same rule as a check box's state; kept
-        /// within its least and most values.
+        /// Its value, as the program gives it, which replaces the user's when it differs from the one that the
+        /// program gave before; kept within its least and most values.
         value: f64,
         /// Its least value.
         min: f64,
@@ -312,8 +301,8 @@ pub enum Kind {
     /// A section that folds: a header, its title after a mark that shows whether it is open,
     /// then, while it is open, its children, laid out as a container's below the header. A press
     /// on the header, or Enter or Space while it holds the focus, opens or folds it; what it holds
-    /// is then not laid out, drawn nor reached. It keeps whether the user opened it, as a check box
-    /// keeps its state, and rules select it open by the state `Expanded`.
+    /// is then not laid out, drawn nor reached. It keeps whether the user opened it, as a slider
+    /// keeps its value, and rules select it open by the state `Expanded`.
     Section {
         /// Its title.
         title: String,
@@ -322,7 +311,7 @@ pub enum Kind {
     },
     /// A bar of tabs, laid out as a container, whose children are its tabs
     /// ([`Kind::Tab`]): one is chosen, which a press on another, or the arrows, Home and End while
-    /// a tab holds the focus, changes. It keeps the user's choice, as a check box keeps its state;
+    /// a tab holds the focus, changes. It keeps the user's choice, as a slider keeps its value;
     /// a new choice runs again the builder that made the bar, which shows the chosen tab's panel
     /// ([`Children::chosen`]).
     TabBar {
@@ -424,7 +413,7 @@ pub enum Kind {
     /// its box, as a button's. A press, or Enter or Space while it holds the focus, turns it on or
     /// off, which the program reads as actions
     /// ([`FieldValue::Checked`](crate::action::FieldValue::Checked)); it keeps what the user
-    /// turned under a check box's rule, and rules select it on by the state `Checked`.
+    /// turned under a slider's rule, and rules select it on by the state `Checked`.
     ToggleButton {
         /// Its label.
         label: String,
@@ -435,7 +424,7 @@ pub enum Kind {
     /// ([`Kind::Segment`]), of which one is chosen (`docs/adr/0151-rich-widgets.md`): a press on
     /// another, or the arrows, Home and End while a segment holds the focus, chooses it, as a bar
     /// of tabs does, and the program reads the place of the chosen segment as actions
-    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a check box's rule.
+    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a slider's rule.
     Segments {
         /// The place of the chosen segment among its segments, as the program gives it.
         chosen: usize,
@@ -471,7 +460,7 @@ pub enum Kind {
     /// Closed, the arrows up and down choose the option before or after it, Home and End the first
     /// and the last, each passing over the options that are disabled. It keeps the user's choice,
     /// which the program reads as actions
-    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a check box's rule; rules
+    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a slider's rule; rules
     /// select it open by the state `Expanded`.
     Choice {
         /// Its options.
@@ -494,7 +483,7 @@ pub enum Kind {
     /// from 0, past 1 too, an alpha up to 1, and gives back another, as the field of the code gives
     /// back a text that names no color. It keeps the user's color, which the program reads as
     /// actions ([`FieldValue::Color`](crate::action::FieldValue::Color)), changed while the pointer
-    /// drags and committed once it lets go or a field commits, under a check box's rule; the open
+    /// drags and committed once it lets go or a field commits, under a slider's rule; the open
     /// picker shows the program's color as it gives another. Rules select it open by the state
     /// `Expanded`.
     ColorWell {
@@ -568,8 +557,8 @@ pub enum ItemMark {
 }
 
 impl Kind {
-    /// Whether a press of the pointer reaches it, and the focus: a button, a field, a check box, a
-    /// slider, a section, a tab, two panels and their handle, a splitter, an item of a menu, a list to choose
+    /// Whether a press of the pointer reaches it, and the focus: a button, a field, a slider,
+    /// a section, a tab, two panels and their handle, a splitter, an item of a menu, a list to choose
     /// from, a floating panel, a button that toggles, a segment, a color well or a part of its
     /// picker.
     pub(crate) fn takes_pointer(&self) -> bool {
@@ -578,7 +567,6 @@ impl Kind {
             Self::Button { .. }
                 | Self::TextField { .. }
                 | Self::NumberField { .. }
-                | Self::CheckBox { .. }
                 | Self::Slider { .. }
                 | Self::Section { .. }
                 | Self::Tab { .. }
@@ -690,8 +678,7 @@ pub(crate) struct Node {
     pub(crate) primitives: Vec<(Primitive, Option<Rect>)>,
     /// What a field keeps: the text that the user types, its selection and its undo.
     pub(crate) field: Option<Box<field::Field>>,
-    /// What a check box or a slider keeps: the value that the program last gave, and a slider's
-    /// own.
+    /// What a slider, a section or another control keeps: the value that the program last gave, and its own.
     pub(crate) control: Option<control::Control>,
     /// What the tree keeps of its behaviour, for an element that has one.
     pub(crate) living: Option<Box<behaviour::Living>>,

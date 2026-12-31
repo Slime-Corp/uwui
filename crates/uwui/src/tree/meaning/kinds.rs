@@ -5,9 +5,8 @@ use std::borrow::Cow;
 use crate::behaviour::Meant;
 use crate::tree::{ItemMark, Kind, Node};
 
-/// The name of `node`'s element ([`Meaning::name`]): its builder's, or else a button's or a check
-/// box's label, a section's or a tab's title, a text's, or what its behaviour says, `meant`, that it is;
-/// empty for none.
+/// The name of `node`'s element ([`Meaning::name`]): its builder's, or else a button's label, a
+/// section's or a tab's title, a text's, or what its behaviour says, `meant`, that it is; empty for none.
 pub(super) fn name_of<'a>(node: &'a Node, meant: Option<&Meant>) -> Cow<'a, str> {
     let element = &node.element;
     match (&element.name, &element.kind) {
@@ -15,7 +14,6 @@ pub(super) fn name_of<'a>(node: &'a Node, meant: Option<&Meant>) -> Cow<'a, str>
         (
             None,
             Kind::Button { label }
-            | Kind::CheckBox { label, .. }
             | Kind::Section { title: label, .. }
             | Kind::FloatingPanel { title: label, .. }
             | Kind::Tab {

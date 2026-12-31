@@ -176,7 +176,6 @@ fn each_value_of_an_element_follows_the_signals_that_its_closure_reads() {
     app.ui.view(app.root, |children| {
         let word = move || words.get();
         children.add("button", Element::button(word), |_| {});
-        children.add("box", Element::check_box(word, move || on.get()), |_| {});
         children.add(
             "toggle",
             Element::toggle_button(word, move || on.get()),
@@ -212,14 +211,6 @@ fn each_value_of_an_element_follows_the_signals_that_its_closure_reads() {
             label: label.clone()
         }
     );
-    assert_eq!(
-        kind(&app, "box").kind,
-        Kind::CheckBox {
-            label: label.clone(),
-            checked: true
-        }
-    );
-    assert!(app.ui.state(app.id("box")).expect("there").checked);
     assert!(app.ui.state(app.id("toggle")).expect("there").checked);
     assert!(app.ui.state(app.id("section")).expect("there").expanded);
     assert!(matches!(kind(&app, "slider").kind, Kind::Slider { value, .. } if value == 4.0));

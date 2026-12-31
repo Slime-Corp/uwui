@@ -169,8 +169,7 @@ fn primitives(
                 primitives.push((primitive, None));
             }
         }
-        Kind::CheckBox { .. }
-        | Kind::Slider { .. }
+        Kind::Slider { .. }
         | Kind::Split { .. }
         | Kind::MenuItem { .. }
         | Kind::Choice { .. }

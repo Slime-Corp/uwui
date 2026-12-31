@@ -47,7 +47,7 @@ fn styled(sheet: &str, theme: &str) -> Result<String, DocumentErrors> {
         &[StyleSheet::from_text("1.style.kdl", sheet)],
         &[Theme::from_text("1.theme.kdl", theme)],
         &declared,
-        [],
+        [&theme::documents_tests::CHECK_BOX],
         &mut tokens,
     )?;
     let mut out = String::new();

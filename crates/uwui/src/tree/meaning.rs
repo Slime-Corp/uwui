@@ -263,7 +263,7 @@ pub struct Meaning {
     /// Its role.
     pub role: Role,
     /// Its name: the one its builder gives ([`Element::named`](super::Element::named)), or else a
-    /// button's or a check box's label, a section's or a tab's title, or a text's; empty for none.
+    /// button's label, a section's or a tab's title, a text's, or what a widget's code says; empty for none.
     pub name: String,
     /// Its value: what a field holds, as the user left it, the text that an input method composes
     /// included, a field of numbers' text whether or not it reads as a number, then the symbol of
@@ -699,7 +699,6 @@ impl Ui {
             } => Role::TextInput,
             Kind::TextField { .. } => Role::MultilineTextInput,
             Kind::NumberField { .. } => Role::SpinButton,
-            Kind::CheckBox { .. } => Role::CheckBox,
             Kind::Slider { .. } => Role::Slider,
             Kind::Section { .. } => Role::Details,
             Kind::TabBar { .. } => Role::TabList,

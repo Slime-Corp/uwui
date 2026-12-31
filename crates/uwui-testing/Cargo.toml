@@ -15,3 +15,7 @@ workspace = true
 png.workspace = true
 # `test-input` reads the keys of a chord, as a person presses them.
 uwui = { workspace = true, features = ["test-input"] }
+
+[dev-dependencies]
+# The check box that the tests press, and that the look of uwui's tests names.
+uwui-components.workspace = true

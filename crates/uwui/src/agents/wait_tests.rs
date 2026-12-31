@@ -668,7 +668,7 @@ fn states_that_hold_a_popup_and_a_name_whatever_its_case_are_matched_as_elements
     let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
     let build = |ui: &mut Ui, revision: u64, agreed: bool| {
         ui.build(root, revision, |children| {
-            let agree = Element::check_box("agree", agreed).style(|s| sized(s, 60.0, 20.0));
+            let agree = Element::toggle_button("agree", agreed).style(|s| sized(s, 60.0, 20.0));
             children.add("agree", agree, |_| {});
             let pick = Element::choice(["one", "two"], 0).style(|s| sized(s, 60.0, 20.0));
             children.add("pick", pick, |_| {});
@@ -687,7 +687,7 @@ fn states_that_hold_a_popup_and_a_name_whatever_its_case_are_matched_as_elements
         TargetId::MAIN,
         Condition {
             holding: vec![State::Checked],
-            ..condition(Some(Role::CheckBox), "agree", Presence::Present)
+            ..condition(Some(Role::ToggleButton), "agree", Presence::Present)
         },
     ));
     let popup = waits.ask(

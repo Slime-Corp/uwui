@@ -2217,6 +2217,7 @@ dependencies = [
  "accesskit_windows",
  "tracing",
  "uwui",
+ "uwui-components",
 ]
 
 [[package]]
@@ -2234,6 +2235,7 @@ name = "uwui-agent-bench"
 version = "0.6.0"
 dependencies = [
  "uwui",
+ "uwui-components",
  "uwui-desktop",
 ]
 
@@ -2383,6 +2385,7 @@ version = "0.6.0"
 dependencies = [
  "png",
  "uwui",
+ "uwui-components",
 ]
 
 [[package]]

@@ -159,8 +159,7 @@ impl taffy::LayoutPartialTree for Tree<'_> {
             if display == taffy::Display::None {
                 return compute_hidden_layout(tree, node);
             }
-            // What a control lays out besides its text: a check box's box and the gap after it,
-            // as wide as half of it; a slider is eight thumbs wide, a thumb tall; an item of a
+            // What a control lays out besides its text: a slider is eight thumbs wide, a thumb tall; an item of a
             // menu, its mark and its chevron, each with its gap, whether it shows them or not, so
             // that a menu's labels line up, and its shortcut, two marks after its label, unless a
             // bar of menus holds it; a list to choose from, its mark and the gap before it; a bar
@@ -172,7 +171,6 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                 .and_then(|parent| tree.ui.node(parent))
                 .is_some_and(|parent| matches!(parent.element.kind, Kind::MenuBar));
             let (mut beside, least) = match at.element.kind {
-                Kind::CheckBox { .. } => (control * 1.5, control),
                 Kind::Slider { .. } => (control * 8.0, control),
                 Kind::MenuItem { .. } if in_bar => (0.0, 0.0),
                 Kind::MenuItem { .. } => (control * 3.0, control),
@@ -234,7 +232,6 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                 Kind::Choice { .. } => widest,
                 Kind::Label(text) => Some(text.clone()),
                 Kind::Button { label, .. }
-                | Kind::CheckBox { label, .. }
                 | Kind::Tab { title: label, .. }
                 | Kind::MenuItem { label, .. }
                 | Kind::ToggleButton { label, .. }
