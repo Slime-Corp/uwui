@@ -15,7 +15,7 @@ use std::fmt;
 use std::panic::Location;
 
 use crate::document::{DocumentError, Fault};
-use crate::theme::{KindName, StateName};
+use crate::theme::{KindRef, StateName};
 
 /// Something wrong in a program: where, what, and what to write instead. Shown on two lines, as
 /// [`DocumentError`] is, without the place where it is not known.
@@ -103,7 +103,7 @@ pub(crate) enum Cause {
     /// A token that an own style names and that no list declared.
     Undeclared(&'static str),
     /// A state of the pointer, written for a kind that the pointer never reaches.
-    VainState(KindName, StateName),
+    VainState(KindRef, StateName),
     /// A stack of fonts of which there is none.
     NoFont(Vec<String>),
     /// An action that something names and that does not run.

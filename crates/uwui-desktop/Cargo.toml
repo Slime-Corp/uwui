@@ -115,6 +115,8 @@ objc2-quartz-core = { workspace = true, features = [
 uwui-render = { workspace = true, features = ["metal"] }
 
 [dev-dependencies]
+# The widgets of the example `application`.
+uwui-components.workspace = true
 # The test's own desktop on Linux: its bus and its settings portal.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 uwui-dbus.workspace = true

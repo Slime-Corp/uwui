@@ -80,7 +80,7 @@ ui.tree.look	allocations of the frame after the size of text changed	525894
 ui.tree.look	allocations of the frame of the change	33566
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	26118
 ui.tree.look	bytes allocated by a frame of the transition	7246997
-ui.tree.look	bytes allocated by the frame after the size of text changed	61475492
+ui.tree.look	bytes allocated by the frame after the size of text changed	61508260
 ui.tree.look	bytes allocated by the frame of the change	9863655
 ui.tree.look	elements drawn by a frame of the transition	12487
 ui.tree.look	elements styled by the first frame at twice the size of text	12487
@@ -88,3 +88,11 @@ ui.tree.look	elements styled by the frame after the size of text changed	12487
 ui.tree.look	elements styled by the frame of the change	12487
 ui.tree.look	elements styled by the frame of the change, own styles naming tokens	12487
 ui.tree.look	frames of 240 Hz of the transition	29
+ui.widgets	allocations, 1000 check boxes given again, each changed	9482
+ui.widgets	allocations, 1000 check boxes given again, each the same	6464
+ui.widgets	allocations, 1000 check boxes of the core given again, each changed	11473
+ui.widgets	allocations, 1000 check boxes of the core given again, each the same	5464
+ui.widgets	elements drawn, 1000 check boxes given again, each changed	1000
+ui.widgets	elements drawn, 1000 check boxes given again, each the same	0
+ui.widgets	elements drawn, 1000 check boxes of the core given again, each changed	1000
+ui.widgets	elements drawn, 1000 check boxes of the core given again, each the same	0

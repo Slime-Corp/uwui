@@ -3,11 +3,15 @@
 //! path (`docs/adr/0143-what-agents-see-of-the-interface.md`); and what changed in it since it was
 //! last read, which the elements' marks give (`docs/adr/0146-screen-readers.md`).
 
-use std::borrow::Cow;
+mod kinds;
+
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use kinds::{name_of, opens_popup, takes_value};
 
 use super::{ElementId, ElementState, FieldText, ItemMark, Key, Kind, Node, Ui};
 use crate::Rect;
+use crate::behaviour::Meant;
 use crate::host::TargetId;
 use crate::layout;
 use crate::style::Display;
@@ -210,6 +214,13 @@ pub struct ValueRange {
     pub step: f64,
 }
 
+impl ValueRange {
+    /// From `min` to `max`, by steps of `step`, 0 for any value between them.
+    pub const fn new(min: f64, max: f64, step: f64) -> Self {
+        Self { min, max, step }
+    }
+}
+
 /// What an agent can do to an element, as a person would.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -405,7 +416,7 @@ pub(crate) struct Taken {
 #[cfg(feature = "unstable-agents")]
 pub(crate) struct WaitView<'a> {
     pub(crate) role: Role,
-    pub(crate) name: Cow<'a, str>,
+    pub(crate) name: std::borrow::Cow<'a, str>,
     pub(crate) state: ElementState,
     pub(crate) popup: bool,
 }
@@ -473,10 +484,11 @@ impl Ui {
             return None;
         }
         let node = self.node(id)?;
-        let role = self.role_of(node);
+        let meant = self.meant(id);
+        let role = self.role_of(node, meant.as_deref());
         (role != Role::GenericContainer).then(|| WaitView {
             role,
-            name: name_of(node),
+            name: name_of(node, meant.as_deref()),
             state: node.state,
             popup: opens_popup(&node.element.kind),
         })
@@ -549,11 +561,12 @@ impl Ui {
     pub(crate) fn meaning_with(&self, id: ElementId, path: String) -> Option<Meaning> {
         let node = self.node(id)?;
         let element = &node.element;
-        let role = self.role_of(node);
+        let meant = self.meant(id);
+        let role = self.role_of(node, meant.as_deref());
         if role == Role::GenericContainer {
             return None;
         }
-        let name = name_of(node).into_owned();
+        let name = name_of(node, meant.as_deref()).into_owned();
         let mut actions = Vec::new();
         if self.reached_by_focus(id) {
             if self.pressable(id) {
@@ -562,16 +575,7 @@ impl Ui {
             // The window's frame takes no focus.
             if self.focusable(id) && !self.in_frame(id) {
                 actions.push(ElementAction::Focus);
-                if node.field.is_some()
-                    || matches!(
-                        element.kind,
-                        Kind::Slider { .. }
-                            | Kind::Split { .. }
-                            | Kind::Splitter { .. }
-                            | Kind::Choice { .. }
-                            | Kind::ColorWell { .. }
-                    )
-                {
+                if takes_value(node) {
                     actions.push(ElementAction::SetValue);
                 }
             }
@@ -622,6 +626,7 @@ impl Ui {
                     Kind::ColorWell { .. } => self.color(id).map(super::color::hex),
                     Kind::ColorPart(_) => self.part_value(id),
                     Kind::Splitter { share, .. } => Some(share.to_string()),
+                    Kind::Behaviour(_) => meant.as_ref().and_then(|meant| meant.value.clone()),
                     _ => self
                         .slider_value(id)
                         .map(super::field::number_text)
@@ -641,6 +646,7 @@ impl Ui {
                     max: 1.0,
                     step: 0.0,
                 }),
+                Kind::Behaviour(_) => meant.as_ref().and_then(|meant| meant.range),
                 _ => None,
             },
             state: node.state,
@@ -662,8 +668,9 @@ impl Ui {
     }
 
     /// The role of `node`: a secret field's, which no builder changes, so that agents read no mask
-    /// of it; or its builder's, or what its kind makes it, a container in a list a row.
-    fn role_of(&self, node: &Node) -> Role {
+    /// of it; or its builder's, or what its kind makes it, a container in a list a row, or what its
+    /// behaviour says, `meant`, that it is.
+    fn role_of(&self, node: &Node, meant: Option<&Meant>) -> Role {
         let element = &node.element;
         if super::field::is_secret(&element.kind) {
             return Role::PasswordInput;
@@ -715,13 +722,17 @@ impl Ui {
             Kind::ColorWell { .. } => Role::ColorWell,
             // The square and the strips are read as sliders, their values in words.
             Kind::ColorPart(_) => Role::Slider,
+            Kind::Behaviour(_) => meant
+                .and_then(|meant| meant.role)
+                .unwrap_or(Role::GenericContainer),
         })
     }
 
     /// Whether `id` means something: a role other than [`Role::GenericContainer`].
     pub(crate) fn means(&self, id: ElementId) -> bool {
-        self.node(id)
-            .is_some_and(|node| self.role_of(node) != Role::GenericContainer)
+        self.node(id).is_some_and(|node| {
+            self.role_of(node, self.meant(id).as_deref()) != Role::GenericContainer
+        })
     }
 
     /// A reader of what `target`'s part of the tree means, which follows its own changes
@@ -945,7 +956,7 @@ impl Ui {
             if node.style.layout.display == Display::None {
                 continue;
             }
-            if self.role_of(node) == Role::GenericContainer {
+            if !self.means(child) {
                 stack.extend(node.children.iter().rev());
             } else {
                 found.push(child);
@@ -1139,49 +1150,4 @@ impl Ui {
             }
         }
     }
-}
-
-/// The name of `node`'s element ([`Meaning::name`]): its builder's, or else a button's or a check
-/// box's label, a section's or a tab's title, or a text's; empty for none.
-fn name_of(node: &Node) -> Cow<'_, str> {
-    let element = &node.element;
-    match (&element.name, &element.kind) {
-        (Some(name), _) => Cow::Borrowed(name),
-        (
-            None,
-            Kind::Button { label }
-            | Kind::CheckBox { label, .. }
-            | Kind::Section { title: label, .. }
-            | Kind::FloatingPanel { title: label, .. }
-            | Kind::Tab {
-                title: label,
-                count: None,
-            }
-            | Kind::MenuItem { label, .. }
-            | Kind::ToggleButton { label, .. }
-            | Kind::Segment { title: label },
-        ) => Cow::Borrowed(label),
-        (None, Kind::Label(text)) => Cow::Borrowed(text),
-        // A tab's count is part of its name: `Console (3)`.
-        (
-            None,
-            Kind::Tab {
-                title,
-                count: Some(count),
-            },
-        ) => Cow::Owned(format!("{title} ({count})")),
-        (None, _) => Cow::Borrowed(""),
-    }
-}
-
-/// Whether a press on an element of `kind` opens a layer beside it ([`Meaning::popup`]).
-fn opens_popup(kind: &Kind) -> bool {
-    matches!(
-        kind,
-        Kind::MenuItem {
-            mark: ItemMark::Submenu,
-            ..
-        } | Kind::Choice { .. }
-            | Kind::ColorWell { .. }
-    )
 }

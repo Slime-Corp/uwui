@@ -1,9 +1,11 @@
 //! What the interface tells of the program that runs on with something wrong: its problems, and those that
 //! styling an element finds.
 
+use std::sync::Arc;
+
 use super::{ElementId, OwnStyle, StateName, Style, Ui, kind_name, state_bit};
 use crate::problem::{Cause, Problem};
-use crate::theme;
+use crate::theme::{self, KindRef};
 
 impl Ui {
     /// What is wrong in the program, that no call told it and that it runs on with, in the order found:
@@ -63,11 +65,31 @@ impl Ui {
     pub(super) fn tell_no_font(&mut self, id: ElementId, style: &Style, persons: bool) {
         let element = &self.node(id).expect("an element styled").element;
         let kind = kind_name(&element.kind);
-        if theme::writes_text(kind) && !element.kind.is_textless() {
-            let stack = &style.text.style.fonts;
-            let tell = || Problem::new(self.fonts.draws_nothing(kind, stack));
-            self.problems
-                .tell(Cause::NoFont(stack.clone()), persons, tell);
+        // Whether a behaviour writes a text is known as it does ([`Ui::tell_behaviours_font`]).
+        if element.kind.behaviour().is_none()
+            && theme::writes_text(kind)
+            && !element.kind.is_textless()
+        {
+            self.tell_lacking(kind, style, persons);
         }
+    }
+
+    /// Tells that there is no font of the style of `id`, whose behaviour just laid a text out in it, where
+    /// there is none.
+    pub(super) fn tell_behaviours_font(&mut self, id: ElementId) {
+        let Some(node) = self.node(id) else {
+            return;
+        };
+        let (kind, style) = (kind_name(&node.element.kind), Arc::clone(&node.style));
+        if self.fonts.lack(&style.text.style.fonts) {
+            self.tell_lacking(kind, &style, self.is_persons(id));
+        }
+    }
+
+    fn tell_lacking(&mut self, kind: KindRef, style: &Style, persons: bool) {
+        let stack = &style.text.style.fonts;
+        let tell = || Problem::new(self.fonts.draws_nothing(kind, stack));
+        self.problems
+            .tell(Cause::NoFont(stack.clone()), persons, tell);
     }
 }

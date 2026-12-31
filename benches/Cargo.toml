@@ -16,3 +16,5 @@ workspace = true
 uwui = { workspace = true, features = ["test-input"] }
 # uwui's reader of KDL, the notation of its documents, which `ui.kdl.read` measures alone (ADR-0241).
 uwui-kdl.workspace = true
+# The widgets written on uwui's contract, whose cost `ui.widgets` measures.
+uwui-components.workspace = true

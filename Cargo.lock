@@ -2258,7 +2258,15 @@ name = "uwui-benches"
 version = "0.6.0"
 dependencies = [
  "uwui",
+ "uwui-components",
  "uwui-kdl",
+]
+
+[[package]]
+name = "uwui-components"
+version = "0.6.0"
+dependencies = [
+ "uwui",
 ]
 
 [[package]]
@@ -2292,6 +2300,7 @@ dependencies = [
  "uwui-accesskit",
  "uwui-agent",
  "uwui-agent-channel",
+ "uwui-components",
  "uwui-dbus",
  "uwui-render",
  "uwui-system-preferences",

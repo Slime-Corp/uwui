@@ -183,16 +183,21 @@ impl Ui {
         }
     }
 
-    /// Asks for the rows that `lists`, which a frame of `t` laid out, now show: because of the agent that changed
-    /// something in the same root, or else for the program itself, not in answer to whom the host heard.
+    /// Asks for the rows that `lists`, which a frame of `t` laid out, now show ([`Ui::changed_because_of`]).
     pub(in crate::tree) fn update_lists(&mut self, t: TargetId, lists: Vec<ElementId>) {
         for list in lists {
-            let root = self.root_of(list);
-            let mut agents = self.frame_record(t).agents.iter();
-            let by = agents.find(|(each, _)| Some(*each) == root);
-            let by = by.map_or(By::PROGRAM, |&(_, by)| by);
+            let by = self.changed_because_of(t, list);
             self.as_caused_by(by, |ui| ui.update_rows(list));
         }
+    }
+
+    /// Because of whom a frame of `t` has `id` do something: the agent that changed something in the same
+    /// root, or else the program itself, not whom the host heard last.
+    pub(in crate::tree) fn changed_because_of(&mut self, t: TargetId, id: ElementId) -> By {
+        let root = self.root_of(id);
+        let mut agents = self.frame_record(t).agents.iter();
+        let by = agents.find(|(each, _)| Some(*each) == root);
+        by.map_or(By::PROGRAM, |&(_, by)| by)
     }
 
     /// Drops the focus of `t` that its element can no longer hold. What the person had typed there is theirs,

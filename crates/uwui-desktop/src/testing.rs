@@ -49,7 +49,12 @@
 //!     }
 //! }
 //!
-//! let look = Look { fonts: Fonts::with_system_fonts(), sheets: Vec::new(), themes: Vec::new() };
+//! let look = Look {
+//!     fonts: Fonts::with_system_fonts(),
+//!     kinds: Vec::new(),
+//!     sheets: Vec::new(),
+//!     themes: Vec::new(),
+//! };
 //! let window = WindowSettings::new("Counter", "org.example.Counter");
 //! let mut app = testing::open(look, window, Counter::default());
 //! app.find(Role::Button, "Add").press();
@@ -464,6 +469,7 @@ mod tests {
     fn look() -> Look {
         Look {
             fonts: Fonts::with_system_fonts(),
+            kinds: Vec::new(),
             sheets: Vec::new(),
             themes: Vec::new(),
         }

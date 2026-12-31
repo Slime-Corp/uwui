@@ -1,0 +1,390 @@
+//! The contexts through which a behaviour's calls reach the world.
+
+use std::fmt;
+use std::sync::Arc;
+
+use super::reads::{Facts, Reads, bit};
+use crate::Rect;
+use crate::action::{ActionKind, FieldValue, Origin};
+use crate::color::Color;
+use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
+use crate::input::Modifiers;
+use crate::style::{ControlStyle, Icons, TextLook};
+use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
+use crate::tree::{Role, ValueRange};
+use sealed::Context as _;
+
+/// What a call asked, done once it has ended.
+#[derive(Debug)]
+pub(crate) enum Ask {
+    Checked(bool),
+    Tell(ActionKind),
+}
+
+/// What a behaviour drew, each with the rectangle that it is cut to, from its box's top left corner.
+pub(crate) type Drawn = Vec<(Primitive, Option<Rect>)>;
+
+/// What each context holds.
+pub(crate) struct Core<'a> {
+    pub(crate) fonts: &'a mut Fonts,
+    pub(crate) texts: &'a mut TextCache,
+    pub(crate) reads: Reads,
+    pub(crate) asks: Vec<Ask>,
+    pub(crate) drawn: Drawn,
+    pub(crate) clip: Option<Rect>,
+    pub(crate) modifiers: Modifiers,
+    pub(crate) origin: Origin,
+    /// Whether it laid out a text that shows something, in the element's own fonts.
+    pub(crate) wrote_text: bool,
+}
+
+impl<'a> Core<'a> {
+    pub(crate) fn new(
+        fonts: &'a mut Fonts,
+        texts: &'a mut TextCache,
+        facts: Facts,
+        modifiers: Modifiers,
+        origin: Origin,
+    ) -> Self {
+        Self {
+            fonts,
+            texts,
+            reads: Reads::new(facts),
+            asks: Vec::new(),
+            drawn: Drawn::new(),
+            clip: None,
+            modifiers,
+            origin,
+            wrote_text: false,
+        }
+    }
+}
+
+pub(crate) mod sealed {
+    use super::super::reads::{Facts, Reads};
+
+    pub trait Context {
+        fn reads_mut(&mut self) -> &mut Reads;
+
+        /// The world, `bit` of it written down as read.
+        fn noted(&mut self, bit: u16) -> &Facts {
+            let reads = self.reads_mut();
+            reads.mask |= bit;
+            &reads.facts
+        }
+    }
+}
+
+/// What every context reads of the world, each read written down. A widget's own functions take any context
+/// by this trait.
+pub trait World: sealed::Context {
+    /// The style of its text: fonts, size, weight, alignment.
+    fn text_style(&mut self) -> &TextStyle {
+        &self.noted(bit::TEXT_STYLE).style.text.style
+    }
+
+    /// Its text's style with its colors.
+    fn text_look(&mut self) -> &TextLook {
+        &self.noted(bit::TEXT_LOOK).style.text
+    }
+
+    /// The parts of its control: a size, a radius, in logical pixels, and colors.
+    fn control(&mut self) -> ControlStyle {
+        self.noted(bit::CONTROL).style.control
+    }
+
+    /// The glyphs of its look's font of icons.
+    fn icons(&mut self) -> &Icons {
+        &self.noted(bit::ICONS).style.icons
+    }
+
+    /// The pixels of the screen in a logical pixel.
+    fn scale(&mut self) -> f32 {
+        self.noted(bit::SCALE).scale
+    }
+
+    /// Whether its lines are laid out from right to left.
+    fn right_to_left(&mut self) -> bool {
+        self.noted(bit::DIRECTION).right_to_left
+    }
+
+    /// Whether it holds the focus.
+    fn focused(&mut self) -> bool {
+        self.noted(bit::FOCUSED).state.focused
+    }
+
+    /// Whether it holds a focus that shows ([`ElementState::focus_visible`]).
+    ///
+    /// [`ElementState::focus_visible`]: crate::tree::ElementState::focus_visible
+    fn focus_visible(&mut self) -> bool {
+        self.noted(bit::FOCUS_VISIBLE).state.focus_visible
+    }
+
+    /// Whether the pointer is over it.
+    fn hovered(&mut self) -> bool {
+        self.noted(bit::HOVERED).state.hovered
+    }
+
+    /// Whether it is pressed.
+    fn pressed(&mut self) -> bool {
+        self.noted(bit::PRESSED).state.pressed
+    }
+
+    /// Whether it is checked: what a context's `set_checked` said last, or what the program did since
+    /// ([`Ui::set_state`](crate::tree::Ui::set_state)). The element keeps it: a widget that kept its own beside
+    /// would show another than it means.
+    fn checked(&mut self) -> bool {
+        self.noted(bit::CHECKED).state.checked
+    }
+
+    /// Whether it takes no input.
+    fn disabled(&mut self) -> bool {
+        self.noted(bit::DISABLED).state.shows_disabled()
+    }
+}
+
+/// What a context that lays texts out gives besides.
+pub trait LayOut: World {
+    /// `text` laid out in `style` within `bounds`, in logical pixels, at the scale of the screen; kept by the
+    /// interface from one call to the next.
+    fn lay_out(&mut self, text: &str, style: &TextStyle, bounds: TextBounds) -> Arc<TextLayout>;
+
+    /// `text` laid out in the element's own style.
+    fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout>;
+}
+
+/// What a context whose element has a box gives besides, in pixels of the screen.
+pub trait Boxed: World {
+    /// The width and height of its box.
+    fn size(&mut self) -> [f32; 2] {
+        self.noted(bit::BOX).size
+    }
+
+    /// The part of its box inside its padding.
+    fn content(&mut self) -> Rect {
+        self.noted(bit::BOX).content
+    }
+}
+
+macro_rules! context {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        pub struct $name<'a>(pub(crate) Core<'a>);
+
+        impl fmt::Debug for $name<'_> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(stringify!($name))
+            }
+        }
+
+        impl sealed::Context for $name<'_> {
+            fn reads_mut(&mut self) -> &mut Reads {
+                &mut self.0.reads
+            }
+        }
+
+        impl World for $name<'_> {}
+
+        impl LayOut for $name<'_> {
+            fn lay_out(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                bounds: TextBounds,
+            ) -> Arc<TextLayout> {
+                let scale = self.scale();
+                let core = &mut self.0;
+                core.texts.get(core.fonts, text, style, scale, bounds)
+            }
+
+            fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout> {
+                self.0.wrote_text |= !text.is_empty();
+                let style = Arc::clone(&self.noted(bit::TEXT_STYLE).style);
+                self.lay_out(text, &style.text.style, bounds)
+            }
+        }
+    };
+}
+
+context!(
+    /// What [`Behaviour::mount`](super::Behaviour::mount) reaches.
+    MountCx
+);
+context!(
+    /// What [`Behaviour::given`](super::Behaviour::given) reaches.
+    GivenCx
+);
+context!(
+    /// What [`Behaviour::measure`](super::Behaviour::measure) reaches.
+    MeasureCx
+);
+context!(
+    /// What [`Behaviour::laid_out`](super::Behaviour::laid_out) reaches.
+    LaidCx
+);
+context!(
+    /// What [`Behaviour::draw`](super::Behaviour::draw) reaches.
+    DrawCx
+);
+context!(
+    /// What [`Behaviour::input`](super::Behaviour::input) reaches.
+    InputCx
+);
+context!(
+    /// What [`Behaviour::act`](super::Behaviour::act) and
+    /// [`Behaviour::unmount`](super::Behaviour::unmount) reach.
+    ActCx
+);
+
+impl Boxed for LaidCx<'_> {}
+impl Boxed for DrawCx<'_> {}
+impl Boxed for InputCx<'_> {}
+impl Boxed for ActCx<'_> {}
+
+macro_rules! states {
+    ($($name:ident),*) => {$(
+        impl $name<'_> {
+            /// Says whether the element is checked from now on
+            /// ([`ElementState::checked`](crate::tree::ElementState::checked)): what the rules of a style sheet
+            /// select it by, and what it means.
+            pub fn set_checked(&mut self, checked: bool) {
+                self.0.reads.facts.state.checked = checked;
+                self.0.asks.push(Ask::Checked(checked));
+            }
+        }
+    )*};
+}
+
+macro_rules! tells {
+    ($($name:ident),*) => {$(
+        impl $name<'_> {
+            /// Tells the program that the value that the element holds changed
+            /// ([`ActionKind::Changed`]).
+            pub fn changed(&mut self, value: FieldValue) {
+                self.0.asks.push(Ask::Tell(ActionKind::Changed(value)));
+            }
+
+            /// Tells the program the value that the element holds, settled ([`ActionKind::Committed`]).
+            pub fn committed(&mut self, value: FieldValue) {
+                self.0.asks.push(Ask::Tell(ActionKind::Committed(value)));
+            }
+
+            /// Who does this.
+            pub fn origin(&self) -> Origin {
+                self.0.origin
+            }
+        }
+    )*};
+}
+
+states!(MountCx, GivenCx, InputCx, ActCx);
+tells!(InputCx, ActCx);
+
+impl InputCx<'_> {
+    /// The modifiers held.
+    pub fn modifiers(&self) -> Modifiers {
+        self.0.modifiers
+    }
+}
+
+impl DrawCx<'_> {
+    /// Draws `rect` filled with `color`, its corners rounded by `radius`.
+    pub fn fill(&mut self, rect: Rect, radius: f32, color: Color) {
+        let mut filled = BoxPrimitive::new(rect, color);
+        filled.radii = [radius; 4];
+        // The color of a border of no width shows nowhere, but counts where two drawings are compared.
+        filled.border = color;
+        self.push(Primitive::Box(filled));
+    }
+
+    /// Draws `layout` with its top left corner at `origin`.
+    pub fn text(&mut self, origin: [f32; 2], layout: Arc<TextLayout>, color: Color) {
+        self.push(Primitive::Text(TextPrimitive {
+            origin,
+            layout,
+            color,
+        }));
+    }
+
+    /// Draws `glyph` of its look's font of icons, `size` pixels tall, in the middle of `rect`; gives whether
+    /// it did: not where the look names no such font, or `glyph` is empty.
+    pub fn icon(&mut self, glyph: &str, rect: Rect, size: f32, color: Color) -> bool {
+        let font = self.icons().font.clone();
+        if font.is_empty() || glyph.is_empty() {
+            return false;
+        }
+        let style = TextStyle {
+            fonts: vec![font],
+            size: size / self.scale(),
+            ..TextStyle::default()
+        };
+        let layout = self.lay_out(glyph, &style, TextBounds::default());
+        let drawn = layout.drawn_box();
+        let origin = [
+            rect.x + (rect.width - drawn.width) / 2.0 - drawn.x,
+            rect.y + (rect.height - layout.height()) / 2.0,
+        ];
+        self.text(origin, layout, color);
+        true
+    }
+
+    /// Draws `primitive`.
+    pub fn push(&mut self, primitive: Primitive) {
+        self.0.drawn.push((primitive, self.0.clip));
+    }
+
+    /// Runs `draw`, what it draws cut to `rect`.
+    pub fn clipped(&mut self, rect: Rect, draw: impl FnOnce(&mut Self)) {
+        let before = self.0.clip;
+        self.0.clip = Some(crate::layout::intersect(before, rect));
+        draw(self);
+        self.0.clip = before;
+    }
+}
+
+/// What a behaviour means, as it says it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Meant {
+    pub(crate) role: Option<Role>,
+    pub(crate) name: String,
+    pub(crate) value: Option<String>,
+    pub(crate) range: Option<ValueRange>,
+}
+
+/// What [`Behaviour::meaning`](super::Behaviour::meaning) reaches: neither its box nor what it draws.
+#[derive(Debug)]
+pub struct MeaningCx<'a> {
+    pub(crate) reads: &'a mut Reads,
+    pub(crate) meant: &'a mut Meant,
+}
+
+impl sealed::Context for MeaningCx<'_> {
+    fn reads_mut(&mut self) -> &mut Reads {
+        self.reads
+    }
+}
+
+impl World for MeaningCx<'_> {}
+
+impl MeaningCx<'_> {
+    /// What it is. One that says nothing is left out of what the interface means, as a box that only lays
+    /// others out.
+    pub fn role(&mut self, role: Role) {
+        self.meant.role = Some(role);
+    }
+
+    /// Its name, where the program gives none ([`Element::named`](crate::tree::Element::named)).
+    pub fn name(&mut self, name: impl Into<String>) {
+        self.meant.name = name.into();
+    }
+
+    /// Its value, as a person reads it.
+    pub fn value(&mut self, value: impl Into<String>) {
+        self.meant.value = Some(value.into());
+    }
+
+    /// The bounds and the step of its value, for one that is a number.
+    pub fn range(&mut self, range: ValueRange) {
+        self.meant.range = Some(range);
+    }
+}

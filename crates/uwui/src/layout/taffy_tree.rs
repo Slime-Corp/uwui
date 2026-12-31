@@ -8,6 +8,7 @@ use taffy::{
     compute_leaf_layout, compute_root_layout, round_layout,
 };
 
+use crate::behaviour::Room;
 use crate::text::{TextBounds, TextStyle};
 use crate::tree::{ChoiceOption, ElementId, Kind, Ui};
 
@@ -102,6 +103,33 @@ impl TraversePartialTree for Tree<'_> {
 }
 
 impl TraverseTree for Tree<'_> {}
+
+/// The room that taffy gives an element's content, across a line.
+fn room(known: Size<Option<f32>>, available: Size<AvailableSpace>) -> Room {
+    match (known.width, available.width) {
+        (Some(width), _) | (None, AvailableSpace::Definite(width)) => Room::Width(width),
+        (None, AvailableSpace::MinContent) => Room::Least,
+        (None, AvailableSpace::MaxContent) => Room::Most,
+    }
+}
+
+/// Lays out `id`, whose behaviour measures its content.
+fn measure_behaviour(
+    ui: &mut Ui,
+    id: ElementId,
+    inputs: LayoutInput,
+    style: &taffy::Style,
+) -> LayoutOutput {
+    compute_leaf_layout(
+        inputs,
+        style,
+        |_, _| 0.0,
+        |known, available| {
+            let [width, height] = ui.measure_behaviour(id, room(known, available)).size;
+            Size { width, height }
+        },
+    )
+}
 
 impl taffy::LayoutPartialTree for Tree<'_> {
     type CustomIdent = String;
@@ -238,6 +266,9 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                 };
             }
             let style = at.taffy.clone();
+            if let Some(id) = tree.ui.living_at(usize::from(node)) {
+                return measure_behaviour(tree.ui, id, inputs, &style);
+            }
             let text_style = at.style.text.style.clone();
             let scale = tree.scale;
             compute_leaf_layout(
@@ -251,14 +282,11 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                             height: least,
                         };
                     };
-                    let width = known
-                        .width
-                        .or(match available.width {
-                            AvailableSpace::Definite(width) => Some(width),
-                            AvailableSpace::MinContent => Some(0.0),
-                            AvailableSpace::MaxContent => None,
-                        })
-                        .map(|width| (width - beside).max(0.0));
+                    let width = match room(known, available) {
+                        Room::Width(width) => Some((width - beside).max(0.0)),
+                        Room::Least => Some(0.0),
+                        Room::Most => None,
+                    };
                     let bounds = width
                         .filter(|_| breaks)
                         .map_or(TextBounds::default(), |width| {

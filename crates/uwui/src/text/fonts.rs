@@ -12,7 +12,7 @@ use swash::StringId;
 
 use super::layout::GlyphRun;
 use crate::document::{Fault, one_of};
-use crate::theme::KindName;
+use crate::theme::KindRef;
 
 /// The fonts that text is laid out with: those registered from their bytes
 /// ([`Fonts::register`]), and the system's when the program asks for them
@@ -265,7 +265,7 @@ impl Fonts {
     }
 
     /// What is wrong with an element of `kind` whose style names `stack`, which draws nothing.
-    pub(crate) fn draws_nothing(&self, kind: KindName, stack: &[String]) -> Fault {
+    pub(crate) fn draws_nothing(&self, kind: KindRef, stack: &[String]) -> Fault {
         let message = if stack.is_empty() {
             format!("the text of a `{kind:?}` shows nothing: its style names no font")
         } else {

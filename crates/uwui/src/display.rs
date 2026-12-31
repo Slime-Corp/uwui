@@ -168,6 +168,23 @@ impl Primitive {
         }
     }
 
+    /// The primitive `along` and down from where it is, in pixels.
+    pub(crate) fn moved(mut self, [along, down]: [f32; 2]) -> Self {
+        let place = match &mut self {
+            Self::Box(primitive) => &mut primitive.rect,
+            Self::Shadow(primitive) => &mut primitive.rect,
+            Self::Gradient(primitive) => &mut primitive.rect,
+            Self::Image(primitive) => &mut primitive.rect,
+            Self::Text(primitive) => {
+                primitive.origin[0] += along;
+                primitive.origin[1] += down;
+                return self;
+            }
+        };
+        *place = place.moved([along, down]);
+        self
+    }
+
     /// Whether `clip`, the rectangle that it is cut to, hides it whole: no pixel that it draws lies
     /// there, a shadow's blur and a text's glyphs past its box included, nor a pixel that either
     /// covers in part. A text near its clip may be said to show though it draws nothing there: its

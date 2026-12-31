@@ -1,0 +1,19 @@
+[package]
+name = "uwui-components"
+description = "uwui's widgets, each written on the public contract that any crate's are."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The interface, reached by what it offers to every crate.
+uwui.workspace = true
+
+[dev-dependencies]
+# `test-input` gives a person's input without a time nor a target.
+uwui = { workspace = true, features = ["test-input"] }

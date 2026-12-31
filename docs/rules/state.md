@@ -23,6 +23,7 @@ How an application's state changes its interface. The code is `uwui::signals`.
 - **A signal whose scope is gone:** `get` panics, and names where the signal was made and where it was read. `try_get` gives none. A late write is dropped, with a message. Its going is a change for what stays and read it, which runs again: a stale value would
   hide the fault.
 - **A list is fed by its changes,** `SignalList`: an entry added, moved, taken out or changed costs that entry and a part of the order, not the list. What reads one entry follows it alone.
+- **One that a [behaviour](behaviour.md) reads by its own `get`,** within a call that measures, draws or says what it means, has that call made again as it changes, and no other.
 - **What compiles and would stay silent is a [`Problem`](errors.md),** with its line and its fix: a signal read by a view, which does not run again; the same builder of a live child given again, that would build
   something else than the first, which stays (one written elsewhere in the code takes its place); a press awaited from what gives none; the rows of a list, or the tab chosen, asked by a view. The second is found in a debug build alone, which runs each later builder once more beside what is there, then the first where they differ: their writes to signals and
   their effects do nothing then. A value that it captured for a handler alone is not seen. Refused: to tell of a closure that follows no signal, since a component is often given a constant.
@@ -37,8 +38,6 @@ How an application's state changes its interface. The code is `uwui::signals`.
 
 All of it comes with uwui's [Stage 1](stages.md).
 
-- **One that a widget reads by its own `get`,** within a call of the tree's, is written down too: its change makes that call again, and no other.
-- **A widget's state is lent through a handle that notices the first write:** nobody declares a change, since a declaration forgotten leaves an old image without a word.
 - **What a view keeps has a name that its author gives,** found by what is shown, as a thread's, not by a place in the tree. Two words tell two things: kept for a [reload](reload.md), and kept
   on disk with the window's state, at Stage 4. The same view shown twice names each.
 

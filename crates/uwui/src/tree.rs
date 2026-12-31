@@ -11,6 +11,7 @@ use crate::color::{Color, ColorDescription};
 
 use crate::DocumentErrors;
 use crate::Rect;
+use crate::behaviour::AnyBehaviour;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
@@ -18,8 +19,8 @@ use crate::paint;
 use crate::preferences::{Preferences, TextSize};
 use crate::problem::{Cause, Problems};
 use crate::style::{
-    Display, OWN_STATES, OwnStyle, Same, Style, StyleBuilder, StyleDeclaration,
-    TextLookDeclaration, state_bit,
+    Display, OWN_STATES, OwnStyle, Style, StyleBuilder, StyleDeclaration, TextLookDeclaration,
+    state_bit,
 };
 use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache, TextStyleDeclaration};
 use crate::theme::{
@@ -27,6 +28,8 @@ use crate::theme::{
 };
 use crate::time::{FrameShown, Instant, RootClock};
 
+mod bases;
+mod behaviour;
 #[cfg(test)]
 mod cascade_tests;
 mod children;
@@ -74,6 +77,8 @@ mod tell;
 mod tooltip;
 mod visits;
 
+use bases::kind_name;
+pub use behaviour::Values;
 pub use children::Children;
 pub use choice::ChoiceOption;
 pub use element::Element;
@@ -514,6 +519,9 @@ pub enum Kind {
         /// What the numbers of that image mean ([`Element::described`]).
         description: ColorDescription,
     },
+    /// A widget that a crate wrote, which measures, draws and takes input by its own code
+    /// ([`Element::behaviour`]).
+    Behaviour(AnyBehaviour),
 }
 
 /// A part of a color well's picker ([`Kind::ColorPart`]).
@@ -584,7 +592,9 @@ impl Kind {
                 | Self::WindowButton { .. }
                 | Self::ColorWell { .. }
                 | Self::ColorPart(_)
-        )
+        ) || self
+            .behaviour()
+            .is_some_and(|behaviour| behaviour.kind().focus)
     }
 }
 
@@ -683,6 +693,8 @@ pub(crate) struct Node {
     /// What a check box or a slider keeps: the value that the program last gave, and a slider's
     /// own.
     pub(crate) control: Option<control::Control>,
+    /// What the tree keeps of its behaviour, for an element that has one.
+    pub(crate) living: Option<Box<behaviour::Living>>,
     /// Whether it was styled once: a new element shows its style at once, without a transition.
     pub(crate) styled: bool,
     /// The states that answer a person, `Hovered`, `Pressed` and `FocusVisible`, that held when it
@@ -800,6 +812,8 @@ pub struct Ui {
     bases: Vec<Style>,
     /// The place in `bases` of each kind's, by [`KindName::index`].
     base_of: [u8; KindName::ALL.len()],
+    /// What it keeps of its behaviours.
+    behaviours: behaviour::Behaviours,
     /// What is wrong in the program, which runs on with it.
     problems: Problems,
     /// The styles made, by the rules that select their elements, then the base that they start
@@ -876,6 +890,7 @@ impl Ui {
             spare_tokens: TokenValues::default(),
             bases: Vec::new(),
             base_of: [0; KindName::ALL.len()],
+            behaviours: behaviour::Behaviours::default(),
             problems: Problems::default(),
             styles: HashMap::new(),
             selected: Vec::new(),
@@ -1189,7 +1204,13 @@ impl Ui {
         sheets: &[StyleSheet],
         themes: &[Theme],
     ) -> Result<(), DocumentErrors> {
-        let styling = theme::read(sheets, themes, &self.declared, &mut self.spare_tokens)?;
+        let styling = theme::read(
+            sheets,
+            themes,
+            &self.declared,
+            self.behaviours.kinds.iter().map(|&(kind, _)| kind),
+            &mut self.spare_tokens,
+        )?;
         self.rules = styling.rules;
         std::mem::swap(&mut self.tokens, &mut self.spare_tokens);
         self.problems.look_changed();
@@ -1527,8 +1548,8 @@ impl Ui {
         stats.styled += self.restyle_marked(t);
         self.settle_input(t);
         stats.styled += self.restyle_marked(t);
-        let mut laid_out = Vec::new();
-        let mut lists = Vec::new();
+        self.settle_behaviours(t);
+        let (mut laid_out, mut lists) = (Vec::new(), Vec::new());
         for root in self.roots.clone() {
             if self
                 .node(root)
@@ -1747,6 +1768,7 @@ impl Ui {
             }
         };
         self.guard_given(id, guard);
+        self.mount(id);
         self.grey_as_its_action(id);
         self.mark_meaning(id);
         id
@@ -1783,6 +1805,7 @@ impl Ui {
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
         self.note_anchor_gone(id);
+        self.unmount(id, &mut node);
         if let Some(held) = node.held.take() {
             self.let_go(id, *held);
         }
@@ -1856,8 +1879,7 @@ impl Ui {
                 .map(|rule| rule as u32),
         );
         let node = self.node(id).expect("styled above");
-        let kind = kind_name(&node.element.kind);
-        let base = self.base_of[kind.index()];
+        let base = self.base_place(kind_name(&node.element.kind));
         let held = own_states_held(node);
         self.tell_vain_states(id, persons);
         let own = &self.node(id).expect("styled above").element.style;
@@ -1951,6 +1973,7 @@ impl Ui {
                 node.style = style;
             }
         }
+        self.touch(id);
         true
     }
 
@@ -2034,23 +2057,6 @@ impl Ui {
                 text_size.ratio(style.text.style.size)
             }
             _ => 1.0,
-        }
-    }
-
-    /// Makes each kind's base from the roles, those of kinds whose defaults are the same shared
-    /// (`docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md`).
-    fn make_bases(&mut self) {
-        self.bases.clear();
-        for kind in KindName::ALL {
-            let base = theme::base(kind, &self.tokens);
-            let place = match self.bases.iter().position(|made| made.same(&base)) {
-                Some(place) => place,
-                None => {
-                    self.bases.push(base);
-                    self.bases.len() - 1
-                }
-            };
-            self.base_of[kind.index()] = u8::try_from(place).expect("fewer bases than kinds");
         }
     }
 
@@ -2274,6 +2280,7 @@ impl Node {
             primitives: Vec::new(),
             field,
             control,
+            living: None,
             styled: false,
             person_states: 0,
             text_ratio: 1.0,
@@ -2312,41 +2319,6 @@ fn named(key: &Key, text: &str) -> bool {
                 .and_then(|digits| digits.parse::<u64>().ok())
                 == Some(*index)
         }
-    }
-}
-
-/// The kind of an element, as a rule names it.
-fn kind_name(kind: &Kind) -> KindName {
-    match kind {
-        Kind::Container => KindName::Container,
-        Kind::Label(_) => KindName::Label,
-        Kind::Image { .. } => KindName::Image,
-        Kind::Button { .. } => KindName::Button,
-        Kind::Scroll => KindName::Scroll,
-        Kind::List { .. } => KindName::List,
-        Kind::TextField { .. } => KindName::TextField,
-        Kind::NumberField { .. } => KindName::NumberField,
-        Kind::CheckBox { .. } => KindName::CheckBox,
-        Kind::Slider { .. } => KindName::Slider,
-        Kind::Section { .. } => KindName::Section,
-        Kind::TabBar { .. } => KindName::TabBar,
-        Kind::Tab { .. } => KindName::Tab,
-        Kind::Split { .. } => KindName::Split,
-        Kind::Splitter { .. } => KindName::Splitter,
-        Kind::Menu => KindName::Menu,
-        Kind::MenuBar => KindName::MenuBar,
-        Kind::MenuItem { .. } => KindName::MenuItem,
-        Kind::Choice { .. } => KindName::Choice,
-        Kind::FloatingPanel { .. } => KindName::FloatingPanel,
-        Kind::SectionHeader => KindName::SectionHeader,
-        Kind::ToggleButton { .. } => KindName::ToggleButton,
-        Kind::Segments { .. } => KindName::Segments,
-        Kind::Segment { .. } => KindName::Segment,
-        Kind::WindowButton { .. } => KindName::WindowButton,
-        Kind::Progress { .. } => KindName::Progress,
-        Kind::ColorWell { .. } => KindName::ColorWell,
-        Kind::ColorPart(_) => KindName::ColorPart,
-        Kind::Surface { .. } => KindName::Surface,
     }
 }
 

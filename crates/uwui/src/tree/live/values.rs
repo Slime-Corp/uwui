@@ -1,5 +1,7 @@
 //! The live values that elements show, read as their windows draw.
 
+use std::rc::Rc;
+
 use super::{Follow, Followed};
 use crate::host::TargetId;
 use crate::live::LiveValue;
@@ -81,7 +83,7 @@ impl Ui {
             .values
             .iter()
             .filter_map(|(_, follow)| match &follow.value {
-                Followed::Live { value: each, put } if each.is(value) => Some(*put),
+                Followed::Live { value: each, put } if each.is(value) => Some(Rc::clone(put)),
                 _ => None,
             });
         let mut kind = self.node(id).expect("held above").element.kind.clone();

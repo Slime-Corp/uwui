@@ -52,7 +52,7 @@ terms it is public, what its crates are called, and what waits for its *public l
 ### From uwui's first stage to its 1.0
 
 - **Four crates are born in Stage 1 under these names** (owner): `uwui-components`; `uwui-testing`, which tests a program without a window;
-  `uwui-dbus`, which Yuna uses too; `uwui-dev`, the tool that shows a theme's change at once. `uwui-testing` is there since 1.3. Refused: a name without `uwui` for the
+  `uwui-dbus`, which Yuna uses too; `uwui-dev`, the tool that shows a theme's change at once. `uwui-testing`, `uwui-dbus` and `uwui-components` are there. Refused: a name without `uwui` for the
   client of D-Bus, an exception to the rule above for a crate that needs no other of uwui's. Their names are not held on crates.io yet.
 - **`uwui-system-preferences` reads the system's preferences;** it is there, on Linux and Windows. uwui's hosts and `slime-platform` name it, never
   an application. `uwui::preferences` stays [what the person chose](preferences.md), which comes before the system's.

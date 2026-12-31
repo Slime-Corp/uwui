@@ -17,6 +17,7 @@ use super::search::Searched;
 use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui};
 use crate::DocumentErrors;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
+use crate::behaviour::{Event, Handled};
 use crate::declaration::{Actions, Call, Declaration};
 use crate::host::TargetId;
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
@@ -24,6 +25,7 @@ use crate::style::Display;
 use modal::Modal;
 pub(super) use modal::Opened;
 
+mod held;
 mod modal;
 
 /// How far a line of the wheel scrolls, in logical pixels.
@@ -185,6 +187,9 @@ pub(super) struct TargetInput {
     hovered: Option<ElementId>,
     /// The button or the field that the pointer pressed, which holds it until it is let go.
     pub(super) captured: Option<ElementId>,
+    /// The behaviour that was told that the pointer pressed it, and where, until it is told how the press
+    /// ended.
+    behaviour: Option<(ElementId, [f32; 2])>,
     /// The mouse's buttons whose press the interface took, whose release it takes too.
     held: Vec<MouseButton>,
     /// The element that holds the focus.
@@ -322,16 +327,7 @@ impl Ui {
             self.change_state(source, |state| state.pressed = false);
         }
         if let Some(captured) = self.interaction.of(t).captured {
-            match self.node(captured).map(|node| &node.element.kind) {
-                Some(Kind::TextField { .. } | Kind::NumberField { .. }) => {
-                    self.field_drag(captured, x, y);
-                }
-                Some(Kind::Slider { .. }) => self.slider_drag(captured, x),
-                Some(Kind::ColorPart(_)) => self.part_drag(captured, x, y),
-                Some(Kind::Split { .. }) => self.split_drag(captured, x, y),
-                Some(Kind::Splitter { .. }) => self.splitter_drag(captured, x, y),
-                _ => {}
-            }
+            self.drag_held(t, captured, [x, y]);
         }
         // One walk of the tree finds what both the hover and the rest follow.
         let on = self.element_at(t, x, y);
@@ -386,6 +382,8 @@ impl Ui {
             self.change_state(before, |state| state.pressed = false);
             self.field_press_lost(before);
         }
+        // Before another press, which may be on the same.
+        self.settle_behaviours_press(t);
     }
 
     /// What [`Input::Focus`](crate::host::Input::Focus) does when the target loses the system's
@@ -545,10 +543,7 @@ impl Ui {
                     if !self.in_menu_bar(target) && !self.in_frame(target) {
                         self.focus_on(t, Some(target));
                     }
-                    // A slider's thumb comes under the pointer, wherever it pressed the track; a
-                    // part of a color's picker takes the color under it.
-                    self.slider_drag(target, x);
-                    self.part_drag(target, x, y);
+                    self.press_on(t, target, [x, y]);
                 }
                 true
             }
@@ -607,8 +602,9 @@ impl Ui {
                 if self.part_release(captured) || self.splitter_release(captured) {
                     return true;
                 }
-                let over = self.pointer_target(t, Kind::takes_pointer);
-                if over == Some(captured) {
+                let over = self.pointer_target(t, Kind::takes_pointer) == Some(captured);
+                self.behaviour_released(t, captured, over);
+                if over {
                     self.perform(Action::new(
                         Some(captured),
                         ActionKind::Press,
@@ -916,11 +912,8 @@ impl Ui {
             return true;
         }
         // A focus that a press gave leaves the keys to the program, as none does.
-        let focus = self
-            .interaction
-            .of(t)
-            .focus
-            .filter(|&focus| self.takes_keys(focus));
+        let focus = self.interaction.of(t).focus;
+        let focus = focus.filter(|&focus| self.takes_keys(focus));
         if let Some(focus) = focus
             && (self.slider_key(focus, event)
                 || self.part_key(focus, event)
@@ -928,7 +921,8 @@ impl Ui {
                 || self.split_key(focus, event)
                 || self.splitter_key(focus, event)
                 || self.menu_key(focus, event)
-                || self.choice_key(focus, event))
+                || self.choice_key(focus, event)
+                || self.behaviour_input(focus, &Event::Key(event)) == Handled::Yes)
         {
             return true;
         }
@@ -1220,6 +1214,7 @@ impl Ui {
                     Some(Kind::MenuItem { .. }) => self.press_menu_item(id),
                     Some(Kind::Choice { .. }) => self.press_choice(id),
                     Some(Kind::ColorWell { .. }) => self.press_well(id),
+                    Some(Kind::Behaviour(_)) => self.press_behaviour(id),
                     _ => self.give_press(id),
                 }
             }
@@ -1371,6 +1366,9 @@ impl Ui {
                 state.focused = false;
                 state.focus_visible = false;
             });
+            if Some(before) != id {
+                self.behaviour_input(before, &Event::FocusLost);
+            }
         }
         if let Some(id) = id {
             // The focus that the keyboard, an agent or the program gave shows; the pointer's does
@@ -1875,9 +1873,9 @@ impl Ui {
             return true;
         }
         while let Some(node) = at.and_then(|id| self.node(id)) {
-            let drawn = node.primitives.iter().any(|(primitive, own)| {
+            let drawn = node.drawn().any(|(primitive, own)| {
                 let clip = match own {
-                    Some(own) => Some(crate::layout::intersect(node.clip, *own)),
+                    Some(own) => Some(crate::layout::intersect(node.clip, own)),
                     None => node.clip,
                 };
                 inside(primitive.bounds(), x, y) && clip.is_none_or(|clip| inside(clip, x, y))
@@ -2080,8 +2078,9 @@ impl Ui {
     pub(super) fn pressable(&self, id: ElementId) -> bool {
         self.focusable(id)
             && self.node(id).is_some_and(|node| {
+                let kind = &node.element.kind;
                 matches!(
-                    node.element.kind,
+                    kind,
                     Kind::Button { .. }
                         | Kind::CheckBox { .. }
                         | Kind::Section { .. }
@@ -2093,7 +2092,7 @@ impl Ui {
                         | Kind::Segment { .. }
                         | Kind::WindowButton { .. }
                         | Kind::ColorWell { .. }
-                )
+                ) || kind.behaviour().is_some_and(|own| own.kind().press)
             })
     }
 
@@ -2331,6 +2330,7 @@ impl Ui {
         }
         self.settle_focus(t);
         self.settle_modal(t);
+        self.settle_behaviours_press_in_a_frame(t);
         if std::mem::take(&mut self.interaction.of_mut(t).moved) {
             self.hover(t);
         }

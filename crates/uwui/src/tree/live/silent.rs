@@ -38,19 +38,35 @@ impl Trial {
     }
 }
 
+impl Handler {
+    /// Where the element was given it, for a closure of [`Element::on_press`].
+    fn pressed(&self) -> Option<At> {
+        match self {
+            Self::Press { made, .. } => Some(*made),
+            Self::Action { .. } => None,
+        }
+    }
+}
+
+/// Whether an element of `kind` may give the program a press: whether a behaviour that is pressed keeps
+/// its presses is known at the first ([`Ui::tell_press_taken`]).
+fn gives_press(kind: &Kind) -> bool {
+    matches!(kind, Kind::Button { .. } | Kind::MenuItem { .. })
+        || kind
+            .behaviour()
+            .is_some_and(|behaviour| behaviour.kind().press)
+}
+
 impl Ui {
     /// Tells of an [`Element::on_press`] that nothing ever runs.
     pub(super) fn tell_vain_press(&mut self, id: ElementId, handlers: &[Handler]) {
-        let Some(made) = handlers.iter().find_map(|handler| match handler {
-            Handler::Press { made, .. } => Some(*made),
-            Handler::Action { .. } => None,
-        }) else {
+        let Some(made) = handlers.iter().find_map(Handler::pressed) else {
             return;
         };
         let element = &self.node(id).expect("an element there").element;
         let fault = match &element.kind {
-            Kind::Button { .. } | Kind::MenuItem { .. } if element.runs.is_none() => return,
-            Kind::Button { .. } | Kind::MenuItem { .. } => Fault::new(
+            kind if gives_press(kind) && element.runs.is_none() => return,
+            kind if gives_press(kind) => Fault::new(
                 "a press here runs the action that `runs` names, never this closure",
                 "keep one of the two: `runs` for an action that agents, shortcuts and the palette \
                  run too",
@@ -63,6 +79,20 @@ impl Ui {
                 "take what it gives by `on_action`, or make it an `Element::button`",
             ),
         };
+        self.tell_silent(Silent::VainPress, made, fault);
+    }
+
+    /// Tells of an [`Element::on_press`] of `id`, whose behaviour did what a press does itself.
+    pub(in crate::tree) fn tell_press_taken(&mut self, id: ElementId) {
+        let handlers = self.held(id).map_or(&[][..], |held| &held.handlers);
+        let Some(made) = handlers.iter().find_map(Handler::pressed) else {
+            return;
+        };
+        let kind = kind_name(&self.node(id).expect("holds handlers").element.kind);
+        let fault = Fault::new(
+            format!("a `{kind:?}` keeps its press: this closure never runs"),
+            "take what it gives by `on_action`",
+        );
         self.tell_silent(Silent::VainPress, made, fault);
     }
 

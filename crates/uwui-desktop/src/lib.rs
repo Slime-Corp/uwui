@@ -34,7 +34,12 @@
 //!     }
 //! }
 //!
-//! let look = Look { fonts: Fonts::with_system_fonts(), sheets: Vec::new(), themes: Vec::new() };
+//! let look = Look {
+//!     fonts: Fonts::with_system_fonts(),
+//!     kinds: Vec::new(),
+//!     sheets: Vec::new(),
+//!     themes: Vec::new(),
+//! };
 //! uwui_desktop::run(look, WindowSettings::new("Hello", "org.example.Hello"), Hello);
 //! ```
 //!

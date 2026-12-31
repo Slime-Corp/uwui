@@ -167,6 +167,7 @@ impl Ui {
             record.agents.clear();
             record.focus_agents = None;
         }
+        self.behaviours_drawn(target);
     }
 
     /// Gives `root` its clock at the next frame: the time of the root's clock that the frame shows,

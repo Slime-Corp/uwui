@@ -47,6 +47,7 @@ fn styled(sheet: &str, theme: &str) -> Result<String, DocumentErrors> {
         &[StyleSheet::from_text("1.style.kdl", sheet)],
         &[Theme::from_text("1.theme.kdl", theme)],
         &declared,
+        [],
         &mut tokens,
     )?;
     let mut out = String::new();
@@ -298,6 +299,7 @@ fn a_later_document_in_a_stack_is_refused_the_others_read() {
         ],
         &[],
         &[],
+        [],
         &mut tokens,
     ) else {
         panic!("two sheets refused");

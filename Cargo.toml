@@ -153,6 +153,7 @@ uwui = { path = "crates/uwui" }
 uwui-accesskit = { path = "crates/uwui-accesskit" }
 uwui-agent = { path = "crates/uwui-agent" }
 uwui-agent-channel = { path = "crates/uwui-agent-channel" }
+uwui-components = { path = "crates/uwui-components" }
 uwui-dbus = { path = "crates/uwui-dbus" }
 uwui-kdl = { path = "crates/uwui-kdl" }
 uwui-macros = { path = "crates/uwui-macros" }

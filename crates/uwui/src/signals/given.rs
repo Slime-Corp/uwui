@@ -5,7 +5,6 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use crate::live::LiveValue;
-use crate::tree::Kind;
 
 /// What an element takes where a value goes: the value itself, or a closure that gives it, run again each
 /// time that a [`Signal`](super::Signal) which it read changes; a bar of progress takes a [`LiveValue`] too.
@@ -50,15 +49,14 @@ mod sealed {
     use std::rc::Rc;
 
     use crate::live::LiveValue;
-    use crate::tree::Kind;
 
     /// A value as it was given.
     #[allow(clippy::exhaustive_enums, reason = "no program reaches it")]
     pub enum Value<T> {
         Still(T),
         Follows(Rc<dyn Fn() -> T>),
-        /// What puts its number in what an element holds.
-        Live(LiveValue, fn(&mut Kind, f32)),
+        /// What its number is as a value of the element's.
+        Live(LiveValue, fn(f32) -> T),
     }
 
     /// Holds [`Given`](super::Given)'s work, which no program calls.
@@ -107,13 +105,9 @@ where
     }
 }
 
-/// The share of a bar of progress, the one value that an element draws from a number alone.
+/// A number that an element may lack, as the share of a bar of progress.
 impl Sealed<Option<f32>, Live> for LiveValue {
     fn value(self) -> Value<Option<f32>> {
-        Value::Live(self, |kind, given| {
-            if let Kind::Progress { share } = kind {
-                *share = Some(given);
-            }
-        })
+        Value::Live(self, Some)
     }
 }

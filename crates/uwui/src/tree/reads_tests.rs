@@ -51,6 +51,7 @@ use super::{
     Children, Element, ElementId, ElementState, ItemMark, Kind, Layer, LayoutDirection, Place,
     RootSettings, Ui, Units, kind_name,
 };
+use crate::behaviour::StyleLeaf;
 use crate::display::{DisplayList, ImageKey, Primitive};
 use crate::host::TargetId;
 use crate::host::TargetSize;
@@ -1333,7 +1334,7 @@ fn draw(
     let shown = ui.element(subject).map(|element| kind_name(&element.kind));
     assert_eq!(
         shown,
-        Some(kind),
+        Some(kind.into()),
         "{kind:?}, {}: the subject is of another kind",
         configuration.name
     );
@@ -1467,6 +1468,13 @@ fn observe(kind: KindName, base: &Style) -> (Vec<Tried>, Vec<Observation>) {
     let paths: BTreeSet<&str> = observations.iter().map(|seen| seen.path).collect();
     println!("{kind:?} reads {paths:?} over {} drawings", tried.len());
     (tried, observations)
+}
+
+#[test]
+fn a_behaviour_may_read_every_leaf_that_varies_by_kind() {
+    let leaves: BTreeSet<&str> = LEAVES.iter().map(|leaf| leaf.group).collect();
+    let known = StyleLeaf::COLORS.iter().chain(StyleLeaf::OTHERS).copied();
+    assert_eq!(known.collect::<BTreeSet<_>>(), leaves);
 }
 
 #[test]
