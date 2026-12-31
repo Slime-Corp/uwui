@@ -35,9 +35,12 @@
 //!   (`docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md`).
 //!   They, the buffer's scale and the viewport go just before the present, with the frame
 //!   callback, so that the commit of the image drawn for them carries them.
-//! - *Activation*: the start's `XDG_ACTIVATION_TOKEN`, and the host's requests, through
-//!   `xdg_activation_v1`.
+//! - *Activation*: the start's `XDG_ACTIVATION_TOKEN`, the host's requests, and the tokens that other
+//!   programs gave it, through `xdg_activation_v1`.
+//! - *The window's name for others* ([`crate::Layer::portal_name`]): the handle that `xdg_foreign`
+//!   exports, asked at the first need.
 
+mod activation;
 mod clipboard;
 mod names;
 mod protocol;
@@ -46,7 +49,7 @@ mod text;
 
 use std::ptr::NonNull;
 use std::sync::Arc;
-use std::task::Waker;
+use std::task::{Poll, Waker};
 
 use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle,
@@ -65,6 +68,7 @@ use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1;
 use wayland_protocols::xdg::decoration::zv1::client::{
     zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
+use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_exporter_v2};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use crate::clock::{self, Suspends};
@@ -72,10 +76,11 @@ use crate::readers::Readers;
 use crate::wake::{self, Asks};
 use crate::{
     Activation, Allows, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening,
-    ReaderSpace, Shape, TextField, TextStart, Watched, WindowHappened, WindowId, running,
+    ReaderSpace, SOCKETS, Shape, TextField, TextStart, Watched, WindowHappened, WindowId, running,
 };
 
 use crate::wait::Waits;
+use activation::activate_at_start;
 use names::named;
 use protocol::Told;
 
@@ -90,6 +95,8 @@ struct Globals {
         wp_viewporter::WpViewporter,
     )>,
     activation: Option<xdg_activation_v1::XdgActivationV1>,
+    /// What names a window to another program.
+    exporter: Option<zxdg_exporter_v2::ZxdgExporterV2>,
     /// Where the compositor tells when each image showed.
     presentation: Option<wp_presentation::WpPresentation>,
 }
@@ -105,6 +112,9 @@ impl Drop for Globals {
         }
         if let Some(activation) = self.activation.take() {
             activation.destroy();
+        }
+        if let Some(exporter) = self.exporter.take() {
+            exporter.destroy();
         }
         if let Some(presentation) = self.presentation.take() {
             presentation.destroy();
@@ -124,6 +134,8 @@ struct Objects {
         wp_fractional_scale_v1::WpFractionalScaleV1,
         wp_viewport::WpViewport,
     )>,
+    /// The window's name for other programs, once asked: its end takes the name back.
+    exported: Option<zxdg_exported_v2::ZxdgExportedV2>,
 }
 
 /// The scale that the window draws at, as the compositor last preferred it.
@@ -295,6 +307,9 @@ fn pixels(side: f64) -> u32 {
 
 impl Drop for Objects {
     fn drop(&mut self) {
+        if let Some(exported) = self.exported.take() {
+            exported.destroy();
+        }
         // The decoration goes before its toplevel, as xdg-decoration asks; the scale's objects
         // before their surface.
         if let Some(decoration) = self.decoration.take() {
@@ -483,6 +498,7 @@ impl Platform {
             decorations,
             fractional,
             activation: globals.bind(handle, 1..=1, ()).ok(),
+            exporter: globals.bind(handle, 1..=1, ()).ok(),
             presentation,
         })
     }
@@ -528,6 +544,7 @@ impl Platform {
             toplevel,
             decoration,
             fractional,
+            exported: None,
         };
         objects.surface.commit();
         let scale = Scale::default();
@@ -690,13 +707,13 @@ impl Platform {
     }
 
     /// Waits until the compositor sent something, which it reads, the loop is woken, `deadline`
-    /// passes, the host's socket `watched` is ready, a key held repeats, or a read of the clipboard
+    /// passes, one of the host's sockets, `watched`, is ready, a key held repeats, or a read of the clipboard
     /// ends. The clipboard's text moves through its pipes within the wait, which a pipe ready alone
     /// does not end.
     fn wait_for(
         &mut self,
         deadline: Option<Instant>,
-        watched: Option<Watched<'_>>,
+        watched: [Option<Watched<'_>>; SOCKETS],
     ) -> Result<(), Error> {
         let deadline = deadline
             .into_iter()
@@ -870,7 +887,7 @@ impl running::Platform for Platform {
         })
     }
 
-    /// Waits for the compositor, a wake, `deadline`, the host's socket or the next repeat of a key
+    /// Waits for the compositor, a wake, `deadline`, the host's sockets or the next repeat of a key
     /// held, then reads what the compositor sent ([`Platform::wait_for`]).
     fn wait(
         &mut self,
@@ -920,7 +937,7 @@ impl running::Platform for Platform {
         let ending = clock::now();
         while let Some(until) = self.told.clipboard.end_waits(ending, clock::now()) {
             let waited = self
-                .wait_for(Some(until), None)
+                .wait_for(Some(until), [None; SOCKETS])
                 .and_then(|()| self.happened().map(drop));
             if let Err(error) = waited {
                 tracing::debug!(%error, "the program ends without handing its copy over");
@@ -1090,48 +1107,12 @@ impl running::Platform for Platform {
         Some(window.scaled.drawn())
     }
 
-    /// Asks the compositor for a token that activates the window, which comes back to the loop
-    /// (`Told::tokens`): bringing it to the front names the person's last press, asking for
-    /// attention names none.
-    fn activate(&mut self, window: WindowId, activation: Activation) {
-        let Some(manager) = &self.globals.activation else {
-            // Told once: the next requests do nothing as well.
-            static TOLD: std::sync::Once = std::sync::Once::new();
-            TOLD.call_once(|| {
-                tracing::info!(
-                    "the compositor gives no xdg_activation_v1: the windows' requests do nothing"
-                );
-            });
-            return;
-        };
-        let Some(window) = self.window(window) else {
-            return;
-        };
-        let token = manager.get_activation_token(&self.handle, window.id);
-        if activation == Activation::Front
-            && let (Some(serial), Some(seat)) = (self.told.serial, &self.told.seat)
-        {
-            token.set_serial(serial, &seat.proxy);
-        }
-        token.set_app_id(window.app_id.clone());
-        token.set_surface(&window.objects.surface);
-        token.commit();
+    fn portal_name(&mut self, window: WindowId) -> Poll<Option<String>> {
+        self.exported_name(window)
     }
-}
 
-/// Activates the window with the token that started the program, if the environment holds one:
-/// the launcher that started it lets it take the focus so. The variable stays set: a token is
-/// spent once, so a program that the application starts in turn and that reads it is refused.
-fn activate_at_start(globals: &Globals, objects: &Objects) {
-    let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
-    if token.is_empty() {
-        return;
-    }
-    match &globals.activation {
-        Some(activation) => activation.activate(token, &objects.surface),
-        None => tracing::info!(
-            "the compositor gives no xdg_activation_v1: the start's token goes unused"
-        ),
+    fn activate(&mut self, window: WindowId, activation: Activation) {
+        self.activate_window(window, activation);
     }
 }
 

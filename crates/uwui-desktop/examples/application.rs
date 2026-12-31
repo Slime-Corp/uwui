@@ -11,7 +11,9 @@
 //!
 //! *Add* puts the field's name, or a numbered one, at the end of the list, which its wheel
 //! scrolls; *Remove* takes its last row away; *About* opens a modal dialog, which its button or
-//! Escape closes. Closing a window, or a termination signal, asks the application, which lets it
+//! Escape closes. *File* opens a menu, whose *Open…* has the system show its own window that chooses a file, over the
+//! first window: it writes `choosing a file`, then `chose <path>`, the file's name put at the end of the list, `chose nothing`, or `cannot
+//! choose a file: <why>`, which a notification says too. Closing a window, or a termination signal, asks the application, which lets it
 //! close: the run ends with its last window. `F11` asks the system to fill the display with the window, or to leave it; `F8` asks
 //! for the front and `F9` for attention, each five seconds later, so that another program can be
 //! brought forward first; the system chooses what it gives (`Window::bring_to_front`,
@@ -62,7 +64,8 @@
 //! - `fill` asks the system to fill the display with the first window, `unfill` to leave it
 //!   (`Window::set_fullscreen`): `filling`, `unfilling`. `maximize` and `restore` ask it maximized,
 //!   or back (`Window::set_maximized`): `maximizing`, `restoring`. `minimize` asks it minimized
-//!   (`Window::minimize`): `minimizing`. `front` brings it to the front: `asking for the front`.
+//!   (`Window::minimize`): `minimizing`. `front` brings it to the front: `asking for the front`;
+//!   `front with <token>`, with a token that another program gave (`Window::bring_to_front_with`).
 //! - `copy <text>` puts a text on the clipboard as a program does without a field
 //!   (`Ui::write_clipboard`): `copying`; `copy lines <count>` puts that many numbered lines.
 //!   `quit with <text>` copies it and closes every window in the same step: `copying and closing`.
@@ -105,7 +108,10 @@ use uwui::style::FlexDirection;
 use uwui::tasks::{channel, sleep, spawn};
 use uwui::tree::{Notification, NotificationKind, RootSettings, Ui};
 use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
+use uwui_system::ActivationToken;
 
+#[path = "application/file.rs"]
+mod file;
 #[path = "application/look.rs"]
 pub mod look;
 #[path = "application/preferences.rs"]
@@ -284,6 +290,13 @@ impl App for Application {
                         println!("{}", ask(window, command));
                     }
                 }
+                command if command.starts_with("front with ") => {
+                    println!("asking for the front");
+                    let token = ActivationToken::new(&command["front with ".len()..]);
+                    if let Some(window) = first(windows) {
+                        window.bring_to_front_with(&token);
+                    }
+                }
                 "paste" => {
                     // Its answer is an action, at a later step.
                     let _ = ui.read_clipboard();
@@ -293,15 +306,7 @@ impl App for Application {
                     let _ = ui.read_clipboard();
                 }
                 command if command.starts_with("copy ") => {
-                    println!("copying");
-                    let text = &command["copy ".len()..];
-                    match text.strip_prefix("lines ").map(str::parse::<usize>) {
-                        Some(Ok(count)) => {
-                            let lines: String = (0..count).map(|at| format!("{at}\n")).collect();
-                            ui.write_clipboard(&lines);
-                        }
-                        _ => ui.write_clipboard(text),
-                    }
+                    copy(ui, &command["copy ".len()..]);
                 }
                 command if command.starts_with("quit with ") => {
                     println!("copying and closing");
@@ -391,6 +396,7 @@ impl App for Application {
         shown.preferences.set(preferences::said(ui.preferences()));
         // What no element's handler took. Taken without a window too: an agent's or a notification's would wait for the next one.
         let actions = ui.take_actions();
+        file::step(ui, windows, shown);
         let Some(window) = first(windows) else {
             return;
         };
@@ -491,6 +497,18 @@ impl Drop for Application {
 /// The first window still open: the one that the commands, the keys and the asks act on.
 fn first(windows: &mut Windows) -> Option<&mut Window> {
     windows.iter_mut().next()
+}
+
+/// Puts `text` on the clipboard, or as many lines as it asks.
+fn copy(ui: &mut Ui, text: &str) {
+    println!("copying");
+    match text.strip_prefix("lines ").map(str::parse::<usize>) {
+        Some(Ok(count)) => {
+            let lines: String = (0..count).map(|at| format!("{at}\n")).collect();
+            ui.write_clipboard(&lines);
+        }
+        _ => ui.write_clipboard(text),
+    }
 }
 
 /// The line that tells what the clipboard gave.

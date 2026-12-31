@@ -5,6 +5,22 @@ use uwui::host::{BAR_HEIGHT, WindowFrame, WindowShape};
 use uwui::window::WindowButtons;
 use uwui_windowing::{Configured, Shape};
 
+/// The variable of the environment that forces the shadow of uwui's frame, set to a value neither
+/// empty nor `0`, on an adapter that draws on the processor, where the frame is solid otherwise:
+/// the series of compositors draws it on lavapipe so
+/// (`docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md`).
+pub(crate) const FRAME_SHADOW: &str = "UWUI_FRAME_SHADOW";
+
+/// Whether the environment forces the frame's shadow ([`FRAME_SHADOW`]), told in the log.
+pub(crate) fn shadow_forced() -> bool {
+    let forced =
+        std::env::var_os(FRAME_SHADOW).is_some_and(|value| !value.is_empty() && value != "0");
+    if forced {
+        tracing::info!("{FRAME_SHADOW} is set: uwui's frame casts its shadow on any adapter");
+    }
+    forced
+}
+
 /// The frame that uwui draws for a window as the platform `configured` it, untitled, `solid` or
 /// not, its `buttons` as the desktop places them: the host gives it the window's title.
 pub(crate) fn frame_of(

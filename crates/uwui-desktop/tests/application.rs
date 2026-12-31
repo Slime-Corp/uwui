@@ -104,6 +104,23 @@ fn the_dialog_closes_by_its_button_and_by_escape() {
     app.hides("An application on uwui alone, in a window of its own.");
 }
 
+/// No system chooses a file for a program that a test runs: it says so, and opens nothing on the desktop of who runs it.
+#[test]
+fn the_menu_that_opens_a_file_says_that_no_system_chooses_one() {
+    let mut app = open();
+    app.find(Role::Button, "File").press();
+    app.find(Role::Menu, "File")
+        .find(Role::MenuItem, "Open…")
+        .press();
+    app.shows("No file can be chosen: the system offers no window that chooses files");
+    assert!(!app.tree().contains("Open…"), "the menu closed");
+
+    app.find(Role::Button, "File").press();
+    assert!(app.tree().contains("Open…"));
+    app.find(Role::Button, "File").press();
+    assert!(!app.tree().contains("Open…"), "its button closes it too");
+}
+
 #[test]
 #[should_panic(expected = "is covered by")]
 fn what_the_dialog_covers_cannot_be_pressed() {

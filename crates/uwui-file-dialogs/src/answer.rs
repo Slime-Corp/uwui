@@ -12,8 +12,8 @@ pub(crate) type Chosen = Result<Option<Vec<PathBuf>>, FileDialogError>;
 
 /// What the person chose, once they did: a future for a task of the program's, on any executor.
 ///
-/// It gives none where they closed the window without choosing. The window shows from the call that gave this, whether or not
-/// it is awaited yet. Dropped, it gives up the answer, and leaves the window to the person.
+/// It gives none where they closed the window without choosing. The window is asked for from the call that gave this, whether or
+/// not it is awaited yet; one [over](crate::FileDialog::over) a window of the program's, once the host has named that one. Dropped, it gives up the answer, and leaves the window to the person.
 #[derive(Debug)]
 #[must_use = "what the person chose is lost"]
 pub struct Answer<T> {

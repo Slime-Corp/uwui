@@ -20,7 +20,7 @@ use none as platform;
 use std::error::Error;
 use std::path::PathBuf;
 
-use uwui_system::System;
+use uwui_system::{Parent, System, WindowName};
 
 pub use answer::Answer;
 use answer::{Promise, promise};
@@ -39,9 +39,19 @@ use answer::{Promise, promise};
 /// ```
 #[derive(Clone, Debug, Default)]
 pub struct FileDialog {
+    beginning: Beginning,
+    parent: Option<Parent>,
+}
+
+/// How the window begins.
+#[derive(Clone, Debug, Default)]
+struct Beginning {
     title: Option<String>,
     folder: Option<PathBuf>,
 }
+
+/// The program's window that one of the system's stands on, and its name, where the system gives one.
+type Under = Option<(Parent, Option<WindowName>)>;
 
 /// What a window lets a person choose.
 #[derive(Clone, Debug, PartialEq)]
@@ -83,14 +93,22 @@ impl FileDialog {
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         // No system takes the character that ends a text.
-        self.title = Some(title.into().replace('\0', ""));
+        self.beginning.title = Some(title.into().replace('\0', ""));
         self
     }
 
     /// Opens the window in `folder`, an absolute path. The system may choose another, and does where it is not there.
     #[must_use]
     pub fn folder(mut self, folder: impl Into<PathBuf>) -> Self {
-        self.folder = Some(folder.into());
+        self.beginning.folder = Some(folder.into());
+        self
+    }
+
+    /// Has the window stand on `parent`, one of the program's: above it, the person answering before they go on there where the
+    /// system does so, and closed with it, which gives no file. Without one, the system places it alone.
+    #[must_use]
+    pub fn over(mut self, parent: &Parent) -> Self {
+        self.parent = Some(parent.clone());
         self
     }
 
@@ -126,8 +144,23 @@ impl FileDialog {
         asked: Asked,
         take: fn(Vec<PathBuf>) -> Option<T>,
     ) -> Answer<T> {
-        let (promise, answer) = promise(FileDialogError::Unavailable, take);
-        platform::show(system, self, asked, promise);
+        let (mut promise, answer) = promise(FileDialogError::Unavailable, take);
+        if system.is_absent() {
+            return answer;
+        }
+        let system = system.clone();
+        let Self { beginning, parent } = self;
+        match parent {
+            None => platform::show(&system, beginning, asked, None, promise),
+            Some(parent) => {
+                // What is said if the program's window closes before it has a name.
+                promise.tell(Ok(None));
+                parent.clone().once_named(move |name| {
+                    promise.tell(Err(FileDialogError::Unavailable));
+                    platform::show(&system, beginning, asked, Some((parent, name)), promise);
+                });
+            }
+        }
         answer
     }
 }
@@ -142,9 +175,9 @@ fn file_name(name: &str) -> Option<String> {
     let last = name.rsplit(['/', '\\']).next()?;
     let shown: String = last.chars().filter(|each| !hidden(*each)).collect();
     let shown = shown.trim();
-    // What is kept to join letters shows nothing alone.
-    let seen = shown.chars().any(|each| !joins(each));
-    (seen && !matches!(shown, "." | "..")).then(|| shown.to_owned())
+    // Judged as a person sees it: what is kept to join letters shows nothing alone, nor between spaces.
+    let seen: String = shown.chars().filter(|each| !joins(*each)).collect();
+    (!matches!(seen.trim(), "" | "." | "..")).then(|| shown.to_owned())
 }
 
 /// Whether `character` joins or parts two letters, or chooses the form of the one before it.
@@ -177,6 +210,7 @@ fn hidden(character: char) -> bool {
                 | '\u{feff}'
                 | '\u{ffa0}'
                 | '\u{fff0}'..='\u{fffb}'
+                | '\u{13441}'..='\u{13442}'
                 | '\u{1bca0}'..='\u{1bca3}'
                 | '\u{1d159}'
                 | '\u{1d173}'..='\u{1d17a}'
@@ -212,6 +246,13 @@ mod tests {
             (" . ", None),
             ("\u{200b}", None),
             ("\u{200c}\u{fe0f}", None),
+            ("\u{200c} \u{fe0f}", None),
+            (".\u{200d}", None),
+            ("\u{fe0f}. \u{200c}.", Some("\u{fe0f}. \u{200c}.")),
+            (".\u{200d}.", None),
+            ("\u{200c} ..", None),
+            ("\u{13441}\u{13442}", None),
+            ("a\u{13441}.txt", Some("a.txt")),
         ] {
             assert_eq!(file_name(given).as_deref(), shown, "{given:?}");
         }

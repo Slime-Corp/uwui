@@ -53,7 +53,7 @@ impl Followed {
     /// Reads what the system said, where what `happened` or the time tells that it may have.
     pub(crate) fn turn(&mut self, happened: &Happened) {
         #[cfg(target_os = "linux")]
-        let ready = happened.watched;
+        let ready = happened.watched[crate::system::PREFERENCES];
         #[cfg(not(target_os = "linux"))]
         let ready = happened.woken;
         if ready || self.due() == Some(Duration::ZERO) {

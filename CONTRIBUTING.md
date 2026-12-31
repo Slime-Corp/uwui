@@ -50,7 +50,7 @@ XDG_STATE_HOME=<a directory> cargo run -p uwui-desktop --example application   #
 
 # Each in a compositor, a server or a machine of its own, never in the person's session: they move the pointer and type.
 cargo test -p uwui-desktop --test rest                    # the example at rest, its losses, its panics and its ends, in the Wayland compositor that WAYLAND_DISPLAY names; build the examples `application` and `blank` first; with --features agents on both commands, an agent attached by a click too
-nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|x11   # the example in a compositor of the series, against docs/platforms.md; one at a time on a machine
+nix develop .#compositors -c scripts/compositors.sh yuna|sway|kwin|mutter|niri|x11   # the example in a compositor of the series, against docs/platforms.md; one at a time on a machine
 scripts/screen-reader-check.sh <the example's program>    # read and use it through AT-SPI, as a screen reader does
 cargo test -p uwui-desktop --test windows -- --test-threads=1 --skip _through_touch_   # on Windows; build the examples first
 cargo test -p uwui-desktop --test windows -- --test-threads=1 _through_touch_   # then the touch tests, last: the touch keyboard that Windows starts wakes the next tests' examples

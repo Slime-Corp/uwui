@@ -73,6 +73,13 @@ pub(crate) trait Platform {
 
     fn activate(&mut self, window: WindowId, activation: Activation);
 
+    /// [`Layer::portal_name`].
+    #[cfg(target_os = "linux")]
+    fn portal_name(&mut self, window: WindowId) -> std::task::Poll<Option<String>> {
+        let _ = window;
+        std::task::Poll::Ready(None)
+    }
+
     fn set_cursor(&mut self, window: WindowId, shape: CursorShape);
     /// [`Layer::start_move`].
     fn start_move(&mut self, window: WindowId, pointer: Pointer);
@@ -164,7 +171,7 @@ pub(crate) trait Turn {
 
     /// [`Handler::watched`].
     #[cfg(target_os = "linux")]
-    fn watched(&self) -> Option<crate::Watched<'_>>;
+    fn watched(&self) -> [Option<crate::Watched<'_>>; crate::SOCKETS];
 }
 
 /// A handler, and the windows that it was told opened and not yet closing.
@@ -219,7 +226,7 @@ impl<H: Handler> Turn for Host<H> {
     }
 
     #[cfg(target_os = "linux")]
-    fn watched(&self) -> Option<crate::Watched<'_>> {
+    fn watched(&self) -> [Option<crate::Watched<'_>>; crate::SOCKETS] {
         self.handler.watched()
     }
 }

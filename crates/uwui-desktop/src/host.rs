@@ -13,7 +13,7 @@
 //! window; the platform's signal paces each window's frames;
 //! each window's size and scale reach its surface; the person's input reaches the interface on its
 //! window's target, each window's pointers' moves gathered, then what they did through a screen reader, then what
-//! agents did; the application steps once; the
+//! agents did; the application steps once, what the system answered it read before (`crate::system`); the
 //! windows that it opened are asked of the layer, those that close told to it and their targets
 //! removed, the last ending the run unless the application stays open; each window's requests are made; a device lost is replaced and
 //! a surface given up made again, within their budget, after waits during which their windows draw
@@ -58,46 +58,11 @@ use crate::preferences::Followed;
 use crate::readers;
 use crate::recovery::{MAX_RECOVERIES, Remake, Replacement, WINDOW};
 use crate::session::{Session, StartError, Unwound};
+use crate::system::Tied;
 use crate::text_input::{self, Fields, Method};
 use crate::trace::Trace;
-use crate::window_frame::{content_size, frame_of, layer_shape};
+use crate::window_frame::{content_size, frame_of, layer_shape, shadow_forced};
 use crate::{EXIT_HOST_FAILED, EXIT_PANICKED, EXIT_START_FAILED};
-
-/// The variable of the environment that forces the shadow of uwui's frame, set to a value neither
-/// empty nor `0`, on an adapter that draws on the processor, where the frame is solid otherwise:
-/// the series of compositors draws it on lavapipe so
-/// (`docs/adr/0332-the-frames-shadow-forced-by-a-variable-of-the-environment-its-pixels-read-on-westons-screen.md`).
-pub(crate) const FRAME_SHADOW: &str = "UWUI_FRAME_SHADOW";
-
-/// The variable of the environment that has Windows' frames drawn just in time, set to a value
-/// neither empty nor `0`, their pacing told by DXGI's statistics: they start on the signal
-/// otherwise, until a measure on a graphics card says which is better
-/// (`docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md`).
-const JUST_IN_TIME: &str = "UWUI_JUST_IN_TIME";
-
-/// Whether the environment forces the frame's shadow ([`FRAME_SHADOW`]), told in the log.
-fn shadow_forced() -> bool {
-    let forced =
-        std::env::var_os(FRAME_SHADOW).is_some_and(|value| !value.is_empty() && value != "0");
-    if forced {
-        tracing::info!("{FRAME_SHADOW} is set: uwui's frame casts its shadow on any adapter");
-    }
-    forced
-}
-
-/// What judges the frames drawn just in time: the images that DXGI's statistics tell shown where the
-/// environment asks such frames of Windows ([`JUST_IN_TIME`]), told in the log; else the signal, as
-/// on every other platform, whose layer tells what paces them.
-fn judge() -> Judge {
-    let asked = cfg!(windows)
-        && std::env::var_os(JUST_IN_TIME).is_some_and(|value| !value.is_empty() && value != "0");
-    if asked {
-        tracing::info!("{JUST_IN_TIME} is set: frames are drawn just in time");
-        Judge::Shown
-    } else {
-        Judge::Signal
-    }
-}
 
 /// Why the host stopped.
 #[derive(Debug, thiserror::Error)]
@@ -136,7 +101,8 @@ enum Failure {
 /// status.
 pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     let version = settings.version.clone();
-    let mut windows = Windows::new(settings);
+    let mut windows = Windows::on_the_system(settings);
+    let tied = Tied::of(&windows);
     let first = windows
         .get_mut(TargetId::MAIN)
         .expect("a run's windows hold the first");
@@ -149,10 +115,11 @@ pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
     let preferences = Followed::start(first.app_id());
     let readers = ScreenReaders::new(TargetId::MAIN);
     let opening = opening_of(first, &readers);
-    let judge = judge();
+    let judge = Judge::asked();
     let host = Host {
         waiting: Some(Unwound::new((look, windows, app))),
         session: None,
+        tied,
         preferences,
         #[cfg(feature = "agents")]
         agents: None,
@@ -209,7 +176,10 @@ impl<A: App> Host<A> {
                 #[cfg(feature = "agents")]
                 (self.agents.iter_mut()).for_each(|agents| agents.let_go(&mut session.ui));
             })) {
-                Ok(()) if dropped => drop(session),
+                Ok(()) if dropped => {
+                    drop(session);
+                    self.tied.window_closed();
+                }
                 Ok(()) => self.session = Some(session),
                 Err(payload) => {
                     self.failure = Some(Failure::Panicked(crash::message(&*payload)));
@@ -360,6 +330,8 @@ struct Host<A> {
     /// The look, the windows and the application until the first window opens.
     waiting: Option<Unwound<(Look, Windows, A)>>,
     session: Option<Unwound<Session<A>>>,
+    /// What the application asks of its system.
+    tied: Tied,
     /// The person's preferences, given to the interface.
     preferences: Followed,
     /// The channel for agents, while the application runs.
@@ -383,10 +355,10 @@ struct Host<A> {
     /// The process's exit status, once the application ended.
     ended: Option<i32>,
     /// Whether the frame's shadow is drawn on an adapter that draws on the processor too
-    /// ([`FRAME_SHADOW`]).
+    /// ([`shadow_forced`]).
     shadow_forced: bool,
     /// What judges the frames drawn just in time: where the images shown do, DXGI's statistics pace
-    /// them ([`JUST_IN_TIME`]).
+    /// them.
     judge: Judge,
     /// What the outputs served leave under way.
     served: Served,
@@ -456,8 +428,8 @@ impl<A: App> Handler for Host<A> {
     }
 
     #[cfg(target_os = "linux")]
-    fn watched(&self) -> Option<uwui_windowing::Watched<'_>> {
-        self.preferences.watched()
+    fn watched(&self) -> [Option<uwui_windowing::Watched<'_>>; uwui_windowing::SOCKETS] {
+        crate::system::watched(&self.preferences, &self.tied)
     }
 }
 
@@ -614,6 +586,7 @@ impl<A: App> Host<A> {
         // A frame drawn at this turn counts its work from here.
         let woke = layer.now();
         self.preferences.turn(&happened);
+        self.tied.turn(&happened);
         let Happened {
             inputs,
             windows: told,
@@ -761,17 +734,8 @@ impl<A: App> Host<A> {
         if reopened {
             session.reopened();
         }
-        // The inputs' own times, which an input that waited behind a long frame keeps.
         if let Some(trace) = &mut self.trace {
-            for shown in &self.windows {
-                let theirs = inputs
-                    .iter()
-                    .filter(|(_, window, _)| *window == shown.window);
-                trace.inputs(
-                    shown.target.0,
-                    theirs.map(|(time, _, input)| (time.at, input)),
-                );
-            }
+            trace_inputs(trace, &self.windows, &inputs);
         }
         // Before the turn's inputs, so that the program learns that what it holds may be old before
         // it acts on any of them.
@@ -888,6 +852,9 @@ impl<A: App> Host<A> {
                 shown.pacing.host_changed();
             }
         }
+        let windows = &self.windows;
+        let on = |target| (windows.iter().find(|shown| shown.target == target)).map(|on| on.window);
+        self.tied.settle(&session.windows, on, layer);
         let now = layer.now();
         self.recover(|window| layer.raw_handles(window), now)?;
         self.tell_frames();
@@ -895,8 +862,9 @@ impl<A: App> Host<A> {
         let mut earlier = |at: Instant| deadline = Some(deadline.map_or(at, |due| due.min(at)));
         // While a lost device is not replaced, no window has a surface: the next attempt alone wakes
         // the loop.
-        let preferences = self.preferences.due().map(|due| now + due);
-        (self.devices.next().into_iter().chain(preferences)).for_each(&mut earlier);
+        let asked = [self.preferences.due(), self.tied.due()];
+        let asked = asked.into_iter().flatten().map(|due| now + due);
+        (self.devices.next().into_iter().chain(asked)).for_each(&mut earlier);
         // The agents' requests that this turn's budget left run another at once.
         #[cfg(feature = "agents")]
         if self.agents.as_ref().is_some_and(Agents::waiting) {
@@ -1056,6 +1024,7 @@ impl<A: App> Host<A> {
                     let _ = serve_outputs(ui, layer, served, (shown.window, target), now);
                 }
             });
+            let any_closed = !closed.is_empty();
             for target in closed {
                 if let Some(at) = self.windows.iter().position(|shown| shown.target == target) {
                     // Its surface goes at the layer's `closing`, before the window; for one that the
@@ -1069,6 +1038,9 @@ impl<A: App> Host<A> {
                 if let Some(trace) = &mut self.trace {
                     trace.unanswered(target.0);
                 }
+            }
+            if any_closed {
+                self.tied.window_closed();
             }
             let opening = session.windows.take_opening();
             // As the run ends, no window opens.
@@ -1481,6 +1453,23 @@ fn make_requests(
     image
 }
 
+/// Writes `inputs` in the `trace`, each window's own, at their own times, which one that waited behind a long frame keeps.
+fn trace_inputs(
+    trace: &mut Trace,
+    windows: &[Shown],
+    inputs: &[(EventTime, WindowId, uwui_windowing::Input)],
+) {
+    for shown in windows {
+        let theirs = inputs
+            .iter()
+            .filter(|(_, window, _)| *window == shown.window);
+        trace.inputs(
+            shown.target.0,
+            theirs.map(|(time, _, input)| (time.at, input)),
+        );
+    }
+}
+
 /// The person's input in the order that the interface takes it, each with its window: each
 /// window's pointers' moves gathered, each pointer's last move held in its window's `held_moves`,
 /// in the order that the pointers first moved, and given only before the event that follows them
@@ -1691,6 +1680,17 @@ mod tests {
 
     use super::*;
 
+    /// Who reads it could come to the front in the program's place.
+    #[test]
+    fn a_window_written_in_a_log_leaves_out_the_token_that_brings_it_to_the_front() {
+        let mut windows = Windows::new(WindowSettings::new("Notes", "org.example.Notes"));
+        let window = windows.get_mut(TargetId::MAIN).expect("the first");
+        window.bring_to_front_with(&uwui_system::ActivationToken::new("secret"));
+        let written = format!("{window:?}");
+        assert!(written.contains("FrontBy(..)"), "{written}");
+        assert!(!written.contains("secret"), "{written}");
+    }
+
     /// What an application asks of a window in the step that opens it is asked of the system: what
     /// the opening itself does once, the rest after it.
     #[test]
@@ -1763,6 +1763,7 @@ mod tests {
         Host {
             waiting: None,
             session: Some(Unwound::new(session)),
+            tied: Tied::default(),
             preferences: Followed::default(),
             #[cfg(feature = "agents")]
             agents: None,

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Gives a person's input to a compositor of the series, through the tool of its family,
 Yuna among them, in which scripts/check.sh runs too:
-wlroots' virtual pointers and keyboards for sway and Yuna's agent's seat, libei for KWin and
+wlroots' virtual pointers and keyboards for sway, Niri and Yuna's agent's seat, libei for KWin and
 Mutter, XTest for X11 (`xdotool`).
 
-    scripts/compositor-input.py serve sway|yuna|kwin|mutter|x11 <socket>
+    scripts/compositor-input.py serve sway|yuna|niri|kwin|mutter|x11 <socket>
     scripts/compositor-input.py move-to <x> <y>   # the pointer, in the output's logical pixels
     scripts/compositor-input.py key <keys>        # keys pressed together, `ctrl+a`
     scripts/compositor-input.py click             # the primary button, pressed and let go
     scripts/compositor-input.py press             # the primary button pressed, held
     scripts/compositor-input.py release           # the primary button let go
     scripts/compositor-input.py method sway|kwin|yuna <socket>   # an input method, which a test drives
+    scripts/compositor-input.py launcher          # a program that lets another come to the front
 
 `serve` holds a virtual keyboard and a virtual pointer for as long as it runs, and takes the other
 commands on a Unix socket, whose path `SLIME_COMPOSITOR_INPUT` gives them. A device made for each
@@ -31,6 +32,11 @@ space, and answers `done`, `told ...` or the error:
     told      # what the compositor told it of the field: `told on secret=0 multiline=1 focus=3 anchor=3 text=abc`
     leave     # goes, as a method that ends; to sway alone
     come      # comes back
+
+`launcher` opens a maximized window on a Wayland compositor and writes `shown` once it is; at each press of a
+button on it, it asks an activation token of the compositor (xdg_activation_v1), as a launcher or a
+notification does before it hands the person over to another program, and writes `token <token>`. It
+runs until it is ended.
 
 sway and Yuna take wlroots' protocols, spoken here on the Wayland socket itself; KWin and Mutter
 give a socket of libei on the session bus, as the desktop's portal would, without its dialog:
@@ -179,6 +185,81 @@ class Wayland:
 
     def fileno(self):
         return self.socket.fileno()
+
+
+class Launcher(Wayland):
+    """A program with a window, grey, that the person presses to be led to another program."""
+
+    def __init__(self):
+        super().__init__(
+            ["wl_compositor", "wl_shm", "xdg_wm_base", "wl_seat", "xdg_activation_v1"]
+        )
+        self.compositor, self.shm, self.shell, self.seat, self.activation = self.bound
+        self.surface, self.xdg, self.toplevel = self.new_id(), self.new_id(), self.new_id()
+        self.pointer, self.token = self.new_id(), None
+        self.size, self.first_frame = (0, 0), None
+        # wl_compositor.create_surface, xdg_wm_base.get_xdg_surface, xdg_surface.get_toplevel,
+        # wl_seat.get_pointer, in the order of their numbers as the protocol asks; then the
+        # toplevel's title and set_maximized, and the surface's first commit.
+        self.send(self.compositor, 0, struct.pack("<I", self.surface))
+        self.send(self.shell, 2, struct.pack("<II", self.xdg, self.surface))
+        self.send(self.xdg, 1, struct.pack("<I", self.toplevel))
+        self.send(self.seat, 0, struct.pack("<I", self.pointer))
+        self.send(self.toplevel, 2, self.string("launcher"))
+        self.send(self.toplevel, 9, b"")
+        self.send(self.surface, 6, b"")
+
+    def run(self):
+        while True:
+            self.roundtrip(self.event)
+            # What came after the answer is read already.
+            if not self.received:
+                select.select([self], [], [])
+
+    def event(self, sender, opcode, body):
+        if sender == self.shell and opcode == 0:  # ping
+            self.send(self.shell, 3, body)
+        elif sender == self.toplevel and opcode == 0:
+            self.size = struct.unpack_from("<ii", body)
+        elif sender == self.xdg and opcode == 0:
+            self.send(self.xdg, 4, body)
+            self.draw(*(asked or side for asked, side in zip(self.size, (1600, 900))))
+        elif sender == self.first_frame:  # its done
+            print("shown", flush=True)
+        elif sender == self.pointer and opcode == 3:
+            serial, _time, _button, pressed = struct.unpack("<IIII", body)
+            if pressed:
+                self.ask(serial)
+        elif sender == self.token and opcode == 0:
+            print("token", text_of(body)[0], flush=True)
+
+    def draw(self, width, height):
+        """The window's image, of memory shared with the compositor: wl_shm.create_pool, its
+        create_buffer, then the surface's attach, damage and commit."""
+        size = width * height * 4
+        fd = os.memfd_create("uwui-launcher")
+        os.write(fd, b"\x80" * size)
+        pool, image = self.new_id(), self.new_id()
+        self.send(self.shm, 0, struct.pack("<Ii", pool, size), [fd])
+        os.close(fd)
+        self.send(pool, 0, struct.pack("<IiiiiI", image, 0, width, height, width * 4, 1))
+        self.send(self.surface, 1, struct.pack("<Iii", image, 0, 0))
+        self.send(self.surface, 2, struct.pack("<iiii", 0, 0, width, height))
+        if self.first_frame is None:
+            # wl_surface.frame: the compositor answers once it showed the image, and gives the
+            # window what the person presses there.
+            self.first_frame = self.new_id()
+            self.send(self.surface, 3, struct.pack("<I", self.first_frame))
+        self.send(self.surface, 6, b"")
+
+    def ask(self, serial):
+        """A token on the word of the press `serial` on the window: get_activation_token, then its
+        set_serial, set_surface and commit."""
+        self.token = self.new_id()
+        self.send(self.activation, 1, struct.pack("<I", self.token))
+        self.send(self.token, 0, struct.pack("<II", serial, self.seat))
+        self.send(self.token, 2, struct.pack("<I", self.surface))
+        self.send(self.token, 3, b"")
 
 
 class Wlroots(Wayland):
@@ -667,6 +748,7 @@ def serve(compositor, path):
     devices = {
         "sway": Wlroots,
         "yuna": Wlroots,
+        "niri": Wlroots,
         "kwin": lambda: Libei("kwin"),
         "mutter": lambda: Libei("mutter"),
         "x11": Xtest,
@@ -752,7 +834,7 @@ def main():
     if (
         arguments[:1] == ["serve"]
         and len(arguments) == 3
-        and arguments[1] in ("sway", "yuna", "kwin", "mutter", "x11")
+        and arguments[1] in ("sway", "yuna", "niri", "kwin", "mutter", "x11")
     ):
         serve(arguments[1], arguments[2])
     elif (
@@ -761,6 +843,8 @@ def main():
         and arguments[1] in ("sway", "kwin", "yuna")
     ):
         serve_method(arguments[1], arguments[2])
+    elif arguments == ["launcher"]:
+        Launcher().run()
     elif (
         (arguments[:1] == ["move-to"] and len(arguments) == 3)
         or (arguments[:1] == ["key"] and len(arguments) == 2)
