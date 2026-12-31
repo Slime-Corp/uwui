@@ -392,6 +392,12 @@ impl<G: Guest + 'static> StandInHost<G> {
                 .entry(target.id)
                 .or_default()
                 .push(drawing.image.image);
+            // Its fault is the device's still, which the others draw on.
+            if let Err(fault) = answer
+                && !self.device_lost
+            {
+                self.failed(&[], &fault);
+            }
             return;
         };
         let mut image = drawing.image;
@@ -492,7 +498,7 @@ impl<G: Guest + 'static> StandInHost<G> {
                 interface.owed = true;
             }
         }
-        if matches!(fault, Fault::Lacking(_)) {
+        if !closed && matches!(fault, Fault::Lacking(_)) {
             // The device would lack it again, for every interface.
             let open = Vec::from_iter(self.interfaces.values().map(|open| open.target));
             for target in open {

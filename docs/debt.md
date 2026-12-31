@@ -26,8 +26,9 @@ names again first, since one of them may have settled it. Once answered, it goes
 
 ## What is missing or wrong
 
-- **No case of `uwui-hosting` makes a guest panic in `lend` or `release`:** the stand-in host then closes every interface and tells the person, which nothing checks. A case needs a moment more to fail
-  at, which each guest in a case must know. To add with uwui's guest.
+- **No case of `uwui-hosting` makes a guest panic in `lend` or `release`, nor `lend` find the device lacking:** the stand-in host then closes every interface and tells the person, which nothing
+  checks; nor that a device found lacking once the host closed its door closes none. A case needs a moment more to fail at, in `lend`, which each guest in a case must know, and a `Watched` that takes
+  a panic in `release` for one, not for a guest dropped with the device lent. To add with uwui's guest.
 - **The bounds of memory of the channel for agents are its carrier's, estimated, and leave room** ([ADR-0252](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md)).
   The bytes unwritten and the connections welcomed are kept by `uwui-agent-channel`'s listener, not by the core, until a second carrier; their figures are estimates.
   The program stops taking a connection's requests once its writer is behind, but what it took already is answered still: a connection's requests in flight may each bring an answer as large as a capture, which no bound counts until it is made.

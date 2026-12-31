@@ -390,10 +390,14 @@ where
         names: G::needs().required,
     };
     let lacking = Failure::Fault(Fault::Lacking(lacking));
+    for target in targets {
+        bed.host.ask(target);
+    }
     bed.fail(targets[0], lacking, Moment::BeforeSubmission);
     bed.host.run(PERIOD * 10);
     for target in targets {
         assert!(!bed.host.is_open(target), "it stays open");
+        assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
     }
     assert!(bed.host.counts().told > 0, "they closed without a word");
     bed.end();
@@ -433,6 +437,11 @@ where
             assert!(bed.host.is_open(target), "refused once");
         }
     }
+    let events = bed.record.events();
+    let refused = events
+        .iter()
+        .filter(|event| matches!(event, Event::Lent(_, Err(Fault::OutOfMemory))));
+    assert_eq!(refused.count(), 2, "no lending was refused, once each time");
     // A message about those that panicked may show still, and name these too.
     bed.end();
     let mut bed = Bed::<H, G>::new(way);
@@ -618,6 +627,53 @@ where
         unreachable!("nothing opens in a guest given up")
     });
     assert_eq!(open, Err(NotOpened::GivenUp));
+}
+
+/// The person closes an interface while it draws, and the draw then answers a fault: the GPU half is
+/// made again as after any other, and the interface beside goes on.
+pub fn a_fault_of_an_interface_closed_meanwhile_is_answered<H, G>()
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let gate = Gate::default();
+    gate.open_after(Duration::from_secs(60));
+    let setup = Setup {
+        real_clock: true,
+        limit: FAR,
+        ..setup::<G>(Way::OnATask)
+    };
+    let mut bed = Bed::<H, G>::with(setup, |_| {});
+    let targets = [bed.open_on(SCREEN), bed.open_on(SCREEN)];
+    run_until(&mut bed, "the first images", |bed| {
+        targets
+            .iter()
+            .all(|target| bed.host.shown(*target).is_some())
+    });
+    let [closed, other] = targets;
+    let stall = Failure::Stall(gate.clone());
+    let fault = Failure::Fault(Fault::Driver("no pipeline".to_owned()));
+    // Told in one call: no draw comes between the two.
+    bed.host.tell(closed, move |guest| {
+        guest.api(closed, |guest| {
+            guest.act(closed, Act::Fail(stall, Moment::BeforeSubmission));
+            guest.act(closed, Act::Fail(fault, Moment::AfterSubmission));
+        });
+    });
+    run_until(&mut bed, "the draw that waits", |_| gate.is_reached());
+    bed.host.close(closed);
+    gate.open();
+    run_until(&mut bed, "the GPU half made again", |bed| {
+        bed.record.doors().len() == 2
+    });
+    let before = bed.host.shown(other).expect("it stays");
+    bed.act(other, Act::Change);
+    run_until(&mut bed, "an image of the other", |bed| {
+        let shown = bed.host.shown(other).expect("it stays");
+        shown.since > before.since
+    });
+    assert_eq!(bed.host.counts().told, 0, "it closed as it was asked to");
+    bed.end();
 }
 
 /// A call that passes its limit, a draw, a close or a release: the door and the interfaces close, the
