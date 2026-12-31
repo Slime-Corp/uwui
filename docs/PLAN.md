@@ -15,7 +15,7 @@ A session that takes a milestone writes it here, with its branch; one that stops
 [Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). It waited for
 [the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
 Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; 1.4,
-[the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); 1.6, [tasks, timers, channels, live values](rules/tasks.md); 1.7, [who caused each change](rules/causes.md); 1.8, [the contract that a widget is written on](rules/behaviour.md), and the check box on it; 1.9, [the kinds of any crate](rules/kinds.md), with properties of their own; 1.10, [the kit of tests](rules/kit.md) that any widget goes through, and [what fails](rules/crashes.md), but for [the bench of agents](#waiting-for-the-owner); beside,
+[the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); 1.6, [tasks, timers, channels, live values](rules/tasks.md); 1.7, [who caused each change](rules/causes.md); 1.8, [the contract that a widget is written on](rules/behaviour.md), and the check box on it; 1.9, [the kinds of any crate](rules/kinds.md), with properties of their own; 1.10, [the kit of tests](rules/kit.md) that any widget goes through, and [what fails](rules/crashes.md), with [the bench run again](../benches/agents/README.md#after-110); beside,
 [uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md),
 [the system's preferences](rules/preferences.md), [the mock-up of uwui's look](design/look/DESIGN.md), validated by the owner on 2026-12-31, and [the quality bar](quality-bar.md) in a file of its own; and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md) and
 [the contract by which it will host uwui](rules/yuna.md). Beside it may start what needs nothing below.
@@ -61,6 +61,5 @@ Each in a session of its own.
 
 ## Waiting for the owner
 
-- The bench of agents run again after 1.10: DeepSeek, the five tasks that [the rules](rules/for-agents.md) name, 15 runs, which cost $0.43 the first time: it spends money, so the session of 1.10 asked first, and had no answer. It is run on the merge of 1.10, so that its figures speak of 1.10 alone. They go beside [the first ones](../benches/agents/README.md#the-first-run).
 - The trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
 - The [decisions left open](debt.md#decisions-left-open), each put when a milestone needs it.
