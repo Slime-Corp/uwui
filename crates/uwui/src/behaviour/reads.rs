@@ -1,9 +1,12 @@
 //! What a call of a behaviour read of the world, and whether it still holds.
 
+use std::panic::Location;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::Rect;
 use crate::style::Style;
+use crate::theme::{Erased, Resolved, TokenValues};
 use crate::tree::ElementState;
 
 /// Each thing that a call may read, a bit.
@@ -22,6 +25,7 @@ pub(crate) mod bit {
     pub(crate) const BOX: u16 = 1 << 11;
     pub(crate) const CHECKED: u16 = 1 << 12;
     pub(crate) const OWN: u16 = 1 << 13;
+    pub(crate) const REDUCED_MOTION: u16 = 1 << 14;
 }
 
 /// What a behaviour's calls read of the world, as it is now.
@@ -37,6 +41,10 @@ pub struct Facts {
     /// Its box's width and height, and the part of it inside its padding, in pixels of the screen.
     pub(crate) size: [f32; 2],
     pub(crate) content: Rect,
+    /// The themes' values. What a call read keeps them no longer than the call, so that another theme takes
+    /// their room.
+    pub(crate) tokens: Option<Rc<TokenValues>>,
+    pub(crate) reduced_motion: bool,
 }
 
 /// What a call read, against which the world is compared before it is made again.
@@ -44,11 +52,49 @@ pub struct Facts {
 pub struct Reads {
     pub(super) facts: Facts,
     pub(super) mask: u16,
+    /// The tokens, each once.
+    tokens: Vec<TokenRead>,
+}
+
+/// A token that a call read.
+#[derive(Clone, Copy, Debug)]
+struct TokenRead {
+    token: Erased,
+    value: Resolved,
+    /// Where it was read, for one whose value no themes gave as it was not declared to them.
+    unread: Option<&'static Location<'static>>,
 }
 
 impl Reads {
     pub(crate) fn new(facts: Facts) -> Self {
-        Self { facts, mask: 0 }
+        Self {
+            facts,
+            mask: 0,
+            tokens: Vec::new(),
+        }
+    }
+
+    /// The value of `token`, read at `place`.
+    pub(super) fn token(&mut self, token: Erased, place: &'static Location<'static>) -> Resolved {
+        if let Some(read) = self.tokens.iter().find(|read| read.token.same(&token)) {
+            return read.value;
+        }
+        let values = self.facts.tokens.as_ref().expect("held as the call runs");
+        let value = values.value(&token);
+        let known = values.get(token.name, token.kind).is_some();
+        self.tokens.push(TokenRead {
+            token,
+            value,
+            unread: (!known).then_some(place),
+        });
+        value
+    }
+
+    /// The call ended. Gives the tokens that the themes were not read for, with where each was read.
+    pub(crate) fn ended(&mut self) -> impl Iterator<Item = (Erased, &'static Location<'static>)> {
+        self.facts.tokens = None;
+        let unread = |read: &TokenRead| Some((read.token, read.unread?));
+        self.tokens.iter().filter_map(unread)
     }
 
     /// The call wrote the state itself: what it read of it is what it left.
@@ -83,6 +129,11 @@ impl Reads {
                 || read(bit::PRESSED) && state.pressed != now_state.pressed
                 || read(bit::DISABLED) && state.shows_disabled() != now_state.shows_disabled()
                 || read(bit::CHECKED) && state.checked != now_state.checked
+                || read(bit::REDUCED_MOTION) && then.reduced_motion != now.reduced_motion
                 || read(bit::BOX) && (then.size, then.content) != (now.size, now.content))
+            && self.tokens.iter().all(|read| {
+                let values = now.tokens.as_ref().expect("those of now");
+                values.value(&read.token).same(&read.value)
+            })
     }
 }

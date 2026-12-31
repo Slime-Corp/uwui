@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::color::{Color, ColorDescription};
@@ -753,7 +754,7 @@ pub struct Ui {
     /// (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`).
     declared: Vec<Erased>,
     /// The value of each token declared, which own styles and each kind's defaults take.
-    tokens: TokenValues,
+    tokens: Rc<TokenValues>,
     /// The table that the next [`Ui::set_style`] reads the tokens into, the one before kept for its
     /// room, so that reading them again allocates nothing.
     spare_tokens: TokenValues,
@@ -835,7 +836,7 @@ impl Ui {
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
             rules: Rules::default(),
-            tokens: TokenValues::fallbacks(&declared),
+            tokens: Rc::new(TokenValues::fallbacks(&declared)),
             declared,
             spare_tokens: TokenValues::default(),
             bases: Vec::new(),
@@ -1145,7 +1146,11 @@ impl Ui {
             &mut self.spare_tokens,
         )?;
         self.rules = styling.rules.into();
-        std::mem::swap(&mut self.tokens, &mut self.spare_tokens);
+        // No call of a behaviour runs, which alone would hold them.
+        match Rc::get_mut(&mut self.tokens) {
+            Some(tokens) => std::mem::swap(tokens, &mut self.spare_tokens),
+            None => self.tokens = Rc::new(std::mem::take(&mut self.spare_tokens)),
+        }
         self.problems.look_changed();
         for lacking in styling.lacking {
             let cause = Cause::Lacking(lacking.token.name);
@@ -1213,9 +1218,14 @@ impl Ui {
         let text_changed = drawn(&preferences) != drawn(&self.preferences);
         let transparency_changed =
             preferences.reduced_transparency != self.preferences.reduced_transparency;
+        let less_motion = |given: &Preferences| given.reduced_motion == Some(true);
+        let motion_changed = less_motion(&preferences) != less_motion(&self.preferences);
         self.preferences = preferences;
         if transparency_changed {
             self.reshape_frames();
+        }
+        if motion_changed {
+            self.behaviours_motion_changed();
         }
         if self.preferences.reduced_motion == Some(true) {
             for id in std::mem::take(&mut self.moving) {

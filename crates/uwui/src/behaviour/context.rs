@@ -1,6 +1,7 @@
 //! The contexts through which a behaviour's calls reach the world.
 
 use std::fmt;
+use std::panic::Location;
 use std::sync::Arc;
 
 use super::Properties;
@@ -12,6 +13,7 @@ use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
 use crate::input::Modifiers;
 use crate::style::{ControlStyle, Icons, TextLook};
 use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
+use crate::theme::{Token, TokenKind, unwrapped};
 use crate::tree::{Role, ValueRange};
 use sealed::Context as _;
 
@@ -112,6 +114,22 @@ pub trait World: sealed::Context {
     #[track_caller]
     fn own<P: Properties>(&mut self) -> P {
         self.noted(bit::OWN).style.own.read()
+    }
+
+    /// The value that the themes give `token`, one of a list that its crate declared
+    /// ([`Ui::declare_tokens`](crate::tree::Ui::declare_tokens)), or its fallback: the call is made again once
+    /// a change of theme gives it another. What a style sheet should be able to set for one element alone is a
+    /// property of the kind's own instead ([`World::own`]), which takes a token too.
+    #[track_caller]
+    fn token<K: TokenKind>(&mut self, token: &Token<K>) -> K::Value {
+        let value = self.reads_mut().token(token.erased(), Location::caller());
+        unwrapped::<K>(value).expect("a token's value is of its kind")
+    }
+
+    /// Whether the person asked for less motion ([`Ui::set_preferences`](crate::tree::Ui::set_preferences)):
+    /// what moves by itself is drawn where it ends.
+    fn reduced_motion(&mut self) -> bool {
+        self.noted(bit::REDUCED_MOTION).reduced_motion
     }
 
     /// The pixels of the screen in a logical pixel.

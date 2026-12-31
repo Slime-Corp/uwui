@@ -25,7 +25,7 @@ use crate::input::Modifiers;
 use crate::signals::graph::{At, By, Graph, Id, Rank, Reader, Work};
 use crate::signals::{Given, Value};
 use crate::style::{Display, Style};
-use crate::theme::KindRef;
+use crate::theme::{Erased, KindRef};
 
 mod check;
 
@@ -46,9 +46,20 @@ pub(super) struct Behaviours {
     check: bool,
     /// For that check, those given another description that they kept nothing of, with the one before.
     unkept: Vec<(ElementId, AnyBehaviour)>,
+    /// The tokens read that the themes were not read for, with where, by which element: told of once no call
+    /// runs.
+    unread: RefCell<Vec<(ElementId, Erased, At)>>,
     /// The state of the widget that this check tries, while one made for it is in its place: a panic leaves it
     /// here, for [`Ui::close`].
     aside: Option<StateBox>,
+}
+
+impl Behaviours {
+    fn note_unread(&self, id: ElementId, tokens: impl Iterator<Item = (Erased, At)>) {
+        for (token, place) in tokens {
+            self.unread.borrow_mut().push((id, token, place));
+        }
+    }
 }
 
 /// What a call that may write a widget's state is for.
@@ -233,6 +244,8 @@ impl Ui {
                 content.width,
                 content.height,
             ),
+            tokens: Some(Rc::clone(&self.tokens)),
+            reduced_motion: self.preferences.reduced_motion == Some(true),
         }
     }
 
@@ -287,8 +300,12 @@ impl Ui {
             living.wrote_in = Some(Arc::clone(style));
         }
         let Core {
-            asks, reads, drawn, ..
+            asks,
+            mut reads,
+            drawn,
+            ..
         } = core;
+        self.behaviours.note_unread(id, reads.ended());
         if let Some(scope) = scope
             && held != Some(scope)
         {
@@ -297,6 +314,7 @@ impl Ui {
         if in_other_fonts {
             self.tell_behaviours_font(id);
         }
+        self.tell_unread();
         Some(Called {
             done,
             written,
@@ -379,6 +397,23 @@ impl Ui {
             self.behaviours.touched.push(id);
         }
         self.changed_on(drawn_on);
+    }
+
+    /// The person asks for less motion, or no longer: what each behaviour read says whether it draws again.
+    pub(super) fn behaviours_motion_changed(&mut self) {
+        let of = |index| self.living_at(index);
+        let living: Vec<ElementId> = (0..self.slots.len()).filter_map(of).collect();
+        for id in living {
+            self.touch(id);
+        }
+    }
+
+    /// Tells of the tokens that calls read and that no list declared.
+    fn tell_unread(&mut self) {
+        for (id, token, place) in std::mem::take(self.behaviours.unread.get_mut()) {
+            let persons = self.is_persons(id);
+            self.tell_undeclared(std::iter::once((token, place)), persons);
+        }
     }
 
     /// The description or the state of `id` changed, or a signal that it reads, because of who acts now.
@@ -615,6 +650,7 @@ impl Ui {
             behaviour.0.meaning(&*living.state, &mut cx);
             meant
         });
+        self.behaviours.note_unread(id, reads.ended());
         Some((meant, Read::new(reads, observer)))
     }
 
@@ -678,6 +714,8 @@ impl Ui {
     /// Before `t`'s layout: measures again the behaviours touched, where something that a measure read
     /// changed; the layout starts again above those alone whose size did.
     pub(super) fn settle_behaviours(&mut self, t: TargetId) {
+        // Of a meaning, asked since the last call.
+        self.tell_unread();
         for id in std::mem::take(&mut self.behaviours.touched) {
             match self.target_of(id) {
                 Some(on) if on != t => self.behaviours.touched.push(id),
