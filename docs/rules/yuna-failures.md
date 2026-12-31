@@ -29,8 +29,9 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 - **A lost device counts for the interface whose work the GPU was on,** the oldest not finished, since the others only waited behind it. The host keeps what was finished before the loss: after it,
   the door says every number reached. The interface whose call told the loss counts it by half, or wholly with no such work: a driver that refuses its submissions so would else be asked without end. Lost
   at rest, it counts for none.
-- **An interface that shows a frame between two failures stays open,** however many there are: a drawing whose second frame always hangs the GPU is not stopped.
-- **The cases give an interface 100 ms to be back,** on the host's clock, once the device is lent again or replaced.
+- **What this does not stop:** a drawing whose second frame always hangs the GPU, since a frame shows between; the interfaces told of its losses may even close before it. Nor work that loses the device after it was
+  taken, while the GPU is still on another's: that one is counted, and its next frame clears it.
+- **The cases give an interface 100 ms to be back,** on the host's clock, from the fault or the loss.
 - **Each fault has its answer (owner):**
 
 | What fails | What happens |
@@ -38,7 +39,7 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 | A panic in uwui or an interface | Caught around the call alone, inline too. That interface closes, the GPU half is made again, the others keep their state |
 | A panic as an interface is dropped | uwui [still drops the rest](crashes.md#not-built-yet), and tells how many panicked |
 | The GPU refuses memory, an object or a submission | `release`, then lent again; states kept. The second failure in a row closes the interface |
-| The device lost or replaced | `release`, then lent again; states kept. The second failure in a row closes the interface that the GPU was drawing |
+| The device lost or replaced | `release`, then lent again; states kept. It counts as a failure as said above |
 | A call past its limit, which the host sets | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
 | The guest stuck inside the driver; a second panic while the first unwinds, an abort, a stack overflow, undefined behaviour | *Not contained:* Yuna's keeper, which comes with its Stage 2b, restarts it |
 | GPU work without end | *Not contained:* the screen stops until the driver resets; then the device is lost, as above |

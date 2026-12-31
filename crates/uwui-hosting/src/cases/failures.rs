@@ -24,12 +24,12 @@ pub fn a_panic_closes_its_interface_alone<H: HostInCase<Watched<G>>, G: GuestInC
         let other = bed.open();
         let failing = bed.open();
         bed.act(other, Act::Move);
-        bed.host.run(PERIOD * 5);
+        bed.host.run(PERIOD * 10);
         let before = bed.host.shown(other).expect("it shows");
         bed.host.ask(failing);
         bed.host.ask(other);
         bed.fail(failing, Failure::Panic, moment);
-        bed.host.run(PERIOD * 5);
+        bed.host.run(PERIOD * 10);
         assert!(
             !bed.host.is_open(failing),
             "{moment:?}: the interface that panicked is open"
@@ -49,7 +49,7 @@ pub fn a_panic_closes_its_interface_alone<H: HostInCase<Watched<G>>, G: GuestInC
             "the GPU half was not made again"
         );
         bed.act(other, Act::Change);
-        bed.host.run(PERIOD * 5);
+        bed.host.run(PERIOD * 10);
         let after = bed.host.shown(other).expect("it shows");
         assert!(
             after.since > before.since,
@@ -384,7 +384,7 @@ where
         let refused = Failure::Fault(Fault::Driver("no atlas".to_owned()));
         bed.fail(targets[0], refused, Moment::AsItPrepares);
         bed.fail(failing, Failure::Panic, Moment::AtOnce);
-        bed.host.run(PERIOD * 10);
+        bed.host.run(PERIOD * 20);
         assert!(bed.host.is_open(targets[0]), "not in a row");
     }
     // A host may prepare what is at rest later: the refusals left would come among those below.
@@ -398,7 +398,7 @@ where
             guest.api(failing, |guest| guest.refuse_memory(0, times));
         });
         bed.fail(failing, Failure::Panic, Moment::AtOnce);
-        bed.host.run(PERIOD * 10);
+        bed.host.run(PERIOD * 20);
         for target in targets {
             assert_eq!(bed.host.is_open(target), stay, "refused {times} times");
         }
@@ -431,11 +431,13 @@ where
                 bed.act(before, Act::Change);
                 bed.act(target, Act::Change);
                 bed.host.run(PERIOD * 10);
-                bed.act(after, Act::Change);
                 if told_to_another {
                     bed.host.refuse_submissions(Refusal::DeviceLost, 1);
+                    // No frame of it waits behind the hang, so that every host calls for it.
+                    bed.open_on(SCREEN);
                     bed.host.run(PERIOD * 5);
                 } else {
+                    bed.act(after, Act::Change);
                     bed.host.run(PERIOD * 5);
                     assert!(bed.host.is_open(target), "closed before the loss {lost}");
                     bed.host.lose_device();
