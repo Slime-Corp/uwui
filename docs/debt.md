@@ -801,7 +801,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **Windows' notifications were tried on GitHub's machines alone,** Windows Server 2025 and, by a program of trial, Windows 11 on ARM (`crates/uwui-notifications/src/windows`).
   They run as an administrator: under an ordinary account's rights, the trial's banner showed, and its press was not tried. Windows 10 was not tried at all, nor how a notification looks to a person on a real screen.
 - **On Windows, a notification stays where its program is killed,** or ends in the two to four seconds that "do not disturb" takes to change, until a later start of the program's shows one (`crates/uwui-notifications/src/windows/board.rs`).
-  Its press then does nothing. Of two starts that run at once, the one that Windows' class does not reach loses the presses on what it showed before "do not disturb" last changed. Left so until a press can start the program again, with Pluto.
+  Its press then does nothing. Left so until a press can start the program again, with Pluto.
+- **On Windows, what showed before "do not disturb" changed may answer no press** (`crates/uwui-notifications/src/windows/class.rs`): where two starts of a program, or two `Notifications` of one, show at once, since Windows calls the class of one;
+  and where an installer wrote the program's name, since nothing then names the class. What an installer writes is settled with the first that places a program on uwui.
 - **On Linux, a notification stays on the screen where its program panics, is killed, or ends before the desktop's server numbered it** (`crates/uwui-notifications/src/linux.rs`).
   Its number, by which it is withdrawn, is not known yet in the last case, which lasts the time of the server's answer. Its press then does nothing. To wait for the answer would hold the end of a program for a
   server that hangs. Left so until a press can start the program again, with Pluto.

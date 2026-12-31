@@ -380,7 +380,14 @@ impl Shared {
             }
             show(board)
         });
-        if self.shows(ask) { given } else { Ok(()) }
+        if !self.shows(ask) {
+            return Ok(());
+        }
+        if given.is_ok() {
+            // Windows took it: its notifications are there.
+            *absent = None;
+        }
+        given
     }
 
     /// What Windows answers to `ask`, asked again for a while where its notifications are not there: `absent` holds since when, so

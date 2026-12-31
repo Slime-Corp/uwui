@@ -277,12 +277,10 @@ fn introduce(identity: &Identity, program: &str) -> Result<()> {
     } else {
         program
     };
-    set(&key, name, program)?;
-    set(
-        &key,
-        w!("CustomActivator"),
-        &format!("{{{:?}}}", class::of(identity)),
-    )
+    let class = format!("{{{:?}}}", class::of(identity));
+    set(&key, w!("CustomActivator"), &class)?;
+    // Last: with it, the next start writes nothing.
+    set(&key, name, program)
 }
 
 /// Has `key`, of the person's registry, hold `text` under `name`.

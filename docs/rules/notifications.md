@@ -37,7 +37,7 @@ A program tells the person something in the system's own way, while its windows 
   shows none, without a word. Refused: a shortcut in the Start menu, which stays once the program is gone. The key that holds those of every program is made to last, empty, where it is missing: volatile, it would refuse
   what installers write there. A name that an installer wrote, for the person or the whole machine, is left as it is.
 - **A press comes to the program that runs in two ways, and counts once:** by the toast's own event, which is lost once Windows' service starts again, as "do not disturb" has it do, though the toast stays; and by a class of COM's,
-  registered while the program shows, which that same key names. Nothing would start a program that has ended.
+  registered while the program shows, which that same key names, but not an [installer's](../debt.md). Nothing would start a program that has ended.
   Checked by `a_notification_is_pressed_in_the_centre_once_do_not_disturb_changed`.
 - **A key that is none is pressed and let go as a press comes,** as Chrome does: Windows lends the right to come to the front to the process that had the last input, and the press went to its shell's. It writes nothing.
   Tried without it on Windows Server 2025, and refused each time: `SetForegroundWindow` from the event, a right asked by `AllowSetForegroundWindow`, and both from that class.

@@ -13,10 +13,10 @@
 use std::sync::Arc;
 
 use uwui_system::Identity;
-use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_POINTER};
+use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_NOINTERFACE, E_POINTER};
 use windows::Win32::System::Com::{
-    CLSCTX_LOCAL_SERVER, CoRegisterClassObject, CoRevokeClassObject, IClassFactory,
-    IClassFactory_Impl, REGCLS_MULTIPLEUSE,
+    CLSCTX_LOCAL_SERVER, CoIncrementMTAUsage, CoRegisterClassObject, CoRevokeClassObject,
+    IClassFactory, IClassFactory_Impl, REGCLS_MULTIPLEUSE,
 };
 use windows::Win32::UI::Notifications::{
     INotificationActivationCallback, INotificationActivationCallback_Impl,
@@ -53,6 +53,10 @@ impl Class {
             shared: Arc::clone(shared),
         })
         .into();
+        // Where another thread of the program made COM's multithreaded apartment, in which the class lives, it would go with that
+        // thread, and the class with it. Never let go: `windows-core` keeps what makes toasts there too.
+        // SAFETY: the call reads nothing of the program's; this thread is the crate's, never one that loads a library.
+        unsafe { CoIncrementMTAUsage() }?;
         // SAFETY: a live identifier and a live object, which COM holds by a count of its own.
         let registered = unsafe {
             CoRegisterClassObject(
@@ -92,8 +96,13 @@ impl IClassFactory_Impl for Factory_Impl {
         if outer.is_some() {
             return Err(CLASS_E_NOAGGREGATION.into());
         }
+        // SAFETY: COM gives a live identifier, whose place is not null.
+        let wanted = unsafe { &*wanted };
+        if ![IUnknown::IID, INotificationActivationCallback::IID].contains(wanted) {
+            return Err(E_NOINTERFACE.into());
+        }
         let pressed: INotificationActivationCallback = self.0.clone().into();
-        // SAFETY: COM gives a live identifier and a live place, which `query` fills with an object that it counts, or with nothing.
+        // SAFETY: a live identifier, and a live place of COM's, which `query` fills with an object that it counts.
         unsafe { pressed.query(wanted, made) }.ok()
     }
 

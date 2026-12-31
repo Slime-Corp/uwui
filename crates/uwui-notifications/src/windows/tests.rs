@@ -283,9 +283,10 @@ fn what_gives_way_while_windows_is_asked_is_not_shown() {
 
     let third = ask("Still to show");
     let mut shown = 0;
+    let mut absent = Some(Instant::now());
     let given = shared.give(
         third,
-        &mut None,
+        &mut absent,
         &mut board,
         || Ok(()),
         |()| {
@@ -294,6 +295,7 @@ fn what_gives_way_while_windows_is_asked_is_not_shown() {
         },
     );
     assert_eq!((given, shown), (Ok(()), 1));
+    assert!(absent.is_none(), "Windows took it");
 }
 
 #[test]
