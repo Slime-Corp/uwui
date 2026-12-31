@@ -81,11 +81,8 @@ fn windows_own_window_that_chooses_a_file_stands_over_the_examples_and_goes_with
     lines.sort();
     assert_eq!(lines, ["chose nothing", "window 0 closed"]);
     // SAFETY: the call takes any handle.
-    assert_eq!(
-        unsafe { IsWindow(shown) },
-        0,
-        "it went with the example's window"
-    );
+    let lives = unsafe { IsWindow(shown) };
+    assert_eq!(lives, 0, "it went with the example's window");
     example.close();
     let (success, rest) = example.ended();
     assert!(success, "{rest:?}");
