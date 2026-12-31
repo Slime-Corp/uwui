@@ -28,7 +28,7 @@ another. From the bottom up:
 - **What the system says:** `uwui-system-preferences`, a person's preferences read from the system and followed, on `uwui-types` and
   `uwui-dbus` alone, for any host.
 - **What a program asks of the system:** `uwui-system`, the program's name and its one connection to the desktop; on it, a crate for each function,
-  `uwui-file-dialogs`, the system's windows that choose files, and `uwui-one-instance`, a second start that gives way to the first. A program without uwui's interface may use them; the desktop host turns them for an application.
+  `uwui-file-dialogs`, the system's windows that choose files, `uwui-one-instance`, a second start that gives way to the first, and `uwui-notifications`, the system's notifications. A program without uwui's interface may use them; the desktop host turns them for an application.
 - **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
   the GPU; `uwui-desktop`, the host on it, for an application on uwui alone.
 
@@ -41,7 +41,7 @@ A part depends on those above it in that list, never on those below, and there i
 - The core depends on neither the libraries of windows nor those of the GPU, its tests included.
 - `uwui-components` knows `uwui` alone, and the core knows no component.
 - `uwui-system-preferences` knows of uwui's crates `uwui-types` and `uwui-dbus` alone, so that SlimeEngine's host reads it too.
-- `uwui-system`, `uwui-file-dialogs` and `uwui-one-instance` know neither uwui's interface, nor its windows, nor its GPU. On Windows, a window that is never shown is their own.
+- `uwui-system`, `uwui-file-dialogs`, `uwui-one-instance` and `uwui-notifications` know neither uwui's interface, nor its windows, nor its GPU. On Windows, a window that is never shown is their own.
 - `uwui-hosting` knows `uwui-types` alone: neither uwui nor a binding to Vulkan.
 - `uwui-windowing` knows neither `uwui` nor the GPU, and `uwui-desktop` alone is built on it.
 - `uwui-desktop` speaks to a system through its layer only, but for the GPU, each graphics interface within one module of `src/gpu/`.
