@@ -4,7 +4,7 @@
 //! A side takes part by a trait that says how a case drives it, [`HostInCase`] or [`GuestInCase`], and
 //! runs them all by one line in a test, [`contract_cases!`](crate::contract_cases): a case added here
 //! reaches every side. No case is judged by a duration: each reads the host's clock, moved by hand but
-//! in those of a call that never returns.
+//! in those where a call does not return at once.
 //!
 //! Between the two sides stands a [`Watched`] guest: beside what a case looks at, each checks at its end
 //! that no rule of the contract was broken at any call, that the [door](crate::Door) was the only way to

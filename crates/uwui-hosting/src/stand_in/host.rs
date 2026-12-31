@@ -546,6 +546,11 @@ impl<G: Guest + 'static> StandInHost<G> {
             Doing::Draw(target, drawing) => {
                 if let Some(interface) = self.interfaces.get_mut(&target.id) {
                     interface.leaving.push(drawing.image.image);
+                } else {
+                    self.closing
+                        .entry(target.id)
+                        .or_default()
+                        .push(drawing.image.image);
                 }
             }
             _ => {}
