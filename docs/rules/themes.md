@@ -18,7 +18,7 @@ A *theme* is a document of named values: `accent`, a colour; `space_m`, a length
 - **Code names a theme's value by a *token*,** `Token<Color>`, in place of a literal. A change of theme styles the elements again without running the interface's code.
 - **A token is a colour, a length, a duration or a number,** each a type of its own: a duration given to a padding does not compile. A theme that gives a token a value of another kind, a number that is not finite or a negative
   duration is refused. Texts have no token until code needs one.
-- **A widget reads tokens as it draws, measures or says what it means,** `World::token`, and whether the person wants less motion, `World::less_motion`: these calls alone are made again once the value changes. Checked by
+- **A widget reads tokens as it draws, measures or says what it means,** `World::token`, and whether the person wants less motion, `World::reduced_motion`: these calls alone are made again once the value changes. Checked by
   `a_call_is_made_again_once_what_it_read_changed_and_no_other_is`.
 - **A token that the themes lack takes its fallback,** a value or another token that its author writes, with a [problem](errors.md) once there is a theme; never a panic.
 - **A crate lists its tokens, and the program declares each list once,** with its look, `Look::tokens`, or by `Ui::declare_tokens`. A token that no list declared takes its fallback, whatever the themes give, and is told where it is

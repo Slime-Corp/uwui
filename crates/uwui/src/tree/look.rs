@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use super::{TEXT_CACHE_BUDGET, Ui};
-use crate::behaviour::Parts;
+use crate::behaviour::{KindSpec, Parts};
 use crate::document::DocumentErrors;
 use crate::preferences::{Preferences, TextSize};
 use crate::problem::{Cause, Problem};
@@ -56,6 +56,9 @@ impl Ui {
     /// look comes. Of the themes that it gives for light and dark and for more contrast, those that the person
     /// prefers show ([`Ui::set_preferences`]), and change with it.
     ///
+    /// The program's own sheets are read with it: one that names a piece of the look before, which this one has not,
+    /// is refused. Such a program takes them away first, and gives its own of the new look after.
+    ///
     /// # Errors
     ///
     /// [`LookError`], for whichever of its schemes: the interface keeps the look that it had.
@@ -63,38 +66,44 @@ impl Ui {
         // Those that the look draws, its sheets name.
         let drawn = look.parts.iter().map(|parts| parts.kind);
         let kinds: Vec<_> = look.kinds.iter().copied().chain(drawn).collect();
-        self.declare_kinds(&kinds)?;
+        self.check_kinds(&kinds)?;
+        let mut declared = self.declared.clone();
         for tokens in &look.tokens {
-            self.declare_tokens(tokens)?;
+            declare(&mut declared, tokens)?;
         }
-        let read = self.read_look(&look, &self.look.sheets, &self.look.themes)?;
-        for font in &look.fonts {
-            self.fonts.register_once(&font.0)?;
-        }
+        let names = (declared.as_slice(), kinds.as_slice());
+        let read = self.read_look(&look, names, &self.look.sheets, &self.look.themes)?;
+        self.fonts
+            .register_of_look(look.fonts.iter().map(|font| &font.0))?;
+        // Nothing refuses it any more.
+        self.declare_kinds(&kinds)?;
+        self.declared = declared;
         self.look.look = look;
         self.look.read = read;
         self.dress();
         Ok(())
     }
 
-    /// Reads `look`, for each scheme that it gives, the program's `sheets` and `themes` over it.
+    /// Reads `look`, for each scheme that it gives, the program's `sheets` and `themes` over it, which name the
+    /// `tokens` and, beside the kinds declared, those of `kinds`.
     fn read_look(
         &self,
         look: &Look,
+        (tokens, kinds): (&[Erased], &[&'static KindSpec]),
         sheets: &[StyleSheet],
         themes: &[Theme],
     ) -> Result<Vec<Read>, DocumentErrors> {
         let sheets: Vec<StyleSheet> = look.sheets.iter().chain(sheets).cloned().collect();
         let read = |variant| {
             let themes: Vec<Theme> = look.themes_of(variant).chain(themes).cloned().collect();
-            let mut tokens = TokenValues::default();
+            let mut values = TokenValues::default();
             let styling = theme::read(
                 &sheets,
                 &themes,
-                &self.declared,
-                self.behaviours.declared(),
+                tokens,
+                self.behaviours.declared().chain(kinds.iter().copied()),
                 &look.parts,
-                &mut tokens,
+                &mut values,
             )?;
             let lacking = styling.lacking.iter();
             let lacking = lacking.map(|lacking| (lacking.token.name, lacking.problem(&themes)));
@@ -102,7 +111,7 @@ impl Ui {
                 variant,
                 lacking: lacking.collect(),
                 rules: Rc::new(styling.rules.into()),
-                tokens: Rc::new(tokens),
+                tokens: Rc::new(values),
             })
         };
         look.variants().into_iter().map(read).collect()
@@ -118,10 +127,14 @@ impl Ui {
             return;
         };
         (self.rules, self.tokens) = (Rc::clone(&read.rules), Rc::clone(&read.tokens));
-        self.problems.look_changed();
-        for (token, problem) in &read.lacking {
+        let told_by_a_call = self.problems.look_changed();
+        // Of every scheme, so that who writes the look hears of it, and not the first person who prefers another.
+        for (token, problem) in self.look.read.iter().flat_map(|read| &read.lacking) {
             let cause = Cause::Lacking(token);
             self.problems.tell(cause, false, || problem.clone());
+        }
+        if told_by_a_call {
+            self.behaviours_ask_again();
         }
         self.make_bases();
         self.style_all_again();
@@ -150,7 +163,7 @@ impl Ui {
     /// starts from its kind's defaults, whose colors are the roles' values
     /// (`docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md`). A rule that selects an element sets
     /// the fields of its style that it gives; a later rule, those it gives in turn; then the
-    /// element's own style ([`Element::style`]), in the *mask order*
+    /// element's own style ([`Element::style`](crate::tree::Element::style)), in the *mask order*
     /// (`docs/adr/0231-an-elements-own-style-written-in-code.md`): its base sets each field that
     /// it writes, but where the last rule that set it names a state, then its states that hold
     /// set theirs, in the order hovered, focused, focus shown, pressed, checked, expanded,
@@ -182,7 +195,8 @@ impl Ui {
         sheets: &[StyleSheet],
         themes: &[Theme],
     ) -> Result<(), DocumentErrors> {
-        let read = self.read_look(&self.look.look, sheets, themes)?;
+        let names = (self.declared.as_slice(), [].as_slice());
+        let read = self.read_look(&self.look.look, names, sheets, themes)?;
         self.look.sheets = sheets.to_vec();
         self.look.themes = themes.to_vec();
         self.look.read = read;
@@ -206,24 +220,7 @@ impl Ui {
     /// [`TokenError::FallbackCycle`] if a token's fallbacks come back to it, which tokens written as
     /// `static` allow: none of its tokens is declared.
     pub fn declare_tokens(&mut self, tokens: &Tokens) -> Result<(), TokenError> {
-        let mut added: Vec<Erased> = Vec::new();
-        for token in tokens.each() {
-            match self
-                .declared
-                .iter()
-                .chain(&added)
-                .find(|declared| declared.name == token.name)
-            {
-                Some(declared) if declared.same(&token) => {}
-                Some(_) => return Err(TokenError::DeclaredTwice { name: token.name }),
-                None if token.falls_back_in_a_cycle() => {
-                    return Err(TokenError::FallbackCycle { name: token.name });
-                }
-                None => added.push(token),
-            }
-        }
-        self.declared.extend(added);
-        Ok(())
+        declare(&mut self.declared, tokens)
     }
 
     /// Applies what the user chose over every look.
@@ -276,4 +273,22 @@ impl Ui {
     pub fn preferences(&self) -> &Preferences {
         &self.preferences
     }
+}
+
+/// Adds `tokens` to those of `declared`, whole or not at all.
+fn declare(declared: &mut Vec<Erased>, tokens: &Tokens) -> Result<(), TokenError> {
+    let mut added: Vec<Erased> = Vec::new();
+    for token in tokens.each() {
+        let mut before = declared.iter().chain(&added);
+        match before.find(|declared| declared.name == token.name) {
+            Some(declared) if declared.same(&token) => {}
+            Some(_) => return Err(TokenError::DeclaredTwice { name: token.name }),
+            None if token.falls_back_in_a_cycle() => {
+                return Err(TokenError::FallbackCycle { name: token.name });
+            }
+            None => added.push(token),
+        }
+    }
+    declared.extend(added);
+    Ok(())
 }

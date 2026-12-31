@@ -241,12 +241,16 @@ impl Problems {
     }
 
     /// The program gave its interface another look: what is still wrong with it is told again as the
-    /// elements are styled.
-    pub(crate) fn look_changed(&mut self) {
+    /// elements are styled. Gives whether one was that a widget may have told as it was called.
+    pub(crate) fn look_changed(&mut self) -> bool {
         self.more_of_look = false;
+        let mut by_a_call = false;
         for told in &mut self.told {
-            told.stands &= told.cause.source() != Source::Look;
+            let goes = told.stands && told.cause.source() == Source::Look;
+            by_a_call |= goes && matches!(told.cause, Cause::Undeclared(_) | Cause::NoFont(_));
+            told.stands &= !goes;
         }
+        by_a_call
     }
 
     /// The program may have registered fonts: a text that lacked them may be drawn now, and one that still

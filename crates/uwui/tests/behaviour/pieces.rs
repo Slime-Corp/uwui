@@ -6,8 +6,9 @@ use uwui::behaviour::{
 };
 use uwui::display::Primitive;
 use uwui::host::TargetSize;
+use uwui::preferences::{ColorScheme, Preferences};
 use uwui::style::PaintStyle;
-use uwui::theme::{Fallback, Look, StyleSheet, Token};
+use uwui::theme::{Fallback, Length, Look, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{FrameShown, Instant, RootClock, RootTime};
 use uwui::tree::{Children, Element, Role};
 use uwui::{Rect, color::Color};
@@ -396,6 +397,100 @@ fn another_look_dresses_what_is_shown_under_the_program_s_own_style() {
     );
     app.ui.set_focus(None);
     assert_eq!(boxes(&mut app), [point, frame(GREEN)]);
+}
+
+/// What is still wrong stays told, a widget whose calls read nothing that changed being asked again; and what one
+/// scheme alone lacks is told as the look is given.
+#[test]
+fn what_is_wrong_with_a_look_is_told_whatever_the_scheme() {
+    const GROUND: Token<Color> = Token::new("tried_ground", Fallback::Srgb(0));
+    const GROUNDS: Tokens = Tokens::new(&[&GROUND]);
+    let theme = |name, text| Theme::from_text(name, text);
+    let look = Look::new()
+        .tokens(GROUNDS)
+        .theme_in(
+            ColorScheme::Dark,
+            theme("dark", "color { tried_ground \"#000000\"; }"),
+        )
+        .theme_in(
+            ColorScheme::Light,
+            theme("light", "color { another \"#ffffff\"; }"),
+        );
+    let mut app = App::empty();
+    app.ui.check_behaviours(false);
+    app.ui.set_look(look).expect("a look");
+    let told = |app: &App, name: &str| {
+        let problems = app.problems();
+        problems.iter().filter(|told| told.contains(name)).count()
+    };
+    assert_eq!(told(&app, "tried_ground"), 1);
+    app.give(Element::behaviour(Plain, |values| values));
+    app.frame();
+    assert_eq!(told(&app, "tried_lost"), 1);
+    app.ui
+        .set_preferences(Preferences::default().color_scheme(ColorScheme::Light));
+    app.frame();
+    assert_eq!(told(&app, "tried_lost"), 1);
+    assert_eq!(told(&app, "tried_ground"), 1);
+}
+
+const GAP: Token<Length> = Token::new("tried_gap", Fallback::Value(3.0));
+const GAPS: Tokens = Tokens::new(&[&GAP]);
+
+/// Neither its tokens, its kinds nor its fonts.
+#[test]
+fn a_look_refused_leaves_nothing() {
+    // The program gives the name of that token another kind, which nobody minds.
+    let theme = [Theme::from_text(
+        "app.theme",
+        "color { tried_gap \"#ff0000\"; }",
+    )];
+    let named = [StyleSheet::from_text(
+        "app.style",
+        "a { select kind=tried.scale; paint opacity=0.5; }",
+    )];
+    let font = || {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/look/Geist.ttf");
+        std::fs::read(path).expect("a font of the tests")
+    };
+    let mut app = App::empty();
+    app.ui.set_style(&[], &theme).expect("a theme");
+    let look = || Look::new().tokens(GAPS).kinds(&[&SCALE]).font(font());
+    let broken = look().sheet(StyleSheet::from_text("look.style", "a {"));
+    app.ui.set_look(broken).expect_err("it does not read");
+    let fontless = look().font(b"no font".to_vec());
+    // The token that the program names otherwise refuses it before.
+    app.ui.set_look(fontless.clone()).expect_err("two kinds");
+    app.ui.set_style(&[], &theme).expect("as before");
+    app.ui.set_style(&[], &[]).expect("nothing");
+    app.ui.set_look(fontless).expect_err("no font");
+    app.ui.set_style(&[], &theme).expect("as before");
+    app.ui
+        .set_style(&named, &[])
+        .expect_err("no crate declares the kind");
+    let shown = "a { select kind=Label; text { style { fonts Geist; }; }; }";
+    app.ui
+        .set_style(&[StyleSheet::from_text("app.style", shown)], &[])
+        .expect("a sheet");
+    app.give(Element::label("Text"));
+    app.frame();
+    assert_eq!(app.problems().len(), 1, "no font of `Geist`");
+}
+
+/// A program makes its look again to change its density.
+#[test]
+fn a_look_made_again_registers_its_fonts_once() {
+    let look = || {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/look/Geist.ttf");
+        Look::new().font(std::fs::read(path).expect("a font of the tests"))
+    };
+    let mut app = App::empty();
+    app.ui.set_look(look()).expect("a look");
+    app.give(scale(0));
+    app.frame();
+    app.ui.set_look(look()).expect("a look");
+    // A font more lays every text out again.
+    assert_eq!(app.frame().layouts, 0);
 }
 
 #[test]

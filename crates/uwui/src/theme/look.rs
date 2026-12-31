@@ -7,7 +7,7 @@ use super::{StyleSheet, Theme, TokenError, Tokens};
 use crate::behaviour::{KindError, KindSpec, Parts};
 use crate::document::DocumentErrors;
 use crate::preferences::{ColorScheme, Contrast, Preferences};
-use crate::text::{FontError, Fonts};
+use crate::text::{FontBytes, FontError, Fonts};
 
 /// What dresses a whole interface, as one value: its fonts, that of its icons among them, the kinds and the
 /// tokens that it names, its themes, its style sheets, and the pieces that draw the widgets of a kind in place
@@ -65,7 +65,7 @@ pub(crate) struct Variant {
 
 /// The bytes of a font.
 #[derive(Clone)]
-pub(crate) struct FontFile(pub(crate) Arc<dyn AsRef<[u8]> + Send + Sync>);
+pub(crate) struct FontFile(pub(crate) FontBytes);
 
 impl fmt::Debug for FontFile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
