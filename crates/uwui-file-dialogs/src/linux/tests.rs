@@ -16,10 +16,10 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use uwui_system::Identity;
+use uwui_system::{Identity, ParentWindow};
 
 use super::*;
-use crate::Answer;
+use crate::{Answer, FileDialog};
 use desktop::Bus as Daemon;
 use program::Program;
 
@@ -41,6 +41,8 @@ struct Stage {
 /// A window that the portal was asked to show.
 struct Shown {
     call: Message,
+    /// The program's window that it is to stand on.
+    window: String,
     title: String,
     options: Options,
 }
@@ -98,9 +100,9 @@ impl Stage {
                 let (window, title, options) = call
                     .body::<(String, String, Options)>()
                     .expect("what the specification says");
-                assert_eq!(window, "");
                 return Shown {
                     call,
+                    window,
                     title,
                     options,
                 };
@@ -189,6 +191,7 @@ fn several_files_are_chosen_in_a_window_that_says_why() {
     let shown = stage.shown();
     assert_eq!(shown.call.member.as_deref(), Some("OpenFile"));
     assert_eq!(shown.title, "Attach");
+    assert_eq!(shown.window, "");
     assert_eq!(shown.option("multiple"), Some(true));
     assert_eq!(shown.option::<bool>("directory"), None);
     let folder: Vec<u8> = shown.option("current_folder").expect("a folder");
@@ -401,4 +404,74 @@ fn an_answer_given_up_leaves_the_window_and_the_next_one_well() {
     let request = stage.begin(&shown);
     stage.portal.send(&response(&shown, &request, 1, None));
     assert!(matches!(wait(&stage.system, answer), Ok(None)));
+}
+
+/// The calls that the portal gets to close a window, for as long as anything comes.
+fn closes(stage: &mut Stage) -> Vec<Message> {
+    stage.settle();
+    let mut calls = stage.portal.calls();
+    calls.retain(|call| call.member.as_deref() == Some("Close"));
+    calls
+}
+
+#[test]
+fn a_window_over_the_programs_waits_for_its_name_and_goes_with_it() {
+    let mut stage = Stage::new("files-over");
+    let window = ParentWindow::new();
+    let answer = FileDialog::new().over(&window.parent()).open(&stage.system);
+    assert!(stage.system.watched().is_none(), "nothing is asked yet");
+    window.name(Some(WindowName::Portal("wayland:a1".to_owned())));
+    let shown = stage.shown();
+    assert_eq!(shown.window, "wayland:a1");
+    let request = stage.begin(&shown);
+    assert!(closes(&mut stage).is_empty());
+    drop(window);
+    stage.system.read();
+    let closes = closes(&mut stage);
+    assert_eq!(closes.len(), 1);
+    assert_eq!(closes[0].path.as_deref(), Some(request.as_str()));
+    assert_eq!(closes[0].interface.as_deref(), Some(REQUEST));
+    assert!(matches!(wait(&stage.system, answer), Ok(None)));
+}
+
+/// The portal is told once it named the request: before, it may have none to close.
+#[test]
+fn a_program_window_that_closes_early_takes_the_other_with_it() {
+    let mut stage = Stage::new("files-early");
+    let window = ParentWindow::new();
+    window.name(None);
+    let answer = FileDialog::new().over(&window.parent()).open(&stage.system);
+    let shown = stage.shown();
+    assert_eq!(shown.window, "", "a system without a name for it");
+    drop(window);
+    stage.system.read();
+    assert!(closes(&mut stage).is_empty());
+    stage.begin(&shown);
+    assert_eq!(closes(&mut stage).len(), 1);
+    assert!(matches!(wait(&stage.system, answer), Ok(None)));
+
+    // Closed before it had a name, then before it was asked: no window shows.
+    let window = ParentWindow::new();
+    let parent = window.parent();
+    let answer = FileDialog::new().over(&parent).open(&stage.system);
+    drop(window);
+    assert!(matches!(wait(&stage.system, answer), Ok(None)));
+    let answer = FileDialog::new().over(&parent).open(&stage.system);
+    assert!(matches!(wait(&stage.system, answer), Ok(None)));
+    stage.settle();
+    assert!(stage.portal.calls().is_empty());
+}
+
+#[test]
+fn a_program_without_a_system_is_told_so_at_once() {
+    let identity = Identity::new("org.example.Notes").expect("an identity");
+    let system = System::absent(identity);
+    let window = ParentWindow::new();
+    let answer = FileDialog::new().over(&window.parent()).open(&system);
+    let given = wait(&system, answer);
+    assert!(
+        matches!(given, Err(FileDialogError::Unavailable)),
+        "{given:?}"
+    );
+    assert!(!window.is_awaited() && system.watched().is_none());
 }

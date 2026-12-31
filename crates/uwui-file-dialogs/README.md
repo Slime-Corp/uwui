@@ -12,7 +12,7 @@ match FileDialog::new().title("Attach").open_several(&system).await {
 
 ## Role
 
-- `FileDialog` says how the window begins: its title, its folder. `open`, `open_several`, `open_folder` and `save` show it, at once.
+- `FileDialog` says how the window begins, its title, its folder, and `over` which of the program's it stands, to close with it. `open`, `open_several`, `open_folder` and `save` show it, at once.
 - `Answer` is the future. It runs in any executor, and tells apart a choice, a window closed and an error.
 - `FileDialogError` says why nothing was chosen: no such window on this system, one that ended, an answer that does not read.
 
@@ -24,7 +24,8 @@ match FileDialog::new().title("Attach").open_several(&system).await {
 |---|---|---|
 | the desktop's own, through its portal (`org.freedesktop.portal.FileChooser`), in a sandbox too | `IFileOpenDialog` and `IFileSaveDialog`, each on a thread that ends with it | nothing yet: the answer is `Unavailable` |
 
-No window of the program's stands under it yet: uwui's desktop host is to give its own.
+It stands over the program's window on Windows, on X11, and on Wayland where the compositor has `xdg_foreign`; else alone. An application on uwui
+gives its own by `Window::as_parent`.
 
 ## Dependencies
 
