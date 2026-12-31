@@ -58,23 +58,23 @@ struct Interface {
     fails: Vec<(Failure, Moment)>,
 }
 
-/// The device's memory, which may lack once.
+/// The device's memory, which may lack.
 #[derive(Debug)]
 struct Memory {
     held: Held,
-    /// How many allocations come before the one refused.
-    refused_after: Option<u32>,
+    /// How many allocations come before those refused, and how many are.
+    refused: Option<(u32, u32)>,
 }
 
 impl Memory {
     fn allocate(&mut self) -> Result<HeldObject, Fault> {
-        match self.refused_after {
-            Some(0) => {
-                self.refused_after = None;
+        match &mut self.refused {
+            Some((0, times)) if *times > 0 => {
+                *times -= 1;
                 return Err(Fault::OutOfMemory);
             }
-            Some(after) => self.refused_after = Some(after - 1),
-            None => {}
+            Some((skipped, _)) if *skipped > 0 => *skipped -= 1,
+            _ => {}
         }
         Ok(self.held.one())
     }
@@ -143,6 +143,7 @@ impl Guest for StandInGuest {
     }
 
     fn prepare(&mut self, target: Target) -> Result<Prepared, Fault> {
+        self.interface(target).may_fail(Moment::AsItPrepares)?;
         let half = self.gpu.as_mut().expect("the host lent the device");
         let on_gpu = half.targets.entry(target.id).or_default();
         if on_gpu.pieces.len() == PIECES {
@@ -226,7 +227,7 @@ impl GuestInCase for StandInGuest {
         Self {
             memory: Memory {
                 held,
-                refused_after: None,
+                refused: None,
             },
             gpu: None,
             interfaces: BTreeMap::new(),
@@ -283,7 +284,7 @@ impl GuestInCase for StandInGuest {
         }
     }
 
-    fn refuse_memory(&mut self, skipped: u32) {
-        self.memory.refused_after = Some(skipped);
+    fn refuse_memory(&mut self, skipped: u32, times: u32) {
+        self.memory.refused = Some((skipped, times));
     }
 }

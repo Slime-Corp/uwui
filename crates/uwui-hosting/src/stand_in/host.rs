@@ -411,7 +411,6 @@ impl<G: Guest + 'static> StandInHost<G> {
             Err(fault) => {
                 image.contents = Contents::Undefined;
                 interface.free.push(image);
-                interface.owed = true;
                 self.failed(&[target], &fault);
                 return;
             }
@@ -462,7 +461,8 @@ impl<G: Guest + 'static> StandInHost<G> {
             let Some(interface) = self.interfaces.get_mut(&target.id) else {
                 continue;
             };
-            if *fault != Fault::DeviceLost {
+            interface.owed = true;
+            if fault.is_refusal() {
                 interface.refused += 1;
             }
             if interface.refused >= 2 || matches!(fault, Fault::Lacking(_)) {

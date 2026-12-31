@@ -86,6 +86,7 @@ macro_rules! contract_cases {
                 a_device_lost_with_an_image_in_flight_is_replaced
                 memory_refused_once_anywhere_closes_nothing
                 a_second_refusal_in_a_row_closes_the_interface
+                a_lending_refused_twice_in_a_row_closes_every_interface
                 an_interface_closes_with_an_image_in_flight
                 a_press_begun_too_early_grants_nothing
                 a_press_grants_the_item_that_was_chosen_though_the_list_moves
@@ -94,6 +95,7 @@ macro_rules! contract_cases {
             on_a_task {
                 a_call_past_its_limit_that_returns_lets_interfaces_open_again
                 a_call_that_never_returns_leaves_the_host_running
+                a_device_lost_as_an_interface_prepares_is_no_refusal
             }
         }
     };
@@ -305,8 +307,8 @@ pub trait GuestInCase: Guest + 'static {
     fn act(&mut self, target: Target, act: Act);
     /// The item that is chosen, and the interface's layout.
     fn chosen(&self, target: Target) -> Choice;
-    /// Has the device lack memory, `skipped` allocations later, for that one alone.
-    fn refuse_memory(&mut self, skipped: u32);
+    /// Has the device lack memory, `skipped` allocations later, for `times` of them.
+    fn refuse_memory(&mut self, skipped: u32, times: u32);
 }
 
 /// What a press chose.
@@ -368,6 +370,8 @@ pub enum Failure {
 pub enum Moment {
     /// In the event that says so.
     AtOnce,
+    /// In its next preparation, before it submits: it can only stall.
+    AsItPrepares,
     /// In its next draw, before it submits.
     BeforeSubmission,
     /// In its next draw, once it submitted.

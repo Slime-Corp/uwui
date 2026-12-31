@@ -27,7 +27,7 @@ pub(super) struct Interface {
     pub(super) set: ImageSet,
     /// Whether its images are to be made, or made again.
     pub(super) stale: bool,
-    /// Whether its last draw was a fault: it is drawn again, asked or not.
+    /// Whether there was a fault since its last frame: it is drawn again, asked or not.
     pub(super) owed: bool,
     pub(super) free: Vec<Image>,
     /// Drawn, in order, and not shown yet.

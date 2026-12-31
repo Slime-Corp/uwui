@@ -72,7 +72,7 @@ struct Seen {
     kind: Option<(Size, f64, Format)>,
     /// Whether a frame of the set was drawn on the device lent.
     drawn: bool,
-    /// Whether the last draw was a fault, so that the host owes another.
+    /// Whether there was a fault since the last frame, so that the host owes another.
     owed: bool,
     images: HashMap<u64, Handed>,
     /// The last submission made in one of its calls.
@@ -357,6 +357,9 @@ impl<G: Guest> Guest for Watched<G> {
         let mut kept = self.record.kept();
         if answer.is_err() {
             kept.fails();
+            for seen in kept.targets.values_mut() {
+                seen.owed = true;
+            }
         }
         kept.events.push(Event::Lent(turned_on, answer.clone()));
         answer
@@ -366,8 +369,10 @@ impl<G: Guest> Guest for Watched<G> {
         self.record.kept().check_drawing("prepare", target.id);
         let answer = self.call("prepare", Some(target.id), |guest| guest.prepare(target));
         let mut kept = self.record.kept();
-        kept.targets.entry(target.id).or_default().ready = answer == Ok(Prepared::Ready);
+        let seen = kept.targets.entry(target.id).or_default();
+        seen.ready = answer == Ok(Prepared::Ready);
         if answer.is_err() {
+            seen.owed = true;
             kept.fails();
         }
         kept.events.push(Event::Prepared(target.id, answer.clone()));

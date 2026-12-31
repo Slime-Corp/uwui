@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::bed::{Bed, PERIOD, SCREEN, setup};
+use super::bed::{Bed, PERIOD, SCREEN, all_offered, setup};
 use super::frames::{last_frame, undefined};
 use super::{Act, Failure, Gate, GuestInCase, HostInCase, Moment, NotOpened, Setup, Verdict, Way};
 use crate::door::Refusal;
@@ -224,7 +224,7 @@ where
     );
     bed.host.refuse_submissions(Refusal::DeviceLost, 0);
     if !bed.host.is_open(target) {
-        // The contract does not say whether such a device closes the interface.
+        // Whether it closes the interface in the end is not decided.
         target = bed.open_on(SCREEN);
     }
     bed.host.run(Duration::from_secs(2));
@@ -309,7 +309,9 @@ where
 {
     for skipped in 0.. {
         assert!(skipped < 1000, "the guest allocates without end");
-        let mut bed = Bed::<H, G>::with(setup::<G>(way), move |guest| guest.refuse_memory(skipped));
+        let mut bed = Bed::<H, G>::with(setup::<G>(way), move |guest| {
+            guest.refuse_memory(skipped, 1)
+        });
         let target = bed.open_on(SCREEN);
         bed.host.run(PERIOD * 10);
         bed.act(target, Act::Change);
@@ -377,6 +379,38 @@ where
     }
 }
 
+/// A lending refused counts for every interface open: twice in a row, all close. Refused once, each is
+/// drawn whole again, so that another refusal, long after, is a first one.
+pub fn a_lending_refused_twice_in_a_row_closes_every_interface<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let mut bed = Bed::<H, G>::new(way);
+    let targets = [bed.open(), bed.open()];
+    for (times, stay) in [(1, true), (1, true), (2, false)] {
+        // Another's panic has the device lent again: neither of them had a fault of its own.
+        let failing = bed.open();
+        bed.host.tell(failing, move |guest| {
+            guest.api(failing, |guest| guest.refuse_memory(0, times));
+        });
+        bed.fail(failing, Failure::Panic, Moment::AtOnce);
+        bed.host.run(PERIOD * 10);
+        for target in targets {
+            assert_eq!(bed.host.is_open(target), stay, "refused {times} times");
+        }
+    }
+    let refused = Event::Lent(all_offered::<G>(), Err(Fault::OutOfMemory));
+    let refused = bed
+        .record
+        .events()
+        .into_iter()
+        .filter(|event| *event == refused);
+    assert_eq!(refused.count(), 4, "no lending was refused");
+    bed.open();
+    bed.end();
+}
+
 /// Runs `bed` until `done`, on the machine's clock, for half a minute at most.
 fn run_until<H, G>(bed: &mut Bed<H, G>, what: &str, done: impl Fn(&Bed<H, G>) -> bool)
 where
@@ -423,7 +457,7 @@ where
     run_until(&mut bed, "the call that tells it", |bed| told(bed) > before);
     match moment {
         Moment::AsItCloses => bed.host.close(target),
-        Moment::AsItReleases => bed.host.lose_device(),
+        Moment::AsItReleases | Moment::AsItPrepares => bed.host.lose_device(),
         _ => {}
     }
     let shown = bed.host.shown(target);
@@ -543,4 +577,31 @@ where
         // Lets the guest's thread end.
         gate.open();
     }
+}
+
+/// The device lost while the guest prepares an interface on it: the door that the host closed refuses the
+/// guest, and that counts for no refusal of the GPU's. One that comes next is a first one, and the
+/// interface stays.
+pub fn a_device_lost_as_an_interface_prepares_is_no_refusal<H, G>()
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let gate = Gate::default();
+    let (mut bed, target) = stuck::<H, G>(&gate, Moment::AsItPrepares);
+    bed.host.lose_device();
+    bed.fail(
+        target,
+        Failure::Fault(Fault::Driver("no pipeline".to_owned())),
+        Moment::BeforeSubmission,
+    );
+    let drawn = bed.drawn(target);
+    gate.open();
+    run_until(&mut bed, "a frame", |bed| {
+        bed.drawn(target) > drawn || !bed.host.is_open(target)
+    });
+    assert!(bed.host.is_open(target), "it closed at the first refusal");
+    let closed = Event::Prepared(target.id, Err(Fault::Refused(Refusal::Closed)));
+    assert!(bed.record.events().contains(&closed));
+    bed.end();
 }
