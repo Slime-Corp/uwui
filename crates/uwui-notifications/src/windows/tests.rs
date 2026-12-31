@@ -281,6 +281,19 @@ fn what_gives_way_while_windows_is_asked_is_not_shown() {
     });
     assert_eq!(given, Ok(()));
 
+    let refused = ask("Withdrawn as Windows refuses it");
+    let given = shared.give(
+        refused,
+        &mut None,
+        &mut board,
+        || Ok(()),
+        |()| {
+            notifications.withdraw("a");
+            Err(windows::core::Error::from_hresult(E_ACCESSDENIED))
+        },
+    );
+    assert_eq!(given, Ok(()), "nobody waits for it");
+
     let third = ask("Still to show");
     let mut shown = 0;
     let mut absent = Some(Instant::now());
