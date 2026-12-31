@@ -2305,6 +2305,7 @@ dependencies = [
  "uwui-components",
  "uwui-dbus",
  "uwui-file-dialogs",
+ "uwui-notifications",
  "uwui-one-instance",
  "uwui-render",
  "uwui-system",
@@ -2361,6 +2362,17 @@ dependencies = [
  "tokio",
  "uwui",
  "uwui-agent",
+]
+
+[[package]]
+name = "uwui-notifications"
+version = "0.6.0"
+dependencies = [
+ "rustix",
+ "thiserror",
+ "tracing",
+ "uwui-dbus",
+ "uwui-system",
 ]
 
 [[package]]

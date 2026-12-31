@@ -787,7 +787,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   preferences could be a conversation of `uwui-system`'s, which would change what SlimeEngine's host reads: to be settled as that host moves onto uwui's.
 - **A portal that starts between two questions may never learn which program asks** (`crates/uwui-system/src/linux/bus.rs`).
   The first found none, and the bus's word of it is not read yet when the second leaves for the portal that has just started: that one is asked without the identity, and refuses it later. Read, not
-  seen: the moment lasts one turn of the program's loop, and files are chosen all the same. What it costs is to be known with S4, whose notifications may need the name.
+  seen: the moment lasts one turn of the program's loop, and files are chosen all the same. Notifications do not go through the portal.
 - **The system's windows that choose files are tried by a test on no desktop's real portal** (`crates/uwui-file-dialogs`).
   GTK's was tried by hand, in Yuna, on 2026-12-31, through xdg-desktop-portal 1.22.1; GNOME's and KDE's were not. macOS, Android and the web show none: the answer is `Unavailable`.
   Over the example's window, GTK's was tried by hand in sway, the same day; the tests hold that the portal is told which window, not that its own stands there.
@@ -796,6 +796,13 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   screen. Read in its source, not seen.
 - **A program's own test can neither choose a file in the person's place nor start it again:** its system is absent, and the answer always `Unavailable` (`crates/uwui-desktop/src/testing.rs`). To be written with the first program
   that needs it, Pluto most likely, as an answer given beforehand.
+- **The system's notifications were tried on one desktop's real server, mako** (`crates/uwui-notifications`).
+  By hand, in a headless sway, on 2026-12-31, mako 1.11.0: the image and its transparency, a text with `<b>` and `&` shown as it is, a button pressed by `makoctl`, a server ended and started again, and not one wake-up in
+  5 s with a notification shown. A press by a pointer, whose token a server alone gives, was not tried there; GNOME's and KDE's servers were not either.
+- **A notification stays on the screen where its program panics, is killed, or ends before the desktop's server numbered it** (`crates/uwui-notifications/src/linux.rs`).
+  Its number, by which it is withdrawn, is not known yet in the last case, which lasts the time of the server's answer. Its press then does nothing. To wait for the answer would hold the end of a program for a
+  server that hangs. Left so until a press can start the program again, with Pluto.
+- **`Notifications::show` never answers where the desktop's server hangs** (`crates/uwui-notifications/src/linux.rs`), as nothing says that it does. What is asked meanwhile is bounded.
 - **A program that runs once and loses the session's bus takes no more starts** (`crates/uwui-one-instance/src/linux.rs`). It is told so, `Starts::next` gives none, and the next start is a first beside it. A bus that
   restarts ends most of a desktop's session with it: nothing is written until a person meets it.
 - **A start killed while it waits is taken all the same** (`crates/uwui-one-instance/src/linux.rs`, `windows.rs`), up to ten seconds later by a first that was busy: only a question to the system at each start would tell. The person sees the

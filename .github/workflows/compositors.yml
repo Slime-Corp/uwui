@@ -21,6 +21,7 @@ on:
       - "crates/uwui-system/**"
       - "crates/uwui-file-dialogs/**"
       - "crates/uwui-one-instance/**"
+      - "crates/uwui-notifications/**"
       - "crates/uwui-system-preferences/**"
       - "crates/uwui-dbus/**"
       - "crates/uwui-types/**"

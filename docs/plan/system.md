@@ -3,7 +3,7 @@
 **The owner decided on 2026-12-31:** the five steps below, one function after the other; a crate for each function, on a common one, where this framing advised a single crate; `unsafe` in the Windows part
 alone of the crate that needs it, from S1. The rest was drafted, then attacked by a second reader. What a step settles goes to [the page of rules](../rules/system.md), and this file goes with the last step.
 
-**Where it stands:** S1, S2 and S3 are done: [the system's rules](../rules/system.md), [one instance's](../rules/one-instance.md). S4 is taken on 2026-12-31, and begins with [its questions to the owner](#asked-of-the-owner-when-its-step-comes).
+**Where it stands:** S1, S2 and S3 are done: [the system's rules](../rules/system.md), [one instance's](../rules/one-instance.md). S4 is taken on 2026-12-31, on the branch `notifications`: Linux is written, [its rules](../rules/notifications.md) too; Windows waits for [the owner's answer](#asked-of-the-owner-when-its-step-comes).
 
 - **Goal.** A program on uwui chooses files, runs once, notifies and sits in the tray, in the same way on Linux and Windows, without a line for one system.
 - **Out of scope.** The adapter for tokio, dragging between programs, links, a start with the session, settings kept, a badge on the program's icon.
@@ -33,6 +33,19 @@ macOS waits for [the rest of macOS](../rules/platforms.md#after-the-10), Android
 - **The way to the front is there:** `Window::bring_to_front_with` takes an `ActivationToken`, which a notification pressed gives as a second start does.
 - **A window never shown is allowed** in the crate that needs it, on Windows (owner): `uwui-one-instance` has the first, on a thread of its own, whose code is the example to follow.
 - **Asked of the owner first:** S4's questions, below.
+
+## What S4's trial on Windows showed
+
+On GitHub's machines, Windows Server 2025 and Windows 11 (ARM), on 2026-12-31, by a program of trial:
+
+- **Without a name that Windows knows, nothing shows and nothing says so:** `Show` succeeds, and neither a banner nor an event comes. `Setting` fails in every case.
+- **A key of the registry is enough,** `HKCU\Software\Classes\AppUserModelId\<name>` with its `DisplayName`, even one that goes with the session (`REG_OPTION_VOLATILE`): banner, image, buttons and notification centre
+  work. Taken back just after `Show`, nothing shows. A shortcut in the Start menu works as well. An ordinary account's rights show the banner; its press there was not seen.
+- **A press comes to the running program without a COM server,** by the toast's `Activated`, on a thread of the system's, from the banner as from the centre; `SetForegroundWindow` there mostly brings the window to the front.
+- **An image is a file, and a BMP of 32 bits keeps its transparency:** no encoder is needed.
+- **`Dismissed` by time ends nothing:** the toast stays in the centre. Some 8,000 characters of XML pass, 12,000 do not. The same tag and group replace; `RemoveGroupedTagWithId` withdraws.
+- **It costs the program's thread** 9 to 45 ms for the first call, 3 to 15 ms for each toast.
+- **These machines do not disturb by default:** a test turns that off by the bell of the notification centre first.
 
 ## What a program sees
 
@@ -85,7 +98,7 @@ question. No dialog opens for an agent's press. The log names what failed, never
 
 ## Read, not tried
 
-Everything above but S1 and S2. Sources, read on 2026-12-31: the interfaces of [xdg-desktop-portal](https://github.com/flatpak/xdg-desktop-portal/tree/main/data), the
+Everything above but S1 to S3, S4 on Linux, and the trial above. Sources, read on 2026-12-31: the interfaces of [xdg-desktop-portal](https://github.com/flatpak/xdg-desktop-portal/tree/main/data), the
 [notifications](https://specifications.freedesktop.org/notification/latest-single/), the [tray](https://www.freedesktop.org/wiki/Specifications/StatusNotifierItem/), the sources of
 [Niri](https://github.com/YaLTeR/niri/blob/main/src/handlers/mod.rs), which refuses a token made from an old press, and of KDE's, GNOME's and mako's servers, and Microsoft's pages of
 [toasts](https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastnotificationmanager.createtoastnotifier) and of each function named.
