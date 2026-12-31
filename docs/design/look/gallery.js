@@ -40,6 +40,8 @@ const controlsOf = (is) => board(is, 'What is pressed and filled', [
     ['Number', number('25', 'cm', 'Apart')],
     ['Being checked', frame(`<input value="photos-2026" aria-label="Name"><span class="glyph-work">${icon('work')}</span>`)],
     ['Refused', `<div class="refused">${field('Photos/2026', 'is-fail')}<span class="why">${icon('fail')}A name cannot hold a /</span></div>`],
+    ['Refused, being written', `<div class="refused">${field('Photos/2026', 'is-fail is-ring')}<span class="why">${icon('fail')}A name cannot hold a /</span></div>`],
+    ['Secret, shown', frame(`<input value="correct horse" aria-label="Password">${ib('eye-off', 'Hide')}`)],
     ['Several lines', '<div class="field lines">Taken on the way to the lake, with the old camera. Two rolls, one of them half burnt.</div>'],
   ), 'wide'],
   ['Progress', told3(
@@ -66,7 +68,7 @@ const holdersOf = (is) => board(is, 'What holds', [
     ['The keyboard is in this stack', `<div class="edge">${tabs(tab('Beds', true) + tab('Plants', false, { cls: 'is-hover' }) + tab('Tools', false, { count: '3' }), true, ib('plus', 'Add'))}</div>`],
     ['It is in another', `<div class="edge">${tabs(tab('Beds', true) + tab('Plants', false) + tab('Tools', false, { count: '3' }))}</div>`],
     ['That close, one of them not kept yet', `<div class="edge">${tabs(tab('Kitchen garden', true, { shut: true }) + tab('Orchard', false, { dot: true }), true)}</div>`],
-    ['Too many: the last ones are in the menu', `<div class="edge">${tabs(tab('Kitchen garden', true, { shut: true }) + tab('Orchard', false), true, button(`5 more${icon('down')}`, 'quiet small'))}</div>`],
+    ['Too many: the last ones are in the menu', `<div class="edge">${tabs(tab('Kitchen garden', true, { shut: true }) + ['Orchard', 'Front yard', 'Meadow', 'Pond', 'Balcony'].map((name) => tab(name, false)).join(''), true)}</div>`],
   ), 'two pair'],
   ['Edges', `<div class="told three">${told('Scroll bar', `<div class="scrolls">${['', 'is-hover', 'is-press'].map((c) => `<div><i class="thumb ${c}" style="top:8px;height:44px"></i></div>`).join('')}</div>`)}${told('Between two areas', `<div class="scrolls">${['', 'is-hover', 'is-press'].map((c) => `<div class="halves"><i class="split ${c}"></i></div>`).join('')}</div>`)}</div><p class="note">At rest, under the pointer, held.</p>`],
   ['Tree', `<div class="edge">${row('North side', { turn: 'open', more: '3' })}${row('Tomatoes', { deep: 1, glyph: 'sprout', more: '27', on: true, cls: 'joins' })}${row('Beans', { deep: 1, glyph: 'sprout', more: '24', on: true, cls: 'joined' })}${row('Squash', { deep: 1, glyph: 'sprout', more: '6', cls: 'is-ring' })}${row('South side', { turn: 'shut', more: '3', cls: 'is-hover' })}${row(LONG, { turn: 'shut' })}</div><p class="note">Two rows chosen together join. The ring is where the keyboard is. A long name ends with dots, its tooltip says it whole.</p>`],

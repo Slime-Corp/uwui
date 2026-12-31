@@ -9,11 +9,11 @@ values, `look.css` the controls, `surfaces.css` what is larger; the rest is what
 
 ## What it is
 
-- **After Pluto's desktop** (owner): its blacks, its sizes, its slider. Neutral greys, Geist, Lucide's icons.
+- **After Pluto's desktop** (owner): its blacks, its sizes, its slider. Neutral greys, Geist, [Lucide's icons](LICENSE-lucide).
 - **No accent of its own.** `--main`, white on dark and black on light, says what is on and the main action. A program gives its colour in its place.
 - **One light, from above.** What can be pressed catches it on its upper edge; what takes a text or a value is sunk; what is on is bright.
-- **Panels are docked** (owner): areas of the window, told apart by their shade and one line. Only what comes over the rest has a shadow: a menu, a dialog, a notice, a
-  panel that the person took out.
+- **Panels are docked** (owner): areas of the window, told apart by their shade and one line. Only what comes over the rest has a shadow: a menu, a dialog, a notice, an
+  undocked panel.
 - **A state is never said by a colour alone:** a disc with a mark waits for the person, a ring is at work, a cross in a circle failed, a tick is done.
 - **Nothing moves at rest, nor while something works.** Colours fade in 110 ms, a switch slides in 160 ms.
 
@@ -22,8 +22,8 @@ values, `look.css` the controls, `surfaces.css` what is larger; the rest is what
 Every control has these states: at rest, under the pointer, pressed, with the keyboard's focus, off. The focus is a line of 2 px, around what is raised, inside what
 touches its neighbours. What is on or chosen answers the pointer and a press too. The table says what comes beside them.
 
-A control has two sizes: the usual one, and a small one inside a row, a notice, a header or a bar. The small buttons in a tab or a field are drawn smaller still, and the
-pointer finds 24 px of them.
+A control has two sizes: the usual one, and a small one inside a row, a notice, a header or a bar. The button that folds or closes a panel, a notice or a tab, or that
+clears or shows a field, is smaller, and the pointer finds 24 px of it at least. A number's two steps share less, since the arrows of the keyboard do the same.
 
 | Component | Parts | States of its own |
 |---|---|---|
@@ -67,15 +67,17 @@ pointer finds 24 px of them.
 
 ## What it asks of uwui
 
-- **To draw:** a light on the upper edge alone, along the corners, which a second box can make; an edge and a shadow on one box; a focus outside the box that holds
-  it; icons of two colours or two opacities, the amber disc and the ring at work.
-- **To have:** a switch; a tab's dot, its button that closes and the menu of those that lack the room; a number's steps; the button that shows a secret; the arrow of a row
-  about to receive. None is there today: each is put to the owner with the milestone that touches its part, at the latest 1.30.
+- **To draw:** a light on the upper edge alone, along the corners, which a second box can make; two shadows on one box, or a sharp ring beside one; a focus outside the box
+  that holds it; icons of two colours or two opacities, the amber disc and the ring at work.
+- **To have:** lengths that grow with the text, for the boxes of the icons, the check box, the switch and the slider; a switch; a tab's dot; a number's steps; the arrow of a
+  row about to receive. None is there today: each is put to the owner with the milestone that touches its part, at the latest 1.30.
+- **Already planned:** the button that closes a tab and the menu of those that lack the room, at [1.22](../../plan/1.22-tabs-and-splits.md). The button that shows a secret is
+  [refused for now](../../rules/fields.md).
 
 ## Not settled
 
-- **Not drawn, as they leave uwui for a time:** the colour well and its picker, and a number's letter that one drags. Not drawn yet: the zones that show where a panel docks,
-  and the mark of a text that waits in a field.
+- **What leaves uwui for a time,** at [1.15](../../plan/1.15-field-moves.md): the colour well and its picker, not drawn; a number's unit, drawn for its return.
+- **Not drawn yet:** a number's letter that one drags, the zones that show where a panel docks, and the mark of a text that waits in a field.
 - **A progress without a share is still here,** and moves in uwui.
 - **What the two windows put in the window's bar,** menus or the program's own areas, waits for a program's own content there, [not built yet](../../rules/frame-bar.md).
 

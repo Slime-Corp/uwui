@@ -1,5 +1,5 @@
 // The parts of uwui's look, as functions that write their HTML. A model of the look, never uwui's code.
-const LUCIDE = { // Lucide's icons, ISC licence, https://lucide.dev
+const LUCIDE = { // After Lucide's icons, https://lucide.dev: their licence is in LICENSE-lucide
   check: '<path d="M20 6 9 17l-5-5"/>', down: '<path d="m6 9 6 6 6-6"/>', close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   minus: '<path d="M5 12h14"/>', square: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
@@ -16,6 +16,7 @@ const LUCIDE = { // Lucide's icons, ISC licence, https://lucide.dev
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   sprout: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
   pointer: '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
@@ -88,6 +89,7 @@ document.addEventListener('input', (event) => {
 const fitTabs = (within) => within.querySelectorAll('.tabs').forEach((bar) => {
   const all = [...bar.querySelectorAll('.tab')];
   let away = 0;
+  bar.classList.add('is-measured');
   const more = document.createElement('button');
   more.className = 'btn quiet small';
   for (const last of all.reverse()) {
@@ -98,6 +100,7 @@ const fitTabs = (within) => within.querySelectorAll('.tabs').forEach((bar) => {
     more.innerHTML = `${away} more${icon('down')}`;
     if (away === 1) bar.querySelector('.rest').before(more);
   }
+  bar.classList.remove('is-measured');
 });
 
 // The bar of each area that scrolls, over its end: the look's own, in the browser's place.

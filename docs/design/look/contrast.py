@@ -36,8 +36,10 @@ def luminance(rgb):
 
 
 def parse(value):
-    if value.startswith("#"):
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         return [int(value[i : i + 2], 16) / 255 for i in (1, 3, 5)], 1.0
+    if not re.fullmatch(r"rgba\(\d+,\s*\d+,\s*\d+,\s*[\d.]+\)", value):
+        sys.exit(f"contrast.py reads #rrggbb and rgba(r,g,b,a), not {value!r}")
     *rgb, alpha = [float(x) for x in re.findall(r"[\d.]+", value)]
     return [c / 255 for c in rgb], alpha
 
@@ -52,7 +54,9 @@ def themes():
     read = {}
     for selector, body in re.findall(r"(\.t-[\w.-]+)\s*\{(.*?)\}", css, flags=re.S):
         base = dict(read.get(selector.removesuffix(".more-contrast"), {}))
-        read[selector] = base | dict(re.findall(r"--([\w-]+):\s*(#[0-9a-f]{6}|rgba\([^)]*\))\s*;", body))
+        read[selector] = base | dict(re.findall(r"--([\w-]+):\s*([^;]+?)\s*;", body))
+    if len(read) != 4:
+        sys.exit(f"contrast.py found {len(read)} themes in values.css, not 4")
     return read
 
 
