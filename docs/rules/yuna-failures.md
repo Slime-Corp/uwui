@@ -22,13 +22,16 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 ## What fails
 
 - **`release` drops the GPU half without waiting.** The host calls it once the guest's last number is reached, or the device is lost: on a lost device, the door says every number reached.
+- **A GPU that keeps refusing closes the interface (owner),** which the person opens again. Refused: trying again without end, with a pause between, where Yuna works for an interface that shows nothing.
+- **A device lost again and again** is lent again some time after the last, 10 ms in the stand-in, never at once.
 - **Each fault has its answer (owner):**
 
 | What fails | What happens |
 |---|---|
 | A panic in uwui or an interface | Caught around the call alone, inline too. That interface closes, the GPU half is made again, the others keep their state |
 | A panic as an interface is dropped | uwui [still drops the rest](crashes.md#not-built-yet), and tells how many panicked |
-| The device lost or replaced, a submission refused, memory lacking | `release`, then lent again; states kept. A second lack of memory in a row, no frame drawn between, closes the interface |
+| The GPU refuses memory, an object or a submission; a frame said drawn was not submitted | `release`, then lent again; states kept. A second one in a row, whichever it is, no frame drawn between, closes the interface |
+| The device lost or replaced | `release`, then lent again; states kept. It counts for no refusal |
 | A call past its limit, which the host sets | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
 | The guest stuck inside the driver; a second panic while the first unwinds, an abort, a stack overflow, undefined behaviour | *Not contained:* Yuna's keeper, which comes with its Stage 2b, restarts it |
 | GPU work without end | *Not contained:* the screen stops until the driver resets; then the device is lost, as above |
@@ -36,7 +39,6 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 ## Not built yet
 
 - **A limit longer for `prepare` and on a software device** comes with Yuna's side: the stand-in host has one for every call.
-- **What a GPU that refuses again and again brings, memory aside,** [is not decided](../debt.md#decisions-left-open). Until then the host lends again each time, some time after the last: the stand-in, every 10 ms at most.
 - **Yuna's own panic hook lets a call of uwui's unwind inline:** Yuna marks its thread for that call alone. It comes with Yuna's side.
 - **A test holds `GRANT_DELAY` equal to `PERSON_ROOT_DELAY`,** with uwui's side, the first crate that sees both.
 

@@ -169,9 +169,42 @@ where
     bed.end();
 }
 
-/// A GPU that refuses every submission: some time passes between two lendings of the device, and the
-/// host's own images go on. Once the GPU takes them again, an interface shows.
-pub fn a_gpu_that_always_refuses_leaves_the_host_running<H, G>(way: Way)
+/// A GPU that refuses every submission: the device is lent again once, then the interface closes and
+/// nothing more is tried. The host's own images go on, and an interface may open once the GPU takes them.
+pub fn a_gpu_that_always_refuses_closes_the_interface<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    for refusal in [Refusal::Driver(-3), Refusal::OutOfMemory] {
+        let mut bed = Bed::<H, G>::new(way);
+        bed.host.draw_itself(true);
+        // Not without end: a host that never closes it fails below, where it would hang.
+        bed.host.refuse_submissions(refusal, 2000);
+        let target = bed.open_on(SCREEN);
+        bed.host.run(PERIOD * 50);
+        assert!(!bed.host.is_open(target), "{refusal:?}: it stays open");
+        assert!(bed.host.counts().own_frames >= 49, "the host stopped");
+        let refused = Event::Submitted(Err(refusal));
+        let refused = bed
+            .record
+            .events()
+            .into_iter()
+            .filter(|event| *event == refused);
+        assert_eq!(
+            refused.count(),
+            2,
+            "{refusal:?}: the times that it was tried"
+        );
+        bed.host.refuse_submissions(refusal, 0);
+        bed.open();
+        bed.end();
+    }
+}
+
+/// A device lost at every submission: some time passes between two lendings, and the host's own images go
+/// on. Once the GPU works, an interface shows.
+pub fn a_device_always_lost_leaves_the_host_running<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
@@ -179,7 +212,7 @@ where
     let mut bed = Bed::<H, G>::new(way);
     bed.host.draw_itself(true);
     // Not without end: a host that lends again at once fails below, where it would hang.
-    bed.host.refuse_submissions(Refusal::Driver(-3), 2000);
+    bed.host.refuse_submissions(Refusal::DeviceLost, 2000);
     let mut target = bed.open_on(SCREEN);
     bed.host.run(PERIOD * 50);
     assert_eq!(bed.host.shown(target), None);
@@ -189,9 +222,9 @@ where
         lent < 500,
         "in half a second, the device was lent {lent} times"
     );
-    bed.host.refuse_submissions(Refusal::Driver(-3), 0);
+    bed.host.refuse_submissions(Refusal::DeviceLost, 0);
     if !bed.host.is_open(target) {
-        // What such a GPU brings is the host's to say: it may have closed the interface.
+        // The contract does not say whether such a device closes the interface.
         target = bed.open_on(SCREEN);
     }
     bed.host.run(Duration::from_secs(2));
@@ -301,37 +334,47 @@ where
     }
 }
 
-/// Memory refused twice in a row, no frame drawn between, closes the interface. The host goes
-/// on.
-pub fn memory_refused_twice_in_a_row_closes_the_interface<H, G>(way: Way)
+/// Two refusals in a row, no frame drawn between, close the interface, whatever was refused: memory, an
+/// object, or a frame said drawn that the door never took. The others stay, and the host goes on.
+pub fn a_second_refusal_in_a_row_closes_the_interface<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
-    let mut bed = Bed::<H, G>::new(way);
-    let target = bed.open();
-    // Once, then a frame, then once: not in a row.
-    for _ in 0..2 {
-        bed.fail(
-            target,
-            Failure::Fault(Fault::OutOfMemory),
-            Moment::BeforeSubmission,
-        );
+    let memory = || Failure::Fault(Fault::OutOfMemory);
+    let object = || Failure::Fault(Fault::Driver("no pipeline".to_owned()));
+    for refusals in [
+        [memory(), memory()],
+        [object(), object()],
+        [Failure::Swallow, Failure::Swallow],
+        [memory(), object()],
+    ] {
+        let mut bed = Bed::<H, G>::new(way);
+        let other = bed.open();
+        let target = bed.open();
+        // Once, then a frame, then once: not in a row.
+        for refusal in refusals.clone() {
+            bed.fail(target, refusal, Moment::BeforeSubmission);
+            bed.host.run(PERIOD * 10);
+            assert!(
+                bed.host.is_open(target),
+                "{refusals:?}: closed at the first"
+            );
+        }
+        bed.host.ask(target);
+        for refusal in refusals.clone() {
+            bed.fail(target, refusal, Moment::BeforeSubmission);
+        }
         bed.host.run(PERIOD * 10);
-        assert!(bed.host.is_open(target));
+        assert!(!bed.host.is_open(target), "{refusals:?}: it stays open");
+        assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
+        assert!(
+            bed.host.shown(other).is_some(),
+            "{refusals:?}: the other went"
+        );
+        bed.open();
+        bed.end();
     }
-    bed.host.ask(target);
-    bed.host.refuse_submissions(Refusal::OutOfMemory, 1);
-    bed.fail(
-        target,
-        Failure::Fault(Fault::OutOfMemory),
-        Moment::BeforeSubmission,
-    );
-    bed.host.run(PERIOD * 10);
-    assert!(!bed.host.is_open(target), "it stays open without memory");
-    assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
-    bed.open();
-    bed.end();
 }
 
 /// Runs `bed` until `done`, on the machine's clock, for half a minute at most.

@@ -100,14 +100,15 @@ pub enum Prepared {
 }
 
 /// What failed on the GPU. The host [releases](Guest::release) the GPU half, then lends it again: the
-/// interfaces keep their state, which holds nothing of the GPU's. After [`Lacking`](Self::Lacking) alone,
-/// which would come back, it closes them all.
+/// interfaces keep their state, which holds nothing of the GPU's. After [`Lacking`](Self::Lacking),
+/// which would come back, it closes them all. A second fault in a row in the calls for an interface, no
+/// frame drawn between, closes that one, [`DeviceLost`](Self::DeviceLost) alone counting for none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Fault {
     /// The device is lost.
     DeviceLost,
-    /// Memory lacks, the GPU's or the processor's. A second time in a row for an interface, it closes.
+    /// Memory lacks, the GPU's or the processor's.
     OutOfMemory,
     /// The device lent lacks what the guest requires.
     Lacking(Lacking),

@@ -33,7 +33,7 @@ use interface::{Flying, Image, Interface, Showing, image_after};
 const IMAGES: usize = 2;
 /// The time between two images of the host's own.
 const OWN_PERIOD: Duration = Duration::from_millis(10);
-/// The least time between two lendings: a GPU that refuses again and again takes no more than this.
+/// The least time between two lendings: a device lost again and again takes no more than this.
 const LENT_AGAIN: Duration = Duration::from_millis(10);
 const FORMAT: Format = Format::Bgra8;
 
@@ -391,7 +391,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         match answer {
             Ok(Answer::Drawn { submission, layout }) => {
                 image.contents = Contents::Kept;
-                interface.lacked = 0;
+                interface.refused = 0;
                 interface.owed = false;
                 interface.flying.push_back(Flying {
                     image,
@@ -462,10 +462,10 @@ impl<G: Guest + 'static> StandInHost<G> {
             let Some(interface) = self.interfaces.get_mut(&target.id) else {
                 continue;
             };
-            if *fault == Fault::OutOfMemory {
-                interface.lacked += 1;
+            if *fault != Fault::DeviceLost {
+                interface.refused += 1;
             }
-            if interface.lacked >= 2 || matches!(fault, Fault::Lacking(_)) {
+            if interface.refused >= 2 || matches!(fault, Fault::Lacking(_)) {
                 self.start_closing(*target);
             }
         }

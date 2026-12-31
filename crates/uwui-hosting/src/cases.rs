@@ -79,12 +79,13 @@ macro_rules! contract_cases {
                 a_fault_on_the_first_image_leaves_the_next_whole
                 a_frame_said_drawn_that_was_not_submitted_is_a_fault
                 a_submission_refused_makes_the_gpu_half_again
-                a_gpu_that_always_refuses_leaves_the_host_running
+                a_gpu_that_always_refuses_closes_the_interface
+                a_device_always_lost_leaves_the_host_running
                 a_device_lost_at_rest_is_replaced
                 a_device_lost_in_a_draw_is_replaced
                 a_device_lost_with_an_image_in_flight_is_replaced
                 memory_refused_once_anywhere_closes_nothing
-                memory_refused_twice_in_a_row_closes_the_interface
+                a_second_refusal_in_a_row_closes_the_interface
                 an_interface_closes_with_an_image_in_flight
                 a_press_begun_too_early_grants_nothing
                 a_press_grants_the_item_that_was_chosen_though_the_list_moves
