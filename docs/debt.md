@@ -799,6 +799,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   window that they had asked for.
 - **A start is opened twice where the program's step that takes it then works for longer than the start still waits,** a second at least, or where the bus dies in that step (same file): it hears nothing, and runs too. Told at the
   taking, it would be lost by a program that ends in that step, which is worse.
+- **A start is lost where the program that took it fails right after its answer, on a panic or on a device of the GPU that does not come back** (`crates/uwui-desktop/src/host.rs`): the answer goes before the device is made again and
+  the frames drawn, which may last longer than the start waits. The person sees the program end, and starts it again.
 - **A desktop's launcher cannot start an action of the desktop file, *New window*, in the program that runs** (`crates/uwui-one-instance/src/linux.rs`): `ActivateAction` is refused. Nor is a program started by the bus itself
   (`DBusActivatable`) tried. Both come with the first program that installs a desktop file.
 - **On Windows, no test counts that the program rests while the system's window shows** (`crates/uwui-desktop/tests/windows/file_dialog.rs`).

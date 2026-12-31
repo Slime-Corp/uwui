@@ -938,7 +938,7 @@ impl<A: App> Host<A> {
         }
         // What the tasks wait for, frames or not, and the tie, to which a task may have given something as a frame ran it.
         let tasks = (self.session.as_ref()).and_then(|session| session.ui.next_wake());
-        let tie = self.tied.due().map(|due| now + due);
+        let tie = self.tied.due().map(|due| layer.now() + due);
         let due = [deadline, tasks, tie].into_iter().flatten().min();
         Ok(Control::Wait(due))
     }

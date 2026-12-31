@@ -122,7 +122,9 @@ impl System {
         }
     }
 
-    /// How long from now to the next [`System::read`] that the socket would not ask; none most of the time.
+    /// How long from now to the next turn of the loop, its [`System::read`] and its [`System::speak`], that the socket would not ask;
+    /// none most of the time. It stays at zero while the program has something to say: a loop that never has it speak would turn
+    /// without rest.
     #[must_use]
     pub fn due(&self) -> Option<Duration> {
         match &self.0.session.borrow().state {
