@@ -177,9 +177,17 @@ impl Behaviour for CheckBox {
         let checked = cx.checked();
         let ground = if checked { control.fill } else { control.track };
         let rest = PaintStyle::filled(ground).rounded(control.radius);
-        cx.part("box", square, rest, |_| {});
-        if checked {
-            draw_tick(square, cx);
+        let draw_box = |cx: &mut DrawCx<'_>| {
+            cx.part("box", square, rest, |_| {});
+            if checked {
+                draw_tick(square, cx);
+            }
+        };
+        // Cut only where it has no room, but for a pixel that a layout rounds: a look may draw around it.
+        if size < content.width + 1.0 && height < content.height + 1.0 {
+            draw_box(cx);
+        } else {
+            cx.clipped(content, draw_box);
         }
         let width = (content.width - size - gap).max(0.0);
         let layout = self.layout(Some(width), cx);
@@ -192,7 +200,6 @@ impl Behaviour for CheckBox {
         };
         let y = content.y + (content.height - layout.height()) / 2.0;
         let label = Rect::new(x, y, layout.width(), layout.height());
-        // The label alone is cut: a look may draw around the box.
         cx.clipped(content, |cx| {
             cx.part("label", label, PaintStyle::default(), |cx| {
                 let color = cx.text_look().color;

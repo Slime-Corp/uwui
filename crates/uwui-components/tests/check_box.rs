@@ -192,6 +192,41 @@ fn a_sheet_sets_of_a_check_box_what_it_draws_and_nothing_else() {
 }
 
 /// A press of a named key.
+/// Its box is cut where the element has no room for it, and nowhere else.
+#[test]
+fn a_check_box_smaller_than_its_box_draws_nothing_past_it() {
+    let (mut ui, root) = interface(1.0, LayoutDirection::LeftToRight);
+    let cuts = |ui: &mut Ui, revision, element| {
+        let id = give(ui, root, revision, element);
+        let (list, _) = ui.frame(MAIN);
+        let boxes = list
+            .items()
+            .filter(|item| matches!(item.primitive, Primitive::Box(_)));
+        let cuts: Vec<_> = boxes.map(|item| item.clip).collect();
+        (cuts, ui.rect(id).expect("laid out"))
+    };
+    let (cut, _) = cuts(&mut ui, 0, check_box("Shadows", true));
+    assert!(
+        !cut.is_empty() && cut.iter().all(Option::is_none),
+        "{cut:?}"
+    );
+    for (at, [width, height]) in [[6.0, 6.0], [60.0, 6.0], [6.0, 60.0]]
+        .into_iter()
+        .enumerate()
+    {
+        let small = check_box("Shadows", true).style(|s| {
+            s.width(Dimension::Pixels(width))
+                .height(Dimension::Pixels(height))
+        });
+        let (cut, rect) = cuts(&mut ui, 1 + at as u64, small);
+        assert_eq!((rect.width, rect.height), (width, height));
+        assert!(
+            !cut.is_empty() && cut.iter().all(|clip| *clip == Some(rect)),
+            "{cut:?}"
+        );
+    }
+}
+
 fn named(key: NamedKey) -> KeyEvent {
     KeyEvent::new(KeyCode::Unidentified, Key::Named(key), ButtonState::Pressed)
 }
