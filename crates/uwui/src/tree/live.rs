@@ -520,8 +520,8 @@ impl Ui {
     }
 
     /// Has `builder`, given at `made`, make the children of `id` now, and again as what it reads changes;
-    /// unless one of the same `code`, the type of its closure, does already, given by what gives this one:
-    /// that one stays. `captures`: whether it holds anything.
+    /// unless one of the same `code`, the type of its closure, does already, which stays: where it captured
+    /// nothing, as `captures` says, or was given by what gives this one.
     pub(super) fn make_live(
         &mut self,
         id: ElementId,
@@ -532,7 +532,7 @@ impl Ui {
         let given_by = self.given_by(id);
         let live = self.held(id).and_then(|held| held.live.as_ref());
         let same_code = live.is_none_or(|live| live.code == code);
-        if live.is_some_and(|live| same_code && live.given_by == given_by) {
+        if live.is_some_and(|live| same_code && (!captures || live.given_by == given_by)) {
             // Its element described again may show other rows.
             self.update_rows(id);
             // One that captured nothing is the same.
@@ -546,15 +546,16 @@ impl Ui {
         let observer = graph.observer(None, Rank::Builder, made);
         graph.set_work(observer, Work::Element(id));
         self.end_builder(id);
-        let held = self.hold(id);
         if !same_code {
-            // Another page's, which keeps nothing of the one before.
+            // Another page's, which keeps nothing of the one before, nor of its children.
+            Children::new(self, id, id).finish();
+            let held = self.hold(id);
             held.kept.clear();
             if let Some(scope) = held.scope.take() {
                 graph.leave(scope);
             }
         }
-        held.live = Some(Live {
+        self.hold(id).live = Some(Live {
             observer,
             code,
             given_by,
@@ -674,8 +675,11 @@ impl Ui {
             self.hold(id).scope = scope;
         }
         let given = graph.within_scope(&mut scope, reader, graph.around(), || run(self));
-        // The call may have had the element go, whose scope went then: what it made since goes too.
-        if let (None, Some(scope)) = (self.node(id), scope) {
+        // The call may have had the element go, or show another page, and its scope with it: what the call made
+        // since goes too.
+        if let Some(scope) = scope
+            && self.held(id).and_then(|held| held.scope) != Some(scope)
+        {
             graph.leave(scope);
         }
         given

@@ -28,6 +28,9 @@
 //! ui.view(root, counter);
 //! ```
 //!
+//! A view runs once. In a builder that runs again, a live child's, `count` is kept by
+//! [`Children::once`](crate::tree::Children::once), or each run makes another.
+//!
 //! - **A closure follows the signals that it read the last time that it ran,** by [`Signal::get`] or
 //!   [`Signal::with`]. It runs again before the next frame, once however many of them changed, and not
 //!   at all where each was given the value that it held. [`Signal::get_untracked`] reads a value as it is

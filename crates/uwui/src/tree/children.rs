@@ -73,7 +73,8 @@ impl<'a> Children<'a> {
     /// Adds the child `element` under `key`, as [`Children::add`] does, whose children another
     /// builder gives, through [`Ui::build`] on the id it returns: a panel that its own revision
     /// builds again. Its children are kept as they are, but for those that [`Children::add`] or
-    /// [`Children::live`] gave it before: what they read went with what gave them.
+    /// [`Children::live`] gave it before: what they read went with what gave them. They read no signal made
+    /// by the builder that adds the slot, which goes as it runs again.
     ///
     /// # Panics
     ///
@@ -101,12 +102,16 @@ impl<'a> Children<'a> {
     /// goes.
     ///
     /// `build` stays as long as the child: given again, by a builder around it that runs again, the same
-    /// closure of the program's code is not run. Another takes its place where it is written elsewhere, as
-    /// where another page uses the same key, what the first kept by [`Children::once`] going too; or where
-    /// the view around it is [given again](Ui::view). Functions given as `fn` pointers of one type are not
-    /// told apart: the name of the page goes in the key then. `build` reads what changes from signals, never from a value that it captured of the builder
-    /// around it; a debug build tries each later one, and tells one that would build something else
-    /// ([`Ui::problems`]).
+    /// closure of the program's code is not run. It reads what changes from signals, never from a value that
+    /// it captured of the builder around it; a debug build tries each later one, and tells one that would
+    /// build something else ([`Ui::problems`]).
+    ///
+    /// Another takes its place in two cases. Where it is written elsewhere in the code, as another page under
+    /// the same key: it starts anew, nothing of the children before nor of what they kept staying. Functions
+    /// of one type are not told apart, `fn` pointers or closures that call one that they hold: the name of the
+    /// page goes in the key then. And where the view around it is [given again](Ui::view), if it captured
+    /// anything: its children stay, and what [`Children::once`] keeps, but the signals that it made itself
+    /// start again.
     ///
     /// # Panics
     ///
@@ -132,6 +137,9 @@ impl<'a> Children<'a> {
 
     /// What `make` gives, made the first time that the element whose children these are is built, and kept
     /// under `name` for as long as it is there: the signals of a widget that an outer builder makes again.
+    /// `make` captures nothing that goes before the element: no signal of a view or of a builder around, but
+    /// for those kept so too, and no value that they give anew, which would stay as it was with nothing said.
+    /// Two pages that a slot shows in turn, whose own children these are, each use names of their own.
     ///
     /// ```
     /// # use uwui::signals::Signal;

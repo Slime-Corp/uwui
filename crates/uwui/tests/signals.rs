@@ -2907,45 +2907,102 @@ fn another_page_that_uses_the_same_key_gives_its_own_live_child() {
     assert_eq!(app.problems(), [""; 0]);
 }
 
+/// What a page keeps, in its own element or, `deep`, in a toolbar of its own.
+fn page_that_keeps(
+    children: &mut Children<'_>,
+    deep: bool,
+    keeps: impl Fn(&mut Children<'_>) -> String + 'static,
+) {
+    if !deep {
+        let text = keeps(children);
+        children.add("text", Element::label(text), |_| {});
+        return;
+    }
+    children.add("toolbar", Element::container(), |children| {
+        let text = keeps(children);
+        children.add("text", Element::label(text), |_| {});
+    });
+}
+
 #[test]
 fn another_page_that_uses_the_same_key_keeps_nothing_of_the_first() {
-    let mut app = App::empty();
-    let (settings, value) = app.ui.in_scope(|| (Signal::new(false), Signal::new(0)));
-    app.ui.view(app.root, |children| {
-        children.live("window", Element::container(), move |children| {
-            if settings.get() {
-                children.live("content", Element::container(), |children| {
-                    let open = children.once("open", || Signal::new(false));
-                    let text = move || open.get().to_string();
-                    children.add("text", Element::label(text), |_| {});
-                });
-            } else {
-                children.live("content", Element::container(), move |children| {
-                    let slot = children.add_slot("chart", Element::container());
-                    children.once("draws", || {
-                        effect(move |ui| {
-                            let value = value.get();
-                            ui.view(slot, |children| {
-                                children.add("value", Element::label(value.to_string()), |_| {});
-                            });
+    for deep in [false, true] {
+        let mut app = App::empty();
+        let (settings, value) = app.ui.in_scope(|| (Signal::new(false), Signal::new(0)));
+        let ran = Runs::default();
+        let runs = ran.clone();
+        app.ui.view(app.root, |children| {
+            children.live("window", Element::container(), move |children| {
+                if settings.get() {
+                    children.live("content", Element::container(), move |children| {
+                        page_that_keeps(children, deep, |children| {
+                            children.once("open", || false).to_string()
                         });
                     });
-                    let open = children.once("open", || Signal::new(5));
-                    let text = move || open.get().to_string();
-                    children.add("text", Element::label(text), |_| {});
+                    return;
+                }
+                let runs = runs.clone();
+                children.live("content", Element::container(), move |children| {
+                    let runs = runs.clone();
+                    page_that_keeps(children, deep, move |children| {
+                        let runs = runs.clone();
+                        children.once("saves", || {
+                            effect(move |_| {
+                                value.get();
+                                runs.ran();
+                            });
+                        });
+                        children.once("open", || 5).to_string()
+                    });
                 });
-            }
+            });
+        });
+        app.frame();
+        let text = if deep {
+            "window/content/toolbar/text"
+        } else {
+            "window/content/text"
+        };
+        assert_eq!((app.text(text), ran.take()), ("5", 1));
+        settings.set(true);
+        app.frame();
+        value.set(1);
+        app.frame();
+        assert_eq!((app.text(text), ran.take()), ("false", 0));
+        assert_eq!(app.problems(), [""; 0]);
+    }
+}
+
+/// A live child that captured nothing of the view keeps the signals that it made.
+#[test]
+fn a_view_given_again_keeps_what_a_live_child_that_captured_nothing_made() {
+    let mut app = App::empty();
+    let again = app.ui.in_scope(|| Signal::new(0));
+    app.ui.view(app.root, |children| {
+        let slot = children.add_slot("page", Element::container());
+        effect(move |ui| {
+            again.get();
+            ui.view(slot, |children| {
+                children.live("card", Element::container(), |children| {
+                    let open = Signal::new(false);
+                    let button = Element::button("Open").on_press(move |_| open.set(true));
+                    children.add("button", button, |_| {});
+                    children.add(
+                        "text",
+                        Element::label(move || open.get().to_string()),
+                        |_| {},
+                    );
+                });
+            });
         });
     });
     app.frame();
-    assert_eq!(app.text("window/content/text"), "5");
-    settings.set(true);
+    app.press("page/card/button");
     app.frame();
-    // The effect that the first page kept went with it.
-    value.set(1);
+    assert_eq!(app.text("page/card/text"), "true");
+    again.set(1);
     app.frame();
-    assert_eq!(app.text("window/content/text"), "false");
-    assert_eq!(app.problems(), [""; 0]);
+    assert_eq!(app.text("page/card/text"), "true");
 }
 
 /// The page of an album, viewed again for another: its live child reads a signal that the view made, as does
@@ -3005,6 +3062,46 @@ fn a_live_list_that_scrolled_and_becomes_a_slot_asks_for_no_more_frames() {
     app.ui.scroll_to(app.id("page/list"), [0.0, 400.0]);
     live.set(false);
     at_rest(&mut app);
+}
+
+/// The button is itself the live child that the page viewed by its handler replaces.
+#[test]
+fn what_a_handler_makes_once_another_page_took_its_place_goes_too() {
+    let mut app = App::empty();
+    let value = app.ui.in_scope(|| Signal::new(0));
+    let ran = Runs::default();
+    let runs = ran.clone();
+    app.ui.view(app.root, |children| {
+        let slot = children.add_slot("page", Element::container());
+        let runs = runs.clone();
+        effect(move |ui| {
+            let runs = runs.clone();
+            ui.view(slot, move |children| {
+                let button = Element::button("Next").on_press(move |ui| {
+                    ui.view(slot, |children| {
+                        children.live("card", Element::button("Done"), |_| {});
+                    });
+                    let runs = runs.clone();
+                    effect(move |_| {
+                        value.get();
+                        runs.ran();
+                    });
+                });
+                children.live("card", button, |children| {
+                    children.once("kept", || Signal::new(0));
+                });
+            });
+        });
+    });
+    app.frame();
+    app.press("page/card");
+    app.frame();
+    ran.take();
+    app.ui.view(app.root, |_| {});
+    app.frame();
+    value.set(1);
+    app.frame();
+    assert_eq!(ran.take(), 0, "all is gone");
 }
 
 #[test]
