@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use crate::behaviour::{Behaviour, DrawCx, KindSpec, MeaningCx, MountCx};
 use crate::color::Color;
 use crate::input::{ButtonState, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey};
 use uwui_agent::Fault;
@@ -749,4 +750,44 @@ fn a_panel_that_waits_stands_where_the_program_has_it() {
         assert_eq!(shown.values().len(), usize::from(!waits));
         shown.wait();
     }
+}
+
+/// A button written outside uwui, which only its kind says is pressed.
+#[derive(Clone, Debug, PartialEq)]
+struct Foreign;
+
+static FOREIGN: KindSpec = KindSpec::new("tests.foreign").focus().press();
+
+impl Behaviour for Foreign {
+    type State = ();
+    const KIND: &'static KindSpec = &FOREIGN;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
+}
+
+#[test]
+fn a_prompt_greys_a_widget_written_outside_uwui_for_its_half_second() {
+    let mut shown = Shown::of(600, Element::button("app"));
+    let prompt = Element::container();
+    let prompt = shown
+        .ui
+        .add_person_root("prompt", true, TargetId::MAIN, prompt);
+    shown.ui.build(prompt, 0, |children| {
+        let allow = Element::behaviour(Foreign, |values| values);
+        let sized = |s: crate::style::StyleBuilder| {
+            s.width(Dimension::Pixels(100.0))
+                .height(Dimension::Pixels(40.0))
+        };
+        children.add("allow", allow.style(sized), |_| {});
+    });
+    shown.frame();
+    let allow = shown.at("prompt/allow");
+    let disabled = |shown: &Shown| shown.ui.state(allow).expect("there").disabled;
+    assert!(disabled(&shown), "as it shows");
+    shown.wait();
+    assert!(!disabled(&shown), "once it stood");
 }

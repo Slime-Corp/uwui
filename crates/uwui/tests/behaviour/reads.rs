@@ -1,12 +1,13 @@
 //! Which calls are made again: those that read what changed, and no other.
 
+use uwui::action::FieldValue;
 use uwui::behaviour::{
-    Act, ActCx, Behaviour, Boxed, DrawCx, GivenCx, KindSpec, LaidCx, LayOut, Lent, MeaningCx,
-    MeasureCx, Measured, MountCx, Properties, Refused, Room, World,
+    Act, ActCx, Behaviour, Boxed, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec, LaidCx,
+    LayOut, Lent, MeaningCx, MeasureCx, Measured, MountCx, Properties, Refused, Room, World,
 };
 use uwui::color::Color;
 use uwui::host::{Person as _, TargetSize};
-use uwui::input::{ButtonState, MouseButton};
+use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::signals::Signal as Held;
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::TextBounds;
@@ -757,4 +758,111 @@ fn what_a_widget_means_is_told_to_who_reads_it() {
             "means {means}"
         );
     }
+}
+
+/// A mark at the place that a signal says, as what plays under a song.
+#[derive(Clone, Debug, PartialEq)]
+struct Indicator(Held<f32>);
+
+static INDICATOR: KindSpec = KindSpec::new("tried.indicator");
+
+impl Behaviour for Indicator {
+    type State = ();
+    const KIND: &'static KindSpec = &INDICATOR;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
+        let mark = uwui::Rect::new(self.0.get(), 0.0, 2.0, 10.0);
+        cx.fill(mark, 0.0, Color::WHITE);
+    }
+
+    fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
+}
+
+#[test]
+fn an_indicator_that_moves_draws_one_element_and_sends_what_shows() {
+    let sized = |s: StyleBuilder| {
+        s.width(Dimension::Pixels(100.0))
+            .height(Dimension::Pixels(10.0))
+            .shrink(0.0)
+    };
+    let mut app = App::empty();
+    let at = app.ui.in_scope(|| Held::new(0.0));
+    app.ui.view(app.root, |children| {
+        let indicator = Element::behaviour(Indicator(at), |values| values);
+        children.add("indicator", indicator.style(sized), |_| {});
+        let panel = Element::scroll().style(|s| {
+            s.direction(uwui::style::FlexDirection::Column)
+                .width(Dimension::Pixels(100.0))
+                .height(Dimension::Pixels(100.0))
+        });
+        children.add("panel", panel, |rows| {
+            for row in 0..200_u64 {
+                let row_of = Element::container().style(|s| sized(s).background(Color::BLACK));
+                rows.add(row, row_of, |_| {});
+            }
+        });
+    });
+    app.frame();
+    app.frame();
+    for place in [1.0, 2.0, 3.0] {
+        at.set(place);
+        let (list, stats) = app.ui.frame(MAIN);
+        assert_eq!((stats.painted, stats.layouts, stats.styled), (1, 0, 0));
+        let items: Vec<_> = list.items().collect();
+        assert!(items.len() < 20, "{} items sent of 200 rows", items.len());
+        let mark = |item: &uwui::display::DisplayItem<'_>| match &item.primitive {
+            uwui::display::Primitive::Box(drawn) if drawn.rect.width == 2.0 => Some(drawn.rect.x),
+            _ => None,
+        };
+        let marks: Vec<f32> = items.iter().filter_map(mark).collect();
+        assert_eq!(marks, [place]);
+    }
+}
+
+/// A widget that takes a signal's value as it is told its box, and tells it as a key goes down.
+#[derive(Clone, Debug, PartialEq)]
+struct Settles(Held<f32>);
+
+static SETTLES: KindSpec = KindSpec::new("tried.settles").focus();
+
+impl Behaviour for Settles {
+    type State = f32;
+    const KIND: &'static KindSpec = &SETTLES;
+
+    fn mount(&self, _: &mut MountCx<'_>) -> f32 {
+        0.0
+    }
+
+    fn laid_out(&self, held: &mut Lent<'_, f32>, _: &mut LaidCx<'_>) {
+        **held = self.0.get();
+    }
+
+    fn draw(&self, _: &f32, _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, _: &f32, _: &mut MeaningCx<'_>) {}
+
+    fn input(&self, held: &mut Lent<'_, f32>, _: &Event<'_>, cx: &mut InputCx<'_>) -> Handled {
+        cx.changed(FieldValue::Number(f64::from(**held)));
+        Handled::Yes
+    }
+}
+
+#[test]
+fn an_input_finds_a_state_that_followed_a_signal_without_a_frame_between() {
+    let mut app = App::empty();
+    let signal = app.ui.in_scope(|| Held::new(1.0));
+    app.give(Element::behaviour(Settles(signal), |values| values));
+    app.frame();
+    app.ui.set_focus(Some(app.widget()));
+    signal.set(2.0);
+    // As a host does between two events.
+    app.ui.settle();
+    app.ui.key(&KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::ArrowUp),
+        ButtonState::Pressed,
+    ));
+    assert_eq!(app.told(), ["changed 2 by Person"]);
 }

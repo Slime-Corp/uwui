@@ -670,7 +670,7 @@ How SlimeEngine follows uwui is [ADR-0276](https://github.com/Slime-Corp/SlimeEn
   A program writes a [behaviour](rules/behaviour.md) since 1.8; what uwui's other kinds do, `Kind`'s 28, stays private (`tree/control.rs`).
   A surface declares its role and name, but not its actions: a screen reader or an agent cannot use what a program draws in it (`tree/meaning.rs`).
   A widget that types, scrolls, holds rows or opens a layer still needs a kind of the core.
-  The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built from [1.10](plan/1.10-kit-of-tests.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
+  The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built from [1.11](plan/1.11-parts-and-looks.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
 - **The interface's text has no identity for translation** ([ADR-0284](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md)).
   A label is a `String`; uwui has no catalogue of messages, no plurals and no formatting by locale ([`uwui-needs.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md) asks for Fluent).
   Every label written before them is to be found and keyed again.

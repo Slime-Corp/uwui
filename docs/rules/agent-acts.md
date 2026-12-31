@@ -82,7 +82,8 @@ All of it comes with uwui's [Stage 1](stages.md), but the mark of what was read;
   would else keep agents out all night. The text not committed stays protected after it: no agent changes it nor takes its field away.
   The refusal says why, and an agent may wait for the end of the typing rather than ask again.
 - **An agent acts on what it read:** each answer carries a mark, which the request gives back; if the element changed since, the act is
-  refused. This comes [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left).
+  refused; a value that moves by itself, a clock's, does not count. This comes [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left), from the prototype's tests `an_agent_acts_on_what_it_read` and
+  `rule_6_a_value_that_moves_by_itself_does_not_count`.
 
 ## See also
 

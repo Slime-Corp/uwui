@@ -803,8 +803,8 @@ impl Ui {
         }
     }
 
-    /// Disables the buttons and the segments under `root`, or enables them again, as `disabled`
-    /// says.
+    /// Disables the buttons and the segments under `root`, and the widgets that take a press, or enables them
+    /// again, as `disabled` says.
     fn disable_controls(&mut self, root: ElementId, disabled: bool) {
         let mut stack = vec![root];
         while let Some(id) = stack.pop() {
@@ -812,11 +812,11 @@ impl Ui {
             let Some(node) = self.node(id) else {
                 continue;
             };
-            if matches!(
-                node.element.kind,
-                super::Kind::Button { .. } | super::Kind::Segment { .. }
-            ) && node.state.disabled != disabled
-            {
+            let pressed = match &node.element.kind {
+                super::Kind::Button { .. } | super::Kind::Segment { .. } => true,
+                kind => kind.behaviour().is_some_and(|own| own.kind().press),
+            };
+            if pressed && node.state.disabled != disabled {
                 let state = super::ElementState {
                     disabled,
                     ..node.state
