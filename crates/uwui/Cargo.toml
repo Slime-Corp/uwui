@@ -51,3 +51,10 @@ uwui-types.workspace = true
 [dev-dependencies]
 # uwui's own tests give a person's input through `host::Person`, and test the answers to agents.
 uwui = { path = ".", features = ["test-input", "unstable-agents"] }
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+# The tests of tasks in a browser (`tests/web.rs`): its clock, its timers and its frames, as a page's host
+# gives them.
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-test.workspace = true

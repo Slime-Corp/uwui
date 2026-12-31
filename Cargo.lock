@@ -2191,6 +2191,7 @@ version = "0.6.0"
 dependencies = [
  "fontique",
  "icu_properties",
+ "js-sys",
  "parley",
  "serde_json",
  "swash",
@@ -2202,6 +2203,8 @@ dependencies = [
  "uwui-kdl",
  "uwui-macros",
  "uwui-types",
+ "wasm-bindgen",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
