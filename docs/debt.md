@@ -759,7 +759,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Followed at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).
 - **The system's preferences are not read on macOS, and on Linux from no desktop's real portal in a test** (`crates/uwui-system-preferences`).
   The tests answer in the portal's place, as the sources of GNOME's, KDE's and GTK's portals say that these do: none of the three was run.
-  On macOS nothing is read, and a program shows what the person chose in it alone.
+  On macOS nothing is read, and a program shows what the person chose in it alone. What macOS, iOS, Android and the web give of each preference, read on 2026-11-09, is [in Git](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/survey-writing-an-application.md#10-the-systems-preferences).
   On Windows, a program that turns the animations off by `SystemParametersInfo`, and not in Settings, is heard at the next change of another setting alone: Windows does not tell it to `UISettings`.
   Before Windows 10's version 2004, no change of the animations is told at all. Read in Microsoft's documentation, not tried: no hosted machine is so old. The way for both: `WM_SETTINGCHANGE`, which the window's layer would tell.
   Every size of text grows there by Windows' one factor, where Microsoft says that large text is generally enlarged less, by a curve that its documentation does not give.

@@ -200,7 +200,7 @@ display's rate at the 99th percentile.
 Three milestones, estimated: Linux and Android; Windows and the web; the energy measured.
 
 **Goal.** A caret, a spinner or a bar costs the area that it covers, not the window. The canvas keeps its items since [1.29](plan/1.29-canvas-keeps-its-items.md); it then
-draws the changed area alone and names it to the compositor. In a prototype, one bar's GPU time fell from 65–89 to 6.6 µs.
+draws the changed area alone and names it to the compositor. In a prototype, one bar's GPU time fell from 65–89 to 6.6 µs ([figures](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#an-indicator-that-moves)).
 
 - Linux and Android: Vulkan's incremental present. Windows: `Present1`'s rectangles. The web: a texture kept, then copied.
 - macOS: no such call was found on a `CAMetalLayer`; several layers, as Firefox does, with the rest of macOS.
