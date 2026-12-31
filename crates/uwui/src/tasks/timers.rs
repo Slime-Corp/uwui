@@ -221,6 +221,10 @@ impl Timers {
         shows: Instant,
     ) {
         let before = self.paces.iter().position(|pace| pace.root == root);
+        // Paused still, given again at each frame: that puts off no time which the clock is about to show.
+        if clock.speed == 0.0 && before.is_some_and(|at| self.paces[at].clock == clock) {
+            return;
+        }
         let goes_on = before.is_some_and(|at| self.paces[at].clock.time <= clock.time);
         let left = if goes_on {
             Vec::new()

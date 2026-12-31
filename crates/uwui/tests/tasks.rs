@@ -1840,3 +1840,42 @@ fn a_host_wakes_little_for_a_timer_whatever_its_clock() {
     }
     assert!(most <= 4, "{most}");
 }
+
+/// When a timer of `wait` ends on a clock that goes at `speed` from its 103 on, given at each frame, 4 ms
+/// apart from 70 on, each shown 33 ms later.
+fn ends_as_the_clock_slows(wait: u64, speed: f64) -> u64 {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    clock_of(&mut app, 0, 0, 1.0);
+    noted_sleep(&mut app, &log, wait);
+    app.ui.settle();
+    let ends = (70..3000).find(|&now| {
+        clock.set(at(now));
+        if (now - 70) % 4 == 0 {
+            let shows = at(now + 33);
+            app.ui.set_frame_shown(MAIN, FrameShown::simulated(shows));
+            let time = RootTime::ZERO + ms(103) + ms(now - 70).mul_f64(speed);
+            app.ui.set_root_clock(app.root, RootClock::new(time, speed));
+        }
+        app.ui.settle();
+        !log.take().is_empty()
+    });
+    ends.expect("it ends")
+}
+
+#[test]
+fn a_pause_given_at_each_frame_puts_off_no_timer() {
+    for wait in [100, 102, 103] {
+        assert_eq!(ends_as_the_clock_slows(wait, 0.0), wait);
+    }
+}
+
+/// Never early; late by what the frames to come make of the change, which wears off.
+#[test]
+fn a_clock_that_slows_ends_a_timer_35_ms_late_at_most() {
+    for (wait, due) in [(90, 90), (103, 103), (105, 123), (110, 173), (120, 273)] {
+        let ended = ends_as_the_clock_slows(wait, 0.1);
+        assert!((due..=due + 35).contains(&ended), "{ended} for {due}");
+    }
+}

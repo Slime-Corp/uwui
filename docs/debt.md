@@ -472,6 +472,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   Mended in the engine's repository, with its move onto uwui.
 - **A live value keeps its last number or the highest, not a short history,** which the drawing of a sound needs, and `Element::progress` alone shows one.
   Followed at [1.8](plan/1.08-contract.md) and [1.9](plan/1.09-kinds-of-any-crate.md), by which a program writes the element that draws one.
+- **A root's clock that slows ends a task's timer a little late** where its host gives that clock at each frame, for frames that show later: 35 ms at most as it slows to a tenth,
+  each shown 33 ms ahead, and never early (`a_clock_that_slows_ends_a_timer_35_ms_late_at_most`). Each clock given is counted back from its frame, not along those still to show.
+  To take up with the first game's root on uwui: keep the clocks of the frames to come.
 - **No host listens for a change of the system's clock or zone:** a clock on screen mends itself at its next tick, a minute late at most ([the rule](rules/clock.md#not-built-yet)).
 - **A channel of another library, read in a task, knows nothing of the task's share of a frame:** one always ready holds the interface until it is empty. uwui's own stop; [the rule](rules/tasks.md#not-built-yet).
 - **Layers** ([ADR-0150](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0150-layers.md)).
