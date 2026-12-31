@@ -103,7 +103,7 @@ All of it comes with [uwui's Stage 1](stages.md), but for the catalogue, and for
 - **Three more roles,** `canvas`, `button_text` and `link_text`, and a colour for selected text come with [forced
   colours](preferences.md), which read them. Until then a field's selected text keeps the text's colour.
   ([ADR-0230](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md))
-- **A component that draws itself reads tokens as it draws,** in the same way as [live values](state.md): a change of
+- **A component that draws itself reads tokens as it draws,** in the same way as [live values](tasks.md): a change of
   theme draws it again without running the interface's code. Until then, only an element's own style reads tokens.
   ([ADR-0238](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md),
   [ADR-0242](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0242-the-canvas-moved-in-three-steps-tokens-read-when-drawn-later.md))

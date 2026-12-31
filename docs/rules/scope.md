@@ -61,7 +61,7 @@ to them.
 
 - **The core holds what every application uses, and what may never be missing:** the tree, layout, styles and themes, text,
   focus, every kind of input, shortcuts, motion, accessibility, what agents read and do, and, once built, [what runs the
-  interface's tasks](state.md). ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
+  interface's tasks](tasks.md). ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **The limits on content from outside cannot be turned off,** nor can the rest: nothing is drawn while nothing changes.
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **What is optional is a feature or a crate of uwui's,** held to the same bar and checked in CI. The core never depends on

@@ -2,10 +2,9 @@
 //! what it shows changes, laid out by flexbox and grid, and drawn as a display list
 //! (`docs/adr/0132-the-engines-ui-framework.md`, `docs/adr/0140-the-tree-of-elements.md`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt;
 use std::ops::Range;
-use std::panic::Location;
 use std::sync::Arc;
 use std::task::Waker;
 
@@ -13,7 +12,6 @@ use crate::color::{Color, ColorDescription};
 
 use crate::DocumentErrors;
 use crate::Rect;
-use crate::declaration::Call;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
@@ -32,11 +30,13 @@ use crate::time::{FrameShown, Instant, RootClock};
 
 #[cfg(test)]
 mod cascade_tests;
+mod children;
 mod choice;
 mod clipboard;
 mod clock;
 mod color;
 mod control;
+mod element;
 pub(crate) mod expression;
 mod field;
 mod field_text;
@@ -52,6 +52,7 @@ mod host;
 mod image;
 mod interact;
 mod layer;
+mod live;
 mod meaning;
 mod menu;
 mod motion;
@@ -74,7 +75,9 @@ mod tell;
 mod tooltip;
 mod visits;
 
+pub use children::Children;
 pub use choice::ChoiceOption;
+pub use element::Element;
 pub use field::MASK;
 pub use field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 pub use interact::Dragging;
@@ -102,6 +105,12 @@ pub struct ElementId {
 }
 
 impl ElementId {
+    /// The id of no element.
+    const NOWHERE: Self = Self {
+        index: u32::MAX,
+        generation: u32::MAX,
+    };
+
     /// Its place in the arena, which taffy names it by.
     pub(crate) fn index(self) -> usize {
         self.index as usize
@@ -580,536 +589,6 @@ impl Kind {
     }
 }
 
-/// An element as a builder describes it: what it is, its classes and its style. The tree keeps
-/// the element it built before for the same key and kind, and redoes of it only what changed.
-///
-/// Its style starts from its kind's defaults, whose colors the themes' roles give; then come the
-/// rules that select it, in their order, then its own style, which its code writes
-/// ([`Element::style`]), in the *mask order* ([`Ui::set_style`]): what the code sets is kept,
-/// whatever its value, but where the last rule that set a field names a state, which the code's
-/// base gives way to; the code's own states come last. A color, a list and an option are each one
-/// field, set whole; an array's elements are each one: a width set leaves the height alone.
-#[derive(Clone, Debug, PartialEq)]
-#[non_exhaustive]
-pub struct Element {
-    /// What it is.
-    pub kind: Kind,
-    /// The classes that rules select it by.
-    pub classes: Vec<String>,
-    /// What its code wrote of its style ([`Element::style`]).
-    pub style: OwnStyle,
-    /// What it is to whoever reads the interface without seeing it; `None` for what its kind
-    /// makes it ([`Ui::meaning`]).
-    pub role: Option<Role>,
-    /// Its name to whoever reads the interface without seeing it; `None` for a button's label or a
-    /// text's, or no name.
-    pub name: Option<String>,
-    /// What shows below it once the pointer has rested on it for half a second of the interface's
-    /// clock, or once the keys gave it the focus, and that screen readers read as its description
-    /// (`docs/adr/0150-layers.md`); `None` for none.
-    pub tooltip: Option<Tooltip>,
-    /// The text that a field shows, in its control's track color, while it holds nothing, and that
-    /// screen readers read as its placeholder (`docs/adr/0151-rich-widgets.md`); `None` for none,
-    /// and for an element that is no field.
-    pub placeholder: Option<String>,
-    /// Its level in a tree, from 1 for the tree's top items, which screen readers read
-    /// (`docs/adr/0167-the-hierarchy.md`); `None` for an element that has none.
-    pub level: Option<usize>,
-    /// Whether it opens and closes, open or not as its state says ([`ElementState::expanded`]), as
-    /// an item of a tree that holds others: screen readers say so of it.
-    pub expandable: bool,
-    /// Whether the pointer drags it once pressed and moved a few pixels, rather than press it
-    /// (`docs/adr/0168-rearranging-the-hierarchy.md`).
-    pub draggable: bool,
-    /// Whether what is dragged drops on it ([`ActionKind::Dropped`](crate::action::ActionKind::Dropped)).
-    pub drop_target: bool,
-    /// Whether it is a pane, one of the places of its root that F6 moves the focus between
-    /// (`docs/adr/0172-regions-of-tabs.md`).
-    pub pane: bool,
-    /// The number of the answer that it and what it holds ask of the person alone, whom no agent
-    /// answers for ([`Element::guarded`]); `None` for an element that asks nothing so.
-    pub guard: Option<u64>,
-    /// The action that a press of it runs ([`Element::runs`]); `None` for an element whose press
-    /// the program reads itself.
-    pub runs: Option<Box<Call>>,
-}
-
-impl Element {
-    /// A box that holds others.
-    pub fn container() -> Self {
-        Self::of(Kind::Container)
-    }
-
-    /// A text.
-    pub fn label(text: impl Into<String>) -> Self {
-        Self::of(Kind::Label(text.into()))
-    }
-
-    /// A button with its label.
-    pub fn button(label: impl Into<String>) -> Self {
-        Self::of(Kind::Button {
-            label: label.into(),
-        })
-    }
-
-    /// A box whose children scroll inside it.
-    pub fn scroll() -> Self {
-        Self::of(Kind::Scroll)
-    }
-
-    /// A list of `rows` rows of `row_height` logical pixels, of which only those that show are
-    /// built. Its rows grow with the user's size of text at the list's own text, each whole in
-    /// pixels of the screen ([`Ui::set_preferences`]).
-    pub fn list(rows: usize, row_height: f32) -> Self {
-        Self::of(Kind::List { rows, row_height })
-    }
-
-    /// A field of one line of text, holding `text`.
-    pub fn text_field(text: impl Into<String>) -> Self {
-        let kind = Kind::TextField {
-            text: text.into(),
-            multiline: false,
-            search: false,
-            secret: false,
-        };
-        Self::of(kind)
-    }
-
-    /// A field of several lines of text, holding `text`.
-    pub fn text_area(text: impl Into<String>) -> Self {
-        let kind = Kind::TextField {
-            text: text.into(),
-            multiline: true,
-            search: false,
-            secret: false,
-        };
-        Self::of(kind)
-    }
-
-    /// A field of search, of one line, holding `text`.
-    pub fn search_field(text: impl Into<String>) -> Self {
-        let kind = Kind::TextField {
-            text: text.into(),
-            multiline: false,
-            search: true,
-            secret: false,
-        };
-        Self::of(kind)
-    }
-
-    /// A field of one line of a secret, holding `text`, as a password: drawn masked, its text read
-    /// by the program alone ([`Kind::TextField`]'s `secret`). To show it, as the person asks, build
-    /// an [`Element::text_field`] in its place under the same key: the input method is still told a
-    /// secret, which it is not of a field that was never one.
-    pub fn secret_field(text: impl Into<String>) -> Self {
-        let kind = Kind::TextField {
-            text: text.into(),
-            multiline: false,
-            search: false,
-            secret: true,
-        };
-        Self::of(kind)
-    }
-
-    /// A field of a number, holding `value`, which a drag of one logical pixel changes by `step`.
-    /// What the user types reads as an expression: the four operations, parentheses, a sign, `pi`,
-    /// and `sqrt`, `sin`, `cos`, `abs`, `min` and `max`, whose angles are in radians; its numbers
-    /// as Rust writes them, their decimals after a full stop: `2,5` reads as none.
-    pub fn number_field(value: f64, step: f64) -> Self {
-        let kind = Kind::NumberField {
-            value,
-            step,
-            prefix: String::new(),
-            units: Units::None,
-            single_precision: false,
-        };
-        Self::of(kind)
-    }
-
-    /// A check box with its label, checked or not.
-    pub fn check_box(label: impl Into<String>, checked: bool) -> Self {
-        let kind = Kind::CheckBox {
-            label: label.into(),
-            checked,
-        };
-        Self::of(kind)
-    }
-
-    /// A bar of tabs, the tab at `chosen` among those that its builder adds chosen.
-    pub fn tab_bar(chosen: usize) -> Self {
-        Self::of(Kind::TabBar { chosen })
-    }
-
-    /// A tab of a bar of tabs, with its title.
-    pub fn tab(title: impl Into<String>) -> Self {
-        Self::of(Kind::Tab {
-            title: title.into(),
-            count: None,
-        })
-    }
-
-    /// A tab of a bar of tabs, with its title and the count that it shows after it.
-    pub fn counted_tab(title: impl Into<String>, count: u64) -> Self {
-        Self::of(Kind::Tab {
-            title: title.into(),
-            count: Some(count),
-        })
-    }
-
-    /// A button that stays pressed, with its label, on or off.
-    pub fn toggle_button(label: impl Into<String>, on: bool) -> Self {
-        let kind = Kind::ToggleButton {
-            label: label.into(),
-            on,
-        };
-        Self::of(kind)
-    }
-
-    /// A control of segments, the segment at `chosen` among those that its builder adds chosen.
-    pub fn segments(chosen: usize) -> Self {
-        Self::of(Kind::Segments { chosen })
-    }
-
-    /// A segment of a control of segments, with its title.
-    pub fn segment(title: impl Into<String>) -> Self {
-        Self::of(Kind::Segment {
-            title: title.into(),
-        })
-    }
-
-    /// A bar of progress at `share`, from 0 to 1, or moving without one, for none.
-    pub fn progress(share: Option<f32>) -> Self {
-        Self::of(Kind::Progress { share })
-    }
-
-    /// Two panels side by side, or one above the other, the first taking `share` of its length;
-    /// its builder adds them.
-    pub fn split(side_by_side: bool, share: f32) -> Self {
-        Self::of(Kind::Split {
-            side_by_side,
-            share,
-        })
-    }
-
-    /// A border between the child of its box before it and the child after it, the two side by
-    /// side or one above the other, the first taking `share` of their length
-    /// (`docs/adr/0172-regions-of-tabs.md`).
-    pub fn splitter(side_by_side: bool, share: f32) -> Self {
-        Self::of(Kind::Splitter {
-            side_by_side,
-            share,
-        })
-    }
-
-    /// The box of a section's header, whose builder adds what it holds.
-    pub fn section_header() -> Self {
-        Self::of(Kind::SectionHeader)
-    }
-
-    /// A section that folds, with its title, open or not.
-    pub fn section(title: impl Into<String>, open: bool) -> Self {
-        let kind = Kind::Section {
-            title: title.into(),
-            open,
-        };
-        Self::of(kind)
-    }
-
-    /// A slider from `min` to `max`, at `value`, by multiples of `step` from `min`, 0 for any
-    /// value.
-    pub fn slider(value: f64, min: f64, max: f64, step: f64) -> Self {
-        Self::of(Kind::Slider {
-            value,
-            min,
-            max,
-            step,
-            logarithmic: false,
-            reversed: false,
-        })
-    }
-
-    /// A menu, whose builder adds its items.
-    pub fn menu() -> Self {
-        Self::of(Kind::Menu)
-    }
-
-    /// A bar of menus, whose builder adds its items, each of [`ItemMark::Submenu`], which opens its
-    /// menu: an item of another mark in a bar is pressed as a menu's item is, opening nothing.
-    pub fn menu_bar() -> Self {
-        Self::of(Kind::MenuBar)
-    }
-
-    /// An item of a menu, with its label, the chord of its shortcut as the user reads it, empty for
-    /// none, and its mark. It stands in an [`Element::menu`] or an [`Element::menu_bar`], which the
-    /// arrows move in.
-    pub fn menu_item(
-        label: impl Into<String>,
-        shortcut: impl Into<String>,
-        mark: ItemMark,
-    ) -> Self {
-        let kind = Kind::MenuItem {
-            label: label.into(),
-            shortcut: shortcut.into(),
-            mark,
-        };
-        Self::of(kind)
-    }
-
-    /// A panel that floats over a window, with its title, open or not.
-    pub fn floating_panel(title: impl Into<String>, open: bool) -> Self {
-        let kind = Kind::FloatingPanel {
-            title: title.into(),
-            open,
-        };
-        Self::of(kind)
-    }
-
-    /// A color well of `color` ([`Kind::ColorWell`]).
-    pub fn color_well(color: Color) -> Self {
-        Self::of(Kind::ColorWell { color })
-    }
-
-    /// A list to choose from, of `options`, the one at `chosen` chosen: each a label, or a
-    /// [`ChoiceOption`] that may be disabled and carry help.
-    pub fn choice(
-        options: impl IntoIterator<Item = impl Into<ChoiceOption>>,
-        chosen: usize,
-    ) -> Self {
-        let options = options.into_iter().map(Into::into).collect();
-        Self::of(Kind::Choice { options, chosen })
-    }
-
-    /// An element of `kind`, of no class and no style of its own.
-    pub fn of(kind: Kind) -> Self {
-        Self {
-            kind,
-            classes: Vec::new(),
-            style: OwnStyle::default(),
-            role: None,
-            name: None,
-            tooltip: None,
-            placeholder: None,
-            level: None,
-            expandable: false,
-            draggable: false,
-            drop_target: false,
-            pane: false,
-            guard: None,
-            runs: None,
-        }
-    }
-
-    /// The element, its own style written by `write` after what it held: the declarations that
-    /// `write` sets, whatever their values, for its base and its states, with the place of this
-    /// call ([`OwnStyle`], `docs/adr/0231-an-elements-own-style-written-in-code.md`).
-    #[must_use]
-    #[track_caller]
-    pub fn style(mut self, write: impl FnOnce(StyleBuilder) -> StyleBuilder) -> Self {
-        self.style
-            .extend(write(StyleBuilder::new(Location::caller())));
-        self
-    }
-
-    /// The element, holding the class `class` too. A style sheet's rule never selects a class that
-    /// starts with `$`: a name there never starts so
-    /// (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
-    #[must_use]
-    pub fn class(mut self, class: impl Into<String>) -> Self {
-        self.classes.push(class.into());
-        self
-    }
-
-    /// The element, of the role `role` ([`Ui::meaning`]).
-    #[must_use]
-    pub fn role(mut self, role: Role) -> Self {
-        self.role = Some(role);
-        self
-    }
-
-    /// The element at `level` in a tree, from 1 for the tree's top items, as an item of a tree
-    /// ([`Role::TreeItem`]) is: screen readers read it (`docs/adr/0167-the-hierarchy.md`).
-    #[must_use]
-    pub fn level(mut self, level: usize) -> Self {
-        self.level = Some(level);
-        self
-    }
-
-    /// The element, which the pointer drags once pressed and moved a few pixels, rather than press
-    /// it, onto an element that takes drops ([`Element::drop_target`], [`Ui::dragging`]); agents
-    /// drop it through [`Ui::drop`] (`docs/adr/0168-rearranging-the-hierarchy.md`).
-    #[must_use]
-    pub fn draggable(mut self) -> Self {
-        self.draggable = true;
-        self
-    }
-
-    /// The element, a pane: one of the places of its root that F6 moves the focus between, to its
-    /// first element that takes the focus (`docs/adr/0172-regions-of-tabs.md`).
-    #[must_use]
-    pub fn pane(mut self) -> Self {
-        self.pane = true;
-        self
-    }
-
-    /// The element, which asks something of the person alone, through the buttons that it holds: a
-    /// change that an agent proposes, to keep or to refuse. No agent acts on it nor on what it
-    /// holds, nor moves the focus into it, though it reads them as any element. It holds the layers
-    /// that stand beside or over it, or over what it holds, too: the list of a choice, the picker of
-    /// a color well, the menu of a button; no agent acts in one whose opener is gone either, which the
-    /// next frame closes. The person's presses there act only once half a second
-    /// passed ([`PERSON_ROOT_DELAY`]) since it first showed, moved, asked for another answer, since
-    /// its window took the focus, since what covered it was pressed, moved or went, or since a layer
-    /// of its window, a tooltip aside, was dismissed or gave the focus back, so that a click or a key
-    /// meant for something else answers nothing: nor does a press begun before then, however late it
-    /// is let go, nor a key held, nor what a press dragged. A submenu that closes keeps the menus that
-    /// led to it at work, not what lies beside them; and a layer that it holds, pressed or gone where
-    /// it covered the element, has only the pointer on the element itself wait, not what the person
-    /// does in its layers. A layer that an agent closes makes only what it covered wait, and what
-    /// takes the focus back: an agent whose own list lies over the element can still keep it waiting,
-    /// by opening and closing it, never answer it.
-    /// A layer has no half second of its own: its buttons act as soon as it shows or is uncovered,
-    /// where the element's own time passed. A program that opens one under the pointer by itself
-    /// guards what it holds. A control that takes no action yet keeps what it shows; a field keeps
-    /// what the person types there, which a later commit gives; a code typed in a color's picker that
-    /// closes meanwhile is given up. The program's own calls set at any time what only the interface
-    /// keeps, an open section, the share of two panels ([`Ui::set_open`], [`Ui::set_share`]): an
-    /// agent's never do. `answer` names what is asked:
-    /// the program gives another number whenever what a press would answer changes, or what the
-    /// element holds moves inside it. One guarded element may hold another, which then counts its own
-    /// half second alone.
-    ///
-    /// Unlike a root of the person's ([`RootSettings::person`]), it stands among the program's
-    /// elements, below its dialogs and its menus, and its actions are the program's
-    /// ([`Ui::take_actions`])
-    /// (`docs/adr/0377-an-agent-proposes-a-step-shown-on-a-copy-of-the-world-kept-whole-by-the-person-alone.md`).
-    #[must_use]
-    pub fn guarded(mut self, answer: u64) -> Self {
-        self.guard = Some(answer);
-        self
-    }
-
-    /// The element, a button or an item of a menu, whose press runs `call`: the program reads
-    /// [`ActionKind::Run`](crate::action::ActionKind::Run) in place of a press. It shows disabled
-    /// while the program says that the action cannot run ([`Ui::set_unavailable`]). Where the action
-    /// asks the person ([`Asks::Person`](crate::declaration::Asks)), it is guarded as
-    /// [`Element::guarded`] says, in a program that serves agents (the feature `unstable-agents`):
-    /// no agent presses it nor gives it the focus, for the person's next key to press, and the
-    /// person's own press waits for its half second.
-    /// An item that opens a submenu, and any other element, is pressed as without it.
-    #[must_use]
-    pub fn runs(mut self, call: Call) -> Self {
-        self.runs = Some(Box::new(call));
-        self
-    }
-
-    /// The element, on which what is dragged drops, as
-    /// [`ActionKind::Dropped`](crate::action::ActionKind::Dropped) gives it
-    /// (`docs/adr/0168-rearranging-the-hierarchy.md`).
-    #[must_use]
-    pub fn drop_target(mut self) -> Self {
-        self.drop_target = true;
-        self
-    }
-
-    /// The element, which opens and closes, open or not as its state says
-    /// ([`ElementState::expanded`]), as an item of a tree that holds others: screen readers say
-    /// so of it (`docs/adr/0167-the-hierarchy.md`).
-    #[must_use]
-    pub fn expandable(mut self) -> Self {
-        self.expandable = true;
-        self
-    }
-
-    /// The element, named `name` for whoever reads the interface without seeing it: a container
-    /// so named means something, a [`Role::Group`] unless it has another role ([`Ui::meaning`]).
-    #[must_use]
-    pub fn named(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
-        self
-    }
-
-    /// The element, with a tooltip of `text` (the field [`tooltip`](Self::tooltip)): the
-    /// interface shows it in a layer below the element, which the pointer passes through, a
-    /// container of the class `tooltip` holding a label.
-    #[must_use]
-    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
-        self.tooltip = Some(Tooltip::new("", text));
-        self
-    }
-
-    /// The element, with a tooltip of a title and a text (the field [`tooltip`](Self::tooltip)),
-    /// as a program gives one from the documentation of what a field edits
-    /// (`docs/adr/0151-rich-widgets.md`): the title in a label of the class `tooltip-title`, above
-    /// the text.
-    #[must_use]
-    pub fn help(mut self, title: impl Into<String>, text: impl Into<String>) -> Self {
-        self.tooltip = Some(Tooltip::new(title, text));
-        self
-    }
-
-    /// The element, a field of numbers, with `prefix` before its number, which the pointer drags:
-    /// `X` for a vector's first component ([`Kind::NumberField`]). Nothing changes for another
-    /// element.
-    #[must_use]
-    pub fn prefix(mut self, prefix: impl Into<String>) -> Self {
-        if let Kind::NumberField { prefix: held, .. } = &mut self.kind {
-            *held = prefix.into();
-        }
-        self
-    }
-
-    /// The element, a slider, mapping its values on a logarithmic scale ([`Kind::Slider`]).
-    /// Nothing changes for another element.
-    #[must_use]
-    pub fn logarithmic(mut self) -> Self {
-        if let Kind::Slider { logarithmic, .. } = &mut self.kind {
-            *logarithmic = true;
-        }
-        self
-    }
-
-    /// The element, a slider, running from its most value to its least ([`Kind::Slider`]).
-    /// Nothing changes for another element.
-    #[must_use]
-    pub fn reversed(mut self) -> Self {
-        if let Kind::Slider { reversed, .. } = &mut self.kind {
-            *reversed = true;
-        }
-        self
-    }
-
-    /// The element, a field of numbers, of the family of units `units` ([`Kind::NumberField`]).
-    /// Nothing changes for another element.
-    #[must_use]
-    pub fn units(mut self, units: Units) -> Self {
-        if let Kind::NumberField { units: held, .. } = &mut self.kind {
-            *held = units;
-        }
-        self
-    }
-
-    /// The element, a field of numbers, holding a number that the program keeps in an `f32`
-    /// ([`Kind::NumberField`]). Nothing changes for another element.
-    #[must_use]
-    pub fn single_precision(mut self) -> Self {
-        if let Kind::NumberField {
-            single_precision, ..
-        } = &mut self.kind
-        {
-            *single_precision = true;
-        }
-        self
-    }
-
-    /// The element, a field, showing `text` while it holds nothing (the field
-    /// [`placeholder`](Self::placeholder)).
-    #[must_use]
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = Some(text.into());
-        self
-    }
-}
-
 /// What changed in an element since it was last laid out and drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changed {
@@ -1129,9 +608,12 @@ pub(crate) struct Changed {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FrameStats {
-    /// The builders that ran, of those that [`Ui::build`] was given, since the last frame of any
-    /// target.
+    /// The builders that ran, those of [`Ui::build`], of views and of [`Children::live`], since the last
+    /// frame of any target.
     pub built: usize,
+    /// The closures that ran because they follow [signals](crate::signals), since the last frame of any
+    /// target: those that give elements their values, live builders, memos and effects.
+    pub followed: usize,
     /// The target's elements whose rules were matched again, and their style made again.
     pub styled: usize,
     /// The target's roots laid out again.
@@ -1216,6 +698,8 @@ pub(crate) struct Node {
     pub(crate) reveal: Option<motion::Reveal>,
     /// What the interface keeps of a layer, for a root that it places.
     pub(crate) layer: Option<Box<layer::Held>>,
+    /// What it keeps of the program's to run.
+    held: Option<Box<live::Held>>,
 }
 
 /// A place in the arena.
@@ -1227,9 +711,11 @@ struct Slot {
 /// An interface: its roots, their trees of elements, the fonts their texts are laid out with, and
 /// what each element lays out and draws, kept from one frame to the next.
 ///
-/// A program builds its elements with [`Ui::build`] each frame, which runs a builder only when the
-/// revision it gives moved; elements built again are matched with those before by their keys, so
-/// that what the builder does not give, a scroll, a state, survives. [`Ui::frame`] then lays out
+/// A program gives a root its elements by a view, which runs once ([`Ui::view`]), and whose closures
+/// follow the program's [signals](crate::signals); or builds them itself with [`Ui::build`] each frame,
+/// which runs a builder only when the revision it gives moved. Elements built again are matched with those
+/// before by their keys, so that what the builder does not give, a scroll, a state, survives.
+/// [`Ui::frame`] then lays out
 /// the roots where something changed, places again what scrolled, draws again the elements that
 /// changed or moved, and gives the display list. A frame where nothing changed lays out and draws
 /// nothing; it gathers the display list from what each element drew before.
@@ -1271,6 +757,14 @@ struct Slot {
 /// // Nothing changed: nothing laid out nor drawn.
 /// let (_list, stats) = ui.frame(uwui::host::TargetId::MAIN);
 /// assert_eq!((stats.layouts, stats.painted), (0, 0));
+/// ```
+///
+/// An interface stays on the thread that made it, with its [signals](crate::signals):
+///
+/// ```compile_fail,E0277
+/// # use uwui::{text::Fonts, tree::Ui};
+/// let ui = Ui::new(Fonts::new());
+/// std::thread::spawn(move || drop(ui));
 /// ```
 pub struct Ui {
     slots: Vec<Slot>,
@@ -1355,6 +849,8 @@ pub struct Ui {
     shown: motion::ShownStyles,
     /// Whether Tab enters the interface while no focus takes the keys ([`Ui::set_tab_enters`]).
     tab_enters: bool,
+    /// The graph of its signals, and what it runs of the program's.
+    lives: live::Lives,
 }
 
 impl Ui {
@@ -1404,6 +900,7 @@ impl Ui {
             moving: Vec::new(),
             shown: motion::ShownStyles::default(),
             tab_enters: true,
+            lives: live::Lives::new(),
         };
         ui.make_bases();
         ui
@@ -1632,7 +1129,7 @@ impl Ui {
 
     /// Builds the children of `parent` with `build`, unless they were built for `revision`
     /// already, and no list among them shows rows that it did not build: what the builder reads,
-    /// the world's tick or a counter of the program's, moves the revision. The children that it
+    /// a counter of the program's or a [signal](crate::signals), moves the revision. The children that it
     /// adds are matched by their keys with those it added before: one of the same key and kind is
     /// kept, with its state, and gets the new description, laid out or drawn again only where it
     /// changed; the others are made, and those it no longer adds are removed.
@@ -1650,14 +1147,8 @@ impl Ui {
         if node.built == Some(revision) && !node.rebuild {
             return;
         }
-        self.built += 1;
-        let mut children = Children::new(self, parent, parent);
-        build(&mut children);
-        children.finish();
-        let node = self.node_mut(parent).expect("built above");
-        node.built = Some(revision);
-        node.rebuild = false;
-        self.asked.retain(|&asked| asked != parent);
+        self.run_builder(parent, false, build);
+        self.node_mut(parent).expect("built above").built = Some(revision);
     }
 
     /// Styles the elements with the rules of `sheets`, in their order and the order of their
@@ -2006,12 +1497,14 @@ impl Ui {
     /// (`docs/adr/0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md`).
     pub fn frame(&mut self, target: TargetId) -> (DisplayList, FrameStats) {
         let t = target;
+        self.settle();
         self.settle_fonts();
         if self.interaction.is_removed(t) {
             return (DisplayList::default(), FrameStats::default());
         }
         let mut stats = FrameStats {
             built: std::mem::take(&mut self.built),
+            followed: self.lives.graph.take_runs(),
             elements: self.len(),
             shown: self.frame_shown(t),
             ..FrameStats::default()
@@ -2025,15 +1518,7 @@ impl Ui {
         // out again. The input's states follow what they made, a focus hidden or disabled dropped,
         // and are styled in turn.
         self.step_motions(t);
-        // A bar of progress without a share moves with the clock; another target's waits for its
-        // own frame.
-        for id in std::mem::take(&mut self.spinning) {
-            match self.target_of(id) {
-                Some(on) if on == t => self.mark_paint(id),
-                Some(_) => self.spinning.push(id),
-                None => {}
-            }
-        }
+        self.turn_bars(t);
         // The pointer resting long enough shows a tooltip or opens a submenu; notifications whose
         // time ended go.
         self.settle_rest(t);
@@ -2159,6 +1644,17 @@ impl Ui {
                 .any(|&id| self.target_of(id) == Some(target))
     }
 
+    /// A bar of progress without a share moves with the clock; another target's waits for its own frame.
+    fn turn_bars(&mut self, t: TargetId) {
+        for id in std::mem::take(&mut self.spinning) {
+            match self.target_of(id) {
+                Some(on) if on == t => self.mark_paint(id),
+                Some(_) => self.spinning.push(id),
+                None => {}
+            }
+        }
+    }
+
     /// The builders asked that are gone, or that a build ran, are asked no more.
     fn settle_asked(&mut self) {
         let mut asked = std::mem::take(&mut self.asked);
@@ -2174,6 +1670,7 @@ impl Ui {
     /// [`Ui::next_frame_due`].
     pub fn needs_frame(&self, target: TargetId) -> bool {
         self.animating(target)
+            || self.lives.graph.waits()
             || self.holds_change(target)
             || self.fonts.has_added()
             || self.asked.iter().any(|&id| {
@@ -2292,6 +1789,9 @@ impl Ui {
         }
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
+        if let Some(held) = node.held.take() {
+            self.let_go(id, *held);
+        }
         self.guard_given(id, None);
         for &child in &node.children {
             self.free_subtree(child);
@@ -2696,7 +2196,7 @@ impl Ui {
             return 0..0;
         }
         let scale = self.scale_of(id);
-        let top = node.scroll[1] * scale - node.layout.padding.top;
+        let top = layout::within(self, id, node.scroll)[1] * scale - node.layout.padding.top;
         let bottom = top + node.layout.size.height;
         let first = ((top / pixels).floor().max(0.0) as usize).min(rows);
         let last = ((bottom / pixels).ceil().max(0.0) as usize).min(rows);
@@ -2713,7 +2213,7 @@ impl Ui {
             return;
         }
         // The builder that gives its rows: its own, for a list in a slot, or the one that made it.
-        let builder = if node.built.is_some() {
+        let builder = if node.built.is_some() || self.is_live(id) {
             Some(id)
         } else {
             node.owner
@@ -2723,8 +2223,13 @@ impl Ui {
         }
     }
 
-    /// Asks the builder of `id` to run again at the next [`Ui::build`] of it, whatever its revision.
+    /// Asks the builder of `id` to run again whatever its revision or its signals: at the next
+    /// [`Ui::build`] of it, or as the interface next [settles](Ui::settle) for one of a live child. One that
+    /// runs once does not.
     pub(crate) fn ask_build(&mut self, id: ElementId) {
+        if self.is_built_once(id) {
+            return;
+        }
         if let Some(node) = self.node_mut(id) {
             node.rebuild = true;
             if !self.asked.contains(&id) {
@@ -2843,6 +2348,7 @@ impl Node {
             motion: None,
             reveal: None,
             layer: None,
+            held: None,
         }
     }
 
@@ -2862,309 +2368,6 @@ impl Node {
             self.layout.content_box_width(),
             self.layout.content_box_height(),
         )
-    }
-}
-
-/// The children that a builder gives an element ([`Ui::build`]), matched with those it gave
-/// before by their keys.
-pub struct Children<'a> {
-    ui: &'a mut Ui,
-    parent: ElementId,
-    /// The element whose builder runs.
-    owner: ElementId,
-    /// The children before, by their keys.
-    before: HashMap<Key, ElementId>,
-    /// The children given, in their order.
-    given: Vec<ElementId>,
-    /// Their keys.
-    keys: HashSet<Key>,
-}
-
-impl<'a> Children<'a> {
-    fn new(ui: &'a mut Ui, parent: ElementId, owner: ElementId) -> Self {
-        let before = ui
-            .node(parent)
-            .map(|node| node.children.clone())
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|child| Some((ui.node(child)?.key.clone(), child)))
-            .collect();
-        Self {
-            ui,
-            parent,
-            owner,
-            before,
-            given: Vec::new(),
-            keys: HashSet::new(),
-        }
-    }
-
-    /// Adds the child `element` under `key`, its own children given by `children`: the child of
-    /// that key and kind built before, kept, or a new one.
-    ///
-    /// # Panics
-    ///
-    /// If a sibling given before has the same key.
-    pub fn add(
-        &mut self,
-        key: impl Into<Key>,
-        element: Element,
-        children: impl FnOnce(&mut Children<'_>),
-    ) -> ElementId {
-        let id = self.place(key.into(), element);
-        let mut grandchildren = Children::new(self.ui, id, self.owner);
-        children(&mut grandchildren);
-        grandchildren.finish();
-        id
-    }
-
-    /// Adds the child `element` under `key`, as [`Children::add`] does, whose children another
-    /// builder gives, through [`Ui::build`] on the id it returns: a panel that its own revision
-    /// builds again. Its children are kept as they are.
-    ///
-    /// # Panics
-    ///
-    /// If a sibling given before has the same key.
-    pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
-        self.place(key.into(), element)
-    }
-
-    /// Puts the child `element` under `key` among the children given.
-    fn place(&mut self, key: Key, element: Element) -> ElementId {
-        assert!(
-            self.keys.insert(key.clone()),
-            "two siblings of the key `{key}`"
-        );
-        // One of another kind under the key is removed, and another made.
-        let kept = self.before.remove(&key).and_then(|before| {
-            let same = self.ui.node(before).is_some_and(|node| {
-                std::mem::discriminant(&node.element.kind) == std::mem::discriminant(&element.kind)
-            });
-            if !same {
-                self.ui.free_subtree(before);
-                self.ui.forget(before);
-            }
-            same.then_some(before)
-        });
-        let id = match kept {
-            Some(id) => {
-                let meant_before = self.ui.means(id);
-                let node = self.ui.node_mut(id).expect("kept");
-                // A field takes the program's text when it differs from the later of what the
-                // program gave before and what the field last committed, and keeps the user's
-                // otherwise. It is read at each build, the element unchanged too: the text that
-                // the program gave before, given again once the user committed another, replaces
-                // it.
-                // An input method that composes there goes on in no text but its own, and in no
-                // other kind of input.
-                let given = field::given(&element.kind);
-                let other_input =
-                    field::input_of(&node.element.kind) != field::input_of(&element.kind);
-                if let (Some(text), Some(field)) = (given, node.field.as_mut()) {
-                    let composed = field.compose.is_some();
-                    let taken = field.give(&text, &element.kind);
-                    if taken {
-                        self.ui.mark_layout(id);
-                        self.ui.mark_paint(id);
-                        self.ui.mark_meaning(id);
-                    }
-                    if composed && taken {
-                        self.ui.input_ended(id);
-                    } else if other_input {
-                        self.ui.leave_composition(id);
-                    }
-                }
-                // A check box's or a slider's value, under the same rule.
-                let node = self.ui.node_mut(id).expect("kept");
-                if let Some(control) = node.control.as_mut()
-                    && control.give(&element.kind, &mut node.state)
-                {
-                    self.ui.mark_style(id);
-                    self.ui.mark_paint(id);
-                    self.ui.mark_meaning(id);
-                }
-                let node = self.ui.node_mut(id).expect("kept");
-                if node.element != element {
-                    let layout = lays_out_again(&node.element, &element);
-                    let style = fonts::styles_again(&node.element, &element);
-                    let classes = node.element.classes != element.classes;
-                    // Its role, its name and its tooltip, which it does not draw, change only what
-                    // it means.
-                    let drawn = node.element.kind != element.kind
-                        || style
-                        || classes
-                        || node.element.placeholder != element.placeholder;
-                    let meant = node.element.kind != element.kind
-                        || node.element.role != element.role
-                        || node.element.name != element.name
-                        || node.element.tooltip != element.tooltip
-                        || node.element.placeholder != element.placeholder;
-                    let runs = node.element.runs != element.runs;
-                    let before = self.ui.asked_by(&self.ui.node(id).expect("kept").element);
-                    let guard = self.ui.asked_by(&element);
-                    self.ui.node_mut(id).expect("kept").element = element;
-                    if guard != before {
-                        self.ui.guard_given(id, guard);
-                    }
-                    if runs {
-                        self.ui.grey_as_its_action(id);
-                    }
-                    if meant {
-                        self.ui.mark_meaning(id);
-                        // Made to mean something, or nothing, it changes what the element above it
-                        // that means something holds.
-                        if self.ui.means(id) != meant_before {
-                            self.ui.mark_meaning_above(id);
-                        }
-                    }
-                    let node = self.ui.node_mut(id).expect("kept");
-                    if drawn {
-                        node.changed.paint = true;
-                        let drawn_on = node.drawn_on;
-                        self.ui.changed_on(drawn_on);
-                    }
-                    if layout {
-                        self.ui.mark_layout(id);
-                    }
-                    // Rules may select the elements below by an ancestor's class.
-                    if classes {
-                        self.ui.mark_style_subtree(id);
-                    } else if style {
-                        self.ui.mark_style(id);
-                    }
-                }
-                id
-            }
-            None => {
-                let drawn_on = self
-                    .ui
-                    .node(self.parent)
-                    .map_or(TargetId::MAIN, |parent| parent.drawn_on);
-                let mut node = Node::new(key, element, drawn_on);
-                node.parent = Some(self.parent);
-                node.owner = Some(self.owner);
-                let id = self.ui.insert(node);
-                self.ui.restyled.push(id);
-                id
-            }
-        };
-        self.given.push(id);
-        id
-    }
-
-    /// For the children of a list, the rows that show: those to add, keyed by their numbers.
-    /// Empty for another element, or a list not yet laid out.
-    pub fn rows(&self) -> Range<usize> {
-        self.ui.visible_rows(self.parent)
-    }
-
-    /// The place of the chosen tab of `bar`, a bar of tabs that this builder added, among its
-    /// tabs: the builder shows its panel. A control of segments' and a list to choose from's choice
-    /// too; 0 for another element.
-    pub fn chosen(&self, bar: ElementId) -> usize {
-        self.ui.chosen(bar).unwrap_or(0)
-    }
-
-    /// Puts the children given in place, removes those not given, and marks the parent laid out
-    /// again if they changed.
-    fn finish(self) {
-        let Self {
-            ui,
-            parent,
-            before,
-            given,
-            ..
-        } = self;
-        let removed = !before.is_empty();
-        for (_, child) in before {
-            ui.free_subtree(child);
-            ui.forget(child);
-        }
-        let node = ui.node_mut(parent).expect("the parent is there");
-        if removed || node.children != given {
-            node.children = given;
-            ui.children_changed(parent);
-        }
-        // A bar's tabs show which is chosen.
-        ui.mark_chosen(parent);
-        // A list's builder gave the rows that it shows.
-        if ui.row_pixels(parent).is_some() {
-            let visible = ui.visible_rows(parent);
-            ui.node_mut(parent).expect("the parent is there").rows_built = visible;
-        }
-    }
-}
-
-/// Whether changing what `before` holds into what `after` holds lays the element out again, rather
-/// than drawing it again alone: a change of style is weighed once the style is made again.
-fn lays_out_again(before: &Element, after: &Element) -> bool {
-    match (&before.kind, &after.kind) {
-        (Kind::Label(before), Kind::Label(after)) => before != after,
-        (Kind::Button { label: before }, Kind::Button { label: after }) => before != after,
-        (Kind::CheckBox { label: before, .. }, Kind::CheckBox { label: after, .. })
-        | (Kind::Section { title: before, .. }, Kind::Section { title: after, .. })
-        | (Kind::FloatingPanel { title: before, .. }, Kind::FloatingPanel { title: after, .. })
-        | (Kind::Segment { title: before }, Kind::Segment { title: after })
-        | (Kind::ToggleButton { label: before, .. }, Kind::ToggleButton { label: after, .. }) => {
-            before != after
-        }
-        (
-            Kind::Tab {
-                title: before,
-                count: count_before,
-            },
-            Kind::Tab {
-                title: after,
-                count: count_after,
-            },
-        ) => before != after || count_before != count_after,
-        (
-            Kind::MenuItem {
-                label: before,
-                shortcut: shortcut_before,
-                ..
-            },
-            Kind::MenuItem {
-                label: after,
-                shortcut: shortcut_after,
-                ..
-            },
-        ) => before != after || shortcut_before != shortcut_after,
-        (
-            Kind::Choice {
-                options: before, ..
-            },
-            Kind::Choice { options: after, .. },
-        ) => before != after,
-        (Kind::List { .. }, Kind::List { .. }) => before.kind != after.kind,
-        // The room that a field keeps for its marks and its prefix.
-        (
-            Kind::TextField {
-                search: before,
-                multiline: lines_before,
-                secret: secret_before,
-                ..
-            },
-            Kind::TextField {
-                search: after,
-                multiline: lines_after,
-                secret: secret_after,
-                ..
-            },
-        ) => before != after || lines_before != lines_after || secret_before != secret_after,
-        (
-            Kind::NumberField {
-                prefix: before,
-                units: units_before,
-                ..
-            },
-            Kind::NumberField {
-                prefix: after,
-                units: units_after,
-                ..
-            },
-        ) => before != after || units_before != units_after,
-        _ => false,
     }
 }
 

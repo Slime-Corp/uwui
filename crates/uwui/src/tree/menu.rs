@@ -306,7 +306,7 @@ impl Ui {
             self.children(bar)
                 .iter()
                 .copied()
-                .find(|&item| self.focusable(item) && self.in_scope(item))
+                .find(|&item| self.focusable(item) && self.reached_by_focus(item))
         }) else {
             return false;
         };

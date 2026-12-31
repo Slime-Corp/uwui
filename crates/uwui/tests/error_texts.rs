@@ -3,16 +3,17 @@
 //! is a change made on purpose. And when one that the program runs on with is told, and goes.
 
 use uwui::color::Color;
-use uwui::declaration::{Actions, Declaration, Parameter};
+use uwui::declaration::{Actions, Call, Declaration, Parameter};
 use uwui::dock::{self, Reading};
 use uwui::host::{Event, Input, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
 use uwui::shortcuts::Shortcuts;
+use uwui::signals::Signal;
 use uwui::style::Dimension;
 use uwui::text::Fonts;
 use uwui::theme::{Fallback, Length, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{EventTime, Instant};
-use uwui::tree::{Element, RootSettings, Ui};
+use uwui::tree::{Children, Element, RootSettings, Ui};
 
 const THEME: &str = "color {\n    primary \"#4C8DFF\"\n}\nlength {\n    space 8\n}\n";
 
@@ -430,4 +431,121 @@ fn a_hover_s_that_never_comes() {
             file!()
         )]
     );
+}
+
+fn saves() -> Actions {
+    Actions::new([Declaration::new("save", "Save", "file")]).expect("a set of actions")
+}
+
+fn save() -> Call {
+    saves().bare_call("save").expect("declared")
+}
+
+/// What the interface tells of `view`, run once, its place left to the caller but for its line.
+fn of_a_view(view: impl FnOnce(&mut Children<'_>)) -> Vec<(u32, String)> {
+    let mut ui = Ui::new(Fonts::new());
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    ui.set_actions(saves());
+    ui.view(root, view);
+    ui.settle();
+    ui.problems()
+        .map(|problem| {
+            let place = problem.place.as_ref().expect("in the code");
+            assert_eq!(place.file, file!());
+            (
+                place.line,
+                format!("{}\n  fix: {}", problem.message, problem.fix),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_signal_read_where_nothing_runs_again_s() {
+    let (mut line, mut made) = (0, String::new());
+    let told = of_a_view(|children| {
+        let count = Signal::new(0);
+        made = format!("{count:?}").replace("Signal made at ", "");
+        line = line!() + 1;
+        let text = count.get().to_string();
+        children.add("count", Element::label(text), |_| {});
+    });
+    let text = format!(
+        "the signal made at {made} is read by a builder that does not run again as it changes\n  \
+         fix: give a closure where the value goes, `move || signal.get()`; add children that depend on \
+         it by `Children::live`; or read it within `signals::untracked`, for its value as it is \
+         now"
+    );
+    assert_eq!(told, [(line, text)]);
+}
+
+#[test]
+fn a_value_that_a_later_builder_captured_s() {
+    let mut line = 0;
+    let told = of_a_view(|children| {
+        let count = Signal::new(0);
+        count.set(1);
+        line = line!() + 4;
+        let outer = move |children: &mut Children<'_>| {
+            let shown = count.get();
+            count.set(2);
+            children.live("inner", Element::container(), move |children| {
+                children.add("count", Element::label(shown.to_string()), |_| {});
+            });
+        };
+        children.live("outer", Element::container(), outer);
+    });
+    let text = "the builder of `inner` captured a value that changed: the first builder given stays, \
+                and this one would build `count` otherwise\n  \
+                fix: read the value from a signal within the builder, or put the value in the child's \
+                key";
+    let expected = [(line, text.to_owned())];
+    assert_eq!(told, &expected[..usize::from(cfg!(debug_assertions))]);
+}
+
+#[test]
+fn a_press_that_never_comes_s() {
+    let mut line = 0;
+    let told = of_a_view(|children| {
+        line = line!() + 1;
+        let row = Element::label("Open").on_press(|_| {});
+        children.add("row", row, |_| {});
+        let button = Element::button("Save").runs(save()).on_press(|_| {});
+        children.add("save", button, |_| {});
+        children.add("right", Element::button("Close").on_press(|_| {}), |_| {});
+    });
+    let texts = [
+        "a `Label` gives no press: this closure never runs\n  \
+         fix: take what it gives by `on_action`, or make it an `Element::button`",
+        "a press here runs the action that `runs` names, never this closure\n  \
+         fix: keep one of the two: `runs` for an action that agents, shortcuts and the palette run too",
+    ];
+    assert_eq!(
+        told,
+        [(line, texts[0].to_owned()), (line + 2, texts[1].to_owned())]
+    );
+}
+
+#[test]
+fn what_a_view_asks_of_a_list_or_of_tabs_s() {
+    let mut line = 0;
+    let told = of_a_view(|children| {
+        children.add("list", Element::list(9, 20.0), |children| {
+            line = line!() + 1;
+            children.rows();
+        });
+        let bar = children.add("bar", Element::tab_bar(0), |_| {});
+        children.chosen(bar);
+    });
+    let text = |asked: &str| {
+        format!(
+            "a view, which runs once, asks {asked}: it never shows another\n  \
+             fix: ask it in the builder of a `Children::live`, which runs again as it changes"
+        )
+    };
+    let expected = [
+        (line, text("which rows a list shows")),
+        (line + 3, text("which tab is chosen")),
+    ];
+    assert_eq!(told, expected);
 }
