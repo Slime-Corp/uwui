@@ -218,6 +218,24 @@ impl Ui {
         by.map_or(By::PROGRAM, |&(_, by)| by)
     }
 
+    /// The same, where the change may be in any root, or one gone: the least trusted agent of them all.
+    pub(super) fn changed_because_of_any(&mut self, t: TargetId) -> By {
+        let record = self.frame_record(t);
+        let agents = record.agents.iter().map(|&(_, by)| by);
+        let all = agents.chain(record.uncovered_by);
+        all.fold(By::PROGRAM, By::least)
+    }
+
+    /// A root of `t` goes, because of who acts now: its next frame shows what lay under.
+    pub(in crate::tree) fn root_goes(&mut self, t: TargetId) {
+        self.changed_on(t);
+        if self.lives.graph.an_agent_acts() {
+            let by = self.lives.graph.acts_now();
+            let before = &mut self.frame_record(t).uncovered_by;
+            *before = Some(before.map_or(by, |before| before.least(by)));
+        }
+    }
+
     /// Drops the focus of `t` that its element can no longer hold. What the person had typed there is theirs,
     /// but what the program does of it comes of who changed the element.
     pub(super) fn settle_focus(&mut self, t: TargetId) {

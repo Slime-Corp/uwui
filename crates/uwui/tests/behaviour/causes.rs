@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
-    ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, LaidCx, Lent, MeaningCx,
-    MeasureCx, Measured, MountCx, Room, World,
+    Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, LaidCx, Lent,
+    MeaningCx, MeasureCx, Measured, MountCx, Refused, Room, World,
 };
 use uwui::host::{Person as _, TargetId, TargetSize};
 use uwui::input::{ButtonState, MouseButton};
@@ -168,32 +168,54 @@ fn what_an_agent_changed_goes_with_the_root_to_another_window() {
 #[derive(Clone, Debug, PartialEq)]
 struct Leaves;
 
-static LEAVES: KindSpec = KindSpec::new("Leaves").focus();
+static LEAVES: KindSpec = KindSpec::new("Leaves").focus().sets_value();
 
 impl Behaviour for Leaves {
-    type State = ();
+    /// How often it was used.
+    type State = u32;
     const KIND: &'static KindSpec = &LEAVES;
 
-    fn mount(&self, _: &mut MountCx<'_>) {}
+    fn mount(&self, _: &mut MountCx<'_>) -> u32 {
+        0
+    }
 
-    fn measure(&self, (): &(), _: Room, _: &mut MeasureCx<'_>) -> Measured {
+    fn measure(&self, _: &u32, _: Room, _: &mut MeasureCx<'_>) -> Measured {
         Measured::new([50.0, 20.0])
     }
 
-    fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
+    fn draw(&self, _: &u32, _: &mut DrawCx<'_>) {}
 
-    fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
+    fn meaning(&self, _: &u32, _: &mut MeaningCx<'_>) {}
 
-    fn input(&self, _: &mut Lent<'_, ()>, event: &Event<'_>, cx: &mut InputCx<'_>) -> Handled {
+    fn input(&self, used: &mut Lent<'_, u32>, event: &Event<'_>, cx: &mut InputCx<'_>) -> Handled {
         match event {
-            Event::PressLost => cx.committed(FieldValue::Number(1.0)),
+            Event::PressLost => {
+                cx.changed(FieldValue::Number(0.0));
+                cx.committed(FieldValue::Number(1.0));
+            }
             Event::FocusLost => cx.committed(FieldValue::Number(2.0)),
-            _ => {}
+            _ => **used += 1,
         }
         Handled::Yes
     }
 
-    fn unmount(&self, _: &mut Lent<'_, ()>, cx: &mut ActCx<'_>) {
+    fn act(
+        &self,
+        used: &mut Lent<'_, u32>,
+        act: &Act<'_>,
+        cx: &mut ActCx<'_>,
+    ) -> Result<(), Refused> {
+        let Act::SetValue(value) = act else {
+            return Err(Refused::Unknown);
+        };
+        **used += 1;
+        if *value == "settled" {
+            cx.committed(FieldValue::Number(4.0));
+        }
+        Ok(())
+    }
+
+    fn unmount(&self, _: &mut Lent<'_, u32>, cx: &mut ActCx<'_>) {
         cx.committed(FieldValue::Number(3.0));
     }
 }
@@ -286,9 +308,12 @@ fn a_press_that_a_guard_ends_as_an_agent_moves_the_widget_is_told_in_that_frame(
                 let widget = Element::behaviour(Leaves, |values| values)
                     .style(|s| s.align_self(Some(uwui::style::Align::Start)))
                     .on_action(move |_, action| {
-                        if matches!(action.kind, ActionKind::Committed(_)) {
-                            hears.borrow_mut().push((action.origin, cause()));
-                        }
+                        let told = match action.kind {
+                            ActionKind::Changed(_) => "changed",
+                            ActionKind::Committed(_) => "committed",
+                            _ => return,
+                        };
+                        hears.borrow_mut().push((told, action.origin, cause()));
                     });
                 children.add("widget", widget.guarded(1), |_| {});
             });
@@ -308,5 +333,231 @@ fn a_press_that_a_guard_ends_as_an_agent_moves_the_widget_is_told_in_that_frame(
     app.frame();
     // What it told waits for the next turn of the program's.
     app.frame();
+    assert_eq!(
+        heard.take(),
+        [("changed", Origin::Person, AGENT)],
+        "and commits nothing"
+    );
+}
+
+/// What a widget told committed: the value, whose it is, and because of whom.
+type Committed = Rc<RefCell<Vec<(f64, Origin, Origin)>>>;
+
+fn leaving() -> (Element, Committed) {
+    let heard = Committed::default();
+    let hears = Rc::clone(&heard);
+    let element = Element::behaviour(Leaves, |values| values).on_action(move |_, action| {
+        if let ActionKind::Committed(FieldValue::Number(value)) = action.kind {
+            hears.borrow_mut().push((value, action.origin, cause()));
+        }
+    });
+    (element, heard)
+}
+
+#[test]
+fn what_an_agent_left_in_a_widget_is_never_told_as_the_persons() {
+    for by in [AGENT, Origin::Program] {
+        // Whatever the person does of it after, until it is told settled.
+        for touched in [false, true] {
+            let (element, heard) = leaving();
+            let mut app = App::of(element);
+            let widget = app.widget();
+            app.ui.as_origin(AGENT, |ui| {
+                ui.set_focus(Some(widget));
+                assert!(ui.set_value(widget, "begun"));
+            });
+            if touched {
+                app.ui.pointer_moved(5.0, 5.0);
+                let (left, down) = (MouseButton::Left, ButtonState::Pressed);
+                app.ui.pointer_button(left, down);
+                app.ui.pointer_button(left, ButtonState::Released);
+            }
+            app.frame();
+            app.ui.as_origin(by, |ui| ui.set_focus(None));
+            app.frame();
+            app.frame();
+            assert_eq!(heard.take(), [(2.0, AGENT, AGENT)], "{by:?}, {touched}");
+        }
+    }
+    // Once settled, what the person begins is theirs again.
+    let (element, heard) = leaving();
+    let mut app = App::of(element);
+    let widget = app.widget();
+    app.ui
+        .as_origin(AGENT, |ui| ui.set_value(widget, "settled"));
+    app.frame();
+    app.ui.pointer_moved(5.0, 5.0);
+    let (left, down) = (MouseButton::Left, ButtonState::Pressed);
+    app.ui.pointer_button(left, down);
+    app.frame();
+    heard.take();
+    app.ui.as_origin(Origin::Program, |ui| ui.remove(widget));
+    app.frame();
+    let told: Vec<_> = (heard.take().into_iter())
+        .map(|(value, by, _)| (value, by))
+        .collect();
+    assert_eq!(told, [(3.0, Origin::Person)]);
+}
+
+#[test]
+fn a_press_that_a_guard_ends_commits_nothing_and_comes_of_the_agent_that_uncovered_it() {
+    let (element, heard) = leaving();
+    let told: Rc<RefCell<Vec<Origin>>> = Rc::default();
+    let tells = Rc::clone(&told);
+    let element = element.guarded(1).on_action(move |_, action| {
+        assert!(matches!(action.kind, ActionKind::Changed(_)), "no answer");
+        tells.borrow_mut().push(cause());
+    });
+    let mut app = App::of(element);
+    // A panel over its right side, in a root of its own.
+    let panel = app.ui.add_root("panel", RootSettings::on(MAIN), |s| {
+        s.align_self(Some(uwui::style::Align::Start))
+            .width(Dimension::Pixels(20.0))
+            .height(Dimension::Pixels(20.0))
+            .margin(uwui::style::Sides {
+                start: 30.0,
+                ..Default::default()
+            })
+    });
+    app.frame();
+    app.ui.set_now(Instant::ZERO + Duration::from_secs(1));
+    app.frame();
+    app.ui.pointer_moved(5.0, 5.0);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
+    app.frame();
+    app.ui.as_origin(AGENT, |ui| ui.remove(panel));
+    app.frame();
+    app.frame();
+    assert_eq!(told.take(), [AGENT]);
+    assert!(heard.take().is_empty());
+}
+
+#[test]
+fn a_field_that_an_agent_disabled_commits_because_of_it_though_the_program_moves_it_first() {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let hears = Rc::clone(&heard);
+    let mut app = App::of(Element::text_field("").on_action(move |_, action| {
+        if matches!(action.kind, ActionKind::Committed(_)) {
+            hears.borrow_mut().push((action.origin, cause()));
+        }
+    }));
+    let size = TargetSize::new([400, 300], 1.0).expect("a size");
+    app.ui.set_target_size(OTHER, size);
+    let field = app.widget();
+    app.ui.set_focus(Some(field));
+    app.ui.ime(&uwui::input::Ime::Commit("Ada".to_owned()));
+    app.frame();
+    app.ui.as_origin(AGENT, |ui| {
+        let state = ui.state(field).expect("there").disabled(true);
+        ui.set_state(field, state);
+    });
+    app.ui.as_origin(Origin::Program, |ui| {
+        ui.set_root(app.root, RootSettings::on(OTHER));
+    });
+    app.ui.frame(OTHER);
+    app.ui.frame(OTHER);
     assert_eq!(heard.take(), [(Origin::Person, AGENT)]);
+}
+
+#[test]
+fn what_is_guarded_waits_again_in_the_window_that_it_goes_to() {
+    let (element, _) = leaving();
+    let mut app = App::of(element.guarded(1));
+    let size = TargetSize::new([400, 300], 1.0).expect("a size");
+    app.ui.set_target_size(OTHER, size);
+    app.ui.set_now(Instant::ZERO + Duration::from_secs(1));
+    app.frame();
+    let widget = app.widget();
+    let given = |app: &mut App| {
+        app.ui
+            .as_origin(Origin::Person, |ui| ui.set_value(widget, "begun"))
+    };
+    assert!(given(&mut app));
+    app.ui.as_origin(AGENT, |ui| {
+        ui.set_root(app.root, RootSettings::on(OTHER));
+    });
+    assert!(!given(&mut app));
+    app.ui.frame(OTHER);
+    assert!(!given(&mut app), "its half second begins");
+    app.ui.set_now(Instant::ZERO + Duration::from_secs(2));
+    assert!(given(&mut app));
+}
+
+/// The person presses what `app` holds, and a frame shows it.
+fn pressed(app: &mut App) {
+    app.ui.set_now(Instant::ZERO + Duration::from_secs(1));
+    app.ui.pointer_moved(5.0, 5.0);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
+    app.frame();
+}
+
+#[test]
+fn a_press_that_ends_as_an_agent_has_the_widget_guarded_comes_of_the_agent() {
+    let told: Rc<RefCell<Vec<Origin>>> = Rc::default();
+    let mut app = App::empty();
+    let build = |app: &mut App, by, guarded, revision| {
+        let tells = Rc::clone(&told);
+        let widget = Element::behaviour(Leaves, |values| values).on_action(move |_, action| {
+            if matches!(action.kind, ActionKind::Changed(_)) {
+                tells.borrow_mut().push(cause());
+            }
+        });
+        let widget = if guarded { widget.guarded(1) } else { widget };
+        app.ui.as_origin(by, |ui| {
+            ui.build(app.root, revision, |children| {
+                children.add("widget", widget, |_| {});
+            });
+        });
+    };
+    build(&mut app, Origin::Program, false, 1);
+    app.frame();
+    pressed(&mut app);
+    build(&mut app, AGENT, true, 2);
+    app.frame();
+    app.frame();
+    assert_eq!(told.take(), [AGENT]);
+}
+
+#[test]
+fn an_agent_has_nothing_committed_on_a_root_of_the_persons() {
+    let mut app = App::empty();
+    let size = TargetSize::new([400, 300], 1.0).expect("a size");
+    app.ui.set_target_size(OTHER, size);
+    let settings = RootSettings::on(MAIN).person();
+    app.root = app.ui.add_root("persons", settings, |s| s);
+    app.ui.view(app.root, |children| {
+        children.add("widget", Element::behaviour(Leaves, |v| v), |_| {});
+    });
+    app.frame();
+    pressed(&mut app);
+    app.ui.as_origin(AGENT, |ui| {
+        ui.set_root(app.root, RootSettings::on(OTHER).person());
+    });
+    app.ui.frame(OTHER);
+    let told = app.ui.take_person_actions();
+    let committed = |kind: &ActionKind| matches!(kind, ActionKind::Committed(_));
+    assert!(!told.is_empty(), "its value changed back");
+    assert!(
+        !told.iter().any(|action| committed(&action.kind)),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn what_nobody_wrote_in_a_widget_is_told_as_the_programs() {
+    let (element, heard) = leaving();
+    let mut app = App::empty();
+    app.ui.as_origin(Origin::Person, |ui| {
+        ui.view(app.root, |children| {
+            children.add("widget", element, |_| {});
+        });
+    });
+    app.frame();
+    let widget = app.ui.children(app.root)[0];
+    app.ui.as_origin(Origin::Program, |ui| ui.remove(widget));
+    app.frame();
+    let told: Vec<_> = heard.take().into_iter().map(|(_, by, _)| by).collect();
+    assert_eq!(told, [Origin::Program]);
 }

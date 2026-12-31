@@ -38,8 +38,11 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 - **What is taken from a widget comes of who took it,** found at the moment that the widget is told: the agent that changed something in its root since the last frame, where it
   takes no input any more, though the person moves before the next, or else the program, which may have answered the person; and where it still takes some, who acts then. Refused: a cause given
   by each place that tells it, where three of five forgot it. Checked by `a_press_taken_from_a_widget_is_told_once_because_of_who_took_it` and `a_focus_taken_from_a_widget_is_told_because_of_who_took_it`.
-- **What a widget tells as something is taken from it is the person's,** who had begun it, whoever takes it, and whatever guards it since; what the program does of it comes of who took it, [as with a
-  field](agent-acts.md). Refused: the agent's own act, which a guarded element drops without a word. Checked by `what_a_widget_tells_as_an_agent_takes_it_is_the_persons_and_its_answer_the_agents`.
+- **What a widget tells as something is taken from it is the act of who wrote what it held,** the least trusted since it last told a value committed, whoever takes it; what the program does of it comes of who took it
+  too. Refused: the taker's act, which a guarded element drops when an agent takes; and the person's always, which gave an agent's draft their name. Checked by
+  `what_a_widget_tells_as_an_agent_takes_it_is_the_persons_and_its_answer_the_agents` and `what_an_agent_left_in_a_widget_is_never_told_as_the_persons`.
+- **A press that a guard ends commits nothing,** since the person began it for what stood there before; the widget may still tell that its value changed back, or the program would keep another than the one
+  shown. Checked by `a_press_that_a_guard_ends_commits_nothing_and_comes_of_the_agent_that_uncovered_it`.
 - **What a widget does by itself as a signal changes comes of who wrote it,** or of the agent that had the widget made; never of whom a frame measured it for. Checked by
   `what_a_widget_does_of_its_box_frames_later_comes_of_who_changed_it`.
 - **A press that a behaviour refuses is the program's,** as a button's. One that it keeps, while the element has an `on_press` that never runs, is told at the first press.

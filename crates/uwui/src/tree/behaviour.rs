@@ -21,7 +21,7 @@ use crate::behaviour::{
 use crate::display::Primitive;
 use crate::host::TargetId;
 use crate::input::Modifiers;
-use crate::signals::graph::{At, Graph, Id, Rank, Reader, Work};
+use crate::signals::graph::{At, By, Graph, Id, Rank, Reader, Work};
 use crate::signals::{Given, Value};
 use crate::style::{Display, Style};
 use crate::theme::KindRef;
@@ -46,14 +46,27 @@ pub(super) struct Behaviours {
     check: bool,
 }
 
-/// How what a call of a widget told reaches the program.
-type Tell = fn(&mut Ui, ElementId, ActionKind);
+/// What a call that may write a widget's state is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Call {
+    /// The program gives a description.
+    Given,
+    /// Somebody uses it, by an input or an act.
+    Heard,
+    /// Something is taken from it.
+    Ends,
+}
 
 /// What the tree keeps of an element's behaviour.
 pub(crate) struct Living {
     state: StateBox,
     /// Who had it made, and so what it does by itself.
     by: Origin,
+    /// Who wrote what its state holds and that it did not tell committed yet, the least trusted of them: whose
+    /// it is, if it tells it as something is [taken from it](Ui::tells_as_it_ends).
+    wrote: By,
+    /// Whether it told all of that committed: who writes next writes alone.
+    settled: bool,
     /// Moves when the program gives another description, or when a call writes the state.
     version: u32,
     /// Whether it waits in [`Behaviours::touched`].
@@ -329,9 +342,13 @@ impl Ui {
             behaviour.0.mount(&mut cx)
         });
         let asks = cx.0.asks;
+        // Built in answer to the person too, what it holds at first is the program's.
+        let wrote = By::PROGRAM.least(self.lives.graph.acts_now());
         self.node_mut(id).expect("just taken").living = Some(Box::new(Living {
             state,
             by: origin,
+            wrote,
+            settled: true,
             version: 0,
             touched: false,
             redraw: true,
@@ -347,7 +364,7 @@ impl Ui {
         if let Some(scope) = scope {
             self.keep_scope(id, scope);
         }
-        self.answer(id, asks, Self::tells);
+        self.answer(id, asks, Call::Given);
     }
 
     /// Notes that something that the calls of `id` read may have changed, its states where its style did not:
@@ -409,14 +426,13 @@ impl Ui {
         true
     }
 
-    /// Lends the state of `id` to `run`, a call that may write it, then does what it asked, what it tells by
-    /// `tell`.
+    /// Lends the state of `id` to `run`, `what` the call is, which may write it, then does what it asked.
     fn lend<R>(
         &mut self,
         id: ElementId,
         given: Option<&AnyBehaviour>,
         follows: Follows,
-        tell: Tell,
+        what: Call,
         run: impl for<'c> FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'c>) -> (R, Core<'c>),
     ) -> Option<R> {
         let facts = self.facts(id)?;
@@ -424,23 +440,46 @@ impl Ui {
         if called.written {
             self.behaviour_changed(id);
         }
-        self.answer(id, called.asks, tell);
+        if what == Call::Heard {
+            self.note_writer(id, called.written, &called.asks);
+        }
+        self.answer(id, called.asks, what);
         Some(called.done)
     }
 
-    /// Does what a call of `id` asked, in order: what it tells, by `tell`.
-    fn answer(&mut self, id: ElementId, asks: Vec<Ask>, tell: Tell) {
-        for ask in asks {
-            match ask {
-                Ask::Checked(checked) => self.change_state(id, |state| state.checked = checked),
-                Ask::Tell(kind) => tell(self, id, kind),
-            }
+    /// Notes who wrote the state of `id`, if `written`, as a call that they asked for was made, and whether it
+    /// `asks` to tell it committed.
+    fn note_writer(&mut self, id: ElementId, written: bool, asks: &[Ask]) {
+        let by = self.lives.graph.acts_now();
+        let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) else {
+            return;
+        };
+        if written {
+            living.wrote = if living.settled {
+                by
+            } else {
+                living.wrote.least(by)
+            };
+            living.settled = false;
+        }
+        if (asks.iter()).any(|ask| matches!(ask, Ask::Tell(ActionKind::Committed(_)))) {
+            living.settled = true;
         }
     }
 
-    /// What a widget tells of itself: an action of who acts now.
-    fn tells(&mut self, id: ElementId, kind: ActionKind) {
-        self.queue(Some(id), kind);
+    /// Does what `call`, one of `id`, asked, in order.
+    fn answer(&mut self, id: ElementId, asks: Vec<Ask>, call: Call) {
+        let wrote =
+            (self.node(id)).and_then(|node| node.living.as_ref().map(|living| living.wrote));
+        for ask in asks {
+            match ask {
+                Ask::Checked(checked) => self.change_state(id, |state| state.checked = checked),
+                Ask::Tell(kind) => match wrote.filter(|_| call == Call::Ends) {
+                    Some(wrote) => self.tells_as_it_ends(id, kind, wrote),
+                    None => self.queue(Some(id), kind),
+                },
+            }
+        }
     }
 
     /// The program gives the behaviour of `id` a description, `given`, the one that it has or another.
@@ -449,7 +488,7 @@ impl Ui {
             id,
             Some(given),
             Follows::Never,
-            Self::tells,
+            Call::Given,
             |given, state, written, core| {
                 let mut cx = GivenCx(core);
                 given.0.given(state, written, &mut cx);
@@ -466,16 +505,12 @@ impl Ui {
             return Handled::No;
         }
         self.tell_box_again(id);
-        let tell = if ends {
-            Self::tells_as_it_ends
-        } else {
-            Self::tells
-        };
+        let call = if ends { Call::Ends } else { Call::Heard };
         let handled = self.lend(
             id,
             None,
             Follows::Now,
-            tell,
+            call,
             |behaviour, state, written, core| {
                 let mut cx = InputCx(core);
                 let handled = behaviour.0.input(state, written, event, &mut cx);
@@ -492,7 +527,7 @@ impl Ui {
             id,
             None,
             Follows::Now,
-            Self::tells,
+            Call::Heard,
             |behaviour, state, written, core| {
                 let mut cx = ActCx(core);
                 let done = behaviour.0.act(state, written, act, &mut cx);
@@ -816,7 +851,7 @@ impl Ui {
         });
         for ask in cx.0.asks {
             if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
-                self.tells_as_it_ends(id, kind);
+                self.tells_as_it_ends(id, kind, living.wrote);
             }
         }
         for observer in living.reads().filter_map(|read| read.observer) {

@@ -2187,8 +2187,8 @@ impl Ui {
         // At another scale, every length and primitive of theirs is made again.
         let rescaled = self.laid_out_size(from).scale() != self.laid_out_size(to).scale();
         for &root in group {
-            // A person's root counts its half second again from its first frame there.
-            self.person_root_unshown(root);
+            // What waits for the person counts its half second again from its first frame there.
+            self.unshown(root);
             // Its elements leave the old target's readers for waits, which no other mark tells.
             self.mark_below_on(root, from, Mark::Left);
             if let Some(settings) = self.node_mut(root).and_then(|node| node.root.as_mut()) {

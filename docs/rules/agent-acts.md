@@ -24,7 +24,7 @@ the person's own press is.
 - **An element that asks something of the person is guarded** (`Element::guarded`): a change that an agent proposes, to keep or to refuse.
   No agent presses, sets, focuses or drops there, nor in what the element holds, nor in the layers that open from it; nor does it move the
   person's focus away. It still reads them. Checked by `no_agent_answers_it` and `crates/uwui/src/tree/guarded_layer_tests.rs`.
-- **The person's own press waits a moment there** (`PERSON_ROOT_DELAY`), each time that the element shows, moves, is uncovered or asks
+- **The person's own press waits a moment there** (`PERSON_ROOT_DELAY`), each time that the element shows, moves, goes to another window, is uncovered or asks
   something else, and as its window takes the focus: a click or a key meant for something else answers nothing. Nor does a press begun too
   early, or a key held. What led to a layer that they close, the menu of a submenu, does not wait. Checked by `it_waits_again_once_it_asks_another_answer_moves_or_shows_again` and
   `a_press_begun_too_early_answers_nothing_when_let_go`.

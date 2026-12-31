@@ -200,31 +200,39 @@ impl Ui {
             kind,
             origin,
         };
-        self.push_action(action, self.lives.graph.acts_now());
+        self.push_action(action);
     }
 
-    /// Has `action`, which `by` caused, wait for the program, or for the host on a root of the person's.
-    fn push_action(&mut self, action: Action, by: By) {
+    /// Has `action`, of who acts now, wait for the program, or for the host on a root of the person's.
+    fn push_action(&mut self, action: Action) {
         if action.element.is_some_and(|id| self.is_persons(id)) {
             self.persons.actions.push(action);
         } else {
+            let by = self.lives.graph.acts_now();
             self.interaction.actions.push(Queued { action, by });
         }
     }
 
-    /// Queues what `id`, a widget, tells as its press, its focus or itself is taken away: what the person had
-    /// begun there, and so theirs, whoever takes it, and whatever guards it since; but what the program does
-    /// of it comes of who took it, as with a field ([`Ui::commits_as_it_goes`]).
-    pub(super) fn tells_as_it_ends(&mut self, id: ElementId, kind: ActionKind) {
+    /// Queues what `id`, a widget, tells as its press, its focus or itself is taken away: the act of who
+    /// `wrote` what it held, whoever takes it; what the program does of it comes of who took it too, as with a
+    /// field ([`Ui::commits_as_it_goes`]). A value committed is held to what who wrote it may do there now, and
+    /// on a root of the person's, whose host is told no cause, an agent has none told. One that changed is
+    /// always told: the program would keep another than the widget shows.
+    pub(super) fn tells_as_it_ends(&mut self, id: ElementId, kind: ActionKind, wrote: By) {
         let (before, by) = (self.interaction.actions.len(), self.lives.graph.acts_now());
-        let origin = Origin::Person;
-        let action = Action {
-            element: Some(id),
-            kind,
-            origin,
-        };
-        self.as_given_by(origin, |ui| {
-            ui.push_action(action, ui.lives.graph.acts_now())
+        let hastened = self.lives.graph.an_agent_acts() && self.is_persons(id);
+        self.as_caused_by(wrote, |ui| {
+            let origin = ui.acting();
+            if matches!(kind, ActionKind::Changed(_)) {
+                let element = Some(id);
+                ui.push_action(Action {
+                    element,
+                    kind,
+                    origin,
+                });
+            } else if !hastened {
+                ui.queue(Some(id), kind);
+            }
         });
         self.come_of(before, by);
     }
@@ -455,6 +463,7 @@ impl Ui {
     /// `id` asks `answer` of the person alone, or nothing: it takes no action until the next frame
     /// of its target, then for half a second.
     pub(super) fn guard_given(&mut self, id: ElementId, answer: Option<u64>) {
+        self.note_agents_change(id);
         let at = self
             .persons
             .guards
@@ -857,9 +866,15 @@ impl Ui {
             .min()
     }
 
-    /// `root` moved to another target, which has not shown it yet: it takes no action until that
-    /// target's next frame, then for half a second.
-    pub(super) fn person_root_unshown(&mut self, root: ElementId) {
+    /// `root` moved to another target, which has not shown it yet: a person's, or what it holds that is
+    /// guarded, takes no action until that target's next frame, then for half a second.
+    pub(super) fn unshown(&mut self, root: ElementId) {
+        for at in 0..self.persons.guards.len() {
+            if self.root_of(self.persons.guards[at].element) == Some(root) {
+                let guard = &mut self.persons.guards[at];
+                (guard.from, guard.spared) = (None, None);
+            }
+        }
         if let Some(entry) = self.person_root_mut(root) {
             entry.from = None;
             for each in &mut entry.takes_away {

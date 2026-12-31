@@ -92,7 +92,15 @@ impl Ui {
             // Nor does it become a drag.
             input.drag = input.drag.filter(|&(source, ..)| source != pressed);
         }
-        let by = refused.then(|| self.changed_because_of(t, pressed));
+        // What a guard makes wait again may be because of what went from over it, in another root.
+        let guarded = self.focusable(pressed);
+        let by = refused.then(|| {
+            if guarded {
+                self.changed_because_of_any(t)
+            } else {
+                self.changed_because_of(t, pressed)
+            }
+        });
         self.because_of(by, |ui| {
             ui.change_state(pressed, |state| state.pressed = false);
             ui.behaviour_input(pressed, &Event::PressLost);
@@ -102,7 +110,6 @@ impl Ui {
     /// The focus of `t` leaves `focus`, whose root goes to another window: no window keeps the focus of what
     /// another shows, even where who moves it may not take it, an agent from what is guarded.
     fn focus_leaves(&mut self, t: TargetId, focus: ElementId) {
-        let (before, by) = (self.interaction.actions.len(), self.lives.graph.acts_now());
         if self.lives(focus) {
             self.interaction.of_mut(t).focus = None;
             self.change_state(focus, |state| {
@@ -111,7 +118,11 @@ impl Ui {
             });
             self.tell_focus_lost(t, focus);
         } else {
-            // What a field commits is the person's, and what the program does of it comes of who moves it.
+            // What a field commits is the person's, and what the program does of it comes of who moves it, and
+            // of an agent that changed it before, as in `settle_focus`.
+            let (before, now) = (self.interaction.actions.len(), self.lives.graph.acts_now());
+            let agents = self.frame_record(t).focus_agents;
+            let by = agents.map_or(now, |by| by.least(now));
             self.as_given_by(Origin::Person, |ui| ui.focus_on(t, None));
             self.come_of(before, by);
         }

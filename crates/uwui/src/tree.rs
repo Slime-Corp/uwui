@@ -1085,7 +1085,7 @@ impl Ui {
         }
         if self.roots.contains(&id) {
             let drawn_on = self.root_target(id);
-            self.changed_on(drawn_on);
+            self.root_goes(drawn_on);
         }
         self.roots.retain(|&root| root != id);
         self.person_root_removed(id);
