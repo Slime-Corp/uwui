@@ -32,7 +32,8 @@ const VERSION: u32 = 1;
 /// machine, from which the start no longer waits: taken later, it would be opened twice.
 type Given = (Vec<Vec<u8>>, Vec<u8>, u64);
 
-/// How long before a start stops waiting the first one stops taking it: far above what the answer takes to come back.
+/// How long before a start stops waiting the first one stops taking it: far above what the rest of the program's step takes, after
+/// which the answer goes, and what it takes to come back.
 const MARGIN: Duration = Duration::from_secs(1);
 
 /// The most that the starts that wait for the program to take them cost, as [`Start::cost`] counts; one more is refused. A person
@@ -69,8 +70,8 @@ struct Shared {
     /// The conversation is over: no more start comes.
     over: Cell<bool>,
     waiting: RefCell<VecDeque<Call>>,
-    /// The calls of the starts that the program took, answered at the next read alone: a program that ends in between, in the very
-    /// turn where it took one, leaves it its place.
+    /// The calls of the starts that the program took, answered as its loop has it speak, once it goes on: a program that ends in the
+    /// very turn where it took one leaves it its place.
     taken: RefCell<Vec<Message>>,
     waker: RefCell<Option<Waker>>,
 }
@@ -454,6 +455,10 @@ impl Conversation for Instance {
     }
 
     fn speak(&mut self, bus: &mut Bus) {
+        // It leaves its place to them, at the next read.
+        if self.shared.closed.get() {
+            return;
+        }
         for call in self.shared.taken.take() {
             if let Err(error) = bus.send(&Message::method_return(&call, Body::empty())) {
                 tracing::warn!(%error, "another start of the program is not told that it was taken: it runs too");

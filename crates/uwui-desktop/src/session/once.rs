@@ -47,6 +47,10 @@ impl App for Once {
         Ok(())
     }
 
+    fn window_closed(&mut self, _: &mut Ui, windows: &mut Windows, _: TargetId) {
+        (windows.iter_mut()).for_each(crate::app::Window::close);
+    }
+
     fn step(&mut self, _: &mut Ui, windows: &mut Windows) {
         if self.quits.get() {
             (windows.iter_mut()).for_each(crate::app::Window::close);
@@ -69,9 +73,19 @@ fn system(address: &Address) -> System {
     System::on(identity, address.clone())
 }
 
-/// What becomes of a start that reaches a program in the turn that ends it: by its own word in its step where it `quits`, else by
-/// the person's, who closes its window.
-fn started_as_it_ends(name: &str, quits: bool) -> &'static str {
+/// What ends the program.
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    /// Its own word, in its step.
+    Quits,
+    /// The person, who closes its one window.
+    Closed,
+    /// The person, who closes its main window: it closes the other as it is told.
+    MainClosed,
+}
+
+/// What becomes of a start that reaches a program in the turn that ends it.
+fn started_as_it_ends(name: &str, end: End) -> &'static str {
     let bus = desktop::Bus::start(name);
     let tie = system(&bus.address);
     let Claim::First(starts) = uwui_one_instance::claim(&tie) else {
@@ -95,6 +109,9 @@ fn started_as_it_ends(name: &str, quits: bool) -> &'static str {
     let mut session = Session::on_the_system(look, windows, app, waker, now).expect("a look");
     let mut preferences = Followed::default();
     session.start(&mut preferences).expect("a start");
+    if end == End::MainClosed {
+        (session.windows).open(WindowSettings::new("Other", "org.example.Test"));
+    }
     // Until it rests: what wakes it then is the other start.
     loop {
         session.step(&mut preferences);
@@ -119,11 +136,21 @@ fn started_as_it_ends(name: &str, quits: bool) -> &'static str {
     // The interface polls a task once in 4 ms: past that, the turn that ends the program lets it take the start.
     std::thread::sleep(Duration::from_millis(20));
     session.ui.set_now(uwui_windowing::now());
-    if quits {
+    if end == End::Quits {
         quit.set(true);
-        session.step(&mut preferences);
     } else {
         session.close_requested(Asked::Window(TargetId::MAIN));
+    }
+    if end != End::Closed {
+        assert!(!session.ending());
+        session.step(&mut preferences);
+    }
+    if end == End::MainClosed {
+        assert!(!session.ending());
+        let closed = session.close_windows(&mut preferences, |_, _| {});
+        assert_eq!(closed, [TargetId::MAIN]);
+        // As the host does for what stood on it.
+        tie.read();
     }
     assert!(session.ending());
     // As the host ends the run.
@@ -136,6 +163,8 @@ fn started_as_it_ends(name: &str, quits: bool) -> &'static str {
 
 #[test]
 fn a_start_that_comes_as_the_program_ends_takes_its_place() {
-    assert_eq!(started_as_it_ends("once-closed", false), "first");
-    assert_eq!(started_as_it_ends("once-quits", true), "first");
+    assert_eq!(started_as_it_ends("once-closed", End::Closed), "first");
+    assert_eq!(started_as_it_ends("once-quits", End::Quits), "first");
+    let main_closed = started_as_it_ends("once-main-closed", End::MainClosed);
+    assert_eq!(main_closed, "first");
 }

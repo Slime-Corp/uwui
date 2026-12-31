@@ -97,7 +97,9 @@ fn next(system: &System, starts: &mut crate::Starts) -> Start {
     }
 }
 
+/// A turn of a program that goes on, from the end of its work to the next.
 fn turn(system: &System, left: Duration) {
+    system.speak();
     wait(system, left);
     system.read();
 }
@@ -181,8 +183,13 @@ fn another_start_ends_once_the_first_took_what_it_was_given() {
     thread::sleep(Duration::from_millis(100));
     assert!(!other.is_finished());
     assert_eq!(system.due(), Some(Duration::ZERO));
-    assert_eq!(ended(&system, other), Fate::Given);
+    // Read in the same turn, as one of its windows closes, which may end it.
+    system.read();
+    thread::sleep(Duration::from_millis(100));
+    assert!(!other.is_finished());
+    system.speak();
     assert_eq!(system.due(), None);
+    assert_eq!(other.join().expect("a start"), Fate::Given);
     assert!(taken(&mut starts).is_pending());
 }
 
@@ -238,6 +245,7 @@ fn a_first_that_ends_leaves_its_place_to_a_start_whether_it_took_it_or_not() {
             assert!(matches!(taken(&mut starts), Poll::Ready(Some(_))));
         }
         drop(starts);
+        assert_eq!(system.due(), Some(Duration::ZERO));
         // A process that dies reads no more.
         let fate = if dies {
             drop(system);
@@ -522,11 +530,15 @@ fn what_is_no_start_is_refused_and_takes_nothing() {
     assert_eq!(next(&system, &mut starts).folder(), None);
     answer(&system, &mut program);
 
-    // Nor is what another object is asked, though it reads.
+    // Nor is what another object is asked, though it reads; and who wants no answer has none.
     let body = Body::new((Data::new(),)).expect("a body");
-    let other = Message::method_call(NAME, "/", APPLICATION, "Activate", body);
+    let mut other = Message::method_call(NAME, "/", APPLICATION, "Activate", body);
+    other.flags |= NO_REPLY_EXPECTED;
     program.send(&other);
+    other.flags = 0;
+    let asked = program.connection.send(&other).expect("sent");
     let told = answer(&system, &mut program);
+    assert_eq!(told.reply_serial, Some(asked));
     let unknown = "org.freedesktop.DBus.Error.UnknownObject";
     assert_eq!(told.error_name.as_deref(), Some(unknown));
     assert!(taken(&mut starts).is_pending());

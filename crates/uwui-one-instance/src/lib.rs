@@ -50,7 +50,7 @@ pub enum Alone {
     #[error("the system has nothing by which two starts of the program would meet")]
     Unavailable,
     /// The one that runs did not answer in time: it hangs, or takes long to start or to end. It will not take what this one was
-    /// given later, once it goes on.
+    /// given later, once it goes on; one that hangs as it takes it may still open it too.
     #[error("the program runs already and does not answer")]
     Unanswered,
     /// What holds the program's name does not take what this one was given: another program, a version that reads it
@@ -96,16 +96,17 @@ impl Default for Patience {
 
 /// The next starts of the program, which its first one takes.
 ///
-/// It lasts as long as the program does. Dropped, the program is no longer the one that runs: the next start is a first.
+/// It lasts as long as the program does. Dropped, the program is no longer the one that runs: from the loop's next turn, a start is a first.
 #[derive(Debug)]
 pub struct Starts(platform::Starts);
 
 impl Starts {
     /// The next start of the program, once there is one; none once no more can come, as the system's end of the session.
     ///
-    /// That start waits meanwhile. It is told that it was taken as the loop next turns the system, once the program has answered
-    /// it: a program that ends before, in the same turn even, leaves it its place. So a program takes one as it can answer it, its
-    /// window there, and answers it at once. One task at a time awaits it.
+    /// That start waits meanwhile. It is told that it was taken once the turn's work is done and the program goes on, as its loop calls
+    /// `System::speak`, which uwui's desktop host does by itself: a program that ends before leaves it its place. So a program takes
+    /// one as it can answer it, its window there, and answers it at once: work of more than a second would have it run too. One task
+    /// at a time awaits it.
     pub async fn next(&mut self) -> Option<Start> {
         std::future::poll_fn(|context| self.0.poll_next(context)).await
     }

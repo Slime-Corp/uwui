@@ -61,12 +61,12 @@ pub trait Conversation {
         false
     }
 
-    /// Whether the program gave it something to say on the bus since the last [`System::read`], which is then due at once.
+    /// Whether the program gave it something to say on the bus, or gave it up: the loop's next turn is then due at once.
     fn has_to_speak(&self) -> bool {
         false
     }
 
-    /// Says it, once what came was heard.
+    /// Says it, at [`System::speak`].
     fn speak(&mut self, bus: &mut Bus) {
         let _ = bus;
     }
@@ -149,6 +149,19 @@ impl System {
         };
         drop(over);
         wakers.into_iter().for_each(Waker::wake);
+    }
+
+    /// Says what the program has to say to others, as that it took what one of them gave. The program's loop calls it at each turn,
+    /// once its own work of the turn is done, before it draws, and only where it goes on: a program that ends has taken nothing.
+    pub fn speak(&self) {
+        let over = {
+            let mut session = self.0.session.borrow_mut();
+            if let State::Joined(joined) = &mut session.state {
+                joined.speak();
+            }
+            session.settle(Over::new())
+        };
+        drop(over);
     }
 
     /// Asks something of the desktop: `conversation` begins at once, or once a bus too busy takes the connection. Without a
@@ -338,11 +351,22 @@ impl Joined {
         }
         let bus = &mut self.bus;
         over.extend((self.conversations).extract_if(.., |each| each.is_given_up(Some(&mut *bus))));
-        for conversation in &mut self.conversations {
-            conversation.speak(bus);
-        }
         self.bus.flush();
         over
+    }
+
+    fn speak(&mut self) {
+        let mut spoke = false;
+        for conversation in &mut self.conversations {
+            if conversation.has_to_speak() {
+                conversation.speak(&mut self.bus);
+                spoke = true;
+            }
+        }
+        // At rest, nothing is written.
+        if spoke {
+            self.bus.flush();
+        }
     }
 }
 

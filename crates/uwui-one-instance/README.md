@@ -49,6 +49,6 @@ The rules that a change must respect are on [their page](../../docs/rules/one-in
 
 ## Tests
 
-`cargo test -p uwui-one-instance`: on Linux, starts that meet on a `dbus-daemon` of the test's own, eight at once, a first that ends, hangs or
+`cargo test -p uwui-one-instance`: on Linux, starts that meet on a `dbus-daemon` of the test's own, forty at once, a first that ends, hangs or
 reads another version, and hostile callers. The whole, with windows, is in [`uwui-desktop`'s `rest`](../uwui-desktop/tests/rest.rs). By hand, the
 example [`once`](examples/once.rs).

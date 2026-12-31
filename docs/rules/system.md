@@ -42,6 +42,7 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 - **The desktop's portal is asked, never a desktop's own service,** so that a sandbox changes nothing. The program tells it its identity before any other call, once for each portal that takes the name.
 - **Any program of the session may write to this one.** So the bus alone is believed about who holds the portal's name, and that holder alone about the answer. A request's name holds 128 random bits.
 - **A call to an object that the program does not have is answered by an error,** since the program has a name that others call: who makes it would wait for nothing.
+- **Reading answers nobody for the program:** it says what it took by a call apart, `System::speak`, once its loop knows that it goes on, since the tie is also read as a window closes, which may end it.
 - **Who waits is woken once the tie is free,** never while it reads: a waker may look at it, to set its loop's next wait.
 - **A portal that leaves ends what it was asked:** its window went with it. A question on its way as another takes its place ends too, by an error, though the second may show its window:
   nothing tells which of them got it. Refused: to wait for the second, which waits without end when the first had it.

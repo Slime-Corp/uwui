@@ -7,9 +7,8 @@ crates that ask something of the system share is on [its page](system.md).
 
 - **The question comes before the program opens anything,** since a start that only ends needs nothing. It waits there, ten seconds at most:
   no loop runs yet.
-- **A start is told that it was taken at the turn after the program took it,** never as its message comes: until then, a first that ends, crashes or hangs would
-  lose it, one that quits in the very turn where it took it among them. A first that leaves gives its place to one that waits. Checked in the host by
-  `a_start_that_comes_as_the_program_ends_takes_its_place`.
+- **A start is told that it was taken once the step that took it is done and the program goes on,** before the frames, which may be long: never as its message comes, nor at the taking, since a first
+  that ends, crashes or hangs then would lose it. A first that leaves gives its place to one that waits. Checked by `a_start_that_comes_as_the_program_ends_takes_its_place`, by the host's own calls.
 - **A start that waits no more is not taken later:** it says until when it waits, a second before it stops, and the first leaves it out from then on.
   Else a program that hung would open again what the person has opened since.
 - **One that nobody takes runs,** unless the program chooses otherwise: the person asked for it. It is told why, `Alone`, as a program whose

@@ -52,12 +52,14 @@ impl Start {
         &self.token
     }
 
-    /// About how many bytes it holds once read.
+    /// The most bytes that it holds once read, about.
     #[cfg(target_os = "linux")]
     pub(crate) fn cost(&self) -> usize {
         const ARGUMENT: usize = 64;
-        const START: usize = 256;
-        self.length() + self.arguments.len() * ARGUMENT + START
+        // With the call to answer.
+        const START: usize = 512;
+        let token = self.token.text().map_or(0, str::len);
+        self.length() + token + self.arguments.len() * ARGUMENT + START
     }
 
     fn length(&self) -> usize {
@@ -118,6 +120,14 @@ mod tests {
         assert!(!start(vec!["a".repeat(LONGEST - 1).into()], 2).is_bounded());
         assert!(start(vec![OsString::new(); MOST], 0).is_bounded());
         assert!(!start(vec![OsString::new(); MOST + 1], 0).is_bounded());
+        #[cfg(target_os = "linux")]
+        {
+            let one = std::mem::size_of::<OsString>();
+            assert!(start(vec![OsString::new(); MOST], 0).cost() > MOST * one);
+            let mut long = start(Vec::new(), 0);
+            long.token = ActivationToken::new("t".repeat(1024));
+            assert!(long.cost() > 1024 + std::mem::size_of::<Start>());
+        }
         let shown = format!("{:?}", start(vec!["secret".into()], 1));
         assert_eq!(
             shown,

@@ -855,10 +855,8 @@ impl<A: App> Host<A> {
         self.tell_frames();
         let mut deadline: Option<Instant> = None;
         let mut earlier = |at: Instant| deadline = Some(deadline.map_or(at, |due| due.min(at)));
-        // While a lost device is not replaced, no window has a surface: the next attempt alone wakes
-        // the loop.
-        let asked = [self.preferences.due(), self.tied.due()];
-        let asked = asked.into_iter().flatten().map(|due| now + due);
+        // While a lost device is not replaced, no window has a surface: the next attempt alone wakes the loop.
+        let asked = self.preferences.due().map(|due| now + due);
         (self.devices.next().into_iter().chain(asked)).for_each(&mut earlier);
         // The agents' requests that this turn's budget left run another at once.
         #[cfg(feature = "agents")]
@@ -938,9 +936,11 @@ impl<A: App> Host<A> {
         if std::mem::take(&mut self.served.refused) {
             deadline = Some(now);
         }
-        // What the tasks wait for, frames or not.
+        // What the tasks wait for, frames or not, and the tie, to which a task may have given something as a frame ran it.
         let tasks = (self.session.as_ref()).and_then(|session| session.ui.next_wake());
-        Ok(Control::Wait(deadline.into_iter().chain(tasks).min()))
+        let tie = self.tied.due().map(|due| now + due);
+        let due = [deadline, tasks, tie].into_iter().flatten().min();
+        Ok(Control::Wait(due))
     }
 
     /// Tells uwui each window's frame again where it changed: the window's title, the desktop's
