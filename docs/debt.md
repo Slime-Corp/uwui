@@ -383,7 +383,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   An element's own style takes no closure for one of its values: a class that a closure turns on does it, by the look. A choice's options and an element's shortcuts take none either: a child made again gives them.
   An element is disabled by an effect that calls `Ui::set_state`.
   The entries of a `SignalList` that went run nothing again, unlike a signal that went: what stays and read one alone keeps its last value.
-  A memo that an effect made, not a builder, may be worked out once more before that effect runs again and takes it back.
+  A memo handed out by a signal may be worked out once more before what made it runs again and takes it back: where an effect made it, or where a closure of an element reads it.
   An action that a handler does may come, in the program's queue, before one whose handler went at the same time.
   A program that catches a panic of its own closure can only drop its `Ui`, as the desktop host does: what that closure had made may stay, and a memo that writes what it reads keeps the readers that wait for it. Followed at [1.10](plan/1.10-kit-of-tests.md).
   A program asks its windows of its host in its step: a handler that wants one closed leaves it in a signal that the step reads, as the example `application` does.

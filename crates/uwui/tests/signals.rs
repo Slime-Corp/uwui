@@ -1979,32 +1979,74 @@ impl Drawn {
     }
 }
 
-/// The signals that a tree of any shape reads, and what its builders and its effects read last.
+/// What reads what, in a tree drawn at random.
 struct Watched {
     signals: Vec<Signal<u64>>,
-    /// By the path of each: the signal, and its value; none once what read it went, what it gave staying.
-    read: RefCell<HashMap<String, (usize, Option<u64>)>>,
+    /// By the path of each builder and effect.
+    read: RefCell<HashMap<String, Read>>,
+}
+
+/// What a builder or an effect read last.
+struct Read {
+    one: usize,
+    /// It read half of the signal, by a memo.
+    halved: bool,
+    /// None once what read it went, what it gave staying.
+    value: Option<u64>,
+}
+
+impl Read {
+    fn of(&self, signals: &[u64]) -> u64 {
+        signals[self.one] / if self.halved { 2 } else { 1 }
+    }
 }
 
 impl Watched {
-    /// What stands at `path` reads the signal `one`, all that is around it being up to date.
-    fn read(&self, path: &str, one: usize) -> u64 {
+    fn now(&self) -> Vec<u64> {
+        let signals = self.signals.iter();
+        signals.map(|signal| signal.get_untracked()).collect()
+    }
+
+    /// Something runs at `path`: all that is around it has to be up to date.
+    fn runs(&self, path: &str) {
         let read = self.read.borrow();
         for (at, _) in path.match_indices('/').skip(1) {
-            if let Some(&(around, Some(value))) = read.get(&path[..at]) {
-                let now = self.signals[around].get_untracked();
-                assert_eq!(value, now, "{path} runs before what is around it");
+            if let Some(around) = read.get(&path[..at])
+                && let Some(value) = around.value
+            {
+                let now = around.of(&self.now());
+                assert_eq!(value, now, "{path} runs before {}", &path[..at]);
             }
         }
+    }
+
+    /// What stands at `path` reads the signal `one`.
+    fn read(&self, path: &str, one: usize) -> u64 {
+        self.runs(path);
         self.signals[one].get()
     }
 
-    fn builds(&self, path: &str, one: usize) -> u64 {
-        let now = self.read(path, one);
-        self.read
-            .borrow_mut()
-            .insert(path.to_owned(), (one, Some(now)));
-        now
+    /// What gives the elements below `path` reads the signal `one`, or `half` of it.
+    fn builds(&self, path: &str, one: usize, half: Option<Memo<u64>>) -> u64 {
+        self.runs(path);
+        let value = half.map_or_else(|| self.signals[one].get(), |half| half.get());
+        let read = Read {
+            one,
+            halved: half.is_some(),
+            value: Some(value),
+        };
+        self.read.borrow_mut().insert(path.to_owned(), read);
+        value
+    }
+
+    /// What read the signal `one` for `path` went.
+    fn goes(&self, path: &str, one: usize) {
+        let read = Read {
+            one,
+            halved: false,
+            value: None,
+        };
+        self.read.borrow_mut().insert(path.to_owned(), read);
     }
 }
 
@@ -2410,9 +2452,8 @@ fn what_a_handler_made_waits_for_the_view_that_gives_its_button_now() {
     app.frame();
 }
 
-/// Gives a part of a tree, as `seed` draws it, with more or fewer children as `more` says: labels that read a
-/// signal or a memo, live children, and slots that effects view, made at each run, only at some, or kept by
-/// `once`; and buttons that open a page in their own place.
+/// Gives a part of a tree, as `seed` draws it, with more or fewer children as `more` says: labels, live
+/// children, and slots that effects view, each reading a signal or a memo.
 fn drawn_part(
     children: &mut Children<'_>,
     seed: u64,
@@ -2428,16 +2469,6 @@ fn drawn_part(
         let one = usize::try_from(drawn.below(watched.signals.len() as u64)).expect("a few");
         let path = format!("{path}/{key}");
         let watched = Rc::clone(watched);
-        // What an effect gives the slot of `path`.
-        let page = {
-            let (watched, path) = (Rc::clone(&watched), path.clone());
-            move |ui: &mut Ui, slot| {
-                let now = watched.builds(&path, one);
-                ui.view(slot, |children| {
-                    drawn_part(children, next, deep - 1, &path, now, &watched);
-                });
-            }
-        };
         match if deep == 0 {
             drawn.below(3)
         } else {
@@ -2454,7 +2485,8 @@ fn drawn_part(
             }
             3 | 4 => {
                 children.live(key, Element::container(), move |children| {
-                    let now = watched.builds(&path, one);
+                    let half = half_at_times(watched.signals[one], next);
+                    let now = watched.builds(&path, one, half);
                     if next % 3 == 1 {
                         // Has what it makes take other places in the graph than at its last run.
                         let _ = Signal::new(0);
@@ -2462,44 +2494,111 @@ fn drawn_part(
                     drawn_part(children, next, deep - 1, &path, now, &watched);
                 });
             }
-            5 | 6 => {
-                let slot = children.add_slot(key, Element::container());
-                if drawn.below(2) == 0 {
-                    effect(move |ui| page(ui, slot));
-                    continue;
-                }
-                // Its effect goes at times, and what it viewed stays.
-                let side = format!("side {key}");
-                children.live(side, Element::container(), move |_| {
-                    if watched.signals[(one + 1) % 4].get() % 3 == 0 {
-                        watched.read.borrow_mut().insert(path.clone(), (one, None));
-                    } else {
-                        let page = page.clone();
-                        effect(move |ui| page(ui, slot));
-                    }
-                });
-            }
-            7 => {
-                children.add(key, Element::container(), move |children| {
-                    let slot = children.add_slot("slot", Element::container());
-                    children.once("kept", move || effect(move |ui| page(ui, slot)));
-                });
-            }
             _ => {
                 let slot = children.add_slot(key, Element::container());
-                watched.read.borrow_mut().remove(&path);
-                effect(move |ui| {
-                    let (watched, path) = (Rc::clone(&watched), path.clone());
-                    ui.view(slot, move |children| {
-                        let open = Element::button("Open").on_press(move |ui| {
-                            ui.view(slot, |children| {
-                                drawn_part(children, next, deep - 1, &path, 1, &watched);
-                            });
-                        });
-                        children.add("open", open, |_| {});
-                    });
-                });
+                let page = Page {
+                    slot,
+                    seed: next,
+                    deep: deep - 1,
+                    path,
+                    one,
+                    watched,
+                };
+                drawn_slot(children, key, drawn.below(4), page);
             }
+        }
+    }
+}
+
+/// Half of `signal`, for what reads it so at times, as `seed` says.
+fn half_at_times(signal: Signal<u64>, seed: u64) -> Option<Memo<u64>> {
+    (seed % 5 < 2).then(|| Memo::new(move || signal.get() / 2))
+}
+
+/// What is viewed in a slot.
+#[derive(Clone)]
+struct Page {
+    slot: ElementId,
+    seed: u64,
+    deep: u32,
+    path: String,
+    one: usize,
+    watched: Rc<Watched>,
+}
+
+impl Page {
+    fn view(&self, ui: &mut Ui, seed: u64, more: u64) {
+        ui.view(self.slot, |children| {
+            drawn_part(children, seed, self.deep, &self.path, more, &self.watched);
+        });
+    }
+
+    /// A button that opens the page.
+    fn button(self) -> Element {
+        Element::button("Open").on_press(move |ui| self.view(ui, self.seed, 1))
+    }
+
+    /// Makes an effect that views the page.
+    fn follow(self) {
+        let half = half_at_times(self.watched.signals[self.one], self.seed);
+        effect(move |ui| {
+            let now = self.watched.builds(&self.path, self.one, half);
+            let page = self.clone();
+            ui.view(self.slot, move |children| {
+                drawn_part(
+                    children,
+                    page.seed,
+                    page.deep,
+                    &page.path,
+                    now,
+                    &page.watched,
+                );
+                if page.seed % 7 < 2 {
+                    // Another page takes its place at times, as after a form.
+                    let leaves = page.watched.signals[(page.one + 2) % 4];
+                    effect(move |ui| {
+                        if leaves.get() % 5 == 4 {
+                            page.view(ui, page.seed, now + 1);
+                        }
+                    });
+                }
+            });
+        });
+    }
+}
+
+/// Has effects and buttons view `page`, in one of four ways, as `way` says.
+fn drawn_slot(children: &mut Children<'_>, key: u64, way: u64, page: Page) {
+    if way < 3 && page.seed % 4 == 0 {
+        children.add(format!("bar {key}"), page.clone().button(), |_| {});
+    }
+    match way {
+        0 => page.follow(),
+        // Its effect goes at times, and what it viewed stays.
+        1 => {
+            children.live(format!("side {key}"), Element::container(), move |_| {
+                if page.watched.signals[(page.one + 1) % 4].get() % 3 == 0 {
+                    page.watched.goes(&page.path, page.one);
+                } else {
+                    page.clone().follow();
+                }
+            });
+        }
+        2 => {
+            children.add(format!("keeps {key}"), Element::container(), |children| {
+                children.once("kept", || page.follow());
+            });
+        }
+        // The page opens in the place of the button that opens it.
+        _ => {
+            let half = half_at_times(page.watched.signals[page.one], page.seed);
+            effect(move |ui| {
+                page.watched.builds(&page.path, page.one, half);
+                let button = page.clone().button();
+                ui.view(page.slot, |children| {
+                    children.add("open", button, |_| {});
+                });
+            });
         }
     }
 }
@@ -2526,11 +2625,7 @@ fn shown_labels(
             .pop()
             .expect("its key")
             .to_string();
-        // The slot of an effect kept lies within the element that keeps it.
-        let path = match key.trim_start_matches('#') {
-            "slot" => path.clone(),
-            key => format!("{path}/{key}"),
-        };
+        let path = format!("{path}/{}", key.trim_start_matches('#'));
         shown_labels(ui, (child, path), leaves_out, labels);
     }
 }
@@ -2594,6 +2689,7 @@ fn in_a_tree_of_any_shape_nothing_runs_before_what_is_around_it_and_all_is_up_to
             }
         }
         at_rest(&mut app);
+        assert_eq!(app.problems(), [""; 0], "seed {seed}");
     }
     assert!(looked.get() > 1000, "{}", looked.get());
 }
@@ -2611,11 +2707,10 @@ fn finds_all_up_to_date(
         let before = before.replace(now.clone());
         let read = watched.read.borrow();
         let changed = |path: &str| {
-            (read.get(path)).is_some_and(|&(one, _)| {
-                // The second one says whether there is an effect.
-                [one, (one + 1) % 4]
-                    .into_iter()
-                    .any(|one| now[one] != before[one])
+            read.get(path).is_some_and(|read| {
+                // The next one says, at times, whether there is an effect.
+                let next = (read.one + 1) % 4;
+                read.of(&now) != read.of(&before) || now[next] != before[next]
             })
         };
         let mut labels = Vec::new();
@@ -2625,6 +2720,128 @@ fn finds_all_up_to_date(
             assert_eq!(shown, now[one].to_string(), "for an effect");
         }
     }
+}
+
+/// An effect views the page of an entry in a slot; `opens` says what views the entry's details there since. The
+/// entry then goes: whether the effect knows by a memo is `by_memo`.
+fn details_opened(opens: Opens, by_memo: bool, live: bool) {
+    let mut app = App::empty();
+    let (entry, done) = app
+        .ui
+        .in_scope(|| (Signal::new(Some(1)), Signal::new(false)));
+    app.ui.view(app.root, |children| {
+        let slot = children.add_slot("page", Element::container());
+        let details = move |ui: &mut Ui| {
+            ui.view(slot, move |children| {
+                let text = move || entry.get().expect("an entry").to_string();
+                if live {
+                    children.live("name", Element::container(), move |children| {
+                        children.add("text", Element::label(text()), |_| {});
+                    });
+                } else {
+                    children.add("name", Element::label(text), |_| {});
+                }
+            });
+        };
+        if opens == Opens::Bar {
+            children.add("open", Element::button("Details").on_press(details), |_| {});
+        }
+        let is_there = Memo::new(move || entry.with(Option::is_some));
+        effect(move |ui| {
+            let there = if by_memo {
+                is_there.get()
+            } else {
+                entry.with(Option::is_some)
+            };
+            ui.view(slot, move |children| match opens {
+                _ if !there => {
+                    children.add("none", Element::label("Nothing chosen"), |_| {});
+                }
+                Opens::Bar => {}
+                Opens::Page => {
+                    children.add("open", Element::button("Details").on_press(details), |_| {});
+                }
+                Opens::Effect => effect(move |ui| {
+                    if done.get() {
+                        details(ui);
+                    }
+                }),
+            });
+        });
+    });
+    app.frame();
+    match opens {
+        Opens::Bar => app.press("open"),
+        Opens::Page => app.press("page/open"),
+        Opens::Effect => done.set(true),
+    }
+    app.frame();
+    assert_eq!(
+        app.text(if live { "page/name/text" } else { "page/name" }),
+        "1"
+    );
+    entry.set(None);
+    app.frame();
+    assert_eq!(app.text("page/none"), "Nothing chosen");
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opens {
+    /// A button beside the slot.
+    Bar,
+    /// A button of the page.
+    Page,
+    /// An effect of the page.
+    Effect,
+}
+
+#[test]
+fn details_opened_in_a_slot_wait_for_the_effect_that_viewed_it_before() {
+    for opens in [Opens::Bar, Opens::Page, Opens::Effect] {
+        for by_memo in [false, true] {
+            for live in [false, true] {
+                details_opened(opens, by_memo, live);
+            }
+        }
+    }
+}
+
+/// A builder shares a memo, which it takes back as the entry goes; all of it lies in a page whose effect may
+/// not have to run.
+#[test]
+fn a_memo_that_a_builder_of_a_page_takes_back_is_not_worked_out_before_it() {
+    let mut app = App::empty();
+    let (entry, other, shared) = app.ui.in_scope(|| {
+        let shared = Signal::new(None::<Memo<i32>>);
+        (Signal::new(Some(1)), Signal::new(0), shared)
+    });
+    app.ui.view(app.root, |children| {
+        let page = children.add_slot("page", Element::container());
+        let small = Memo::new(move || other.get() < 10);
+        effect(move |ui| {
+            small.get();
+            ui.view(page, |children| {
+                children.live("panel", Element::container(), move |_| {
+                    let there = entry.with(Option::is_some);
+                    let double = move || 2 * entry.get().expect("an entry");
+                    shared.set(there.then(|| Memo::new(double)));
+                });
+                let slot = children.add_slot("slot", Element::container());
+                effect(move |ui| {
+                    let double = shared.get().map(|double| double.get());
+                    ui.view(slot, move |children| {
+                        let text = move || format!("{double:?} {}", other.get());
+                        children.add("text", Element::label(text), |_| {});
+                    });
+                });
+            });
+        });
+    });
+    app.frame();
+    other.set(1);
+    entry.set(None);
+    app.frame();
+    assert_eq!(app.text("page/slot/text"), "None 1");
 }
 
 #[test]

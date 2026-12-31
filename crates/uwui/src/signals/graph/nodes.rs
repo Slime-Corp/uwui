@@ -65,6 +65,8 @@ pub(super) struct Scope {
     /// What it lies within, `Id::NONE` for nothing: what gives the element that holds it, then what
     /// called for the view that made it, where that is another.
     pub(super) around: [Id; 2],
+    /// The effects that called for the views before it in its place: each gives it again as it runs again.
+    pub(super) callers: Vec<Id>,
 }
 
 pub(super) struct Memo {

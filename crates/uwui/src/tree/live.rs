@@ -302,14 +302,17 @@ impl Ui {
         build: impl FnOnce(&mut Children<'_>),
     ) {
         assert!(self.node(parent).is_some(), "a parent in this interface");
-        self.end_builder(parent);
         let graph = Rc::clone(&self.lives.graph);
+        // Whoever gives it a view now, an effect that gave it one before gives it another as it runs again.
+        let before = self.held(parent).and_then(|held| held.run);
+        let callers = before.map_or_else(Vec::new, |run| graph.callers(run));
+        self.end_builder(parent);
         // An effect or a handler may call for it, which goes apart from what gives the element.
         let (giver, caller) = (self.giver(parent), graph.around());
         let caller = if caller == giver { Id::NONE } else { caller };
         // Held before the call, which may itself give the element another view; made though nothing is around
         // yet, since what gives the element again may be.
-        let mut run = Some(graph.scope([giver, caller]));
+        let mut run = Some(graph.scope([giver, caller], callers));
         let held = self.hold(parent);
         (held.once, held.run) = (once, run);
         self.built += 1;
@@ -663,7 +666,7 @@ impl Ui {
         let mut scope = self.held(id).and_then(|held| held.scope);
         if scope.is_none() && self.node(id).is_some() {
             // Held before the call, which may itself have the element keep something.
-            scope = Some(graph.scope([self.giver(id), Id::NONE]));
+            scope = Some(graph.scope([self.giver(id), Id::NONE], Vec::new()));
             self.hold(id).scope = scope;
         }
         let given = graph.within_scope(&mut scope, reader, graph.around(), || run(self));

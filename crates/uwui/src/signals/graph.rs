@@ -202,6 +202,7 @@ impl Graph {
             kind: Kind::Scope(Box::new(Scope {
                 owned: Vec::new(),
                 around: [Id::NONE; 2],
+                callers: Vec::new(),
             })),
         };
         let graph = Rc::new(Self {
@@ -277,18 +278,6 @@ impl Graph {
         read()
     }
 
-    /// A scope that nothing holds yet, which lies within `around`: what gives the element that will hold it,
-    /// and what calls for the view that it is made for.
-    pub(crate) fn scope(&self, around: [Id; 2]) -> Id {
-        self.insert(Node {
-            made: Location::caller(),
-            kind: Kind::Scope(Box::new(Scope {
-                owned: Vec::new(),
-                around,
-            })),
-        })
-    }
-
     /// What is made now lies directly within this observer or this scope; `Id::NONE` for nothing.
     pub(crate) fn around(&self) -> Id {
         self.within.get().around
@@ -356,7 +345,7 @@ impl Graph {
         let mut within = self.within.get();
         if !self.is_there(within.scope) {
             let stray = within.scope != Id::NONE;
-            within.scope = self.scope([within.around, Id::NONE]);
+            within.scope = self.scope([within.around, Id::NONE], Vec::new());
             self.within.set(within);
             if stray {
                 self.strays.borrow_mut().push(within.scope);

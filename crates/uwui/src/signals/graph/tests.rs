@@ -148,7 +148,7 @@ fn observers_that_lie_within_each_other_s_views_still_run() {
     let observers = [(); 2].map(|()| graph.observer(None, Rank::Effect, at));
     let [one, other] = observers;
     for (each, viewer) in [(one, other), (other, one)] {
-        let view = graph.scope([Id::NONE, viewer]);
+        let view = graph.scope([Id::NONE, viewer], Vec::new());
         graph.within_scope(&mut Some(view), Reader::None, Id::NONE, || {
             graph.given_again(each);
         });

@@ -18,7 +18,7 @@ ui.signals	allocations of the frame that opens the screen	13310
 ui.signals	builders run by the frame after one label changed	0
 ui.signals	bytes allocated by the frame after one label changed	79421
 ui.signals	bytes allocated by the frame that opens it given values that nothing follows	815696
-ui.signals	bytes allocated by the frame that opens the screen	892056
+ui.signals	bytes allocated by the frame that opens the screen	893976
 ui.signals	bytes held by a memo that reads one signal	372
 ui.signals	bytes held by a signal of 8 bytes	136
 ui.signals	bytes held by an effect that reads one signal	355
@@ -29,7 +29,7 @@ ui.signals	elements of the screen	162
 ui.signals	times that the view ran	1
 ui.tree.editor	allocations of a frame after one value of the inspector changed	31993
 ui.tree.editor	allocations of a frame standing still	23
-ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2454788
+ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2454812
 ui.tree.editor	bytes allocated by a frame standing still	248328
 ui.tree.editor	elements	12487
 ui.tree.editor	elements visited by drawing, a frame after one value of the inspector changed	12487
