@@ -189,24 +189,38 @@ fn a_channel_that_an_agent_ended_before_the_person_asked_is_theirs_to_read() {
 /// The same from another interface on the thread.
 #[test]
 fn what_the_person_sends_another_interface_on_an_agent_s_old_text_is_theirs() {
-    let (mut app, open) = with_dialog();
-    let mut other = App::new(|_| {});
-    let text = other.signal(false);
-    let (sender, receiver) = channel::<()>(1);
-    starts(&mut app, PERSON, async move {
-        receiver.recv().await;
-        open.set(true);
-    });
-    other.caused_by(AGENT, || text.set(true));
-    long_after(&mut other);
-    long_after(&mut app);
-    other.caused_by(PERSON, || {
-        assert!(text.get());
-        sender.try_send(()).expect("room");
-    });
-    app.after(FRAME);
-    app.after(FRAME);
-    assert_eq!(app.next_key(), THEIRS);
+    for types in [false, true] {
+        let mut app = typing_app();
+        let open = app.signal(false);
+        let (sender, receiver) = channel::<bool>(1);
+        app.ui.in_scope(|| {
+            dialog(open);
+            spawn(async move {
+                while let Some(opens) = receiver.recv().await {
+                    open.set(opens);
+                }
+            });
+        });
+        if types {
+            typed(&mut app.ui, "a");
+            app.ui.key(&key(Key::Named(NamedKey::Enter), None));
+        }
+        let mut other = App::new(|_| {});
+        let text = other.signal(false);
+        other.caused_by(AGENT, || text.set(true));
+        // The first reads the agent's text; the second, long after, nothing.
+        for opens in [false, true] {
+            long_after(&mut other);
+            long_after(&mut app);
+            other.caused_by(PERSON, || {
+                assert!(opens || text.get());
+                sender.try_send(opens).expect("room");
+            });
+            app.after(FRAME);
+        }
+        app.after(FRAME);
+        assert_eq!(app.next_key(), THEIRS, "they typed here before: {types}");
+    }
 }
 
 /// The person asks to paste, and an agent writes before the answer comes: as a task of theirs, what the program
@@ -234,6 +248,69 @@ fn what_an_agent_wrote_since_the_person_asked_the_clipboard_is_the_agent_s() {
         app.after(FRAME);
         let expected = if by == AGENT { NOTHING } else { THEIRS };
         assert_eq!(app.next_key(), expected, "written by {by:?}");
+    }
+}
+
+/// An answer of the clipboard that comes once the person types elsewhere takes the field from no one.
+#[test]
+fn a_paste_answered_as_the_person_types_takes_no_focus() {
+    let mut app = typing_app();
+    let open = app.signal(false);
+    app.ui.in_scope(|| dialog(open));
+    app.ui.as_origin(PERSON, Ui::read_clipboard);
+    app.after(FRAME);
+    let reads = app.ui.outputs(TargetId::MAIN).clipboard_reads;
+    typed(&mut app.ui, "a");
+    app.after(FRAME);
+    app.ui.take_actions();
+    let answer = Input::ClipboardText {
+        read: reads[0],
+        text: Some("pasted"),
+    };
+    let time = EventTime::received(app.at);
+    let _ = app.ui.event(Event::new(TargetId::MAIN, time, answer));
+    assert_eq!(app.ui.take_actions().len(), 1);
+    app.ui.in_scope(|| open.set(true));
+    app.after(FRAME);
+    app.after(FRAME);
+    assert!(app.ui.element_by_path("dialog/send").is_some());
+    assert_eq!(app.ui.focus(), Some(app.id("main/field")));
+}
+
+/// The loop of the program's reads itself the name that an agent gave, to ask the person who pressed. One that
+/// receives by `recv` met the agent's value, and stays the agent's.
+#[test]
+fn a_loop_answers_the_person_on_an_agent_s_old_value_as_theirs_by_each() {
+    for by_each in [true, false] {
+        for by in [PROGRAM, AGENT] {
+            let (mut app, open) = with_dialog();
+            let named = app.signal(false);
+            let (sender, receiver) = channel::<()>(4);
+            app.ui.in_scope(|| {
+                spawn(async move {
+                    if by_each {
+                        receiver.each(|()| open.set(named.get())).await;
+                    } else {
+                        while receiver.recv().await.is_some() {
+                            open.set(named.get());
+                        }
+                    }
+                });
+            });
+            app.after(FRAME);
+            app.caused_by(by, || named.set(true));
+            long_after(&mut app);
+            app.caused_by(PERSON, || sender.try_send(()).expect("room"));
+            app.after(FRAME);
+            app.after(FRAME);
+            let theirs = by_each || by == PROGRAM;
+            let expected = if theirs { THEIRS } else { NOTHING };
+            assert_eq!(
+                app.next_key(),
+                expected,
+                "named by {by:?}, by each: {by_each}"
+            );
+        }
     }
 }
 

@@ -9,6 +9,7 @@ use super::{Element, ElementId, Key, Kind, RootSettings, Ui, Visits};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::host::TargetId;
+use crate::signals::graph::By;
 use crate::style::StyleBuilder;
 
 /// The room left between a layer and the element that it stands beside, in logical pixels.
@@ -137,6 +138,8 @@ pub(crate) struct Held {
     /// keyboard, an agent or the program.
     focus_first: bool,
     pub(super) opened: Opened,
+    /// The agents' cause that had its anchor go; none where no agent did.
+    gone_by: Option<By>,
     /// Whether the interface opened it for itself: a tooltip, the palette of commands, the sheet of
     /// shortcuts or the notifications, whose closing tells no one.
     pub(crate) quiet: bool,
@@ -231,6 +234,7 @@ impl Ui {
                 before,
                 focus_first,
                 opened,
+                gone_by: None,
                 quiet: false,
                 passed_through: false,
             }));
@@ -401,8 +405,7 @@ impl Ui {
                 .filter(|&base| base != root)
                 .and_then(|base| self.node(base)?.root);
             let Some(base) = base else {
-                // Its anchor went by an agent's hand, where one changed something there.
-                match self.agents_changed(self.root_target(root)) {
+                match held.gone_by {
                     Some(by) => self.as_caused_by(by, |ui| ui.close_layer(root, true)),
                     None => self.close_layer(root, true),
                 }
@@ -425,6 +428,22 @@ impl Ui {
             };
             if wanted != settings {
                 self.set_root(root, wanted);
+            }
+        }
+    }
+
+    /// The element `id` goes: the layers beside it, which the next frame closes, close because of the agent that
+    /// has it go, where one does.
+    pub(crate) fn note_anchor_gone(&mut self, id: ElementId) {
+        if !self.lives.graph.an_agent_acts() {
+            return;
+        }
+        let by = self.lives.graph.acts_now();
+        for layer in self.layers() {
+            if let Some(held) = self.node_mut(layer).and_then(|node| node.layer.as_mut())
+                && held.layer.place.anchor() == id
+            {
+                held.gone_by = Some(by);
             }
         }
     }

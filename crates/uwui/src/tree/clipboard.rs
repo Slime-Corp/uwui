@@ -256,7 +256,7 @@ impl Ui {
                 }
             }
             Asker::Program(by) => {
-                let text = text.map(str::to_owned);
+                let (by, text) = (self.lives.graph.goes_on(by), text.map(str::to_owned));
                 self.as_caused_by(by, |ui| {
                     ui.queue(None, ActionKind::ClipboardText { read, text });
                 });

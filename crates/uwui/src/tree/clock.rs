@@ -15,7 +15,7 @@ use crate::time::{FrameShown, Instant, RootClock, RootTime};
 /// What the interface keeps of a target's frames: the time given for the next, whether the target
 /// holds a change that a frame would draw, and its size (`tree/size.rs`). Kept apart from the
 /// target's input, so that a time or a size given before the target's first root is kept.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct TargetFrame {
     pub(super) target: TargetId,
     /// The time last given for its frame, as given; none until the host gives one.
@@ -24,9 +24,11 @@ pub(super) struct TargetFrame {
     at: Instant,
     /// Whether it holds a change that its next frame would draw.
     pub(super) changed: bool,
-    /// The cause of what agents changed there since its last frame, texts apart; none where they changed nothing.
-    /// What a frame does of itself, a layer closed as its opener went, a field left as it was disabled, comes of it.
-    pub(super) agents: Option<By>,
+    /// The roots that changed since its last frame by an agent's act or older value, labels apart, each with the
+    /// cause: the rows that a list there then shows come of it.
+    pub(super) agents: Vec<(ElementId, By)>,
+    /// The same of what holds the focus: the field that goes or is disabled is left because of it.
+    pub(super) focus_agents: Option<By>,
     /// The size that its host last gave; none until it gives one.
     pub(super) given: Option<TargetSize>,
     /// The size that its roots were last laid out at, which the given one becomes at its next
@@ -111,7 +113,8 @@ impl Ui {
                     shown: None,
                     at: Instant::ZERO,
                     changed: false,
-                    agents: None,
+                    agents: Vec::new(),
+                    focus_agents: None,
                     given: None,
                     laid_out: TargetSize::UNGIVEN,
                     round: 0,
@@ -161,7 +164,8 @@ impl Ui {
         self.showed(target);
         if let Some(record) = self.frames.iter_mut().find(|each| each.target == target) {
             record.changed = false;
-            record.agents = None;
+            record.agents.clear();
+            record.focus_agents = None;
         }
     }
 

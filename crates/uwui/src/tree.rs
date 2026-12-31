@@ -1064,7 +1064,6 @@ impl Ui {
             self.children_changed(parent);
         } else {
             let drawn_on = node.drawn_on;
-            self.note_agents_change(id);
             self.top_changed_on(drawn_on);
             // The roots above it take the numbers below theirs, which their elements' paths begin
             // with.
@@ -1575,7 +1574,7 @@ impl Ui {
         // What takes a right away from an agent waits again where this frame moved it.
         self.person_roots_laid_out(t);
         let let_go = self.guards_laid_out(t);
-        self.update_lists(lists);
+        self.update_lists(t, lists);
         for root in self.roots.clone() {
             if self.root_target(root) == t {
                 let (painted, visited) = paint::paint(self, root);
@@ -1768,12 +1767,10 @@ impl Ui {
     ///
     /// [`ActionKind::Committed`]: crate::action::ActionKind::Committed
     fn free_subtree(&mut self, id: ElementId) {
-        let Some(slot) = self.slots.get_mut(id.index as usize) else {
+        let slot = self.slots.get_mut(id.index as usize);
+        let Some(slot) = slot.filter(|slot| slot.generation == id.generation) else {
             return;
         };
-        if slot.generation != id.generation {
-            return;
-        }
         let Some(mut node) = slot.node.take() else {
             return;
         };
@@ -1785,6 +1782,7 @@ impl Ui {
         }
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
+        self.note_anchor_gone(id);
         if let Some(held) = node.held.take() {
             self.let_go(id, *held);
         }
@@ -2147,7 +2145,7 @@ impl Ui {
     /// and the elements that mean something nearest below the one above it that does.
     fn children_changed(&mut self, parent: ElementId) {
         self.mark_meaning_up(parent);
-        self.note_agents_change(parent);
+        self.note_agents_children(parent);
         if self.row_pixels(parent).is_some() {
             self.relay(parent);
         } else {

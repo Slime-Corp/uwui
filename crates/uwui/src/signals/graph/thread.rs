@@ -85,6 +85,7 @@ pub(super) fn register(number: u32, graph: Weak<Graph>) {
 #[inline(never)]
 pub(super) fn unregister(number: u32) {
     let _ = GRAPHS.try_with(|graphs| graphs.borrow_mut().retain(|(each, _)| *each != number));
+    let _ = DRAWN.try_with(|drawn| drawn.borrow_mut().retain(|(each, _)| *each != number));
 }
 
 /// Puts `graph` in place of the one that calls the program now, which it gives.
@@ -136,4 +137,17 @@ pub(super) fn round_ends(number: u32, target: TargetId) -> bool {
         again
     };
     DRAWN.try_with(drew).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_interface_that_goes_leaves_none_of_its_windows() {
+        assert!(!round_ends(7, TargetId::MAIN));
+        assert!(round_ends(7, TargetId::MAIN));
+        unregister(7);
+        assert!(!round_ends(7, TargetId::MAIN));
+    }
 }

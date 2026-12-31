@@ -516,9 +516,9 @@ impl Graph {
         self.acts_by(turn)
     }
 
-    /// What a task does from now on, that `by` caused as it last left. What comes after the person typed
-    /// again answers them no more.
-    pub(super) fn goes_on(&self, by: By) -> By {
+    /// Who causes what waited for its turn or its answer, a task, a read of the clipboard, that `by` caused. What
+    /// comes after the person typed again answers them no more.
+    pub(crate) fn goes_on(&self, by: By) -> By {
         let typed = self.causes.typed.get();
         match (typed, by.began) {
             (Some(typed), Some(began)) if typed != began && no_earlier(typed, began) => {
@@ -637,11 +637,19 @@ impl Graph {
     }
 
     fn stamped(&self, stamp: Stamp) -> By {
-        let began = if stamp.graph == self.number {
+        let known = stamp.graph == self.number;
+        let began = if known {
             stamp.at
         } else {
             self.causes.oldest()
         };
+        // It may be older than what the person typed here, however long ago.
+        if stamp.persons && !known && self.causes.typed.get().is_some() {
+            return By {
+                began: Some(began),
+                ..By::PROGRAM
+            };
+        }
         let by = self.causes.of(stamp.origin);
         let (cause, otherwise) = if stamp.persons {
             (Cause::PERSON, by)
@@ -655,11 +663,17 @@ impl Graph {
         })
     }
 
-    /// What runs now handles the message that `stamp` caused, under its cause where that is less trusted.
+    /// What runs now handles the message that `stamp` caused: under its cause where that is less trusted, or
+    /// where a loop of the program's does what the person asked.
     pub(crate) fn handles(self: &Rc<Self>, stamp: Stamp) -> Acts {
         let running = self.causes.running.get();
         let mut running = running.unwrap_or(self.running(self.writer()));
-        running.lower(self.stamped(stamp));
+        let by = self.stamped(stamp);
+        if running.by.is_program() && by.cause == Cause::PERSON {
+            running = self.running(by);
+        } else {
+            running.lower(by);
+        }
         self.run_as(running)
     }
 
@@ -881,8 +895,8 @@ impl Graph {
         }
     }
 
-    /// `target` was drawn. Once it was twice, each window of the thread that moves was since: what the program
-    /// heard before in any of its interfaces is over.
+    /// `target` was drawn. Once any window of the thread was twice, what the program heard before in any of its
+    /// interfaces is over: a window at rest would hold it for ever.
     pub(crate) fn drew(&self, target: TargetId) {
         if round_ends(self.number, target) {
             fold_graphs((), |(), graph| {

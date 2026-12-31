@@ -14,7 +14,7 @@ the person's own press is.
   program that names one in `Ui::set_focus` in answer to an agent, in the agent's name. Checked by `nothing_that_an_agent_opens_takes_the_focus` and
   `a_dialog_that_an_agent_opened_takes_no_focus_whatever_woke_it`.
 - **Nor does what an agent changed in the person's dialog, or in a menu that has just opened:** a dialog gives its first element the focus whenever nothing in it holds it, but never again once an
-  agent changed it, texts apart, or, once shown, an agent's older value did; the person goes there by a key. A focused button whose text alone an agent changes is for `Element::guarded`. Checked by
+  agent changed it, labels apart, or, once shown, an agent's older value did; the person goes there by a key. A focused button whose text alone an agent changes is for `Element::guarded`. Checked by
   `what_an_agent_changes_in_the_person_s_dialog_takes_no_focus` and `what_an_agent_s_older_value_brings_takes_the_focus_only_as_the_dialog_opens`.
 - **A field that an agent has go commits what the person had typed as theirs,** but what the program does of it comes of the agent's act. Checked by
   `what_a_field_commits_as_an_agent_has_it_go_opens_nothing_under_the_person_s_key`.

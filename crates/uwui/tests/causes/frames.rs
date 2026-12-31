@@ -8,7 +8,7 @@ use uwui::action::ActionKind;
 use uwui::host::TargetId;
 use uwui::signals::{Memo, Signal, effect};
 use uwui::style::Dimension;
-use uwui::tasks::{channel, sleep, spawn};
+use uwui::tasks::{channel, next_frame, sleep, spawn};
 use uwui::tree::{Along, Children, Element, ElementState, Layer, Place, RootSettings, Side, Ui};
 
 use super::{
@@ -349,12 +349,224 @@ fn a_field_that_an_agent_s_task_disables_opens_nothing_under_the_person_s_key() 
         app.after(SECOND);
         app.ui.set_focus(Some(app.id("main/field")));
         typed(&mut app.ui, "a");
+        // An agent that changed what holds it before has nothing to do with it.
+        let main = app.id("main");
+        let selected = ElementState::default().selected(true);
+        app.ui.as_origin(AGENT, |ui| ui.set_state(main, selected));
+        app.after(FRAME);
         app.after(MINUTE);
         for _ in 0..4 {
             app.after(FRAME);
         }
         assert_eq!(app.next_key(), expected, "locked by {by:?}");
     }
+}
+
+/// A page of ten rows, as high as `high` says.
+fn rows(high: f32) -> Element {
+    Element::list(10, 40.0).style(move |s| {
+        s.width(Dimension::Pixels(200.0))
+            .height(Dimension::Pixels(high))
+            .shrink(0.0)
+    })
+}
+
+/// *Show more* makes a list higher, whose last row loads the next page and fails: *Retry* is whose press showed the
+/// row, though a frame asked for it.
+#[test]
+fn rows_that_an_agent_s_act_shows_are_the_agent_s() {
+    for (by, expected) in [(PERSON, THEIRS), (AGENT, NOTHING)] {
+        let mut app = App::new(|children| {
+            let (open, more) = (Signal::new(false), Signal::new(false));
+            dialog(open);
+            let shows = button("Show more").on_press(move |_| more.set(true));
+            children.add("more", shows, |_| {});
+            children.live("page", Element::container(), move |page| {
+                let high = if more.get() { 400.0 } else { 80.0 };
+                page.live("list", rows(high), move |list| {
+                    for row in list.rows() {
+                        list.add(row, button("Row"), |_| {
+                            if row == 9 {
+                                spawn(async move {
+                                    sleep(SECOND).await;
+                                    open.set(true);
+                                });
+                            }
+                        });
+                    }
+                });
+            });
+        });
+        app.after(FRAME);
+        // What an agent changed there before is over.
+        let more = app.id("main/more");
+        for disabled in [true, false] {
+            let state = ElementState::default().disabled(disabled);
+            app.ui.as_origin(AGENT, |ui| ui.set_state(more, state));
+            app.after(FRAME);
+        }
+        app.press(by, "main/more");
+        for _ in 0..4 {
+            app.after(FRAME);
+            app.ui.take_actions();
+        }
+        app.after(SECOND);
+        app.after(FRAME);
+        app.after(FRAME);
+        assert_eq!(app.next_key(), expected, "shown by {by:?}");
+    }
+}
+
+/// An agent makes a list lower, and a row goes: the popover beside it, or the field in it that the person types in.
+#[test]
+fn a_row_that_goes_as_an_agent_makes_its_list_lower_goes_because_of_it() {
+    for typing in [false, true] {
+        for (by, expected) in [(PROGRAM, THEIRS), (AGENT, NOTHING)] {
+            let kept = Rc::new(Cell::new(None));
+            let given = Rc::clone(&kept);
+            let mut app = App::new(|children| {
+                let (open, low) = (Signal::new(false), Signal::new(false));
+                given.set(Some((open, low)));
+                dialog(open);
+                children.live("page", Element::container(), move |page| {
+                    let high = if low.get() { 80.0 } else { 400.0 };
+                    page.live("list", rows(high), move |list| {
+                        for row in list.rows() {
+                            list.add(row, Element::text_field("").style(sized), |_| {});
+                        }
+                    });
+                });
+            });
+            let (open, low) = kept.take().expect("made");
+            app.after(FRAME);
+            let element = app.ui.children(app.id("main/page/list"))[7];
+            starts(&mut app, by, async move {
+                sleep(MINUTE).await;
+                low.set(true);
+            });
+            app.after(SECOND);
+            if typing {
+                app.ui.set_focus(Some(element));
+                typed(&mut app.ui, "a");
+            } else {
+                let place = Place::Beside {
+                    element,
+                    side: Side::Below,
+                    along: Along::Start,
+                };
+                app.ui.as_origin(PERSON, |ui| {
+                    ui.open_layer("layer", Layer::new(place).dismiss(), |s| s);
+                });
+            }
+            app.after(FRAME);
+            app.ui.take_actions();
+            app.after(MINUTE);
+            for _ in 0..5 {
+                app.after(FRAME);
+                for action in app.ui.take_actions() {
+                    let gone = action.kind == ActionKind::Dismissed;
+                    if gone || matches!(action.kind, ActionKind::Committed(_)) {
+                        open.set(true);
+                    }
+                }
+            }
+            app.after(FRAME);
+            let what = if typing { "a field" } else { "a popover" };
+            assert_eq!(app.next_key(), expected, "{what}, lower by {by:?}");
+        }
+    }
+}
+
+/// A bar moves at each frame on a total that an agent gave long before: what the person has go beside it is theirs.
+#[test]
+fn what_the_person_has_go_beside_a_bar_that_an_agent_s_value_moves_is_theirs() {
+    for field in [false, true] {
+        let kept = Rc::new(Cell::new(None));
+        let given = Rc::clone(&kept);
+        let mut app = App::new(|children| {
+            let (total, done) = (Signal::new(1.0_f32), Signal::new(0.0_f32));
+            let (open, shown) = (Signal::new(false), Signal::new(true));
+            given.set(Some((total, open)));
+            dialog(open);
+            children.live("bar", Element::container(), move |bar| {
+                let wide = 100.0 * done.get() / total.get();
+                let part = Element::container().style(|s| s.width(Dimension::Pixels(wide)));
+                bar.add("done", part, |_| {});
+            });
+            spawn(async move {
+                loop {
+                    next_frame().await;
+                    done.update(|done| *done += 1.0);
+                }
+            });
+            children.live("page", Element::container(), move |page| {
+                if shown.get() {
+                    page.add("more", button("More"), |_| {});
+                }
+            });
+            let name = children.add("name", Element::text_field("").style(sized), |_| {});
+            effect(move |ui| {
+                ui.set_state(name, ElementState::default().disabled(!shown.get()));
+            });
+            let close = button("Close").on_press(move |_| shown.set(false));
+            children.add("close", close, |_| {});
+        });
+        let (total, open) = kept.take().expect("made");
+        app.caused_by(AGENT, || total.set(1000.0));
+        for _ in 0..4 {
+            app.after(FRAME);
+            app.ui.take_actions();
+        }
+        if field {
+            app.ui.set_focus(Some(app.id("main/name")));
+            typed(&mut app.ui, "a");
+        } else {
+            let place = Place::Beside {
+                element: app.id("main/page/more"),
+                side: Side::Below,
+                along: Along::Start,
+            };
+            app.ui.as_origin(PERSON, |ui| {
+                ui.open_layer("layer", Layer::new(place).dismiss(), |s| s);
+            });
+        }
+        app.after(FRAME);
+        app.after(FRAME);
+        app.ui.take_actions();
+        app.press(PERSON, "main/close");
+        for _ in 0..5 {
+            app.after(FRAME);
+            for action in app.ui.take_actions() {
+                let gone = action.kind == ActionKind::Dismissed;
+                if gone || matches!(action.kind, ActionKind::Committed(_)) {
+                    assert_eq!(action.origin, PERSON);
+                    open.set(true);
+                }
+            }
+        }
+        app.after(FRAME);
+        assert_eq!(app.next_key(), THEIRS, "a field: {field}");
+    }
+}
+
+/// A label's own text matters to no focus, but what an agent brings within it does.
+#[test]
+fn a_button_that_an_agent_brings_within_a_label_takes_no_focus() {
+    let mut app = App::new(|_| {});
+    let there = app.signal(false);
+    dialog_of_the_person_s(&mut app, |children| {
+        children.live("part", Element::label("Name"), move |part| {
+            if there.get() {
+                part.add("erase", button("Erase"), |_| {});
+            }
+        });
+    });
+    app.after(FRAME);
+    app.caused_by(AGENT, || there.set(true));
+    app.after(FRAME);
+    app.after(FRAME);
+    assert!(app.ui.element_by_path("dialog/part/erase").is_some());
+    assert_eq!(app.ui.focus(), None);
 }
 
 /// An agent scrolls the list of the person's dialog, and the row that held the focus goes.

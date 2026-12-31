@@ -6,7 +6,7 @@ use super::{Focused, alive};
 use crate::action::Origin;
 use crate::host::TargetId;
 use crate::signals::graph::{By, Graph};
-use crate::tree::{ElementId, Kind, Ui};
+use crate::tree::{ElementId, Kind, Node, Ui};
 
 /// A modal root open on a target.
 #[derive(Clone, Copy)]
@@ -118,11 +118,18 @@ impl Ui {
 
     /// What `id` holds, or how it looks, changed. By an agent's hand: where the root that holds it, a layer that
     /// has just opened or a modal one, was to give its first element the focus, it no longer does so of itself,
-    /// or what the agent brought there would fall under the person's next key. A text changes nothing of it.
+    /// or what the agent brought there would fall under the person's next key. A label alone changes nothing of
+    /// it.
     pub(in crate::tree) fn note_agents_change(&mut self, id: ElementId) {
-        if !self.lives.graph.an_agent_acts()
-            || (self.node(id)).is_none_or(|node| matches!(node.element.kind, Kind::Label(_)))
-        {
+        let label = |node: &Node| matches!(node.element.kind, Kind::Label(_));
+        if self.lives.graph.an_agent_acts() && !self.node(id).is_some_and(label) {
+            self.note_agents_children(id);
+        }
+    }
+
+    /// The same for the children of `id`, a label or not.
+    pub(in crate::tree) fn note_agents_children(&mut self, id: ElementId) {
+        if !self.lives.graph.an_agent_acts() {
             return;
         }
         let Some(root) = self.root_of(id) else {
@@ -137,9 +144,19 @@ impl Ui {
         let Some(t) = self.target_of(root) else {
             return;
         };
+        let known = self.interaction.knows(t);
+        let focus = known.then(|| self.interaction.of(t).focus).flatten();
+        let holds_focus = focus.is_some_and(|focus| self.within(focus, id));
         let (by, record) = (graph.acts_now(), self.frame_record(t));
-        record.agents = Some(record.agents.map_or(by, |before| before.least(by)));
-        if self.interaction.knows(t) {
+        let least = |before: Option<By>| before.map_or(by, |before| before.least(by));
+        if holds_focus {
+            record.focus_agents = Some(least(record.focus_agents));
+        }
+        match record.agents.iter_mut().find(|(each, _)| *each == root) {
+            Some((_, before)) => *before = least(Some(*before)),
+            None => record.agents.push((root, by)),
+        }
+        if known {
             let modals = &mut self.interaction.of_mut(t).modals;
             if let Some(modal) = modals.iter_mut().find(|modal| modal.root == root)
                 && modal.opened.is_changed_by_an_agent(&graph)
@@ -149,19 +166,16 @@ impl Ui {
         }
     }
 
-    /// The cause of what agents changed on `t` since its last frame, where they changed anything.
-    pub(in crate::tree) fn agents_changed(&mut self, t: TargetId) -> Option<By> {
-        self.frame_record(t).agents
-    }
-
-    /// Asks for the rows that `lists`, which a frame laid out, now show: the frame's own work, not what the host
-    /// does in answer to whom it heard.
-    pub(in crate::tree) fn update_lists(&mut self, lists: Vec<ElementId>) {
-        self.as_caused_by(By::PROGRAM, |ui| {
-            for list in lists {
-                ui.update_rows(list);
-            }
-        });
+    /// Asks for the rows that `lists`, which a frame of `t` laid out, now show: because of the agent that changed
+    /// something in the same root, or else for the program itself, not in answer to whom the host heard.
+    pub(in crate::tree) fn update_lists(&mut self, t: TargetId, lists: Vec<ElementId>) {
+        for list in lists {
+            let root = self.root_of(list);
+            let mut agents = self.frame_record(t).agents.iter();
+            let by = agents.find(|(each, _)| Some(*each) == root);
+            let by = by.map_or(By::PROGRAM, |&(_, by)| by);
+            self.as_caused_by(by, |ui| ui.update_rows(list));
+        }
     }
 
     /// Drops the focus of `t` that its element can no longer hold. What the person had typed there is theirs,
@@ -172,7 +186,7 @@ impl Ui {
         {
             let before = self.interaction.actions.len();
             self.focus_on(t, None);
-            if let Some(by) = self.agents_changed(t) {
+            if let Some(by) = self.frame_record(t).focus_agents {
                 self.come_of(before, by);
             }
         }
