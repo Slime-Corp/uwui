@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use super::tasks::Task;
 use super::{At, Rank, Value, Work};
+use crate::tree::ElementId;
 
 /// A node of a graph: its place, and the generation of that place, so that the id of a node gone names
 /// no other.
@@ -80,6 +81,8 @@ pub(super) struct Memo {
     pub(super) readers: Vec<Link>,
     pub(super) sources: Vec<Link>,
     pub(super) owned: Vec<Id>,
+    /// The element whose it is, as what runs within it is; none for the interface's own scope.
+    pub(super) place: Option<ElementId>,
 }
 
 pub(super) struct Observer {

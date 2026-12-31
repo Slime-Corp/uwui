@@ -145,7 +145,7 @@ impl Graph {
         drop(gone);
     }
 
-    /// What `observer` made before its element had an id, tasks and effects, belongs to `element`.
+    /// What `observer` made before its element had an id, tasks, effects and memos, belongs to `element`.
     pub(crate) fn place(&self, observer: Id, element: ElementId) {
         let mut slots = self.slots.borrow_mut();
         let mut left = vec![];
@@ -161,7 +161,7 @@ impl Graph {
                         },
                         Some(&observer.owned),
                     ),
-                    Kind::Memo(memo) => (None, Some(&memo.owned)),
+                    Kind::Memo(memo) => (Some(&mut memo.place), Some(&memo.owned)),
                     Kind::Scope(scope) => (None, Some(&scope.owned)),
                     Kind::Signal { .. } | Kind::Entry { .. } => (None, None),
                 };

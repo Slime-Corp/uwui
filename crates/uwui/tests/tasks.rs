@@ -17,7 +17,7 @@ use uwui::action::{Action, ActionKind, Origin};
 use uwui::clock::{Every, now, time_of_day};
 use uwui::host::{TargetId, TargetSize};
 use uwui::live::LiveValue;
-use uwui::signals::{Signal, effect};
+use uwui::signals::{Memo, Signal, effect};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::tasks::{
     Closed, LatestSender, Sender, TrySendError, channel, latest, next_frame, sleep, spawn,
@@ -1370,4 +1370,157 @@ fn a_time_of_day_that_no_host_gives_is_told() {
         let _ = ui.in_scope(|| time_of_day(Every::Second));
     });
     assert!(message.contains("Ui::set_time_of_day"), "{message}");
+}
+
+/// A clock of a host's, and its time of day, one with the other.
+fn timed(app: &mut App) -> Rc<Cell<Instant>> {
+    let clock = clocked(app);
+    let read = Rc::clone(&clock);
+    app.ui
+        .set_time_of_day(move || evening(read.get().as_nanos() / 1_000_000, 0));
+    clock
+}
+
+#[test]
+fn a_memo_reads_one_time_of_day_though_a_second_starts_as_it_runs() {
+    let mut app = App::empty();
+    let clock = timed(&mut app);
+    let works = Rc::clone(&clock);
+    let slow = Rc::new(Cell::new(false));
+    let slowed = Rc::clone(&slow);
+    let asked = app.ui.in_scope(|| Signal::new(0));
+    app.ui.view(app.root, move |children| {
+        let shown = Memo::new(move || {
+            let _ = asked.get();
+            let minute = time_of_day(Every::Second).minute();
+            if slowed.get() {
+                // The second starts between the two reads.
+                works.set(at(1002));
+            }
+            format!("{minute}:{}", time_of_day(Every::Second).second())
+        });
+        children.add("time", Element::label(move || shown.get()), |_| {});
+    });
+    app.frame();
+    clock.set(at(990));
+    app.now = 990;
+    slow.set(true);
+    asked.set(1);
+    app.frame();
+    app.now = 1002;
+    app.frame();
+    assert_eq!(app.text("time"), "30:1");
+}
+
+#[test]
+fn a_frame_that_shows_later_ends_no_timer_of_a_roots_clock_early() {
+    let log = Log::default();
+    let noted = log.clone();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    app.ui
+        .set_root_clock(app.root, RootClock::new(RootTime::ZERO, 1.0));
+    app.ui.view(app.root, move |_| {
+        spawn(async move {
+            sleep(ms(100)).await;
+            noted.note("ended");
+        });
+    });
+    app.ui.settle();
+    clock.set(at(70));
+    app.now = 103;
+    app.ui.set_frame_shown(MAIN, FrameShown::simulated(at(103)));
+    let shows = RootTime::from_nanos(103_000_000);
+    app.ui.set_root_clock(app.root, RootClock::new(shows, 1.0));
+    let _ = app.ui.frame(MAIN);
+    app.ui.settle();
+    assert!(log.take().is_empty(), "it ends 30 ms before its time");
+}
+
+#[test]
+fn a_timer_whose_root_goes_as_a_frame_shows_later_keeps_its_time() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    app.ui
+        .set_root_clock(app.root, RootClock::new(RootTime::ZERO, 1.0));
+    let kept = Rc::new(RefCell::new(None));
+    let give = Rc::clone(&kept);
+    app.ui.view(app.root, move |_| {
+        spawn(async move {
+            let mut wait = Box::pin(sleep(ms(200)));
+            poll_fn(|context| {
+                let _ = wait.as_mut().poll(context);
+                Poll::Ready(())
+            })
+            .await;
+            give.replace(Some(wait));
+        });
+    });
+    app.ui.settle();
+    let wait = kept.take().expect("awaited once");
+    let noted = log.clone();
+    app.ui.in_scope(|| {
+        spawn(async move {
+            wait.await;
+            noted.note("ended");
+        });
+    });
+    app.ui.settle();
+    clock.set(at(70));
+    app.ui.set_frame_shown(MAIN, FrameShown::simulated(at(103)));
+    let shows = RootTime::from_nanos(103_000_000);
+    app.ui.set_root_clock(app.root, RootClock::new(shows, 1.0));
+    let _ = app.ui.frame(MAIN);
+    app.ui.remove(app.root);
+    app.ui.settle();
+    assert_eq!(app.ui.next_wake(), Some(at(200)));
+}
+
+#[test]
+fn a_task_that_a_memo_starts_awaits_the_frames_of_the_window_that_made_the_memo() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let root = other_window(&mut app);
+    let noted = log.clone();
+    app.ui.view(root, move |children| {
+        let memo = Memo::new(move || {
+            let noted = noted.clone();
+            spawn(async move {
+                next_frame().await;
+                noted.note("shown");
+            });
+            String::new()
+        });
+        children.add("text", Element::label(move || memo.get()), |_| {});
+    });
+    app.frame();
+    app.next_frame();
+    assert!(log.take().is_empty(), "the first window's is another");
+}
+
+#[test]
+fn a_message_wakes_the_host_after_its_time_of_day_panicked() {
+    let kept = Rc::new(RefCell::new(None));
+    let give = Rc::clone(&kept);
+    let mut app = App::empty();
+    let fails = Rc::new(Cell::new(false));
+    let read = Rc::clone(&fails);
+    app.ui.set_time_of_day(move || {
+        assert!(!read.get(), "no time");
+        evening(0, 0)
+    });
+    app.ui.view(app.root, move |children| {
+        let (sender, receiver) = channel::<u32>(4);
+        give.replace(Some(sender));
+        spawn(async move { while receiver.recv().await.is_some() {} });
+        let label = Element::label(|| time_of_day(Every::Second).second().to_string());
+        children.add("time", label, |_| {});
+    });
+    app.frame();
+    fails.set(true);
+    assert_eq!(panics(|| app.wake(1002)), "no time");
+    app.wakes();
+    kept.take().expect("given").try_send(1).expect("room");
+    assert_eq!(app.wakes(), 1);
 }

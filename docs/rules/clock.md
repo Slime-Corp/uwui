@@ -14,8 +14,9 @@ The tests named are in `crates/uwui/tests/tasks.rs`.
 - **The host wakes for it without a frame,** in a hidden window too: it waits for `Ui::next_wake`, beside `Ui::next_frame_due`, which is for what waits only to change the
   drawing. A host promises only the first wake that its platform allows. One forgotten with its task asks for none.
   Checked by `a_timer_ends_at_a_wake_that_the_host_was_asked_for_and_draws_nothing_itself`.
-- **The present time is the clock's,** never the time given for a frame, which is when it will show: read as the present, it would end a timer up to two refreshes early.
-  Checked by `a_frame_that_shows_later_moves_neither_the_present_time_nor_a_timer`.
+- **The present time is the clock's,** where the host gives one, never the time given for a frame, which is when it will show: read as the present, it would end a timer up to two
+  refreshes early. Checked by `a_frame_that_shows_later_moves_neither_the_present_time_nor_a_timer` and
+  `a_frame_that_shows_later_ends_no_timer_of_a_roots_clock_early`.
 - **Three readings:** `now()`, the host's present time; `Ui::shown_at`, when the window of an element shows its frame; `next_frame()`, awaited by a task that must run at each frame, and
   given when that frame shows. None is a signal: code would run at each frame of a motion.
   ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md))

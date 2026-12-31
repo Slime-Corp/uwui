@@ -284,8 +284,8 @@ impl Ui {
         if graph.runs_now() {
             return;
         }
-        self.start_settling();
         let settling = Settling(&graph);
+        self.start_settling();
         loop {
             self.run_closures(&graph);
             if !self.run_tasks() {

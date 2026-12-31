@@ -137,7 +137,9 @@ impl Civil {
         let held = &self.ticks[every.index()];
         let now = graph.tasks.now();
         match held.get() {
-            Some(tick) if now < tick.due => Some(tick.time),
+            // One that something follows is read again as the interface settles, never here: what runs now may
+            // follow it already, and a memo must not write what it reads.
+            Some(tick) if now < tick.due || graph.is_read(tick.time.handle()) => Some(tick.time),
             Some(_) => {
                 self.tick(graph, now, every);
                 held.get().map(|tick| tick.time)

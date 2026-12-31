@@ -413,6 +413,7 @@ impl Graph {
             readers: Vec::new(),
             sources: Vec::new(),
             owned: Vec::new(),
+            place: self.within.get().place,
         }));
         self.handle(self.own(Node { made, kind }), made)
     }
@@ -696,19 +697,21 @@ impl Graph {
             return;
         }
         self.unfollow(id);
-        let owned = {
+        let (owned, place) = {
             let mut slots = self.slots.borrow_mut();
             let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
             };
             (memo.running, memo.state) = (true, State::Clean);
-            std::mem::take(&mut memo.owned)
+            (std::mem::take(&mut memo.owned), memo.place)
         };
         self.leave_all(owned);
         self.runs.set(self.runs.get() + 1);
         let entered = self.enter(Within {
             scope: id,
             reader: Reader::Node(id),
+            // Its own, not that of its first reader, which may be another window's.
+            place,
             ..self.within.get()
         });
         let running = Running { graph: self, id };

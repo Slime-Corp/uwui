@@ -137,8 +137,10 @@ impl Tasks {
 
     pub(crate) fn set_pace(&self, root: ElementId, clock: RootClock) {
         // The time that a frame shows on the root's clock is when it shows.
-        let shows = self.now().max(self.given.get());
-        self.waits.timers.borrow_mut().set_pace(root, clock, shows);
+        let now = self.now();
+        let shows = now.max(self.given.get());
+        let mut timers = self.waits.timers.borrow_mut();
+        timers.set_pace(root, clock, now, shows);
     }
 
     pub(crate) fn forget_pace(&self, root: ElementId) {

@@ -19,7 +19,7 @@ ui.signals	builders run by the frame after one label changed	0
 ui.signals	bytes allocated by the frame after one label changed	79421
 ui.signals	bytes allocated by the frame that opens it given values that nothing follows	815696
 ui.signals	bytes allocated by the frame that opens the screen	895896
-ui.signals	bytes held by a memo that reads one signal	372
+ui.signals	bytes held by a memo that reads one signal	380
 ui.signals	bytes held by a signal of 8 bytes	136
 ui.signals	bytes held by an effect that reads one signal	363
 ui.signals	bytes still held once the screen opened and closed	0

@@ -23,7 +23,8 @@ struct Waiting {
     waker: Waker,
 }
 
-/// A root's clock as its host last gave it, and when: it goes on from there at its speed.
+/// A root's clock as its host last gave it, and when it shows that time, which may be ahead: a frame's. It
+/// goes at its speed before then and after.
 struct Pace {
     root: ElementId,
     clock: RootClock,
@@ -33,21 +34,24 @@ struct Pace {
 impl Pace {
     /// What the clock shows at `now`.
     fn time(&self, now: Instant) -> RootTime {
+        if now < self.given {
+            let ahead = (self.given - now).as_secs_f64() * self.clock.speed;
+            let ahead = Duration::try_from_secs_f64(ahead).unwrap_or(Duration::MAX);
+            return RootTime::ZERO + (self.clock.time - RootTime::ZERO).saturating_sub(ahead);
+        }
         let gone = (now - self.given).as_secs_f64() * self.clock.speed;
         self.clock.time + Duration::try_from_secs_f64(gone).unwrap_or(Duration::MAX)
     }
 
     /// How long until it shows `at`, on the host's clock; none while it is paused short of it.
     fn until(&self, at: RootTime, now: Instant) -> Option<Duration> {
-        // It may be given for a frame that shows later.
-        let ahead = self.given - now;
         let left = at - self.time(now);
         if left.is_zero() {
             return Some(Duration::ZERO);
         }
         let left = Duration::try_from_secs_f64(left.as_secs_f64() / self.clock.speed).ok()?;
         // Never a wake before its time, which would ask for another at once.
-        Some(ahead + left + Duration::from_nanos(1))
+        Some(left + Duration::from_nanos(1))
     }
 
     /// When it showed `at`, a time that it reached by `now`, on the host's clock.
@@ -189,9 +193,15 @@ impl Timers {
         on_roots.map(|left| now + left).chain(on_host).min()
     }
 
-    /// The host gives `root` its `clock`. Its first, or one that goes back, moves the timers with it: each
-    /// keeps what it had left.
-    pub(super) fn set_pace(&mut self, root: ElementId, clock: RootClock, now: Instant) {
+    /// The host gives `root` its `clock`, as it will be at `shows`. Its first, or one that goes back, moves
+    /// the timers with it: each keeps what it had left.
+    pub(super) fn set_pace(
+        &mut self,
+        root: ElementId,
+        clock: RootClock,
+        now: Instant,
+        shows: Instant,
+    ) {
         let before = self.paces.iter().position(|pace| pace.root == root);
         let goes_on = before.is_some_and(|at| self.paces[at].clock.time <= clock.time);
         let left = if goes_on {
@@ -202,13 +212,14 @@ impl Timers {
         let given = Pace {
             root,
             clock,
-            given: now,
+            given: shows,
         };
+        let time = given.time(now);
         match before {
             Some(at) => self.paces[at] = given,
             None => self.paces.push(given),
         }
-        self.replace(left, |left| Due::Root(clock.time + left));
+        self.replace(left, |left| Due::Root(time + left));
     }
 
     /// `root` is gone, and its clock: what still follows it, elsewhere, follows the host's.
