@@ -89,7 +89,7 @@ impl Ui {
             .map(|&(room, measured, _)| (room, measured))
             .collect();
         if let Some(kept) = kept {
-            let (again, read) = self.draw(id, facts.clone(), None)?;
+            let (again, read, _) = self.draw(id, facts.clone(), None)?;
             self.let_go_of(read);
             if format!("{again:?}") != kept {
                 return Some("draws something else");
@@ -212,7 +212,7 @@ impl Ui {
         let (measured, read) = self.measure(id, Room::Most, facts.clone(), None)?;
         self.let_go_of(read);
         self.lay_out(id, facts.clone(), Follows::Now)?;
-        let (drawn, read) = self.draw(id, facts.clone(), None)?;
+        let (drawn, read, _) = self.draw(id, facts.clone(), None)?;
         self.let_go_of(read);
         let (meant, read) = self.mean(id, facts.clone(), None)?;
         self.let_go_of(read);

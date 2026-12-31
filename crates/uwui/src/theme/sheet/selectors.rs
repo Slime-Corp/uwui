@@ -76,7 +76,9 @@ pub(super) fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> S
         ("key", false),
         ("states", true),
         ("inside", true),
+        ("part", false),
     ];
+    let mut part = None;
     let mut selector = Selector::default();
     fields(
         node,
@@ -118,11 +120,51 @@ pub(super) fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> S
                     }
                 }
             }
+            (5, Item::Property(entry)) => part = Some(entry),
             (_, Item::Node(node)) => selector.inside = Some(read_ancestor(&node, reading)),
             (_, Item::Property(_)) => unreachable!("`fields` gives each field in its form"),
         },
     );
+    // Once its kind is known, whichever is written first.
+    if let Some(entry) = part {
+        match read_part(&entry, reading.selected) {
+            Ok(part) => selector.part = part,
+            Err(fault) => reading.fail(fault),
+        }
+    }
     selector
+}
+
+/// The part of the kind `selected` that `entry` names; none of a kind that was refused already.
+fn read_part(entry: &Entry<'_, '_>, selected: Selected) -> Result<Option<&'static str>, Refusal> {
+    let kind = match selected {
+        Selected::Kind(kind) => kind,
+        Selected::Unknown => return Ok(None),
+        Selected::Any => {
+            return Err((
+                entry.span().start,
+                Fault::new(
+                    "`part` names a part of a kind, and this rule names no kind",
+                    "name the one that has it, `select kind=… part=…`",
+                ),
+            ));
+        }
+    };
+    let parts: Vec<(&str, &'static str)> = kind
+        .parts()
+        .iter()
+        .map(|part| (part.name, part.name))
+        .collect();
+    if parts.is_empty() {
+        return Err((
+            entry.span().start,
+            Fault::new(
+                format!("a `{kind:?}` has no parts"),
+                "leave `part` out, or select a kind that has them",
+            ),
+        ));
+    }
+    identifier(entry, &parts).map(Some)
 }
 
 /// A state that a selector names.

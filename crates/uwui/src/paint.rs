@@ -202,6 +202,23 @@ fn primitives(
     primitives
 }
 
+/// The shadow and the box that `paint` draws for a part of a widget at `rect`, as [`box_primitives`] gives them.
+pub(crate) fn boxes(
+    paint: &PaintStyle,
+    rect: Rect,
+    scale: f32,
+    right_to_left: bool,
+) -> Vec<Primitive> {
+    let direction = if right_to_left {
+        LayoutDirection::RightToLeft
+    } else {
+        LayoutDirection::LeftToRight
+    };
+    let mut boxes = Vec::new();
+    box_primitives(paint, rect, scale, direction, &mut boxes);
+    boxes
+}
+
 /// The shadow and the box that `paint` draws for a box at `rect`, its lengths in logical pixels
 /// turned into pixels of the screen and its corners mirrored for a root laid out from right to
 /// left.

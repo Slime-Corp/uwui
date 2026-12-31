@@ -133,7 +133,7 @@ use std::fmt;
 use crate::color::{Color, Oklch};
 use uwui_macros::Identifiers;
 
-use crate::behaviour::{KindSpec, PropertySpec};
+use crate::behaviour::{KindSpec, PartSpec, PropertySpec};
 use crate::document::{DocumentError, DocumentErrors, Fault, Format};
 use crate::problem::Problem;
 use crate::style::{PropertyValues, Style, StyleDeclaration};
@@ -212,10 +212,12 @@ impl Theme {
 /// What a rule selects: elements of a kind, holding classes, of a key, in states, inside an
 /// ancestor of a kind or a class. A rule selects an element that every condition it gives holds
 /// for.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct Selector {
     /// The kind of element.
     pub(crate) kind: Option<KindRef>,
+    /// The part of that kind which the rule styles; none for the element itself.
+    pub(crate) part: Option<&'static str>,
     /// Classes that the element holds, all of them.
     pub(crate) classes: Vec<String>,
     /// The element's key among its siblings, a name, or a number written `#3`.
@@ -226,6 +228,30 @@ pub(crate) struct Selector {
     pub(crate) own_states: u32,
     /// An ancestor that the element lies inside, at any depth.
     pub(crate) inside: Option<Ancestor>,
+}
+
+/// Without a part nor states of its kind's own where it names none, as most do.
+impl fmt::Debug for Selector {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = f.debug_struct("Selector");
+        shown.field("kind", &self.kind);
+        if let Some(part) = self.part {
+            shown.field("part", &part);
+        }
+        shown.field("classes", &self.classes);
+        shown.field("key", &self.key).field("states", &self.states);
+        if self.own_states != 0 {
+            shown.field("own_states", &self.own_states);
+        }
+        shown.field("inside", &self.inside).finish()
+    }
+}
+
+impl Selector {
+    /// Whether it asks for a state.
+    pub(crate) fn has_states(&self) -> bool {
+        !self.states.is_empty() || self.own_states != 0
+    }
 }
 
 /// The kinds of elements, as a rule names them.
@@ -341,6 +367,14 @@ impl KindRef {
         match self {
             Self::Own(_) => &[],
             Self::Declared(kind) => kind.properties,
+        }
+    }
+
+    /// The named pieces that draw it.
+    pub(crate) fn parts(self) -> &'static [PartSpec] {
+        match self {
+            Self::Own(_) => &[],
+            Self::Declared(kind) => kind.parts,
         }
     }
 

@@ -82,6 +82,7 @@ use crate::theme::{Erased, ErasedFallback, Token};
 
 mod context;
 mod erased;
+mod parts;
 mod properties;
 mod reads;
 #[cfg(feature = "test-input")]
@@ -96,6 +97,8 @@ pub use context::{
 pub(crate) use context::{Ask, Core, Drawn, Meant};
 pub use erased::AnyBehaviour;
 pub(crate) use erased::StateBox;
+pub use parts::PartSpec;
+pub(crate) use parts::{PartStyle, PartStyles, PartsShown};
 pub(crate) use properties::MOST_PROPERTIES;
 pub use properties::{Properties, Property, PropertyReader, PropertySpec};
 pub(crate) use reads::{Facts, Reads, with_bit};
@@ -194,6 +197,7 @@ pub struct KindSpec {
     pub(crate) leaves: &'static [StyleLeaf],
     pub(crate) properties: &'static [PropertySpec],
     pub(crate) states: &'static [&'static str],
+    pub(crate) parts: &'static [PartSpec],
     /// Where it is written, by which two of one name are told apart.
     pub(crate) made: &'static Location<'static>,
 }
@@ -224,6 +228,7 @@ impl KindSpec {
             leaves: &[],
             properties: &[],
             states: &[],
+            parts: &[],
             made: Location::caller(),
         }
     }
@@ -332,6 +337,41 @@ impl KindSpec {
         self
     }
 
+    /// The named pieces that draw it, which a style sheet reaches one by one.
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: if a part is given twice.
+    #[must_use]
+    pub const fn parts(mut self, parts: &'static [PartSpec]) -> Self {
+        let mut at = 0;
+        while at < parts.len() {
+            let mut other = at + 1;
+            while other < parts.len() {
+                assert!(
+                    !same(parts[at].name, parts[other].name),
+                    "a part is given twice"
+                );
+                other += 1;
+            }
+            at += 1;
+        }
+        self.parts = parts;
+        self
+    }
+
+    /// Its part `name`.
+    #[track_caller]
+    pub(crate) fn part(&self, name: &str) -> &'static PartSpec {
+        let part = self.parts.iter().find(|part| part.name == name);
+        part.unwrap_or_else(|| {
+            panic!(
+                "`{}` has no part `{name}`: `KindSpec::parts` gives its own",
+                self.name
+            )
+        })
+    }
+
     /// The bit of its own state `name`.
     #[track_caller]
     pub(crate) fn state_bit(&self, name: &str) -> u32 {
@@ -356,6 +396,12 @@ impl KindSpec {
                 && takes(self) == takes(other)
                 && own(self) == own(other)
                 && self.states == other.states
+                && self.parts.len() == other.parts.len()
+                && self
+                    .parts
+                    .iter()
+                    .zip(other.parts)
+                    .all(|(part, other)| part.is(other))
                 && (self.leaves.iter().map(leaf)).eq(other.leaves.iter().map(leaf))
     }
 

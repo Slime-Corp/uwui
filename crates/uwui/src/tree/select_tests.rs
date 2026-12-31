@@ -39,10 +39,7 @@ fn sheet(numbers: &mut Numbers, count: usize) -> StyleSheet {
             );
         }
         if numbers.chance(4) {
-            select += &format!(
-                " key=\"{}\"",
-                numbers.one(&["one", "two", "#0", "#1", "#2"])
-            );
+            select += &format!(" key={}", numbers.one(&["one", "two", "0", "1", "2"]));
         }
         select += " {\n";
         if numbers.chance(3) {

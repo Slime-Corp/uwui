@@ -15,6 +15,7 @@ mod fails;
 mod given;
 mod input;
 mod kinds;
+mod parts;
 mod random;
 mod reads;
 mod states;

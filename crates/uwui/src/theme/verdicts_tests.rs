@@ -7,7 +7,8 @@
 //! took it, a number past an `f32`, a share that makes a color no finite number, a value given
 //! wrongly then given again, a theme's value of another kind than its field's, a negative duration,
 //! a name that starts with `$`, a key written `"#3"`, and what it takes that the reflected one
-//! refused, a text named by a theme: `tests/themes.rs` and `tests/sheets.rs` test each refusal.
+//! refused, a text named by a theme; and where a rule for a state of the pointer laid out, which came to be
+//! refused later, another state took its place: `tests/themes.rs` and `tests/sheets.rs` test each refusal.
 //! The random sheets set every leaf of a style.
 
 use std::fmt::Write as _;

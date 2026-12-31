@@ -58,6 +58,11 @@ impl StyleDeclaration {
             _ => self.lays_out(),
         }
     }
+
+    /// The same of what it sets of a part of a widget, whose border lies in the box that its widget gives it.
+    pub(crate) fn moves_its_widget(&self) -> bool {
+        !matches!(self, Self::Paint(_)) && self.moves_the_box()
+    }
 }
 
 /// The glyphs of a font of icons that controls draw, each a text of one character of `font`, empty
@@ -421,6 +426,30 @@ impl Default for PaintStyle {
             opacity: 1.0,
             backdrop: Color::TRANSPARENT,
         }
+    }
+}
+
+impl PaintStyle {
+    /// A box filled with `background`.
+    pub fn filled(background: Color) -> Self {
+        Self {
+            background,
+            ..Self::default()
+        }
+    }
+
+    /// Its corners rounded by `radius`, in logical pixels.
+    #[must_use]
+    pub fn rounded(mut self, radius: f32) -> Self {
+        self.radii = [radius; 4];
+        self
+    }
+
+    /// A border of `color`, `width` logical pixels wide, inside its edges.
+    #[must_use]
+    pub fn bordered(mut self, width: f32, color: Color) -> Self {
+        (self.border_width, self.border) = (width, color);
+        self
     }
 }
 

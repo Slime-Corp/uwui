@@ -13,9 +13,9 @@ use uwui_kdl::{Entry, Node, Value as Kdl};
 
 pub(crate) use super::values::Refusal;
 use super::values::{self, Group, ThemeValue, Values, number, shown, theme_name};
-use super::{KindRef, Rule, StateName, StyleSheet, reads};
+use super::{KindRef, Rule, Selector, StateName, StyleSheet, reads};
 use crate::document::{DocumentError, DocumentErrors, Fault, one_of};
-use crate::style::{Dimension, Shadow, Style, Track};
+use crate::style::{Dimension, Shadow, Style, StyleDeclaration, Track};
 use selectors::read_selector;
 
 mod selectors;
@@ -194,28 +194,8 @@ pub(crate) fn read(
             declarations.push(declaration);
             places.push(at);
         });
-        if let Some(kind) = selector.kind {
-            for (declaration, &at) in declarations.iter().zip(&places) {
-                if !reads(kind, declaration) {
-                    let path = declaration.path();
-                    let message = format!("a `{kind:?}` never reads `{path}`, which its rule sets");
-                    let fix = "leave it out, or select a kind that reads it";
-                    reading.fail((at, Fault::new(message, fix)));
-                }
-            }
-        }
-        let pointer = [StateName::Hovered, StateName::Pressed];
-        if let Some(state) = selector.states.iter().find(|state| pointer.contains(state)) {
-            let mut told = None;
-            for (declaration, &at) in declarations.iter().zip(&places) {
-                // Once for an array, which declares each of its elements.
-                if declaration.moves_the_box() && told.replace(at) != Some(at) {
-                    let path = declaration.path();
-                    let path = path.split('[').next().unwrap_or(&path);
-                    reading.fail((at, moves_under_the_pointer(*state, path)));
-                }
-            }
-        }
+        refuse_unread(&selector, &declarations, &places, &mut reading);
+        refuse_moving(&selector, &declarations, &places, &mut reading);
         rules.push(Rule {
             selector,
             declarations,
@@ -224,15 +204,71 @@ pub(crate) fn read(
     rules
 }
 
-/// What is wrong with a rule for `state`, one of the pointer's, that sets `path`, which lays out.
-fn moves_under_the_pointer(state: StateName, path: &str) -> Fault {
-    Fault::new(
-        format!(
-            "a rule for the state `{state:?}` sets `{path}`, which lays the element out: one that shrinks under \
-             the pointer would leave it and come back without end"
-        ),
-        "set it in a rule that names neither `Hovered` nor `Pressed`",
-    )
+/// Refuses what the rule of `selector` sets, each of `declarations` at its place, and that the kind that it
+/// names never reads, or its part.
+fn refuse_unread(
+    selector: &Selector,
+    declarations: &[StyleDeclaration],
+    places: &[usize],
+    reading: &mut Reading<'_>,
+) {
+    let Some(kind) = selector.kind else {
+        return;
+    };
+    let part = kind
+        .parts()
+        .iter()
+        .find(|part| selector.part == Some(part.name));
+    for (declaration, &at) in declarations.iter().zip(places) {
+        let path = declaration.path();
+        let (what, fix) = match part {
+            Some(part) if part.takes(&path) => continue,
+            Some(part) => (
+                format!("the part `{}` of a `{kind:?}`", part.name),
+                "leave it out, or set it for the element itself, without `part`",
+            ),
+            None if reads(kind, declaration) => continue,
+            None => (
+                format!("a `{kind:?}`"),
+                "leave it out, or select a kind that reads it",
+            ),
+        };
+        let message = format!("{what} never reads `{path}`, which its rule sets");
+        reading.fail((at, Fault::new(message, fix)));
+    }
+}
+
+/// Refuses what the rule of `selector` sets for a state of the pointer and that lays out: one that shrinks
+/// under the pointer would leave it, and come back without end.
+fn refuse_moving(
+    selector: &Selector,
+    declarations: &[StyleDeclaration],
+    places: &[usize],
+    reading: &mut Reading<'_>,
+) {
+    let pointer = [StateName::Hovered, StateName::Pressed];
+    let Some(state) = selector.states.iter().find(|state| pointer.contains(state)) else {
+        return;
+    };
+    let mut told = None;
+    for (declaration, &at) in declarations.iter().zip(places) {
+        // Once for an array, which declares each of its elements.
+        let moves = if selector.part.is_some() {
+            declaration.moves_its_widget()
+        } else {
+            declaration.moves_the_box()
+        };
+        if moves && told.replace(at) != Some(at) {
+            let path = declaration.path();
+            let path = path.split('[').next().unwrap_or(&path);
+            let message = format!(
+                "a rule for the state `{state:?}` sets `{path}`, which lays the element out: one that shrinks \
+                 under the pointer would leave it and come back without end"
+            );
+            let fix = "set it in a rule that names neither `Hovered` nor `Pressed`";
+            reading.fail((at, Fault::new(message, fix)));
+        }
+    }
 }
 
 /// The line of the byte `offset` of `text`.

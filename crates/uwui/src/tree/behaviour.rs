@@ -5,29 +5,30 @@ use std::any::Any;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::fmt;
-use std::panic::Location;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use super::bases::Known;
-use super::live::Followed;
-use super::{Element, ElementId, Kind, LayoutDirection, Node, Ui};
+use super::clock::Clock;
+use super::{ElementId, Kind, LayoutDirection, Node, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
-    Act, ActCx, AnyBehaviour, Ask, Behaviour, Core, DrawCx, Drawn, Event, Facts, GivenCx, Handled,
-    InputCx, LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused, Room,
-    StateBox, with_bit,
+    Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Drawn, Event, Facts, GivenCx, Handled, InputCx,
+    LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, PartStyles, PartsShown, Reads, Refused,
+    Room, StateBox, with_bit,
 };
 use crate::display::Primitive;
 use crate::host::TargetId;
 use crate::input::Modifiers;
 use crate::signals::graph::{At, By, Graph, Id, Rank, Reader, Work};
-use crate::signals::{Given, Value};
 use crate::style::{Display, Style};
 use crate::theme::{Erased, KindRef};
 
 mod check;
+mod values;
+
+pub use values::Values;
 
 /// For how many rooms a measure is kept: a layout asks an element in a few.
 const ROOMS: usize = 6;
@@ -93,6 +94,12 @@ pub(crate) struct Living {
     forgot_a_room: bool,
     laid: Option<Read>,
     drawn: Option<Read>,
+    /// How the rules style its parts, and what each that it drew shows.
+    styled: Option<Rc<PartStyles>>,
+    parts: PartsShown,
+    /// Whether a state that answers a person was the last to style it: a motion of its parts follows the host's
+    /// clock then, else its root's.
+    by_person: bool,
     /// What it drew, from its box's top left corner.
     pub(crate) primitives: Drawn,
     meant: RefCell<Option<(Read, Rc<Meant>)>>,
@@ -134,6 +141,29 @@ impl Living {
             .chain(&mut self.laid)
             .chain(&mut self.drawn)
             .chain(meant)
+    }
+
+    /// It was styled again, because of a state that answers a person or not: the rules style its parts as
+    /// `styled` says.
+    pub(super) fn restyled(&mut self, styled: Option<Rc<PartStyles>>, by_person: bool) {
+        (self.styled, self.by_person) = (styled, by_person);
+    }
+
+    /// What its parts show.
+    pub(super) fn parts_shown(&mut self) -> &mut PartsShown {
+        &mut self.parts
+    }
+
+    /// Whether a motion of its parts goes on, whose clock `runs`.
+    pub(super) fn parts_move_on(&self, runs: impl Fn(Clock) -> bool) -> bool {
+        self.parts.clocks().any(runs)
+    }
+
+    /// Has it drawn again, though nothing that the call read changed: one of its parts moves.
+    pub(super) fn draw_again(&mut self) {
+        if let Some(read) = &mut self.drawn {
+            read.stale = true;
+        }
     }
 
     fn wrote(&mut self) {
@@ -236,6 +266,10 @@ impl Ui {
             version: node.living.as_ref().map_or(0, |living| living.version),
             kind,
             style: Arc::clone(&node.style),
+            parts: node
+                .living
+                .as_ref()
+                .and_then(|living| living.styled.clone()),
             scale: self.laid_out_size(node.drawn_on).scale(),
             right_to_left,
             state: node.state,
@@ -373,6 +407,9 @@ impl Ui {
             forgot_a_room: false,
             laid: None,
             drawn: None,
+            styled: None,
+            parts: PartsShown::default(),
+            by_person: false,
             primitives: Drawn::new(),
             meant: RefCell::new(None),
             turned: Cell::new(false),
@@ -854,23 +891,46 @@ impl Ui {
             return false;
         }
         let before = living.drawn.as_ref().and_then(|read| read.observer);
-        let Some((primitives, read)) = self.draw(id, facts, before) else {
+        let Some((primitives, read, parts)) = self.draw(id, facts, before) else {
             return false;
         };
+        if parts.move_on() && !self.moving.contains(&id) {
+            self.moving.push(id);
+        }
         let node = self.node_mut(id).expect("drawn above");
         let living = node.living.as_mut().expect("drawn above");
-        (living.primitives, living.drawn) = (primitives, Some(read));
+        (living.primitives, living.drawn, living.parts) = (primitives, Some(read), parts);
         true
     }
 
-    fn draw(&mut self, id: ElementId, facts: Facts, before: Option<Id>) -> Option<(Drawn, Read)> {
+    /// Has the behaviour of `id` draw; gives what it drew and what its parts show, which the caller keeps, or
+    /// lets go where it draws beside.
+    fn draw(
+        &mut self,
+        id: ElementId,
+        facts: Facts,
+        before: Option<Id>,
+    ) -> Option<(Drawn, Read, PartsShown)> {
         let again = Follows::Again(before);
-        let called = self.call(id, None, facts, again, |behaviour, state, _, core| {
+        let node = self.node(id)?;
+        let (living, on) = (node.living.as_ref()?, node.drawn_on);
+        let clock = if living.by_person {
+            Clock::Host
+        } else {
+            self.root_clock_of(id)
+        };
+        let less_motion = self.preferences.reduced_motion == Some(true);
+        let moment = (!less_motion).then(|| self.moment(clock, on));
+        let mut parts = living.parts.clone();
+        parts.read_clock(|motion| self.elapsed(motion.started, on));
+        let called = self.call(id, None, facts, again, |behaviour, state, _, mut core| {
+            (core.parts, core.moment) = (parts, moment);
             let mut cx = DrawCx(core);
             behaviour.0.draw(state, &mut cx);
-            ((), cx.0)
+            (std::mem::take(&mut cx.0.parts), cx.0)
         })?;
-        Some((called.drawn, Read::new(called.reads, called.observer)))
+        let read = Read::new(called.reads, called.observer);
+        Some((called.drawn, read, called.done))
     }
 
     /// The roots of `t` that hold a behaviour which changed as `t`'s frame told it its box, and waits for the
@@ -913,117 +973,5 @@ impl Ui {
             }
         }
         node
-    }
-}
-
-/// The values of a behaviour's description, as the program gives them ([`Element::behaviour`]).
-pub struct Values<B> {
-    description: B,
-    follows: Vec<Followed>,
-}
-
-impl<B: fmt::Debug> fmt::Debug for Values<B> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Values")
-            .field("description", &self.description)
-            .field("follows", &self.follows.len())
-            .finish()
-    }
-}
-
-impl<B: Behaviour> Values<B> {
-    /// `put` writes `value` in the description: the value itself, or what a closure gives each time that a
-    /// [signal](crate::signals) which it reads changes, or a [`LiveValue`](crate::live::LiveValue), read as
-    /// the element is drawn.
-    #[must_use]
-    pub fn give<T: 'static, M>(mut self, value: impl Given<T, M>, put: fn(&mut B, T)) -> Self {
-        let into = move |kind: &mut Kind, value: T| {
-            if let Kind::Behaviour(behaviour) = kind
-                && let Some(description) = behaviour.description_mut::<B>()
-            {
-                put(description, value);
-            }
-        };
-        match value.value() {
-            Value::Still(value) => put(&mut self.description, value),
-            Value::Follows(value) => {
-                let give = move |kind: &mut Kind| into(kind, value());
-                self.follows.push(Followed::Kind(Rc::new(give)));
-            }
-            Value::Live(value, of) => self.follows.push(Followed::Live {
-                value,
-                put: Rc::new(move |kind, given| into(kind, of(given))),
-            }),
-        }
-        self
-    }
-}
-
-impl Element {
-    /// An element whose widget is `description`, a [behaviour](crate::behaviour) of any crate's; `give`
-    /// gives it the values that may follow [signals](crate::signals), those that the function which makes
-    /// the widget takes as [`Given`].
-    ///
-    /// ```
-    /// use uwui::behaviour::{Behaviour, DrawCx, KindSpec, MeaningCx, MountCx, World};
-    /// use uwui::signals::Given;
-    /// use uwui::text::TextBounds;
-    /// use uwui::behaviour::LayOut;
-    /// use uwui::theme::CANVAS_TEXT;
-    /// use uwui::tree::{Element, Role};
-    /// # use uwui::behaviour::StyleLeaf;
-    ///
-    /// #[derive(Clone, Debug, Default, PartialEq)]
-    /// struct Title {
-    ///     text: String,
-    /// }
-    ///
-    /// static TITLE: KindSpec =
-    ///     KindSpec::new("songs.title").reads(&[StyleLeaf::color("text", CANVAS_TEXT)]);
-    ///
-    /// /// A title of `text`, a text or a closure that gives one.
-    /// #[track_caller]
-    /// fn title<M>(text: impl Given<String, M>) -> Element {
-    ///     Element::behaviour(Title::default(), |values| {
-    ///         values.give(text, |title, text| title.text = text)
-    ///     })
-    /// }
-    ///
-    /// impl Behaviour for Title {
-    ///     type State = ();
-    ///     const KIND: &'static KindSpec = &TITLE;
-    ///
-    ///     fn mount(&self, _: &mut MountCx<'_>) {}
-    ///
-    ///     fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
-    ///         let layout = cx.lay_out_own(&self.text, TextBounds::default());
-    ///         let color = cx.text_look().color;
-    ///         cx.text([0.0, 0.0], layout, color);
-    ///     }
-    ///
-    ///     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
-    ///         cx.role(Role::Label);
-    ///         cx.name(&self.text);
-    ///     }
-    /// }
-    ///
-    /// let still = title("Songs");
-    /// # let _ = still;
-    /// ```
-    #[track_caller]
-    pub fn behaviour<B: Behaviour>(
-        description: B,
-        give: impl FnOnce(Values<B>) -> Values<B>,
-    ) -> Self {
-        let made = Location::caller();
-        let values = give(Values {
-            description,
-            follows: Vec::new(),
-        });
-        let mut element = Self::of(Kind::Behaviour(AnyBehaviour::new(values.description)));
-        for value in values.follows {
-            element.follow_at(made, value);
-        }
-        element
     }
 }

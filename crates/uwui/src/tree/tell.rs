@@ -4,10 +4,11 @@
 use std::panic::Location;
 use std::sync::Arc;
 
-use super::{ElementId, StateName, Style, Ui, kind_name, state_bit};
+use super::{ElementId, StateName, Style, Ui, kind_name};
 use crate::behaviour::PropertySpec;
 use crate::document::Fault;
 use crate::problem::{Cause, Problem, Silent};
+use crate::style::state_bit;
 use crate::theme::{self, Erased, KindRef};
 
 impl Ui {

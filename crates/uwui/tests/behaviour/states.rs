@@ -47,11 +47,8 @@ impl Behaviour for Meter {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Label);
-        cx.name(if cx.state("clipped") {
-            "Clipped"
-        } else {
-            "Level"
-        });
+        let clipped = cx.state("clipped");
+        cx.name(if clipped { "Clipped" } else { "Level" });
     }
 
     fn act(&self, _: &mut Lent<'_, ()>, _: &Act<'_>, cx: &mut ActCx<'_>) -> Result<(), Refused> {
@@ -171,7 +168,9 @@ fn a_widget_that_names_a_state_that_its_kind_has_not_is_stopped() {
             children.add("widget", Element::behaviour(Wrong, |values| values), |_| {});
         })
     };
-    let stopped = std::panic::catch_unwind(of_it).expect_err("no such state");
+    let stopped = std::panic::catch_unwind(of_it)
+        .err()
+        .expect("no such state");
     let said = stopped.downcast_ref::<String>().expect("a text");
     assert!(said.contains("`mixer.meter` has no state `lod`"), "{said}");
 }

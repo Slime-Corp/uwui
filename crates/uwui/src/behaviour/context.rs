@@ -4,17 +4,17 @@ use std::fmt;
 use std::panic::Location;
 use std::sync::Arc;
 
-use super::Properties;
 use super::reads::{Facts, Reads, bit, with_bit};
+use super::{PartsShown, Properties};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue, Origin};
 use crate::color::Color;
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
 use crate::input::Modifiers;
-use crate::style::{ControlStyle, Icons, TextLook};
+use crate::style::{ControlStyle, Icons, PaintStyle, TextLook};
 use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
 use crate::theme::{Token, TokenKind, unwrapped};
-use crate::tree::{Role, ValueRange};
+use crate::tree::{Moment, Motion, Role, ValueRange};
 use sealed::Context as _;
 
 /// What a call asked, done once it has ended.
@@ -36,6 +36,10 @@ pub(crate) struct Core<'a> {
     pub(crate) reads: Reads,
     pub(crate) asks: Vec<Ask>,
     pub(crate) drawn: Drawn,
+    /// What its parts show, for a call that draws.
+    pub(crate) parts: PartsShown,
+    /// When a motion of theirs that begins now does; none where nothing moves.
+    pub(crate) moment: Option<Moment>,
     pub(crate) clip: Option<Rect>,
     pub(crate) modifiers: Modifiers,
     pub(crate) origin: Origin,
@@ -59,6 +63,8 @@ impl<'a> Core<'a> {
             reads: Reads::new(facts),
             asks: Vec::new(),
             drawn: Drawn::new(),
+            parts: PartsShown::default(),
+            moment: None,
             clip: None,
             modifiers,
             origin,
@@ -69,7 +75,10 @@ impl<'a> Core<'a> {
 }
 
 pub(crate) mod sealed {
+    use std::sync::Arc;
+
     use super::super::reads::{Facts, Reads};
+    use crate::style::Style;
 
     pub trait Context {
         fn reads_mut(&mut self) -> &mut Reads;
@@ -79,6 +88,20 @@ pub(crate) mod sealed {
             let reads = self.reads_mut();
             reads.mask |= bit;
             &reads.facts
+        }
+
+        /// Runs `run` as if the element's style were `style`, where there is one.
+        fn in_style<R>(&mut self, style: Option<Arc<Style>>, run: impl FnOnce(&mut Self) -> R) -> R
+        where
+            Self: Sized,
+        {
+            let Some(style) = style else {
+                return run(self);
+            };
+            let widgets = std::mem::replace(&mut self.reads_mut().facts.style, style);
+            let done = run(self);
+            self.reads_mut().facts.style = widgets;
+            done
         }
     }
 }
@@ -185,6 +208,40 @@ pub trait World: sealed::Context {
         let bit = reads.facts.kind.state_bit(state);
         reads.own_states |= bit;
         reads.facts.state.own & bit != 0
+    }
+
+    /// The width and height of its part `part`, in logical pixels, those of `without` that no rule gives: a rule
+    /// sets them for a part that is [sized](super::PartSpec::sized), a share, `(%)50`, of these.
+    ///
+    /// # Panics
+    ///
+    /// If its kind has no such part.
+    #[track_caller]
+    fn part_size(&mut self, part: &str, without: [f32; 2]) -> [f32; 2] {
+        let facts = self.noted(bit::PARTS);
+        let part = facts.kind.part(part);
+        let styles = facts.parts.as_ref();
+        styles.map_or(without, |styles| styles.size(part.name, without))
+    }
+
+    /// Runs `run`, in which the context reads the text, the control and the icons of its part `part`: what a
+    /// label is measured with, that [`DrawCx::part`] draws.
+    ///
+    /// # Panics
+    ///
+    /// If its kind has no such part.
+    #[track_caller]
+    fn within_part<R>(&mut self, part: &str, run: impl FnOnce(&mut Self) -> R) -> R
+    where
+        Self: Sized,
+    {
+        let facts = self.noted(bit::PARTS);
+        let part = facts.kind.part(part);
+        let style = facts
+            .parts
+            .as_ref()
+            .map(|styles| Arc::clone(styles.style(part.name)));
+        self.in_style(style, run)
     }
 
     /// Whether it takes no input.
@@ -404,6 +461,39 @@ impl DrawCx<'_> {
     /// Draws `primitive`.
     pub fn push(&mut self, primitive: Primitive) {
         self.0.drawn.push((primitive, self.0.clip));
+    }
+
+    /// Draws its part `part` in `rect`: its box, painted as `rest` where no rule of a style sheet says otherwise,
+    /// then what `draw` draws, in which the context reads the text, the control and the icons of the part. A
+    /// rule sets each field of the paint in place of the one of `rest`, whose colors then go from one to
+    /// another over the transition of the part, its widget's where no rule gives it one.
+    ///
+    /// # Panics
+    ///
+    /// If its kind has no such part ([`KindSpec::parts`](super::KindSpec::parts)).
+    #[track_caller]
+    pub fn part(&mut self, part: &str, rect: Rect, rest: PaintStyle, draw: impl FnOnce(&mut Self)) {
+        let facts = self.noted(bit::PARTS);
+        let part = facts.kind.part(part).name;
+        let style = facts.parts.clone().map(|styles| {
+            let moment = self.0.moment;
+            self.0.parts.show(part, &styles, &rest, |from, to| {
+                Motion::begin(from, to, moment?)
+            })
+        });
+        let (scale, right_to_left) = (self.scale(), self.right_to_left());
+        let paint = style.as_ref().map_or(rest, |style| style.paint);
+        let start = self.0.drawn.len();
+        for primitive in crate::paint::boxes(&paint, rect, scale, right_to_left) {
+            self.push(primitive);
+        }
+        self.in_style(style, draw);
+        let opacity = paint.opacity.clamp(0.0, 1.0);
+        if opacity < 1.0 {
+            for (primitive, _) in &mut self.0.drawn[start..] {
+                *primitive = primitive.clone().faded(opacity);
+            }
+        }
     }
 
     /// Runs `draw`, what it draws cut to `rect`.

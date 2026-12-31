@@ -4,7 +4,7 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::KindSpec;
+use super::{KindSpec, PartStyles};
 use crate::Rect;
 use crate::style::Style;
 use crate::theme::{Erased, Resolved, TokenValues};
@@ -27,6 +27,7 @@ pub(crate) mod bit {
     pub(crate) const CHECKED: u16 = 1 << 12;
     pub(crate) const OWN: u16 = 1 << 13;
     pub(crate) const REDUCED_MOTION: u16 = 1 << 14;
+    pub(crate) const PARTS: u16 = 1 << 15;
 }
 
 /// `bits`, `bit` among them or not.
@@ -42,6 +43,8 @@ pub struct Facts {
     pub(crate) version: u32,
     pub(crate) kind: &'static KindSpec,
     pub(crate) style: Arc<Style>,
+    /// How the rules style its parts; none where no rule names any of its kind's.
+    pub(crate) parts: Option<Rc<PartStyles>>,
     pub(crate) scale: f32,
     pub(crate) right_to_left: bool,
     pub(crate) state: ElementState,
@@ -140,6 +143,8 @@ impl Reads {
                 || read(bit::DISABLED) && state.shows_disabled() != now_state.shows_disabled()
                 || read(bit::CHECKED) && state.checked != now_state.checked
                 || read(bit::REDUCED_MOTION) && then.reduced_motion != now.reduced_motion
+                || read(bit::PARTS)
+                    && then.parts.as_ref().map(Rc::as_ptr) != now.parts.as_ref().map(Rc::as_ptr)
                 || read(bit::BOX) && (then.size, then.content) != (now.size, now.content))
             && (state.own ^ now_state.own) & self.own_states == 0
             && self.tokens.iter().all(|read| {

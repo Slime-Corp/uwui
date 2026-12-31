@@ -1,9 +1,15 @@
 //! The style that rules and an element's own style make, in the mask order.
 
+use std::rc::Rc;
+use std::sync::Arc;
+
 use super::Ui;
-use crate::behaviour::MOST_PROPERTIES;
-use crate::style::{OWN_STATES, OwnStyle, Style, StyleDeclaration, TextLookDeclaration, state_bit};
+use crate::behaviour::{MOST_PROPERTIES, PartStyle, PartStyles};
+use crate::style::{
+    LayoutStyle, OWN_STATES, OwnStyle, Style, StyleDeclaration, TextLookDeclaration, state_bit,
+};
 use crate::text::TextStyleDeclaration;
+use crate::theme::KindRef;
 
 /// A set of a style's leaves, by their numbers: its fields', then those of its kind's own properties.
 #[derive(Default)]
@@ -55,7 +61,10 @@ impl Ui {
         let mut by_state = Leaves::default();
         for &rule in selected {
             let rule = &self.rules[rule as usize];
-            let stateful = !rule.selector.states.is_empty();
+            if rule.selector.part.is_some() {
+                continue;
+            }
+            let stateful = rule.selector.has_states();
             for declaration in &rule.declarations {
                 if persons && (stateful || !sets_fonts(declaration)) {
                     continue;
@@ -91,6 +100,51 @@ impl Ui {
         (style, ratio)
     }
 
+    /// How the rules `selected`, those of a widget of `kind` whose style is `widget`, style its parts: none
+    /// where no rule names a part of that kind, whatever it asks for besides.
+    pub(super) fn compose_parts(
+        &self,
+        kind: KindRef,
+        selected: &[u32],
+        widget: &Arc<Style>,
+    ) -> Option<Rc<PartStyles>> {
+        if !self.rules.style_parts_of(kind) {
+            return None;
+        }
+        let of_parts = selected.iter().filter_map(|&rule| {
+            let rule = &self.rules[rule as usize];
+            Some((rule.selector.part?, &rule.declarations))
+        });
+        let mut styled: Vec<(&'static str, Style, Vec<StyleDeclaration>)> = Vec::new();
+        for (name, declarations) in of_parts {
+            let at = styled.iter().position(|(each, ..)| *each == name);
+            let at = at.unwrap_or_else(|| {
+                let mut style = (**widget).clone();
+                style.layout = LayoutStyle::default();
+                styled.push((name, style, Vec::new()));
+                styled.len() - 1
+            });
+            let (_, style, paint) = &mut styled[at];
+            for declaration in declarations {
+                match declaration {
+                    StyleDeclaration::Paint(_) => paint.push(declaration.clone()),
+                    _ => declaration.apply(style),
+                }
+                // Its widget's has the person's size of text already.
+                if sets_size(declaration) {
+                    style.text.style.size *= self.text_ratio(style);
+                }
+            }
+        }
+        let styled = styled
+            .into_iter()
+            .map(|(name, style, paint)| PartStyle::new(name, Arc::new(style), paint));
+        Some(Rc::new(PartStyles::new(
+            Arc::clone(widget),
+            styled.collect(),
+        )))
+    }
+
     /// What the user's size of text multiplies the text of `style` by: 1 for an icon, a text whose
     /// first font is the style's font of icons, which stays in its box.
     fn text_ratio(&self, style: &Style) -> f32 {
@@ -103,6 +157,14 @@ impl Ui {
             _ => 1.0,
         }
     }
+}
+
+/// Whether `declaration` sets a text's size.
+fn sets_size(declaration: &StyleDeclaration) -> bool {
+    matches!(
+        declaration,
+        StyleDeclaration::Text(TextLookDeclaration::Style(TextStyleDeclaration::Size(_)))
+    )
 }
 
 /// Whether `declaration` sets a text's fonts, all that a person's root takes from a rule.

@@ -6,14 +6,15 @@ use uwui::Rect;
 use uwui::action::FieldValue;
 use uwui::behaviour::{
     Act, ActCx, Behaviour, Boxed, DrawCx, GivenCx, KindSpec, LayOut, Lent, MeaningCx, MeasureCx,
-    Measured, MountCx, Refused, Room, StyleLeaf, World,
+    Measured, MountCx, PartSpec, Refused, Room, StyleLeaf, World,
 };
 use uwui::signals::Given;
+use uwui::style::PaintStyle;
 use uwui::text::{TextBounds, TextLayout};
 use uwui::theme::{ACCENT, BUTTON_FACE, CANVAS_TEXT, HIGHLIGHT_TEXT};
 use uwui::tree::{Element, Role};
 
-pub(crate) static KIND: KindSpec = KindSpec::new("CheckBox").press().reads(&[
+pub(crate) static KIND: KindSpec = KindSpec::new("CheckBox").press().parts(PARTS).reads(&[
     StyleLeaf::color("text", CANVAS_TEXT),
     StyleLeaf::new("control.size"),
     StyleLeaf::new("control.radius"),
@@ -23,6 +24,13 @@ pub(crate) static KIND: KindSpec = KindSpec::new("CheckBox").press().reads(&[
     StyleLeaf::new("icons.font"),
     StyleLeaf::new("icons.tick"),
 ]);
+
+/// The square, its mark once it is checked, and the label beside.
+const PARTS: &[PartSpec] = &[
+    PartSpec::new("box").sized(),
+    PartSpec::new("tick").reads(&["control.mark", "icons.font", "icons.tick"]),
+    PartSpec::new("label").reads(&["text"]),
+];
 
 /// A check box with its label, checked or not, each a value or a closure that gives one, which follows the
 /// [signals](uwui::signals) that it reads.
@@ -78,8 +86,42 @@ impl CheckBox {
         let bounds = width.map_or(TextBounds::default(), |width| {
             TextBounds::width(width / scale)
         });
-        cx.lay_out_own(&self.label, bounds)
+        cx.within_part("label", |cx| cx.lay_out_own(&self.label, bounds))
     }
+
+    /// The width and height of its square, in pixels of the screen, and the gap between it and the label.
+    fn square(cx: &mut impl World) -> ([f32; 2], f32) {
+        let (size, scale) = (cx.control().size, cx.scale());
+        let square = cx.part_size("box", [size; 2]).map(|side| side * scale);
+        (square, size * scale / 2.0)
+    }
+}
+
+/// Draws the mark of a box checked, in `square`: the tick of the look's font of icons, or a smaller square for a
+/// look that has none.
+fn draw_tick(square: Rect, cx: &mut DrawCx<'_>) {
+    let has_icon = cx.within_part("tick", |cx| {
+        let icons = cx.icons();
+        !icons.font.is_empty() && !icons.tick.is_empty()
+    });
+    let size = square.width.min(square.height);
+    if has_icon {
+        cx.part("tick", square, PaintStyle::default(), |cx| {
+            let (tick, mark) = (cx.icons().tick.clone(), cx.control().mark);
+            cx.icon(&tick, square, size * 0.8, mark);
+        });
+        return;
+    }
+    let side = size - 2.0 * size * 0.3;
+    let mark = Rect::new(
+        square.x + (square.width - side) / 2.0,
+        square.y + (square.height - side) / 2.0,
+        side,
+        side,
+    );
+    let control = cx.within_part("tick", |cx| cx.control());
+    let rest = PaintStyle::filled(control.mark).rounded(control.radius / 2.0);
+    cx.part("tick", mark, rest, |_| {});
 }
 
 impl Behaviour for CheckBox {
@@ -102,9 +144,8 @@ impl Behaviour for CheckBox {
     }
 
     fn measure(&self, _: &State, room: Room, cx: &mut MeasureCx<'_>) -> Measured {
-        let size = cx.control().size * cx.scale();
-        // The box, and the gap between it and the label.
-        let beside = size * 1.5;
+        let ([square, height], gap) = Self::square(cx);
+        let beside = square + gap;
         let width = match room {
             Room::Width(width) => Some((width - beside).max(0.0)),
             Room::Least => Some(0.0),
@@ -113,37 +154,30 @@ impl Behaviour for CheckBox {
         let layout = self.layout(width, cx);
         Measured::new([
             layout.width().ceil() + beside,
-            layout.height().ceil().max(size),
+            layout.height().ceil().max(height),
         ])
     }
 
     fn draw(&self, _: &State, cx: &mut DrawCx<'_>) {
         let content = cx.content();
         cx.clipped(content, |cx| {
-            let (control, scale) = (cx.control(), cx.scale());
+            let control = cx.control();
             let rtl = cx.right_to_left();
-            let size = control.size * scale;
-            let gap = size / 2.0;
+            let ([size, height], gap) = Self::square(cx);
             // The box at the start of the line, the label after it.
             let start = if rtl {
                 content.x + content.width - size
             } else {
                 content.x
             };
-            let square = Rect::new(start, content.y + (content.height - size) / 2.0, size, size);
-            let radius = control.radius * scale;
-            if cx.checked() {
-                cx.fill(square, radius, control.fill);
-                let tick = cx.icons().tick.clone();
-                // A look without a font of icons gets a smaller square.
-                if !cx.icon(&tick, square, size * 0.8, control.mark) {
-                    let inset = size * 0.3;
-                    let side = size - 2.0 * inset;
-                    let mark = Rect::new(square.x + inset, square.y + inset, side, side);
-                    cx.fill(mark, radius / 2.0, control.mark);
-                }
-            } else {
-                cx.fill(square, radius, control.track);
+            let top = content.y + (content.height - height) / 2.0;
+            let square = Rect::new(start, top, size, height);
+            let checked = cx.checked();
+            let ground = if checked { control.fill } else { control.track };
+            let rest = PaintStyle::filled(ground).rounded(control.radius);
+            cx.part("box", square, rest, |_| {});
+            if checked {
+                draw_tick(square, cx);
             }
             let width = (content.width - size - gap).max(0.0);
             let layout = self.layout(Some(width), cx);
@@ -155,8 +189,11 @@ impl Behaviour for CheckBox {
                 content.x + size + gap - drawn.x
             };
             let y = content.y + (content.height - layout.height()) / 2.0;
-            let color = cx.text_look().color;
-            cx.text([x, y], layout, color);
+            let label = Rect::new(x, y, layout.width(), layout.height());
+            cx.part("label", label, PaintStyle::default(), |cx| {
+                let color = cx.text_look().color;
+                cx.text([x, y], layout, color);
+            });
         });
     }
 

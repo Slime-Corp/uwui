@@ -11,6 +11,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::behaviour::PartsShown;
 use crate::color::Color;
 use crate::signals::graph::By;
 
@@ -197,7 +198,28 @@ pub(crate) struct Motion {
     /// What showed when it started.
     from: Shown,
     /// When it started, on the clock that it follows: the frame's that restyled it.
-    started: Moment,
+    pub(crate) started: Moment,
+}
+
+impl Motion {
+    /// From `from` to `target`, begun at `started`; none where they show alike or `target` moves at once.
+    pub(crate) fn begin(from: &Style, target: &Arc<Style>, started: Moment) -> Option<Self> {
+        let from = Shown::of(from);
+        (moves(target) && from != Shown::of(target)).then(|| Self {
+            target: Arc::clone(target),
+            from,
+            started,
+        })
+    }
+
+    /// The style that it shows `elapsed` after it began; none once it is over.
+    pub(crate) fn shown(&self, elapsed: Duration) -> Option<Arc<Style>> {
+        let share = progress(&self.target, elapsed);
+        (share < 1.0).then(|| {
+            let shown = self.from.toward(&Shown::of(&self.target), share);
+            Arc::new(shown.applied(&self.target))
+        })
+    }
 }
 
 /// A section growing or shrinking to its height.
@@ -360,7 +382,8 @@ impl Ui {
             if let (Some(reveal), Some(start)) = (node.reveal.as_mut(), reveal_start) {
                 reveal.started = Some(start);
             }
-            let mut going = false;
+            let mut going = self.step_parts(id);
+            let node = self.node_mut(id).expect("moving above");
             if paused {
                 going = true;
             } else if let Some(motion) = node.motion.take() {
@@ -400,8 +423,38 @@ impl Ui {
         }
     }
 
+    /// Has the widget of `id` drawn again where one of its parts is on its way to its style; gives whether one is
+    /// still.
+    fn step_parts(&mut self, id: ElementId) -> bool {
+        let Some(living) = self.node(id).and_then(|node| node.living.as_ref()) else {
+            return false;
+        };
+        if !living.parts_move_on(|_| true) {
+            return false;
+        }
+        let runs = living.parts_move_on(|clock| self.runs(clock));
+        let node = self.node_mut(id).expect("moves");
+        let living = node.living.as_mut().expect("moves");
+        // A motion whose clock is paused keeps what it shows.
+        if runs {
+            living.draw_again();
+            self.touch(id);
+        }
+        true
+    }
+
     /// Ends the transition of `id` at once: its style's end shown, a section at its height.
     pub(super) fn finish_motion(&mut self, id: ElementId) {
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        if let Some(living) = &mut node.living
+            && living.parts_shown().move_on()
+        {
+            living.parts_shown().finish();
+            living.draw_again();
+            self.touch(id);
+        }
         let Some(node) = self.node_mut(id) else {
             return;
         };
@@ -455,7 +508,9 @@ impl Ui {
                         .motion
                         .as_ref()
                         .is_some_and(|motion| self.runs(motion.started.clock()))
-                        || node.reveal.is_some_and(|reveal| self.runs(reveal.clock)))
+                        || node.reveal.is_some_and(|reveal| self.runs(reveal.clock))
+                        || (node.living.as_ref())
+                            .is_some_and(|living| living.parts_move_on(|clock| self.runs(clock))))
             })
         })
     }
@@ -486,6 +541,10 @@ impl Ui {
                     .and_then(|reveal| reveal.started.as_mut())
                 {
                     back(started);
+                }
+                let parts = node.living.iter_mut().map(|living| living.parts_shown());
+                for motion in parts.flat_map(PartsShown::motions) {
+                    back(&mut motion.started);
                 }
             }
         }
