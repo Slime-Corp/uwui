@@ -1,8 +1,6 @@
 # The time that motion reads
 
-Concerns: `crates/uwui-types/src/time.rs`
-
-**Not checked yet: where the two differ, [the ADRs rule](README.md#pages-not-checked-yet).**
+Concerns: `crates/uwui-types/src/time.rs`, `crates/uwui/src/tree/clock.rs`, `crates/uwui-windowing/src/clock.rs`
 
 Which clock uwui's motion, its waits and its events read, and what a paused game holds. The types are `uwui::time`'s, from the
 crate `uwui-types`. The *host* is what runs the interface: [uwui's desktop host](desktop.md), or
@@ -78,23 +76,6 @@ crate `uwui-types`. The *host* is what runs the interface: [uwui's desktop host]
 
 ## Not built yet
 
-### With uwui's first stage
-
-- **A task's timer** ends when its clock, the host's or its root's, reaches its deadline; never while that root is paused. The
-  host wakes for it without a frame, in a hidden window too, as for [any task that wakes](tasks.md); a frame follows only if what
-  it changes shows. A host promises only the first wake that its platform allows. Until then, uwui asks for frames alone.
-  ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md), [ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md))
-- **What code reads:** `now()`, the host's present time; `shown_at(root)`, when that root's frame shows, or its next one; and
-  `next_frame()`, awaited by a task that must run at each frame. None is a signal: code would run at each frame of a motion.
-  ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md))
-- **The time of day comes from the host:** the civil time, the zone's name, its offset from UTC and its next change. A clock on
-  screen follows one timer, which ends at the next second or minute of that time, read again at each tick, as the system
-  resumes, and as it tells that its clock or its zone changed. It rests while its root does not show. Formats and the
-  rules of zones are not the host's.
-  ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md))
-
-### Later
-
 - **Motion that goes on from the input's own,** a fling or a drag let go, starts at the input's time and place, with its speed, so
   that it never jumps back: at uwui's [Stage 5](stages.md).
   ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md),
@@ -107,6 +88,7 @@ crate `uwui-types`. The *host* is what runs the interface: [uwui's desktop host]
 
 ## See also
 
+- [The time that a program reads](clock.md): timers, the present time, the time of day
 - [When uwui's desktop host draws](frames.md)
 - [Motion and effects at their lowest cost](motion.md): how often a motion asks for a frame
 - [The time of a frame and of a game](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/time.md)

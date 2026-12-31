@@ -28,6 +28,8 @@ pub(super) struct TargetFrame {
     /// The size that its roots were last laid out at, which the given one becomes at its next
     /// frame.
     pub(super) laid_out: TargetSize,
+    /// The round of the tasks in its last frame (`tasks/turns.rs`).
+    pub(super) round: u32,
 }
 
 /// The clock that a motion follows: the host's, or its root's ([`RootClock`]).
@@ -75,7 +77,7 @@ impl Ui {
             None => shown.at,
         };
         record.shown = Some(shown);
-        self.now = self.now.max(shown.at);
+        self.reach(shown.at);
     }
 
     /// Gives the interface the time `now`, on the host's clock, without a frame or an event. It never
@@ -86,7 +88,13 @@ impl Ui {
     /// would otherwise end before it shows, and what a person does through a screen reader, which
     /// what waits half a second ([`Element::guarded`](super::Element::guarded)) would refuse.
     pub fn set_now(&mut self, now: Instant) {
+        self.reach(now);
+    }
+
+    /// The interface's time is `now`, unless it is later already.
+    pub(super) fn reach(&mut self, now: Instant) {
         self.now = self.now.max(now);
+        self.lives.graph.tasks.set_given(self.now);
     }
 
     /// `target`'s record of its frames, made if it had none.
@@ -101,6 +109,7 @@ impl Ui {
                     changed: false,
                     given: None,
                     laid_out: TargetSize::UNGIVEN,
+                    round: 0,
                 });
                 self.frames.len() - 1
             }
@@ -181,6 +190,7 @@ impl Ui {
         if first || clock.time < before {
             self.re_anchor(root, before, clock.time);
         }
+        self.lives.graph.tasks.set_pace(root, clock);
         match self.clocks.iter_mut().find(|(each, _)| *each == root) {
             Some((_, given)) => *given = clock,
             None => self.clocks.push((root, clock)),
@@ -188,8 +198,8 @@ impl Ui {
     }
 
     /// The time on the host's clock of the next frame of `target` that the interface asks for,
-    /// though nothing moves meanwhile: its pointer rests where a tooltip will show or a submenu
-    /// open, a notification on it waits for its time to end, or a prompt of the person's takes
+    /// though nothing moves meanwhile: a clock that it shows changes ([`time_of_day`](crate::clock::time_of_day)),
+    /// its pointer rests where a tooltip will show or a submenu open, a notification on it waits for its time to end, or a prompt of the person's takes
     /// actions once its half second has passed ([`PERSON_ROOT_DELAY`](super::PERSON_ROOT_DELAY)).
     /// A program that draws only when something changes asks for a frame then; none when nothing
     /// waits. What moves asks for every frame instead ([`Ui::needs_frame`]).
@@ -202,6 +212,9 @@ impl Ui {
             .chain(person)
             .min()
             .map(|remaining| self.now + remaining)
+            .into_iter()
+            .chain(self.time_of_day_due(target))
+            .min()
     }
 
     /// Gives the interface the host's waker, which any thread may call to ask the host for a step:
@@ -209,12 +222,14 @@ impl Ui {
     /// one ([`Ui::needs_frame`]): a wake that changes nothing draws nothing. Wakes that come before
     /// the host steps are one. Clones of it ask the same host.
     pub fn set_waker(&mut self, waker: Waker) {
-        self.waker = waker;
+        self.set_host_waker(waker);
     }
 
-    /// The host's waker ([`Ui::set_waker`]); one that wakes nothing until a host gives its own.
+    /// What wakes the host from any thread ([`Ui::set_waker`]), for its [`step`](Ui::set_waker) of the
+    /// program's own; it wakes nothing until a host gives its own. What a thread has for the interface goes
+    /// by a [channel](crate::tasks::channel()), which wakes it by itself.
     pub fn waker(&self) -> &Waker {
-        &self.waker
+        &self.lives.waker
     }
 
     /// The time that `root`'s clock shows: the last that the host gave, or, for a root that it gave
@@ -287,6 +302,7 @@ impl Ui {
     /// Forgets the clock of `root`, which is removed.
     pub(crate) fn forget_clock(&mut self, root: ElementId) {
         self.clocks.retain(|(each, _)| *each != root);
+        self.lives.graph.tasks.forget_pace(root);
     }
 }
 

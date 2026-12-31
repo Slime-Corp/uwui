@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use super::tasks::Task;
 use super::{At, Rank, Value, Work};
 
 /// A node of a graph: its place, and the generation of that place, so that the id of a node gone names
@@ -56,6 +57,7 @@ pub(super) enum Kind {
     },
     Memo(Box<Memo>),
     Observer(Box<Observer>),
+    Task(Box<Task>),
     /// What a call made, to go together.
     Scope(Box<Scope>),
 }
@@ -103,7 +105,7 @@ impl Node {
         match &self.kind {
             Kind::Signal { readers, .. } | Kind::Entry { readers } => Some(readers),
             Kind::Memo(memo) => Some(&memo.readers),
-            Kind::Observer(_) | Kind::Scope(_) => None,
+            Kind::Observer(_) | Kind::Task(_) | Kind::Scope(_) => None,
         }
     }
 
@@ -111,7 +113,7 @@ impl Node {
         match &mut self.kind {
             Kind::Signal { readers, .. } | Kind::Entry { readers } => Some(readers),
             Kind::Memo(memo) => Some(&mut memo.readers),
-            Kind::Observer(_) | Kind::Scope(_) => None,
+            Kind::Observer(_) | Kind::Task(_) | Kind::Scope(_) => None,
         }
     }
 

@@ -12,12 +12,14 @@ host and uwui speak, in the module `uwui::host` and the methods of `Ui`. The win
 ## Its shape
 
 - **Three channels and one callback.** The host gives *events*, asks *questions*, and reads *outputs*, which say what uwui asks of
-  it. uwui calls its host through the *waker* alone: no trait of the host's is called in the middle of an event.
+  it. uwui calls its host through the *waker* alone, but for two clocks that it reads, below: no trait of the host's is called in the middle of an event.
   ([ADR-0248](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0248-the-hosts-api-cut-in-five-built-where-it-is-read.md))
 - **The waker only asks the host for a step:** the events that came, then a frame if one is due. Any thread may call it. uwui has
   one, its host's (`Ui::set_waker`), which the sessions of [agents](agent-protocol.md) use too.
   ([ADR-0248](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0248-the-hosts-api-cut-in-five-built-where-it-is-read.md),
   [ADR-0249](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0249-the-hosts-api-its-items-and-their-table.md))
+- **Two closures of the host's only read a clock:** its present time (`Ui::set_clock`), by which [tasks](tasks.md) are held to their share of a frame, and the [time of day](clock.md)
+  (`Ui::set_time_of_day`), since one given at each step would be too old. Checked by `crates/uwui/tests/tasks.rs`.
 - **uwui's core runs on one thread,** the one that the platform keeps for the interface.
   ([ADR-0248](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0248-the-hosts-api-cut-in-five-built-where-it-is-read.md),
   [ADR-0249](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0249-the-hosts-api-its-items-and-their-table.md))
@@ -116,7 +118,7 @@ host and uwui speak, in the module `uwui::host` and the methods of `Ui`. The win
 
 - [Targets](targets.md): which window an event, a question or an output is about
 - [Input and focus](input.md): what the interface takes, and the pointers' identities
-- [The time that motion reads](time.md): a wake without a frame, the time of day
+- [Tasks](tasks.md) and [the time that a program reads](clock.md): a wake without a frame
 - [Accessibility](accessibility.md): what a screen reader asks and is told
 - [How uwui reaches the GPU, and what a host lends it](gpu.md)
 - [Content from outside the tree](outside.md): the layers of the platform to come

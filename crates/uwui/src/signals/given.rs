@@ -4,9 +4,12 @@ use std::borrow::Cow;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use crate::live::LiveValue;
+use crate::tree::Kind;
+
 /// What an element takes where a value goes: the value itself, or a closure that gives it, run again each
-/// time that a [`Signal`](super::Signal) which it read changes. `M` tells the two apart, [`Still`] or
-/// [`Follows`]; the compiler finds it.
+/// time that a [`Signal`](super::Signal) which it read changes; a bar of progress takes a [`LiveValue`] too.
+/// `M` tells them apart, [`Still`], [`Follows`] or [`Live`]; the compiler finds it.
 ///
 /// ```
 /// # use uwui::signals::Signal;
@@ -38,14 +41,24 @@ pub struct Still;
 #[non_exhaustive]
 pub struct Follows<S>(PhantomData<S>);
 
+/// Tells a [`LiveValue`], read as its element is drawn, in [`Given`].
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Live;
+
 mod sealed {
     use std::rc::Rc;
+
+    use crate::live::LiveValue;
+    use crate::tree::Kind;
 
     /// A value as it was given.
     #[allow(clippy::exhaustive_enums, reason = "no program reaches it")]
     pub enum Value<T> {
         Still(T),
         Follows(Rc<dyn Fn() -> T>),
+        /// What puts its number in what an element holds.
+        Live(LiveValue, fn(&mut Kind, f32)),
     }
 
     /// Holds [`Given`](super::Given)'s work, which no program calls.
@@ -89,7 +102,18 @@ where
     fn value(self) -> Value<T> {
         Value::Follows(Rc::new(move || match self().value() {
             Value::Still(value) => value,
-            Value::Follows(_) => unreachable!("a value that stays"),
+            Value::Follows(_) | Value::Live(..) => unreachable!("a value that stays"),
         }))
+    }
+}
+
+/// The share of a bar of progress, the one value that an element draws from a number alone.
+impl Sealed<Option<f32>, Live> for LiveValue {
+    fn value(self) -> Value<Option<f32>> {
+        Value::Live(self, |kind, given| {
+            if let Kind::Progress { share } = kind {
+                *share = Some(given);
+            }
+        })
     }
 }

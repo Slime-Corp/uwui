@@ -17,10 +17,12 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::tasks::turns::Tasks;
 use crate::tree::{ElementId, Ui};
 
 mod nodes;
 mod queue;
+mod tasks;
 #[cfg(test)]
 mod tests;
 mod thread;
@@ -43,8 +45,8 @@ pub(crate) type Value = Rc<RefCell<dyn Any>>;
 /// What an observer runs again.
 #[derive(Clone)]
 pub(crate) enum Work {
-    /// An effect.
-    Effect(Rc<dyn Fn(&mut Ui)>),
+    /// An effect, and the element whose it is.
+    Effect(Rc<dyn Fn(&mut Ui)>, Option<ElementId>),
     /// What this element holds for the observer: a value that it follows, or its builder.
     Element(ElementId),
 }
@@ -130,6 +132,8 @@ pub(crate) struct Graph {
     replay: RefCell<Option<Replay>>,
     /// How many times an observer ran, or a memo was worked out, since last asked.
     runs: Cell<usize>,
+    /// When its tasks run, and what they wait for.
+    pub(crate) tasks: Tasks,
 }
 
 /// A signal, a memo or a list of signals, as its handle names it.
@@ -217,6 +221,7 @@ impl Graph {
                 scope: root,
                 reader: Reader::None,
                 around: Id::NONE,
+                place: None,
             }),
             queue: RefCell::default(),
             settling: Cell::new(0),
@@ -226,6 +231,7 @@ impl Graph {
             strays: RefCell::default(),
             replay: RefCell::default(),
             runs: Cell::new(0),
+            tasks: Tasks::new(),
         });
         register(number, Rc::downgrade(&graph));
         graph
@@ -235,12 +241,12 @@ impl Graph {
 
     /// Runs `run`, what it makes the scope's `scope`, which is made then if there was none; what it
     /// reads, read by `reader`. What it makes lies within the scope, or, where there was none, within
-    /// `around`.
+    /// `around`, and is the element's `place`.
     pub(crate) fn within_scope<R>(
         self: &Rc<Self>,
         scope: &mut Option<Id>,
         reader: Reader,
-        around: Id,
+        (around, place): (Id, Option<ElementId>),
         run: impl FnOnce() -> R,
     ) -> R {
         let before = scope.filter(|&scope| self.is_there(scope));
@@ -250,6 +256,7 @@ impl Graph {
             scope: before,
             reader,
             around,
+            place,
         });
         if before == Id::NONE {
             // Until the call returns: it may panic.
@@ -265,7 +272,7 @@ impl Graph {
 
     /// Runs `run` in the scope that lasts as long as the interface, reading as asked once.
     pub(crate) fn within_root<R>(self: &Rc<Self>, run: impl FnOnce() -> R) -> R {
-        self.within_scope(&mut Some(self.root), Reader::None, Id::NONE, run)
+        self.within_scope(&mut Some(self.root), Reader::None, (Id::NONE, None), run)
     }
 
     /// Runs `read`, which nothing follows; what it makes belongs to what runs now.
@@ -295,8 +302,13 @@ impl Graph {
     }
 
     /// Runs `run`, what `observer` runs again: it follows what it reads now, and no more what it read
-    /// before; what its last run made goes.
-    pub(crate) fn observe<R>(self: &Rc<Self>, observer: Id, run: impl FnOnce() -> R) -> R {
+    /// before; what its last run made goes. What it makes is the element's `place`.
+    pub(crate) fn observe<R>(
+        self: &Rc<Self>,
+        observer: Id,
+        place: Option<ElementId>,
+        run: impl FnOnce() -> R,
+    ) -> R {
         let owned = {
             let mut slots = self.slots.borrow_mut();
             let node = node_mut(&mut slots, observer).expect("an observer that is there");
@@ -313,6 +325,7 @@ impl Graph {
             scope: observer,
             reader: Reader::Node(observer),
             around: observer,
+            place,
         });
         run()
     }
@@ -363,7 +376,7 @@ impl Graph {
             Kind::Scope(scope) => Some(&mut scope.owned),
             Kind::Memo(memo) => Some(&mut memo.owned),
             Kind::Observer(observer) => Some(&mut observer.owned),
-            Kind::Signal { .. } | Kind::Entry { .. } => None,
+            Kind::Signal { .. } | Kind::Entry { .. } | Kind::Task(_) => None,
         });
         owned.expect("an owner that is there").push(id);
         id
@@ -448,7 +461,11 @@ impl Graph {
         if self.tries() {
             return;
         }
-        let observer = self.new_observer(Some(Work::Effect(run)), Rank::Effect, made);
+        let observer = self.new_observer(
+            Some(Work::Effect(run, self.within.get().place)),
+            Rank::Effect,
+            made,
+        );
         self.mark(self.own(observer));
     }
 
@@ -692,7 +709,7 @@ impl Graph {
         let entered = self.enter(Within {
             scope: id,
             reader: Reader::Node(id),
-            around: self.around(),
+            ..self.within.get()
         });
         let running = Running { graph: self, id };
         let changed = work();
@@ -827,16 +844,18 @@ impl Graph {
     }
 
     fn leave_all(&self, mut leaving: Vec<Id>) {
+        // Their tasks', dropped last, which is the program's to do: nothing is half gone then.
+        let mut futures = Vec::new();
         while let Some(id) = leaving.pop() {
-            let observer = {
+            let at_once = {
                 let slots = self.slots.borrow();
                 match node(&slots, id).map(|node| &node.kind) {
-                    Some(Kind::Observer(_)) => true,
+                    Some(Kind::Observer(_) | Kind::Task(_)) => true,
                     Some(_) => false,
                     None => continue,
                 }
             };
-            if !observer {
+            if !at_once {
                 let owned = match node_mut(&mut self.slots.borrow_mut(), id) {
                     Some(Node {
                         kind: Kind::Scope(scope),
@@ -850,15 +869,15 @@ impl Graph {
             }
             self.unfollow(id);
             let gone = self.empty(&mut self.slots.borrow_mut(), id);
-            if let Some(Node {
-                kind: Kind::Observer(mut observer),
-                ..
-            }) = gone
-            {
-                if observer.rank != Rank::Value {
-                    self.went.borrow_mut().insert(id);
+            match gone.map(|node| node.kind) {
+                Some(Kind::Observer(mut observer)) => {
+                    if observer.rank != Rank::Value {
+                        self.went.borrow_mut().insert(id);
+                    }
+                    leaving.append(&mut observer.owned);
                 }
-                leaving.append(&mut observer.owned);
+                Some(Kind::Task(task)) => futures.push(task),
+                _ => {}
             }
         }
     }
@@ -916,7 +935,9 @@ impl Graph {
             before,
         };
         let mut scope = None;
-        let given = self.within_scope(&mut scope, Reader::None, self.around(), run);
+        let within = self.within.get();
+        let around = (within.around, within.place);
+        let given = self.within_scope(&mut scope, Reader::None, around, run);
         drop(replaying);
         if let Some(scope) = scope {
             self.leave(scope);

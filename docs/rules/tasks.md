@@ -1,55 +1,57 @@
 # Live values, tasks and other threads
 
-Concerns: `crates/uwui`
+Concerns: `crates/uwui/src/tasks.rs`, `crates/uwui/src/tasks`, `crates/uwui/src/live.rs`, `crates/uwui/src/signals/graph/tasks.rs`, `crates/uwui/src/tree/live/tasks.rs`, `crates/uwui/src/tree/live/values.rs`, `crates/uwui-work`
 
-How a value that moves at each frame reaches the screen, what runs the interface's asynchronous tasks, and how other threads take part beside [signals](state.md).
+What an application does over time, and how other threads take part, beside [signals](state.md). The tests named are in `crates/uwui/tests/tasks.rs`, unless said otherwise.
 
 ## Threads
 
-- **The interface runs on its host's thread,** and a `Ui` and its signals stay on the thread that made them, for good: the contrary could not be promised after the 1.0. The compiler refuses to send one, which `Ui`'s documentation holds.
-- **Any thread may wake the host, by its waker** (`Ui::waker`), which the [host](host-api.md), what runs the interface, gives and the tree hands out. It only asks for a step: it carries nothing and runs nothing.
-  Checked by `the_hosts_waker_wakes_the_host_from_any_thread`.
+- **The interface runs on its host's thread,** and a `Ui` and its signals stay on the thread that made them, for good: the contrary could not be promised after the 1.0. The compiler refuses to send one.
+- **Other threads hold a channel's sender or a live value, never a signal.** A task of the view receives, and sets the signals.
+- **The interface's thread never waits for them:** it only tries a channel's lock, and a send that would block it panics with its fix. uwui starts no thread for tasks nor timers. On the web, where the page's callbacks take the other threads' place,
+  a program changes nothing but that it uses `try_send`. Checked in Chromium by `crates/uwui/tests/web.rs`.
+
+## Tasks
+
+- **`spawn` starts a task that its scope owns,** and gives nothing back: the view, the element of a handler, the effect that ran it. Once that scope goes, the task is cancelled and what it holds dropped, as in SwiftUI and Floem; GPUI and Rune bind it to a value that the code keeps,
+  which it may forget. A task started by another belongs to its parent's scope. Checked by `a_task_goes_with_the_element_that_started_it_and_what_it_holds_is_dropped`.
+- **They run after the input, before the frame, or at a *wake*,** which draws nothing: the tasks run, then the closures that read what they changed. A frame follows only where that shows in a window that someone sees. A hidden window runs its tasks and never draws for them. Checked by
+  `a_timer_that_changes_nothing_shown_asks_for_no_frame` and, in a compositor, `a_hidden_windows_tasks_run_without_a_frame`.
+- **No task holds the interface.** They take turns in *rounds*, each polled once a round at most: a frame begins one, and without frames one begins 4 ms after the last at the soonest. Woken again, or started by a task, it waits for the next. A round lasts 2 ms, half a frame at 240 Hz,
+  shared among the tasks that wait; those left go first in the next. A sender faster than the interface slows the frames, never stops them. A share is of time, not a number of messages: heavy ones would overrun a frame. Checked by
+  `a_sender_without_end_slows_the_frames_and_never_stops_them` and `tasks_share_the_time_of_a_frame_and_those_left_go_first_in_the_next`.
+- **One poll is the program's:** uwui cannot cut it short. A long computation goes to another thread.
+- **What a task waits of the time,** and the time of day, are on [a page of their own](clock.md).
+- **The program's own waker, `Ui::waker`, is told from those of the tasks:** alone it may have a hidden window [drawn](frames.md), as for an agent's request. Checked by `a_wake_of_the_programs_own_is_told_from_those_of_the_tasks`.
+- **Heavy work runs where the application chooses:** tokio, a pool of its own, a thread; its result comes back through a channel. `uwui-work` does so in one call, on threads that the application gives, apart from the core so that neither depends on the other.
+
+## Channels
+
+- **There are two kinds.** `channel` keeps each message, up to a number that the program gives: `try_send` gives the message back when it is full, `send` waits for room without holding a thread, `send_blocking` holds its own. `latest` keeps the last value alone.
+  Refused: a channel without a bound, which piles up in memory while a window is hidden.
+- **A burst wakes the host once,** is received in one turn, and the closures that read what it changed run once, after it. Fifteen streams of which one shows build no view for the others. Checked by `fifteen_streams_of_which_one_shows_build_no_view_for_the_others`.
+- **A channel ends by itself:** `recv` gives `None` once every sender is gone, `send` fails with `Closed` once the receiver is. One task receives at a time: a second would take the first's wakes.
+- **What a message means is the program's:** a batch, a part, a key that names the signal to change.
+
+## Live values
+
+- **What moves at each frame is a *live value*,** `LiveValue`: a number below the signals, that any thread writes without a lock. It keeps the last; or the highest since it was last drawn, so that a meter misses no peak.
+- **An element reads it as its window draws,** once a frame, whoever asks. A change asks for a frame, of the window that shows it alone, and draws that element again: no code of the application's runs, nothing is styled nor laid out. `Element::progress` alone takes one today.
+  Checked by `a_live_value_draws_its_element_alone_and_runs_nothing`.
+
+## What they cost
+
+On a busy Ryzen 7 7800X3D (2026-12-31), medians: a wake beside 1,000 tasks that wait, 0.1 µs; the wake that reads 10,000 messages, 421 µs; a number sent by another thread, in the display list 62 µs later; the frame after a live value changed, 1 µs, 8 allocations. A task that waits holds 221
+bytes; one that sleeps once, then ends, takes 3 allocations. CI counts them, by the benchmark [`ui.tasks`](../../benches/README.md).
 
 ## Not built yet
 
-All of it comes with uwui's [Stage 1](stages.md), but tokio's adapter. Until then, a program runs its tasks itself, and another thread sends what it has by a channel of its own, then wakes the step, which writes the signals.
-
-### Live values
-
-- **What moves at each frame is a *live value*:** a cell of the tree, below the signals, that any thread writes without a lock. It keeps its latest value; or the highest since it was last read, so that a meter misses no
-  peak; or a short history.
-- **An element reads it as it is drawn,** once a frame, whoever asks. A change asks for a frame, and draws that element alone again: no code of the application's runs, nothing is styled, laid out or allocated.
-
-### Tasks
-
-- **`spawn` starts a task on the interface's thread;** its future need not be `Send`. The scope that runs the call owns it: once that scope is disposed, the task is cancelled and its future dropped, with what it holds, as in SwiftUI and Floem; GPUI and Rune bind it to a value that the code keeps. A
-  task started by another belongs to its parent's scope. An application closed drops the tasks that still wait.
-- **The *executor* runs them within a frame, after its input, or at a *wake*,** which draws nothing: the tasks run, then the closures that read what they changed; styles, layout and drawing wait for a frame. It outlives
-  a [reload](reload.md), and the waker of a task that a reload cancelled wakes no other.
-- **A task woken outside a frame asks for a wake, not a frame,** as by another thread's message. The wake asks for a frame when what changed shows in a tree on screen. A hidden window runs its tasks and never draws for them.
-- **No task holds the interface.** Each is polled once a frame at most, after the closures that the view's own changes touched. Woken again in that frame, it waits for the next one and asks for it. One poll takes messages for a share of the frame's time, then waits for the next frame: a sender faster than the interface slows the frames, never stops them.
-- **`sleep` waits on its [clock](time.md),** the host's, or its root's at the root's speed; tests simulate it. uwui starts no thread for its timers: the host waits for the next one, and forgets one dropped with its task.
-
-- **Heavy work runs where the application chooses:** tokio, a pool of its own, a thread. Its result comes back through a channel. uwui gives a neutral adapter for it, apart from the core,
-  and tokio's at Stage 4.
-
-### Other threads
-
-- **They hold a channel's sender, never a signal:** uwui's channel, or tokio's. A task of the view receives, and sets the signals. A burst sent between two frames is received in the next one, and the closures that read
-  what it changed run once, after it. Without a bound, what is sent while a window is hidden would pile up in memory.
-- **The interface's thread never waits for them.** Its `Receiver` reads without waiting, and `recv` ends with `None` once every sender is gone. One task receives at a time: a second would take the first's wakes. A
-  `Sender` can be cloned and sent to any thread; `send` fails with `Closed` once the receiver is gone.
-- **There are two kinds of channel.** One keeps each message, up to a number that the program gives: `try_send` gives the message back when it is full, and `send` waits for room without holding a
-  thread. The other keeps the last value alone. A browser's callback cannot wait: it uses `try_send`, and says what it does when the channel is full. The size of a message is the program's.
-- **A task takes messages for a share of the frame's time,** not a number of them: heavy ones would overrun a frame.
-- **On the web, nothing changes for a program:** the senders are on the page's own thread, and time comes from the host.
-- **What a message means is the program's:** a batch, a part, a key that names the signal to change.
-- **What the prototype cost** (Ryzen 7 5800X, November 2026): a change sent by another thread was in the display list 0.1 ms later; 10,000 messages came in one frame of 0.72 ms, or 0.48 as one batch; 1,000 tasks that
-  wait added nothing to a frame; a task took 5 allocations and 0.3 kB.
+- **A live value that keeps a short history,** for a drawing of a sound: with the first element that draws one, a [widget that a program writes](widgets.md).
+- **tokio's adapter,** at [Stage 4](stages.md), with Pluto. Until then a program sends its results by a channel. Another library's channel works in a task, but knows nothing of its share: a program that reads one bounds what it takes itself.
 
 ## See also
 
 - [Signals](state.md)
 - [Code and files reloaded in development](reload.md): what a reload keeps of tasks and channels
-- [The time that motion reads](time.md): when a task's timer ends, `next_frame`, a clock on screen
+- [The time that a program reads](clock.md): a task's timer, `next_frame`, a clock on screen
 - [Panics and crash reports](crashes.md)

@@ -294,7 +294,7 @@ device and its pass, so that uwui waits for no game.
   following it, hover, press, focus and uwui's own timings on the host's clock, a layer on the clock of the root that it opens over, a pause menu a root of its own; input's events in the
   host's clock, a fling starting at its input, a transition at its first frame; a motion asking for
   a frame when its drawing changes visibly, under a cap of one frame in n refreshes, halved for
-  lasting motion while saving power. What code reads of the time, and the time of day, come at [1.6](plan/1.06-tasks-channels-live-values.md).
+  lasting motion while saving power. What code reads of the time, and the time of day, are [built](rules/clock.md).
 - What the contract's prototype tried of it, its branch `e1c-prototype`, passes: `group`, a widget in a group turned and scaled, and `seats`, two persons before one screen.
 - Text revealed letter by letter after it is shaped, measured whole before.
 - Images cropped to cover and cross-faded; an element that shows a 3D image of the game's.

@@ -44,8 +44,8 @@
 //!   Nothing is to be cleaned by hand. What must last while a builder runs again is made by
 //!   [`Children::once`]; what must last as long as the interface, in [`Ui::in_scope`], where a program that
 //!   keeps its state apart from its view makes it.
-//! - **A signal stays on its interface's thread.** Another thread sends what it has by a channel, and wakes
-//!   the program's step by [`Ui::waker`], which writes the signal.
+//! - **A signal stays on its interface's thread.** Another thread sends what it has by a
+//!   [channel](crate::tasks::channel()), which a [task](crate::tasks) reads, and writes the signal.
 //!
 //! What compiles and would stay silent is a [`Problem`](crate::problem::Problem), with its line and its
 //! fix: a signal read outside a closure where nothing runs again; in a debug build, a later builder of
@@ -57,7 +57,6 @@
 //! [`Element::on_press`]: crate::tree::Element::on_press
 //! [`Ui::in_scope`]: crate::tree::Ui::in_scope
 //! [`Ui::view`]: crate::tree::Ui::view
-//! [`Ui::waker`]: crate::tree::Ui::waker
 
 use std::cell::{Ref, RefCell, RefMut};
 use std::fmt;
@@ -72,7 +71,7 @@ pub(crate) mod graph;
 mod list;
 
 pub(crate) use given::Value;
-pub use given::{Follows, Given, Still};
+pub use given::{Follows, Given, Live, Still};
 pub use list::SignalList;
 
 use graph::{At, Graph, Handle};
@@ -82,7 +81,7 @@ use graph::{At, Graph, Handle};
 /// # Panics
 ///
 /// Where no interface calls the program.
-fn making(what: &str, at: At) -> Rc<Graph> {
+pub(crate) fn making(what: &str, at: At) -> Rc<Graph> {
     graph::current().unwrap_or_else(|| {
         panic!(
             "{what} is made at {at} outside an interface\n  fix: make it in a view, or in \
@@ -243,6 +242,10 @@ read!(Memo, Option<T>, |held| held
     .expect("worked out before it is read"));
 
 impl<T: 'static> Signal<T> {
+    pub(crate) fn handle(&self) -> Handle {
+        self.handle
+    }
+
     /// A signal that holds `value`, which goes with what makes it: the view, a child made again, what
     /// [`Children::once`](crate::tree::Children::once) keeps.
     ///
