@@ -208,6 +208,7 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
         if let Some(target) = cause {
             self.blame(target, FAILURE);
         }
+        self.refuse_failed(|_| true);
         self.work();
     }
 

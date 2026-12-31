@@ -392,6 +392,12 @@ impl<G: Guest + 'static> StandInHost<G> {
                 .entry(target.id)
                 .or_default()
                 .push(drawing.image.image);
+            // Its fault is the device's still, which the others draw on.
+            if let Err(fault) = answer
+                && !self.device_lost
+            {
+                self.failed(&[], &fault);
+            }
             return;
         };
         let mut image = drawing.image;
@@ -487,16 +493,24 @@ impl<G: Guest + 'static> StandInHost<G> {
         }
         self.lend_again();
         for target in targets {
-            self.answer(*target, Verdict::Refused);
             if let Some(interface) = self.interfaces.get_mut(&target.id) {
                 interface.owed = true;
             }
-            if matches!(fault, Fault::Lacking(_)) {
-                self.start_closing(*target);
+        }
+        if !closed && matches!(fault, Fault::Lacking(_)) {
+            // The device would lack it again, for every interface.
+            let open = Vec::from_iter(self.interfaces.values().map(|open| open.target));
+            for target in open {
+                self.close_failed(target);
             }
         }
         for (target, weight) in to_blame {
             self.blame(target, weight);
+        }
+        // Once the door is closed, the loss that closed it has refused what was open then.
+        if !closed {
+            let all = *fault == Fault::DeviceLost;
+            self.refuse_failed(|id| all || targets.iter().any(|target| target.id == id));
         }
     }
 
@@ -516,7 +530,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         if let Some(interface) = self.interfaces.get_mut(&target.id) {
             interface.failed += weight;
             if interface.failed >= 2 * FAILURE {
-                self.start_closing(target);
+                self.close_failed(target);
             }
         }
     }
@@ -536,13 +550,18 @@ impl<G: Guest + 'static> StandInHost<G> {
             Doing::Draw(target, drawing) => {
                 if let Some(interface) = self.interfaces.get_mut(&target.id) {
                     interface.leaving.push(drawing.image.image);
+                } else {
+                    self.closing
+                        .entry(target.id)
+                        .or_default()
+                        .push(drawing.image.image);
                 }
             }
             _ => {}
         }
         self.lend_again();
         for target in concerned {
-            self.start_closing(target);
+            self.close_failed(target);
         }
     }
 
@@ -584,7 +603,6 @@ impl<G: Guest + 'static> StandInHost<G> {
             interface.standing.hid();
             self.lost_images.extend(interface.take_images());
         }
-        self.refuse_all();
         if self.given_up.is_some() {
             self.device_lost = false;
             self.leave_device();
@@ -604,6 +622,14 @@ impl<G: Guest + 'static> StandInHost<G> {
         for image in given_up.images.drain(..) {
             self.gpu.leave_image(image);
         }
+    }
+
+    /// Closes an interface that failed, and tells the person: nobody asked for it.
+    fn close_failed(&mut self, target: Target) {
+        if self.interfaces.contains_key(&target.id) {
+            self.counts.told += 1;
+        }
+        self.start_closing(target);
     }
 
     /// Takes the interface from the screen, and closes it once the GPU is done with it.
@@ -629,6 +655,19 @@ impl<G: Guest + 'static> StandInHost<G> {
         if let Some(open @ Verdict::Open) = self.questions.get_mut(&target.id) {
             *open = verdict;
         }
+    }
+
+    /// Refuses the questions that a failure concerns, and tells the person, in one message. Those whose
+    /// interface closed are refused already, and told of with it.
+    fn refuse_failed(&mut self, concerned: impl Fn(TargetId) -> bool) {
+        let mut refused = false;
+        for (id, question) in &mut self.questions {
+            if *question == Verdict::Open && concerned(*id) {
+                *question = Verdict::Refused;
+                refused = true;
+            }
+        }
+        self.counts.told += usize::from(refused);
     }
 
     fn refuse_all(&mut self) {

@@ -118,20 +118,17 @@ Zed's file, Zed 1.25.3 itself:
   when the owner says that it is at rest
   ([ADR-0335](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)); a display at 3840 × 2160 and 240 Hz:
   4.17 ms a frame. Frames follow the display, 60 to 240 a second and beyond.
-- The desktop's lowest, at the 1.0: the owner's very modest laptop, never measured, which no longer starts (2026-12-31).
-  [Which machine takes its place](debt.md#decisions-left-open) is not decided. The laptop is an
-  HP Laptop 17-ca2xxx, an AMD Athlon Silver 3050U (Zen, 2 cores at 1.4 to 3.2 GHz, 1 MiB of L2
-  and 4 MiB of L3 cache) and its integrated Radeon (Vega) on amdgpu, 4 GiB of DDR4 on one module,
-  a single channel at 2,400 MT/s, its second slot empty, 3.25 GiB of it left to programs; Ethernet,
-  Wi-Fi and an ELAN touchpad; NixOS 26.11, Linux 7.1.5, the compositor niri. Its display's size and
-  rate, its storage and its Vulkan driver are not known. [Its measure](#on-the-lowest-machine) waits for the machine that takes its place.
+- The desktop's lowest, for the GPU (owner, 2026-12-31): the one in the processor of the owner's present machine, a Ryzen 7 7800X3D: two compute units of
+  RDNA 2, at 2.2 GHz at most, 512 MiB of the machine's memory set aside for it, on RADV. `MESA_VK_DEVICE_SELECT='1002:164e!'` leaves it alone for a program to choose. Not measured
+  yet: [its measure](#on-the-lowest-machine). It says nothing of a slow processor, of little memory nor of a battery, and its power is not told apart from the processor's: for
+  these, [a modest computer](debt.md#decisions-left-open) is wanted before the 1.0. It takes the place of the owner's laptop, an Athlon Silver 3050U with 4 GiB, which no longer starts and was never measured.
 - Phones: an entry-level Android 14 phone, of the class of a Helio G99, 4 GB, a screen at 90 Hz,
   not measured; the owner's Pixel measures phones.
 - The modest tier: the class of an RTX 3060 or an RX 6600, half the RX 6900 XT's GPU, 1920 × 1080; no machine
   of it at hand.
 - The handheld tier: the owner's Steam Deck, 1280 × 800, a tenth of the RX 6900 XT's GPU.
 - After the 1.0: a computer without Vulkan nor Direct3D 12, drawn on the CPU.
-- The web: the laptop and the phone in a browser, the first load over Chrome's "slow 4G" profile.
+- The web: a modest computer and the phone in a browser, the first load over Chrome's "slow 4G" profile.
 - Televisions, after the 1.0: a Xiaomi TV Box S of the third generation (Amlogic, 2 GB, a Mali-G310, Google TV),
   the lowest box supported, not yet at hand; the owner's Apple TV 4K of 2022 (A15) for tvOS
   ([ADR-0233](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0233-uwuis-platforms-apples-chips-ios-and-the-tvs.md)).
@@ -140,8 +137,8 @@ Zed's file, Zed 1.25.3 itself:
 
 ### On the lowest machine
 
-To be run on the machine that takes the laptop's place. An indicator that moves among an interface's elements, on the prototype of the element's
-contract, in a clone of SlimeEngine, at the last commit of a branch since deleted, on battery for the power:
+To be run on [the lowest GPU](#machines), chosen by its variable, the machine quiet. An indicator that moves among an interface's elements, on the prototype of the element's
+contract, in a clone of SlimeEngine, at the last commit of a branch since deleted:
 
 ```sh
 git fetch origin 953e7c1c7f89a326c7f35490e1176d4fbdcd58e5
@@ -150,7 +147,7 @@ nix develop -c cargo run --release -p slime-benches -- ui.indicator
 nix develop -c cargo run --release -p slime-benches -- ui.indicator.power
 ```
 
-The second lasts under two minutes. It reads the power of the graphics card where the system gives it, and that of the battery.
+The second, for the power, lasts under two minutes and waits for a modest computer, on battery: it reads the power of the graphics card where the system gives it, and that of the battery.
 
 The high tier's, to set beside them, in December 2026 on a Ryzen 7 7800X3D and an RX 9070 XT, 3840 × 2160, the clocks left to themselves, two runs
 ([the rest, and at a fixed clock](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#an-indicator-that-moves)):

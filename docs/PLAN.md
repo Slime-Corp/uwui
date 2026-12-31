@@ -43,6 +43,7 @@ The names of these milestones are SlimeEngine's, where uwui was written until 20
 
 Each in a session of its own.
 
+- **L. The lowest GPU measured,** by an agent, once the owner's machine is quiet: [the command](quality-bar.md#on-the-lowest-machine). Nothing waits for it before 1.20. *Done when* its times stand beside the high tier's.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
   waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of [the trial](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#wgpu-beside-vulkan-alone-2026-12-27); on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.

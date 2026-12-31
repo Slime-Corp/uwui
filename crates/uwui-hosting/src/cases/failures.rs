@@ -7,6 +7,7 @@ use super::frames::{last_frame, undefined};
 use super::{
     Act, Failure, Gate, GuestInCase, HostInCase, Moment, NotOpened, Screen, Setup, Verdict, Way,
 };
+use crate::device::Lacking;
 use crate::door::Refusal;
 use crate::guest::{Fault, Layout, Target};
 use crate::image::Contents;
@@ -43,6 +44,7 @@ pub fn a_panic_closes_its_interface_alone<H: HostInCase<Watched<G>>, G: GuestInC
             "{moment:?}: the other did not stay"
         );
         assert_eq!(bed.host.counts().panics, 1);
+        assert_eq!(bed.host.counts().told, 1, "it closed without a word");
         assert_eq!(
             bed.record.doors().len(),
             2,
@@ -71,17 +73,19 @@ pub fn a_panic_while_dropping_is_counted<H: HostInCase<Watched<G>>, G: GuestInCa
     let target = bed.open();
     bed.fail(target, Failure::Panic, Moment::AsItCloses);
     bed.host.close(target);
-    bed.host.run(PERIOD * 5);
+    bed.host.run(PERIOD * 10);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
     assert_eq!(bed.host.counts().panics, 1);
+    assert_eq!(bed.host.counts().told, 0, "it closed as it was asked to");
     // Its panic comes after another, caught first: the interface goes no less, and the other stays.
     let other = bed.open();
     let target = bed.open();
     bed.fail(target, Failure::Panic, Moment::AsItCloses);
     bed.fail(target, Failure::Panic, Moment::BeforeSubmission);
-    bed.host.run(PERIOD * 5);
+    bed.host.run(PERIOD * 10);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
     assert_eq!(bed.host.counts().panics, 3);
+    assert_eq!(bed.host.counts().told, 1);
     assert!(!bed.host.is_open(target) && bed.host.is_open(other));
     bed.end();
 }
@@ -203,6 +207,7 @@ where
             2,
             "{refusal:?}: the times that it was tried"
         );
+        assert_eq!(bed.host.counts().told, 1, "it closed without a word");
         bed.host.refuse_submissions(refusal, 0);
         bed.open();
         bed.end();
@@ -224,6 +229,11 @@ where
         bed.host.verdict(target),
         Some(Verdict::Refused),
         "a loss left the question open"
+    );
+    assert_eq!(
+        bed.host.counts().told,
+        1,
+        "the question was refused without a word"
     );
     assert_eq!(bed.record.doors().len(), 2);
     assert_eq!(bed.host.counts().leaked, 0);
@@ -353,13 +363,13 @@ where
                 "{refusals:?}: closed at the first"
             );
         }
-        bed.host.ask(target);
+        assert_eq!(bed.host.counts().told, 0, "nothing closed");
         for refusal in refusals.clone() {
             bed.fail(target, refusal, Moment::BeforeSubmission);
         }
         bed.host.run(PERIOD * 20);
         assert!(!bed.host.is_open(target), "{refusals:?}: it stays open");
-        assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
+        assert_eq!(bed.host.counts().told, 1, "it closed without a word");
         assert!(
             bed.host.shown(other).is_some(),
             "{refusals:?}: the other went"
@@ -367,6 +377,83 @@ where
         bed.open();
         bed.end();
     }
+}
+
+/// A failure refuses the question that is open, and the person is told, though the interface stays: the
+/// refusal would else seem the program's doing. The question asked beside stays, unless the device is
+/// lost, which refuses them all.
+pub fn a_question_refused_by_a_failure_is_told<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let object = Fault::Driver("no pipeline".to_owned());
+    let draw = Moment::BeforeSubmission;
+    for (failure, moment, beside) in [
+        (Failure::Fault(Fault::OutOfMemory), draw, Verdict::Open),
+        (Failure::Fault(object.clone()), draw, Verdict::Open),
+        (Failure::Swallow, draw, Verdict::Open),
+        (Failure::Fault(Fault::DeviceLost), draw, Verdict::Refused),
+        (Failure::Fault(object), Moment::AsItPrepares, Verdict::Open),
+    ] {
+        let mut bed = Bed::<H, G>::new(way);
+        let targets = [bed.open(), bed.open()];
+        let third = bed.open();
+        for target in targets {
+            bed.host.ask(target);
+        }
+        bed.fail(targets[0], failure.clone(), moment);
+        if moment == Moment::AsItPrepares {
+            // It has no question: nothing is told of its fault, which has the device lent again.
+            bed.fail(third, failure.clone(), Moment::BeforeSubmission);
+            bed.host.run(PERIOD * 10);
+            // A host may prepare what is at rest only once it wants a frame.
+            bed.act(targets[0], Act::Change);
+        }
+        bed.host.run(PERIOD * 10);
+        let verdicts = targets.map(|target| bed.host.verdict(target));
+        assert_eq!(
+            verdicts,
+            [Some(Verdict::Refused), Some(beside)],
+            "{failure:?}"
+        );
+        for target in targets {
+            assert!(bed.host.is_open(target), "{failure:?}: it closed");
+        }
+        assert!(
+            bed.host.counts().told > 0,
+            "{failure:?}: refused without a word"
+        );
+        bed.end();
+    }
+}
+
+/// A device that lacks what the guest requires would lack it again, for every interface: all close at
+/// the first fault, and the person is told.
+pub fn a_device_found_lacking_closes_every_interface_at_once<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let mut bed = Bed::<H, G>::new(way);
+    let targets = [bed.open(), bed.open()];
+    let lacking = Lacking {
+        version: None,
+        names: G::needs().required,
+    };
+    let lacking = Failure::Fault(Fault::Lacking(lacking));
+    for target in targets {
+        bed.host.ask(target);
+    }
+    bed.fail(targets[0], lacking, Moment::BeforeSubmission);
+    bed.host.run(PERIOD * 10);
+    for target in targets {
+        assert!(!bed.host.is_open(target), "it stays open");
+        assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
+    }
+    let told = bed.host.counts().told;
+    assert!((1..=2).contains(&told), "told {told} times");
+    bed.end();
 }
 
 /// A lending refused counts for every interface open: twice in a row, all close. Refused once, each is
@@ -391,23 +478,45 @@ where
     bed.end();
     let mut bed = Bed::<H, G>::new(way);
     let targets = [bed.open(), bed.open()];
-    for (times, stay) in [(1, true), (1, true), (2, false)] {
+    for _ in 0..2 {
         // Another's panic has the device lent again: neither of them had a fault of its own.
         let failing = bed.open();
         bed.host.tell(failing, move |guest| {
-            guest.api(failing, |guest| guest.refuse_memory(0, times));
+            guest.api(failing, |guest| guest.refuse_memory(0, 1));
         });
+        for target in targets {
+            bed.host.ask(target);
+        }
         bed.fail(failing, Failure::Panic, Moment::AtOnce);
         bed.host.run(PERIOD * 20);
         for target in targets {
-            assert_eq!(bed.host.is_open(target), stay, "refused {times} times");
+            assert!(bed.host.is_open(target), "refused once");
+            assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
         }
     }
     let events = bed.record.events();
     let refused = events
         .iter()
         .filter(|event| matches!(event, Event::Lent(_, Err(Fault::OutOfMemory))));
-    assert_eq!(refused.count(), 4, "no lending was refused");
+    assert_eq!(refused.count(), 2, "no lending was refused, once each time");
+    // A message about those that panicked may show still, and name these too.
+    bed.end();
+    let mut bed = Bed::<H, G>::new(way);
+    let targets = [bed.open(), bed.open()];
+    bed.host.tell(targets[0], move |guest| {
+        guest.api(targets[0], |guest| guest.refuse_memory(0, 2));
+    });
+    bed.host.lose_device();
+    bed.host.run(PERIOD * 20);
+    for target in targets {
+        assert!(!bed.host.is_open(target), "refused twice");
+    }
+    assert!(bed.host.counts().told > 0, "they closed without a word");
+    let events = bed.record.events();
+    let refused = events
+        .iter()
+        .filter(|event| matches!(event, Event::Lent(_, Err(Fault::OutOfMemory))));
+    assert_eq!(refused.count(), 2, "no lending was refused");
     bed.open();
     bed.end();
 }
@@ -445,6 +554,8 @@ where
             }
             bed.host.run(PERIOD * 20);
             assert_eq!(bed.host.is_open(target), stays, "lost {devices} times");
+            let told = usize::from(!stays);
+            assert_eq!(bed.host.counts().told, told, "what the person is told");
             for other in [before, after] {
                 assert!(bed.host.shown(other).is_some(), "another closed with it");
             }
@@ -480,6 +591,7 @@ where
         !bed.host.is_open(failing),
         "it loses the device without end"
     );
+    assert!(bed.host.counts().told > 0, "it closed without a word");
     bed.end();
 }
 
@@ -516,7 +628,6 @@ where
     run_until(&mut bed, "the first image", |bed| {
         bed.host.shown(target).is_some()
     });
-    bed.host.ask(target);
     bed.host.draw_itself(true);
     let told = |bed: &Bed<H, G>| {
         let events = bed.record.events();
@@ -528,7 +639,10 @@ where
     // The guest may be in a call still: what follows would come before what it is told.
     run_until(&mut bed, "the call that tells it", |bed| told(bed) > before);
     match moment {
-        Moment::AsItCloses => bed.host.close(target),
+        Moment::AsItCloses => {
+            bed.host.ask(target);
+            bed.host.close(target);
+        }
         Moment::AsItReleases | Moment::AsItPrepares => bed.host.lose_device(),
         _ => {}
     }
@@ -557,6 +671,10 @@ where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
+    if bed.host.is_open(target) {
+        // Asked now: a device lost before would have refused it, and told of it.
+        bed.host.ask(target);
+    }
     let told = bed.host.counts().told;
     bed.host.set_limit(Duration::from_millis(50));
     run_until(bed, "the limit", |bed| bed.host.counts().told > told);
@@ -572,6 +690,55 @@ where
         unreachable!("nothing opens in a guest given up")
     });
     assert_eq!(open, Err(NotOpened::GivenUp));
+}
+
+/// The person closes an interface while it draws, and the draw then answers a fault, or panics: the
+/// GPU half is made again as after any other, and the interface beside goes on.
+pub fn a_fault_of_an_interface_closed_meanwhile_is_answered<H, G>()
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let fault = Failure::Fault(Fault::Driver("no pipeline".to_owned()));
+    for failure in [fault, Failure::Panic] {
+        let gate = Gate::default();
+        gate.open_after(Duration::from_secs(60));
+        let setup = Setup {
+            real_clock: true,
+            limit: FAR,
+            ..setup::<G>(Way::OnATask)
+        };
+        let mut bed = Bed::<H, G>::with(setup, |_| {});
+        let targets = [bed.open_on(SCREEN), bed.open_on(SCREEN)];
+        run_until(&mut bed, "the first images", |bed| {
+            targets
+                .iter()
+                .all(|target| bed.host.shown(*target).is_some())
+        });
+        let [closed, other] = targets;
+        let stall = Failure::Stall(gate.clone());
+        // Told in one call: no draw comes between the two.
+        bed.host.tell(closed, move |guest| {
+            guest.api(closed, |guest| {
+                guest.act(closed, Act::Fail(stall, Moment::BeforeSubmission));
+                guest.act(closed, Act::Fail(failure, Moment::AfterSubmission));
+            });
+        });
+        run_until(&mut bed, "the draw that waits", |_| gate.is_reached());
+        bed.host.close(closed);
+        gate.open();
+        run_until(&mut bed, "the GPU half made again", |bed| {
+            bed.record.doors().len() == 2
+        });
+        let before = bed.host.shown(other).expect("it stays");
+        bed.act(other, Act::Change);
+        run_until(&mut bed, "an image of the other", |bed| {
+            let shown = bed.host.shown(other).expect("it stays");
+            shown.since > before.since
+        });
+        assert_eq!(bed.host.counts().told, 0, "it closed as it was asked to");
+        bed.end();
+    }
 }
 
 /// A call that passes its limit, a draw, a close or a release: the door and the interfaces close, the
@@ -681,5 +848,71 @@ where
         )
     };
     assert!(events.iter().any(refused), "nothing refused the guest");
+    bed.end();
+}
+
+/// The device lost while the guest prepares an interface on it, then a question asked, before that call
+/// answers: what it answers is of the same loss, which refuses nothing twice.
+pub fn a_question_asked_after_a_loss_stays_open<H, G>()
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let gate = Gate::default();
+    let (mut bed, target) = stuck::<H, G>(&gate, Moment::AsItPrepares);
+    bed.host.lose_device();
+    bed.host.ask(target);
+    let drawn = bed.drawn(target);
+    gate.open();
+    run_until(&mut bed, "a frame", |bed| bed.drawn(target) > drawn);
+    assert_eq!(bed.host.verdict(target), Some(Verdict::Open));
+    assert_eq!(bed.host.counts().told, 0, "nothing was refused");
+    bed.end();
+}
+
+/// The device lost with no question open, one asked while the guest releases it, and then the lending
+/// refused: that is what refuses the question, and the person is told.
+pub fn a_question_refused_by_a_lending_is_told<H, G>()
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let gate = Gate::default();
+    gate.open_after(Duration::from_secs(60));
+    let setup = Setup {
+        real_clock: true,
+        limit: FAR,
+        ..setup::<G>(Way::OnATask)
+    };
+    let mut bed = Bed::<H, G>::with(setup, |_| {});
+    let target = bed.open_on(SCREEN);
+    run_until(&mut bed, "the first image", |bed| {
+        bed.host.shown(target).is_some()
+    });
+    let stall = Failure::Stall(gate.clone());
+    bed.host.tell(target, move |guest| {
+        guest.api(target, |guest| {
+            guest.act(target, Act::Fail(stall, Moment::AsItReleases));
+            guest.refuse_memory(0, 1);
+        });
+    });
+    run_until(&mut bed, "the call that tells it", |bed| {
+        let events = bed.record.events();
+        events.iter().any(|event| matches!(event, Event::Told(_)))
+    });
+    bed.host.lose_device();
+    run_until(&mut bed, "the release", |_| gate.is_reached());
+    assert_eq!(bed.host.counts().told, 0, "no question was open");
+    bed.host.ask(target);
+    let drawn = bed.drawn(target);
+    gate.open();
+    run_until(&mut bed, "a frame", |bed| bed.drawn(target) > drawn);
+    let events = bed.record.events();
+    let refused = |event: &Event| matches!(event, Event::Lent(_, Err(Fault::OutOfMemory)));
+    assert!(events.iter().any(refused), "no lending was refused");
+    assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
+    run_until(&mut bed, "a word to the person", |bed| {
+        bed.host.counts().told > 0
+    });
     bed.end();
 }

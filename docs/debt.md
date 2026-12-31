@@ -15,21 +15,24 @@ An *ADR* is a record of a past decision, kept in SlimeEngine's repository. The *
 Where two decisions of the past contradict each other, or leave a case out. Each waits for the owner, and is put when a milestone needs its answer: read the code and the decisions it
 names again first, since one of them may have settled it. Once answered, it goes on its topic's [page of rules](rules/README.md), and leaves this list.
 
-- **Which machine is the desktop's lowest,** before 1.20, which measures on it: the owner's modest laptop [no longer starts](quality-bar.md#machines), and was never measured. Until
-  then no figure says that uwui is smooth on a modest computer; 1.29, [what is drawn between Stages 4 and 5](ROADMAP.md#between-stages-4-and-5-only-what-changed-is-drawn) and the rules that name the laptop wait for the machine that takes its place.
+- **Which modest computer measures a slow processor, little memory and a battery,** before the 1.0: the owner's laptop no longer starts, and was never measured. [The lowest GPU](quality-bar.md#machines) stands in
+  for its GPU alone. Until then no figure says that uwui is smooth on such a computer; what [1.29](plan/1.29-canvas-keeps-its-items.md) saves there, [what is drawn between Stages 4 and 5](ROADMAP.md#between-stages-4-and-5-only-what-changed-is-drawn), whose exit is an energy, and the
+  rules that name the laptop wait for it.
 - **Escape, and a press outside, on a floating panel:** whether they close it ([ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
 - **A stylus that acts as a mouse** where a program does not read it, before the 1.0 ([ADR-0318](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0318-windows-keys-from-their-messages-altgr-neither-control-nor-alt-touch-and-the-pen-through-pointer-messages.md), [ADR-0353](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0353-uwuis-1-0-for-the-owners-projects-linux-windows-and-android-phones-what-waits-what-is-withdrawn.md)).
 - **An application's warm start** within 100 ms or 150 ms, before the 1.0 ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md), [ADR-0192](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0192-the-budget-of-a-cold-start.md)).
 - **What a component shows without a look,** before the 1.0 ([ADR-0230](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md), [ADR-0356](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md)).
 - **Whether an application may refuse the system's power saving,** before the 1.0 ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)).
 - **One seat whose pointer and keys are in two windows,** before the 1.0 ([ADR-0256](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md), [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
-- **Whether Yuna tells the person why an interface closed,** after a panic or two failures of the GPU: [the contract](rules/yuna-failures.md#what-fails) says that it closes, and no more. Before Yuna's side is written.
 - **A level of right that holds the declared actions alone.** To run one action, an agent is let read all that the program shows and do all that a person could. Waiting for a program that asks for it is what is
   recommended: a level more is one more question to the person.
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 ## What is missing or wrong
 
+- **No case of `uwui-hosting` makes a guest panic in `lend` or `release`, nor `lend` find the device lacking:** the stand-in host then closes every interface and tells the person, which nothing
+  checks; nor that a device found lacking once the host closed its door closes none. A case needs a moment more to fail at, in `lend`, which each guest in a case must know, and a `Watched` that takes
+  a panic in `release` for one, not for a guest dropped with the device lent. To add with uwui's guest.
 - **The bounds of memory of the channel for agents are its carrier's, estimated, and leave room** ([ADR-0252](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md)).
   The bytes unwritten and the connections welcomed are kept by `uwui-agent-channel`'s listener, not by the core, until a second carrier; their figures are estimates.
   The program stops taking a connection's requests once its writer is behind, but what it took already is answered still: a connection's requests in flight may each bring an answer as large as a capture, which no bound counts until it is made.
@@ -455,7 +458,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   A target's record of its frames, its time and whether it holds a change, is kept until the target is removed (`Ui::remove_target`), which forgets it, its number refused from then on ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   The active target is the one of the last key, button or system's focus given; a write of the program's own, without a person's gesture, goes to that window.
   A host that gives every move pays a hit test for each.
-  The cost of a move on the lowest machine that the quality bar names is not measured: [that machine](#decisions-left-open) no longer starts.
+  The cost of a move on a slow processor is not measured: [no such machine](#decisions-left-open) is at hand.
   The moves between two frames, the wheel's phase, a field's purpose but a secret's, the pointer's entering and whether the cursor shows are not built: no code reads them.
   The kinds of a point came at M6d.7e2a ([ADR-0326](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0326-uwuis-bar-in-a-frame-of-its-own-the-kinds-of-a-point-m6d7e2-cut-in-three.md)).
   A question over a field of 4,000 bytes whose long word follows text of two directions costs about 0.2 ms, ten times as much as over one direction, the character at a point included; the cause, found neither in uwui nor yet in parley, is not known ([`measurements.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/measurements.md#m6d5c2-the-clipboard-and-the-hosts-questions)).

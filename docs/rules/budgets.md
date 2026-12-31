@@ -46,8 +46,8 @@ figures are in [the quality bar](../quality-bar.md); how they are taken is [anot
 
 - **An application must stay smooth on the lowest of uwui's machines,** which
   [its quality bar](../quality-bar.md#machines) names apart from the engine's
-  tiers: a very modest computer, [to be chosen](../debt.md#decisions-left-open) since the owner's laptop no longer starts, and an entry-level Android phone, of the
-  class of a Helio G99 with 4 GB of memory. Neither is measured yet. The owner's Pixel serves for phones, and the
+  tiers: the GPU in the processor of the owner's machine, a modest computer [to be chosen](../debt.md#decisions-left-open) for the rest, and an entry-level Android phone, of the
+  class of a Helio G99 with 4 GB of memory. None is measured on an interface yet. The owner's Pixel serves for phones, and the
   owner's Steam Deck measures the handheld tier. ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md),
   [ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
   [ADR-0394](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0394-each-interface-budget-in-the-repository-of-the-code-it-judges.md))
@@ -86,7 +86,7 @@ figures are in [the quality bar](../quality-bar.md); how they are taken is [anot
   ([ADR-0394](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0394-each-interface-budget-in-the-repository-of-the-code-it-judges.md))
 - **The web has budgets of its own,** which uwui's Stage 5b sets: the desktop's do not hold there. Until then one
   stands, provisional: at most 1 MB of WebAssembly compressed by brotli, fonts apart and loaded when needed. It is
-  missed today ([known debt](../debt.md)). The web is measured on the laptop, in Chrome and Firefox, and on the
+  missed today ([known debt](../debt.md)). The web is measured on a modest computer, in Chrome and Firefox, and on the
   phone, in Chrome, the first load over Chrome's "slow 4G" profile. ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md),
   [ADR-0399](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0399-pluto-on-its-three-platforms-before-the-engines-editor-and-yuna-move-onto-uwui.md))
 - **Before Stage 2, CI counts what the canvas gives the GPU,** its passes, its items and its bytes, each within a bound, and a milestone that touches the
