@@ -19,7 +19,7 @@ All of it comes with [uwui's Stage 1](stages.md), but parts in files.
 
 - **What it does.** Its behaviour, its state, its focus, its keys, its meaning to screen readers and the area that the
   pointer hits stay on its root element. The application's code, and what a screen reader says, are the same under every
-  look. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
+  look. Refused: a look that owns the whole widget, as Slint's styles do, each of which writes the role and the behaviour again; and one of values and rules alone, which cannot change a shape. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
 - **Its parts are drawn alone:** they take no input and carry no meaning. One exception: a part that is itself a
   component, and that the component names, as a box that scrolls names its scroll bars. It keeps its own input and
   meaning, and its own parts come from the look too. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
@@ -70,7 +70,7 @@ All of it comes with [uwui's Stage 1](stages.md), but parts in files.
   component's contract. When the parts lack it, the component uses its own box.
   ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
 - **Parts that break the contract fall back to uwui's:** a slot left out, or parts that do not read. The development
-  tools note it; nothing panics. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
+  tools note it; nothing panics, as Qt's and WPF's controls bear a part left out. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
 
 ### Cost
 

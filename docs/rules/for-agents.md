@@ -15,7 +15,7 @@ Agents write most programs on uwui. What uwui does so that they write them right
 - **DeepSeek alone runs the bench from now on, without asking** (owner): `contacts`, `task_board`, `tag_field`, `sort_songs` and `full_order` after 1.10, 1.18 and 1.25, the 20 tasks at 1.32, three runs each. It costs a fiftieth of
   Claude Code's price, and it alone failed tasks; its runs met an error about as often as Claude Code's. Claude Code and Codex ran it once, as Stage 1 started; they do so again only where DeepSeek shows a clear fall, and with the owner's go, since they spend the owner's subscriptions. What is
   given up: a change that hinders one of those two alone is not seen.
-- **The errors met and the tokens are read as much as the tasks passed:** nearly all are passed already, 58 of 60 by DeepSeek ([figures](../measurements.md#the-bench-of-agents-its-first-run-2026-12-30)), so that a harder API shows there first.
+- **The errors met and the tokens are read as much as the tasks passed:** nearly all are passed already, 58 of 60 by DeepSeek ([figures](../../benches/agents/README.md#the-first-run)), so that a harder API shows there first.
 
 ## Not built yet
 
