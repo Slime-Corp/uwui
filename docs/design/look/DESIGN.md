@@ -1,6 +1,7 @@
 # uwui's look
 
-A mock-up in HTML of the look that an interface on uwui has when it brings none of its own: sober, readable, finished. The owner has not validated it yet.
+A mock-up in HTML of the look that an interface on uwui has when it brings none of its own: sober, readable, finished. The owner validated it on
+2026-12-31.
 [Milestone 1.30](../../plan/1.30-uwuis-look.md) builds it; its code is a model for whoever builds, and none of it is taken over.
 
 Open `index.html` in a browser: its bar chooses the page, the theme, the contrast, the density, the size of the text and the motion. `values.css` alone holds the
@@ -69,7 +70,7 @@ pointer finds 24 px of them.
 - **To draw:** a light on the upper edge alone, along the corners, which a second box can make; an edge and a shadow on one box; a focus outside the box that holds
   it; icons of two colours or two opacities, the amber disc and the ring at work.
 - **To have:** a switch; a tab's dot, its button that closes and the menu of those that lack the room; a number's steps; the button that shows a secret; the arrow of a row
-  about to receive. None is there today.
+  about to receive. None is there today: each is put to the owner with the milestone that touches its part, at the latest 1.30.
 
 ## Not settled
 

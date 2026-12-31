@@ -6,7 +6,6 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 ## In progress
 
 - [1.7](plan/1.07-who-caused-it.md), who caused it: branch `1.7-who-caused-it`, since 2026-12-31.
-- [M](#beside-it), the mock-up of uwui's look: branch `m-look-mockup`, since 2026-12-31. Of three directions drawn from the desktop of Pluto, the owner chose the panel one, its panels docked. Every component is drawn, in [`docs/design/look/`](design/look/DESIGN.md), which says what is not settled; the owner has yet to validate it.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
@@ -18,7 +17,7 @@ A session that takes a milestone writes it here, with its branch; one that stops
 Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; 1.4,
 [the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); 1.6, [tasks, timers, channels, live values](rules/tasks.md); beside,
 [uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md),
-[the system's preferences](rules/preferences.md) and [the quality bar](quality-bar.md) in a file of its own; and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md) and
+[the system's preferences](rules/preferences.md), [the mock-up of uwui's look](design/look/DESIGN.md), validated by the owner on 2026-12-31, and [the quality bar](quality-bar.md) in a file of its own; and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md) and
 [the contract by which it will host uwui](rules/yuna.md). Beside it may start what needs nothing below.
 
 - *State.* [1.7](plan/1.07-who-caused-it.md) who caused it.
@@ -46,7 +45,6 @@ The names of these milestones are SlimeEngine's, where uwui was written until 20
 Each in a session of its own.
 
 - **L. The modest laptop measured,** by the owner alone, before 1.8: [the command](quality-bar.md#on-the-lowest-machine), a few minutes on battery. *Done when* its figures stand beside the high tier's.
-- **M. The mock-up of [uwui's look](plan/1.30-uwuis-look.md),** drawn with the owner, before 1.11: it says which parts and states each component has. *Done when* the owner has validated it.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
   waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of [the trial](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#wgpu-beside-vulkan-alone-2026-12-27); on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.
@@ -63,5 +61,5 @@ Each in a session of its own.
 
 ## Waiting for the owner
 
-- [L](#beside-it), and a yes to the mock-up, M; the trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
+- [L](#beside-it); the trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
 - The [decisions left open](debt.md#decisions-left-open), each put when a milestone needs it.
