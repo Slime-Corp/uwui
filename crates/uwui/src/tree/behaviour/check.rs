@@ -102,7 +102,7 @@ impl Ui {
             let base = &ui.bases[usize::from(ui.base_place(kind_name(&node.element.kind)))];
             let at_rest = own.that_lay_out(&base.own);
             let written = &node.element.style;
-            let mut pointed = own.clone();
+            let (mut pointed, mut others) = (own.clone(), Vec::from_iter(at_rest));
             for state in [StateName::Hovered, StateName::Pressed] {
                 for each in written.in_state(state) {
                     // Only what does not lay out compiles there.
@@ -110,11 +110,11 @@ impl Ui {
                         set.apply(&mut pointed);
                     }
                 }
+                // The hover alone, then the press over it, which may put back what the hover set.
+                if !pointed.same(own) {
+                    others.push(pointed.clone());
+                }
             }
-            let others: Vec<_> = at_rest
-                .into_iter()
-                .chain((!pointed.same(own)).then_some(pointed))
-                .collect();
             let measured = node.living.as_ref()?.measured.iter();
             let rooms: Vec<_> = measured
                 .filter(|(_, _, read)| read.holds(&facts))

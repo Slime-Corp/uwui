@@ -607,9 +607,13 @@ fn a_widget_measured_with_a_property_that_is_not_marked_fails_its_test() {
     };
     bar(|s| s.own(BarLook::HEIGHT, 20.0)).expect("the one marked moves the box");
     // The hover is never there: what it writes is enough.
-    let others: [fn(StyleBuilder) -> StyleBuilder; 2] = [
+    let others: [fn(StyleBuilder) -> StyleBuilder; 3] = [
         |s| s.own(BarLook::SIDE, 20.0),
-        |s| s.hover(|s| s.own(BarLook::SIDE, 20.0)),
+        |s| s.press(|s| s.own(BarLook::SIDE, 20.0)),
+        |s| {
+            s.hover(|s| s.own(BarLook::SIDE, 20.0))
+                .press(|s| s.own(BarLook::SIDE, 100.0))
+        },
     ];
     for other in others {
         let panicked = bar(other).expect_err("the other may not");

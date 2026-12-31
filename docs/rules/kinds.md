@@ -24,7 +24,7 @@ How a [style sheet](styles.md) reaches [a widget](behaviour.md) of any crate as 
 - **They follow [the order of every field](styles.md#which-source-wins).** Checked on random rules and code by `random_rules_and_code_set_the_properties_as_the_mask_order_says`.
 - **Their colours move in a transition; the numbers and the times change at once.** A size that moved would lay the interface out at each frame.
 - **One that the widget is measured with is marked `lays_out`,** and a hover or a press written in code that sets it does not compile, as for [a style's fields](styles.md#an-elements-own-style-in-code). uwui cannot
-  see which field a measure used, so that a widget measured with one that is not marked fails its tests, by `Ui::check_behaviours`, once a sheet or code sets it, for a hover too. Checked by
+  see which field a measure used, so that a widget measured with one that is not marked fails its tests, by `Ui::check_behaviours`, once a sheet or code sets it; what code writes for a hover or a press, without one. Checked by
   `a_widget_measured_with_a_property_that_is_not_marked_fails_its_test`.
 - **One set in code on an element that lacks it is a [problem](errors.md),** and so is a token that a kind names and no list declares: the first sets nothing, the second takes its fallback whatever the themes give, and no call tells it.
 
