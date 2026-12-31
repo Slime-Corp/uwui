@@ -30,7 +30,7 @@ the person's own press is.
   `a_press_begun_too_early_answers_nothing_when_let_go`.
 - **The program gives another `answer` number whenever a press would mean something else.** uwui cannot see it: a proposal replaced by
   another would be kept unread.
-- **What runs an action of the person's is guarded alike,** without a word from the program ([declared actions](actions.md)). A program
+- **What runs an action of the person's is guarded alike,** of itself ([declared actions](actions.md)). A program
   built without `uwui-desktop`'s feature `agents` guards none of these: the wait would only slow the person down. Checked by
   `an_agent_presses_no_button_whose_action_asks_the_person`.
 - **Nor does an agent go round a guard by an action's name.** While a guarded element that runs it shows, the action is refused to agents.
