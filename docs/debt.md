@@ -465,6 +465,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   Followed at [1.26](plan/1.26-visit-what-changed.md), which takes away the walks over the whole tree.
 - **A color of an infinite number, which code alone can give, turns black during a transition,** where the canvas shows the infinite as the brightest: `between`, in `crates/uwui/src/tree/motion.rs`.
   Found by the review of the encoded transitions; nobody gives such a color today.
+- **A window minimized under Mutter draws a few frames, some 3 s later:** its `xdg_toplevel` configure of one state then, `suspended` by its time, is an event of the window like another, which has it draw, and Mutter answers that image with the signals that it held.
+  uwui does not read that state, which says that nothing of the window shows. Seen on 2026-12-31, Mutter 51.1.
 - **SlimeEngine's host asks for a frame at each wake** ([ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md)).
   uwui's own host runs the interface's tasks without a frame; the engine's gives neither its clock (`Ui::set_clock`) nor the time of day, and does not wait for `Ui::next_wake`: a timer there ends at the next frame.
   Mended in the engine's repository, with its move onto uwui.

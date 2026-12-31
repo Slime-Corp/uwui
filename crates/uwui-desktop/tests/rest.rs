@@ -911,13 +911,14 @@ fn a_hidden_windows_tasks_run_without_a_frame() {
     }
     // Asked before it hides: each frame drawn hidden keeps an image that the compositor gives back only as
     // the window shows again, and a frame too many must find one left.
-    example.command("wait 3000", "waiting");
+    example.command("wait 1500", "waiting");
     example.command("minimize", "minimizing");
     example.command("spin", "spinning");
-    // Past the last frame of a window that hides, drawn once its signal is late.
-    std::thread::sleep(Duration::from_secs(1));
-    let before = frames(&example);
+    // Past the last frame of a window that hides, drawn once its signal is late. All ends within the 3 s
+    // after which Mutter tells a hidden window that it is suspended, which has it draw.
     std::thread::sleep(Duration::from_millis(500));
+    let before = frames(&example);
+    std::thread::sleep(Duration::from_millis(300));
     let hidden = frames(&example) == before;
     for awaited in ["waited", "heard"] {
         let told = example.lines.recv_timeout(Duration::from_secs(10));
