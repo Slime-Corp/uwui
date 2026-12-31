@@ -89,7 +89,12 @@ pub fn time_of_day(every: Every) -> TimeOfDay {
              `Ui::set_time_of_day` before the program starts"
         )
     };
-    time.get()
+    let settled = time.get();
+    if graph.follows() {
+        return settled;
+    }
+    // What follows nothing is not told as the interface settles: it reads the present one now.
+    graph.tasks.civil.since(&graph, every).unwrap_or(settled)
 }
 
 type Read = Rc<dyn Fn() -> TimeOfDay>;
@@ -151,6 +156,16 @@ impl Civil {
                 Some(time)
             }
         }
+    }
+
+    /// The time of day read now, where that of the signal is over.
+    fn since(&self, graph: &Rc<Graph>, every: Every) -> Option<TimeOfDay> {
+        let tick = self.ticks[every.index()].get()?;
+        let now = graph.tasks.now();
+        if now < tick.due {
+            return None;
+        }
+        self.read(now, every).map(|(time, _)| time)
     }
 
     fn tick(&self, graph: &Rc<Graph>, now: Instant, every: Every) {

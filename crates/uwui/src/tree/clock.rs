@@ -170,6 +170,9 @@ impl Ui {
     /// gone. A later time moves them on, as a late frame does. Nothing happens for an id that names
     /// no root; a layer's clock is never read, since a layer follows the root that it opens over.
     ///
+    /// Given after [`Ui::set_frame_shown`], which says when the time given shows: before it, the time is taken as
+    /// the present one, and a task's [`sleep`](crate::tasks::sleep) may end early by as much.
+    ///
     /// What follows a root's clock, and what follows the host's, is [`RootClock`]'s.
     ///
     /// # Panics

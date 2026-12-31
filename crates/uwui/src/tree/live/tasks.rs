@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::task::Waker;
 
 use super::super::clock::Clock;
+use super::Settling;
 use crate::host::TargetId;
 use crate::time::{Instant, TimeOfDay};
 use crate::tree::{ElementId, Ui};
@@ -82,6 +83,7 @@ impl Ui {
         }
         let graph = Rc::clone(&self.lives.graph);
         let last = self.frame_record(target).round;
+        let settling = Settling(&graph);
         // Already: the step that the tasks woken below would ask for is this one.
         graph.tasks.woken.settles();
         graph.tasks.begin_for_frame(last);
@@ -90,6 +92,8 @@ impl Ui {
             .tasks
             .frame_starts(shows, |place| self.is_on(place, target));
         graph.poll_again(&awaited);
+        // `settle` has one of its own from here on.
+        std::mem::forget(settling);
         self.settle();
         self.frame_record(target).round = graph.tasks.round();
         self.read_live_values(target);

@@ -1524,3 +1524,198 @@ fn a_message_wakes_the_host_after_its_time_of_day_panicked() {
     kept.take().expect("given").try_send(1).expect("room");
     assert_eq!(app.wakes(), 1);
 }
+
+/// An interface whose label follows the seconds, drawn once.
+fn with_seconds() -> (App, Rc<Cell<Instant>>) {
+    let mut app = App::empty();
+    let clock = timed(&mut app);
+    app.ui.view(app.root, |children| {
+        let label = Element::label(|| time_of_day(Every::Second).second().to_string());
+        children.add("time", label, |_| {});
+    });
+    app.frame();
+    (app, clock)
+}
+
+fn clock_of(app: &mut App, shows: u64, time: u64, speed: f64) {
+    app.ui
+        .set_frame_shown(MAIN, FrameShown::simulated(at(shows)));
+    let time = RootTime::ZERO + ms(time);
+    app.ui.set_root_clock(app.root, RootClock::new(time, speed));
+}
+
+fn noted_sleep(app: &mut App, log: &Log, wait: u64) {
+    let noted = log.clone();
+    app.ui.view(app.root, move |_| {
+        spawn(async move {
+            sleep(ms(wait)).await;
+            noted.note("ended");
+        });
+    });
+}
+
+/// The millisecond at which the timer ends, woken each millisecond from `from` on.
+fn ends_at(app: &mut App, clock: &Rc<Cell<Instant>>, log: &Log, from: u64) -> u64 {
+    for now in from..from + 1000 {
+        clock.set(at(now));
+        app.ui.settle();
+        if !log.take().is_empty() {
+            return now;
+        }
+    }
+    panic!("it never ends");
+}
+
+/// The window was hidden, or the host rested, for 30 seconds: the program reads the time of day.
+#[test]
+fn the_program_reads_the_present_time_of_day_where_a_label_follows_it() {
+    let (app, clock) = with_seconds();
+    assert_eq!(app.ui.next_wake(), None, "no wake is asked for the label");
+    clock.set(at(30_500));
+    assert_eq!(app.ui.in_scope(|| time_of_day(Every::Second).second()), 30);
+}
+
+/// After a resume, before the interface settles.
+#[test]
+fn the_program_reads_the_present_time_of_day_after_a_resume() {
+    let (mut app, clock) = with_seconds();
+    clock.set(at(30_500));
+    app.ui.resumed(ms(30_000));
+    assert_eq!(app.ui.in_scope(|| time_of_day(Every::Second).second()), 30);
+}
+
+/// The game pauses at a frame that shows later: at 70 the root's clock is short of 100, and stays at 103
+/// from 103 on.
+#[test]
+fn a_pause_given_for_a_frame_that_shows_later_ends_no_timer_early() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    clock_of(&mut app, 0, 0, 1.0);
+    noted_sleep(&mut app, &log, 100);
+    app.ui.settle();
+    clock.set(at(70));
+    clock_of(&mut app, 103, 103, 0.0);
+    app.ui.settle();
+    assert_eq!(ends_at(&mut app, &clock, &log, 70), 100);
+}
+
+/// The first clock of a root, at zero, for a frame that shows 33 ms later: a timer that had 100 left.
+#[test]
+fn a_first_clock_at_zero_leaves_a_timer_what_it_had() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    noted_sleep(&mut app, &log, 100);
+    app.ui.settle();
+    clock_of(&mut app, 33, 0, 1.0);
+    app.ui.settle();
+    assert_eq!(ends_at(&mut app, &clock, &log, 0), 100);
+}
+
+/// The wakes that a host makes for one timer while the clock is held at its zero.
+#[test]
+fn a_timer_that_ends_before_its_clocks_zero_wakes_the_host_once() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    clock_of(&mut app, 33, 0, 1.0);
+    noted_sleep(&mut app, &log, 1);
+    app.ui.settle();
+    let mut wakes = 0;
+    while log.take().is_empty() {
+        clock.set(app.ui.next_wake().expect("it waits"));
+        app.ui.settle();
+        wakes += 1;
+    }
+    assert!(wakes <= 2, "{wakes}");
+}
+
+/// Frames at any pace, each shown later than it starts, at a steady speed, the clock well past zero: a timer
+/// ends at its time, neither early nor late, and asks for one wake.
+#[test]
+fn frames_at_any_pace_end_the_timers_of_a_roots_clock_at_their_time() {
+    let mut seed = 7_u64;
+    let mut random = move |most: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % most
+    };
+    for _ in 0..300 {
+        let log = Log::default();
+        let mut app = App::empty();
+        let clock = clocked(&mut app);
+        let speed = [0.25, 0.5, 1.0, 2.0][random(4) as usize];
+        let shown = |shows: Instant| {
+            let gone = shows.as_nanos() as f64 * speed;
+            RootClock::new(RootTime::from_nanos(1_000_000_000 + gone as u64), speed)
+        };
+        app.ui.set_root_clock(app.root, shown(Instant::ZERO));
+        let started = random(20_000_000);
+        clock.set(Instant::from_nanos(started));
+        let wait = random(100_000_000);
+        let noted = log.clone();
+        app.ui.view(app.root, move |_| {
+            spawn(async move {
+                sleep(Duration::from_nanos(wait)).await;
+                noted.note("ended");
+            });
+        });
+        app.ui.settle();
+        let due = started as f64 + wait as f64 / speed;
+        let mut frame = started + 1;
+        let ended = loop {
+            let wake = app.ui.next_wake().map_or(u64::MAX, Instant::as_nanos);
+            if wake <= frame {
+                clock.set(Instant::from_nanos(wake.max(clock.get().as_nanos())));
+                app.ui.settle();
+            } else {
+                clock.set(Instant::from_nanos(frame));
+                let shows = Instant::from_nanos(frame + random(33_000_000));
+                app.ui.set_frame_shown(MAIN, FrameShown::simulated(shows));
+                let shows = app.ui.shown_at(app.root);
+                app.ui.set_root_clock(app.root, shown(shows));
+                let _ = app.ui.frame(MAIN);
+                frame += 1 + random(16_000_000);
+            }
+            if !log.take().is_empty() {
+                break clock.get().as_nanos() as f64;
+            }
+        };
+        assert!(
+            (-20.0..4_000_100.0).contains(&(ended - due)),
+            "{ended} for {due}, speed {speed}"
+        );
+    }
+}
+
+/// The host's clock panics as a frame starts, rather than a wake.
+#[test]
+fn a_message_wakes_the_host_after_its_clock_panicked_as_a_frame_started() {
+    let kept = Rc::new(RefCell::new(None));
+    let give = Rc::clone(&kept);
+    let mut app = App::empty();
+    let fails = Rc::new(Cell::new(false));
+    let read = Rc::clone(&fails);
+    app.ui.set_clock(move || {
+        assert!(!read.get(), "no clock");
+        at(0)
+    });
+    app.ui.view(app.root, move |_| {
+        let (sender, receiver) = channel::<u32>(4);
+        give.replace(Some(sender));
+        spawn(async move { while receiver.recv().await.is_some() {} });
+    });
+    app.frame();
+    app.frame();
+    fails.set(true);
+    let message = panics(|| {
+        app.next_frame();
+    });
+    assert_eq!(message, "no clock");
+    fails.set(false);
+    app.wakes();
+    kept.take().expect("given").try_send(1).expect("room");
+    assert_eq!(app.wakes(), 1);
+}

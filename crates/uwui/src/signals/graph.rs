@@ -285,6 +285,11 @@ impl Graph {
         read()
     }
 
+    /// Whether what runs now follows what it reads.
+    pub(crate) fn follows(&self) -> bool {
+        matches!(self.within.get().reader, Reader::Node(_))
+    }
+
     /// What is made now lies directly within this observer or this scope; `Id::NONE` for nothing.
     pub(crate) fn around(&self) -> Id {
         self.within.get().around
