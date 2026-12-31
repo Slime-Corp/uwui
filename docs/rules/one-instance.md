@@ -7,14 +7,16 @@ crates that ask something of the system share is on [its page](system.md).
 
 - **The question comes before the program opens anything,** since a start that only ends needs nothing. It waits there, ten seconds at most:
   no loop runs yet.
-- **A start is told that it was taken once the program took it,** never as its message comes: until then, a first that ends, crashes or hangs would lose
-  it. A first that leaves gives its place to one that waits.
+- **A start is told that it was taken at the turn after the program took it,** never as its message comes: until then, a first that ends, crashes or hangs would
+  lose it, one that quits in the very turn where it took it among them. A first that leaves gives its place to one that waits. Checked in the host by
+  `a_start_that_comes_as_the_program_ends_takes_its_place`.
 - **A start that waits no more is not taken later:** it says until when it waits, a second before it stops, and the first leaves it out from then on.
   Else a program that hung would open again what the person has opened since.
 - **One that nobody takes runs,** unless the program chooses otherwise: the person asked for it. It is told why, `Alone`, as a program whose
   files bear one user alone must know.
 - **What a start gives is its arguments and its folder, whole, as a new process has them,** and the program reads them with the same code. It is bounded and has a
-  version: a first that reads another refuses it, and the start runs.
+  version: a first that reads another refuses it, and the start runs. What waits is bounded by its size, not by a number: a file manager starts the program once
+  for each of the files that a person opens together.
 - **Any program of the session may send one, or hold the name first.** So nothing of it is run nor opened by the crate, nor written in the log, and the
   start believes only the answer of who holds the name, as the bus says.
 

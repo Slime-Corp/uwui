@@ -102,6 +102,23 @@ fn turn(system: &System, left: Duration) {
     system.read();
 }
 
+/// What became of `other`, once `system`'s program has turned until it ended.
+fn ended(system: &System, other: JoinHandle<Fate>) -> Fate {
+    while !other.is_finished() {
+        turn(system, Duration::from_millis(5));
+    }
+    other.join().expect("a start")
+}
+
+/// Turns `system` until a start waits for the program.
+fn until_one_waits(system: &System, starts: &crate::Starts) {
+    let limit = Instant::now() + LONG.first;
+    while starts.0.shared.waiting.borrow().is_empty() {
+        turn(system, Duration::from_millis(20));
+        assert!(Instant::now() < limit, "no start came");
+    }
+}
+
 /// Calls the program as another one of the session: the answer.
 fn call(system: &System, program: &mut Program, member: &str, body: Body) -> Message {
     program.send(&Message::method_call(
@@ -130,6 +147,18 @@ fn answer(system: &System, program: &mut Program) -> Message {
     }
 }
 
+/// The call that a start makes of `holder`, which plays the first.
+fn asked(holder: &mut Program) -> Message {
+    let limit = Instant::now() + LONG.first;
+    loop {
+        if let Some(call) = holder.calls().pop() {
+            return call;
+        }
+        assert!(Instant::now() < limit, "it is asked nothing");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn activation(given: impl uwui_dbus::ToBus) -> Body {
     let data = Data::from([(GIVEN.to_owned(), Variant::new(given))]);
     Body::new((data,)).expect("a body")
@@ -144,38 +173,40 @@ fn another_start_ends_once_the_first_took_what_it_was_given() {
     let mut given = start(&["--open", "notes.txt", ""]);
     given.arguments.push(OsString::from_vec(vec![0xff, b'a']));
     let other = another(&bus, given.clone(), LONG);
-    // Not before the program takes it, though it came.
-    let limit = Instant::now() + LONG.first;
-    while starts.0.shared.waiting.borrow().is_empty() {
-        turn(&system, Duration::from_millis(20));
-        assert!(Instant::now() < limit, "no start came");
-    }
+    // Not before the program takes it, though it came, nor before it had the time to answer it.
+    until_one_waits(&system, &starts);
     thread::sleep(Duration::from_millis(100));
     assert!(!other.is_finished());
     assert_eq!(next(&system, &mut starts), given);
-    assert_eq!(other.join().expect("a start"), Fate::Given);
+    thread::sleep(Duration::from_millis(100));
+    assert!(!other.is_finished());
+    assert_eq!(system.due(), Some(Duration::ZERO));
+    assert_eq!(ended(&system, other), Fate::Given);
+    assert_eq!(system.due(), None);
     assert!(taken(&mut starts).is_pending());
 }
 
-/// Whichever comes first, and though none has a loop yet.
+/// Whichever comes first, and though none has a loop yet: as many as a file manager starts for as many files.
 #[test]
 fn of_starts_at_once_one_runs_and_takes_all_the_others() {
+    const ALL: usize = 40;
     let bus = Daemon::start("once-together");
-    let names: Vec<String> = (0..8).map(|each| each.to_string()).collect();
-    let all: Vec<_> = names
-        .iter()
-        .map(|name| {
-            let (address, name) = (bus.address.clone(), name.clone());
+    let all: Vec<_> = (0..ALL)
+        .map(|each| {
+            let address = bus.address.clone();
             thread::spawn(move || {
                 let system = system(&address);
-                let claimed = claim(&system, start(&[&name]), LONG);
+                let claimed = claim(&system, start(&[&each.to_string()]), LONG);
                 let fate = Fate::of(&claimed);
-                let mut took = vec![name];
+                let mut took = vec![each.to_string()];
                 if let Claim::First(mut starts) = claimed {
-                    while took.len() < 8 {
+                    // The time to make a window.
+                    thread::sleep(Duration::from_millis(300));
+                    while took.len() < ALL {
                         let start = next(&system, &mut starts);
                         took.push(start.arguments[0].to_string_lossy().into_owned());
                     }
+                    turn(&system, Duration::ZERO);
                 }
                 (fate, took)
             })
@@ -184,35 +215,60 @@ fn of_starts_at_once_one_runs_and_takes_all_the_others() {
     let mut all: Vec<_> = (all.into_iter().map(|each| each.join().expect("a start"))).collect();
     let at = all.iter().position(|(fate, _)| *fate == Fate::First);
     let (_, mut took) = all.remove(at.expect("a first"));
-    took.sort();
+    took.sort_by_key(|each| each.parse::<usize>().expect("a number"));
+    let names: Vec<String> = (0..ALL).map(|each| each.to_string()).collect();
     assert_eq!(took, names);
     assert!(all.iter().all(|(fate, _)| *fate == Fate::Given), "{all:?}");
 }
 
 #[test]
-fn a_first_that_ends_leaves_its_place_to_a_start_that_it_did_not_take() {
+fn a_first_that_ends_leaves_its_place_to_a_start_whether_it_took_it_or_not() {
     // As its process ends, the bus sees it go; as it only stops taking them, it says so.
-    for (name, all) in [("once-ends", true), ("once-stops", false)] {
+    for (name, dies, takes) in [
+        ("once-dies", true, false),
+        ("once-dies-taking", true, true),
+        ("once-stops", false, false),
+        ("once-stops-taking", false, true),
+    ] {
         let bus = Daemon::start(name);
-        let (system, starts) = first(&bus);
+        let (system, mut starts) = first(&bus);
         let other = another(&bus, start(&["a"]), LONG);
-        while starts.0.shared.waiting.borrow().is_empty() {
-            turn(&system, Duration::from_millis(20));
+        until_one_waits(&system, &starts);
+        if takes {
+            assert!(matches!(taken(&mut starts), Poll::Ready(Some(_))));
         }
-        let kept = if all {
-            // Not its `Drop`, which a process killed never runs.
-            starts.0.shared.closed.set(true);
-            starts.0.shared.over.set(true);
-            drop(starts);
+        drop(starts);
+        // A process that dies reads no more.
+        let fate = if dies {
             drop(system);
-            None
+            other.join().expect("a start")
         } else {
-            drop(starts);
-            Some(system)
+            ended(&system, other)
         };
-        assert_eq!(other.join().expect("a start"), Fate::First, "{name}");
-        drop(kept);
+        assert_eq!(fate, Fate::First, "{name}");
     }
+}
+
+/// It asked who holds the name before the first stopped being it, and calls it after: it must not wait for nothing.
+#[test]
+fn a_start_that_calls_a_program_no_longer_the_first_is_answered() {
+    let bus = Daemon::start("once-late-call");
+    let (system, starts) = first(&bus);
+    let mut late = Program::nameless(bus.connect());
+    let empty = || Body::new((Data::new(),)).expect("a body");
+    let refused = call(&system, &mut late, "Quit", empty());
+    let holder = refused.sender.expect("the program's own name");
+    drop(starts);
+    turn(&system, Duration::ZERO);
+    late.send(&Message::method_call(
+        &holder,
+        OBJECT,
+        APPLICATION,
+        "Activate",
+        empty(),
+    ));
+    let told = answer(&system, &mut late);
+    assert!(GONE.contains(&told.error_name.as_deref().expect("an error")));
 }
 
 /// Opened by itself, it must not be opened again by the first once that one goes on.
@@ -232,7 +288,78 @@ fn a_start_that_a_hung_first_did_not_take_runs_and_is_not_taken_later() {
     // It goes on as before.
     let other = another(&bus, start(&["b"]), LONG);
     assert_eq!(next(&system, &mut starts), start(&["b"]));
-    assert_eq!(other.join().expect("a start"), Fate::Given);
+    assert_eq!(ended(&system, other), Fate::Given);
+}
+
+/// What the first is told leaves it the time to answer, and the start the time to hear it.
+#[test]
+fn a_start_says_that_it_stops_waiting_before_it_does() {
+    let bus = Daemon::start("once-margin");
+    let mut holder = Program::holding(NAME, bus.connect());
+    let begun = moment();
+    let other = another(&bus, start(&["a"]), SHORT);
+    let (data,) = asked(&mut holder).body::<(Data,)>().expect("a map");
+    let (_, given) = data[GIVEN].get::<(u32, Variant)>().expect("a version");
+    let (_, _, until) = given.get::<Given>().expect("what it gives");
+    assert_eq!(
+        other.join().expect("a start"),
+        Fate::Alone(Alone::Unanswered)
+    );
+    assert!(until > begun);
+    assert!(moment() - until >= nanoseconds(MARGIN));
+}
+
+/// The bus gives the name to a start that waits for it no more.
+#[test]
+fn a_name_that_comes_too_late_is_given_back() {
+    let bus = Daemon::start("once-late-name");
+    let signal = |signal: &str| {
+        let pid = bus.pid().to_string();
+        let sent = std::process::Command::new("kill")
+            .args([signal, &pid])
+            .status();
+        assert!(sent.expect("kill, which every system has").success());
+    };
+    signal("-STOP");
+    let late = system(&bus.address);
+    let fate = Fate::of(&claim(&late, start(&["a"]), SHORT));
+    signal("-CONT");
+    assert_eq!(fate, Fate::Alone(Alone::Unavailable));
+    let limit = Instant::now() + LONG.first;
+    while Fate::of(&claim(&system(&bus.address), start(&[]), SHORT)) != Fate::First {
+        turn(&late, Duration::from_millis(20));
+        assert!(
+            Instant::now() < limit,
+            "the name is held by one that waits no more"
+        );
+    }
+}
+
+thread_local!(static WAKES: RefCell<Option<System>> = const { RefCell::new(None) });
+
+/// A program's waker that looks at the tie, as one that sets its loop's next wait.
+struct Looks;
+
+impl std::task::Wake for Looks {
+    fn wake(self: std::sync::Arc<Self>) {
+        WAKES.with_borrow(|system| system.as_ref().map(System::due));
+        WAKES.take();
+    }
+}
+
+#[test]
+fn who_waits_for_a_start_is_woken_once_the_tie_is_free() {
+    let bus = Daemon::start("once-waker");
+    let (system, mut starts) = first(&bus);
+    WAKES.set(Some(system.clone()));
+    let waker = Waker::from(std::sync::Arc::new(Looks));
+    let pending = pin!(starts.next()).poll(&mut Context::from_waker(&waker));
+    assert!(pending.is_pending());
+    let other = another(&bus, start(&["a"]), LONG);
+    until_one_waits(&system, &starts);
+    assert!(WAKES.take().is_none(), "nobody was woken");
+    next(&system, &mut starts);
+    assert_eq!(ended(&system, other), Fate::Given);
 }
 
 #[test]
@@ -262,7 +389,12 @@ fn a_bus_that_goes_ends_the_starts() {
     let mut bus = Daemon::start("once-bus-goes");
     let (system, mut starts) = first(&bus);
     assert!(taken(&mut starts).is_pending());
+    let other = another(&bus, start(&["a"]), LONG);
+    until_one_waits(&system, &starts);
     bus.stop();
+    // It lost the bus too, and runs by itself: the first must not open it again.
+    let alone = Fate::Alone(Alone::Unavailable);
+    assert_eq!(other.join().expect("a start"), alone);
     turn(&system, Duration::from_secs(5));
     assert_eq!(taken(&mut starts), Poll::Ready(None));
 }
@@ -287,14 +419,7 @@ fn a_first_that_reads_another_version_takes_nothing_and_the_start_runs() {
     // And this one, before a first of that version, or a program that is no application at all.
     let mut holder = Program::holding(NAME, bus.connect());
     let other = another(&bus, start(&["a"]), LONG);
-    let limit = Instant::now() + LONG.first;
-    let asked = loop {
-        if let Some(call) = holder.calls().pop() {
-            break call;
-        }
-        assert!(Instant::now() < limit, "it is asked nothing");
-        thread::sleep(Duration::from_millis(5));
-    };
+    let asked = asked(&mut holder);
     assert_eq!(asked.path.as_deref(), Some(OBJECT));
     holder.send(&Message::error(&asked, NOT_SUPPORTED, "another version"));
     assert_eq!(other.join().expect("a start"), Fate::Alone(Alone::Refused));
@@ -307,15 +432,8 @@ fn an_answer_of_a_program_that_does_not_hold_the_name_is_not_heard() {
     let mut holder = Program::holding(NAME, bus.connect());
     let mut impostor = Program::nameless(bus.connect());
     let other = another(&bus, start(&["a"]), LONG);
-    let limit = Instant::now() + LONG.first;
-    let asked = loop {
-        if let Some(call) = holder.calls().pop() {
-            break call;
-        }
-        assert!(Instant::now() < limit, "it is asked nothing");
-        impostor.calls();
-        thread::sleep(Duration::from_millis(5));
-    };
+    let asked = asked(&mut holder);
+    impostor.calls();
     impostor.send(&Message::method_return(&asked, Body::empty()));
     // Long enough for the bus to give it.
     thread::sleep(Duration::from_millis(200));
@@ -404,24 +522,51 @@ fn what_is_no_start_is_refused_and_takes_nothing() {
     assert_eq!(next(&system, &mut starts).folder(), None);
     answer(&system, &mut program);
 
-    // More than wait for a program that takes none.
-    for _ in 0..WAITING {
-        let empty = Body::new((Data::new(),)).expect("a body");
-        program.send(&Message::method_call(
-            NAME,
-            OBJECT,
-            APPLICATION,
-            "Activate",
-            empty,
-        ));
-    }
-    let one_more = Body::new((Data::new(),)).expect("a body");
-    let told = call(&system, &mut program, "Activate", one_more);
-    assert_eq!(told.error_name.as_deref(), Some(TOO_MANY));
-    for _ in 0..WAITING {
-        assert!(matches!(taken(&mut starts), Poll::Ready(Some(_))));
-    }
+    // Nor is what another object is asked, though it reads.
+    let body = Body::new((Data::new(),)).expect("a body");
+    let other = Message::method_call(NAME, "/", APPLICATION, "Activate", body);
+    program.send(&other);
+    let told = answer(&system, &mut program);
+    let unknown = "org.freedesktop.DBus.Error.UnknownObject";
+    assert_eq!(told.error_name.as_deref(), Some(unknown));
     assert!(taken(&mut starts).is_pending());
+}
+
+#[test]
+fn what_waits_for_a_program_that_takes_nothing_is_bounded_and_the_late_leave_room() {
+    let bus = Daemon::start("once-many");
+    let (system, mut starts) = first(&bus);
+    let mut program = Program::nameless(bus.connect());
+    let long = |until: u64| {
+        let given: Given = (vec![vec![b'a'; (1 << 20) - 1]], Vec::new(), until);
+        activation((VERSION, Variant::new(given)))
+    };
+    let give = |program: &mut Program, until: u64| {
+        let call = Message::method_call(NAME, OBJECT, APPLICATION, "Activate", long(until));
+        program.send(&call);
+        let limit = Instant::now() + LONG.first;
+        // More than a socket takes at once.
+        while program.connection.wants_write() {
+            turn(&system, Duration::from_millis(1));
+            program.calls();
+            assert!(Instant::now() < limit, "the bus takes nothing more");
+        }
+    };
+    // As many as there is room for, which wait no more in a moment.
+    let soon = moment() + nanoseconds(Duration::from_secs(3));
+    for _ in 0..7 {
+        give(&mut program, soon);
+    }
+    give(&mut program, u64::MAX);
+    let refused = answer(&system, &mut program);
+    assert_eq!(refused.error_name.as_deref(), Some(TOO_MANY));
+    while moment() < soon {
+        thread::sleep(Duration::from_millis(20));
+    }
+    give(&mut program, u64::MAX);
+    assert_eq!(next(&system, &mut starts).arguments().len(), 1);
+    assert!(taken(&mut starts).is_pending());
+    assert_eq!(answer(&system, &mut program).kind, Kind::MethodReturn);
 }
 
 #[test]
@@ -459,7 +604,7 @@ fn at_rest_the_bus_tells_the_first_nothing() {
     }
     let other = another(&bus, start(&["a"]), LONG);
     next(&system, &mut starts);
-    assert_eq!(other.join().expect("a start"), Fate::Given);
+    assert_eq!(ended(&system, other), Fate::Given);
     assert!(
         !ready(&system),
         "another start leaves nothing to read behind it"

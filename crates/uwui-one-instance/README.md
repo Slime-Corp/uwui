@@ -45,7 +45,7 @@ and `tracing`.
 - Wait without end, start a thread on Linux, or wake a program at rest.
 - Write in the log what a start was given.
 
-The rules that a change must respect are on [their page](../../docs/rules/system.md).
+The rules that a change must respect are on [their page](../../docs/rules/one-instance.md).
 
 ## Tests
 

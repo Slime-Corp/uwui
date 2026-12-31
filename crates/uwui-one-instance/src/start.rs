@@ -52,14 +52,26 @@ impl Start {
         &self.token
     }
 
-    /// Whether it is within what one start may give another.
-    pub(crate) fn is_bounded(&self) -> bool {
+    /// About how many bytes it holds once read.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn cost(&self) -> usize {
+        const ARGUMENT: usize = 64;
+        const START: usize = 256;
+        self.length() + self.arguments.len() * ARGUMENT + START
+    }
+
+    fn length(&self) -> usize {
         let folder = self
             .folder
             .as_deref()
             .map_or(0, |folder| folder.as_os_str().len());
         let arguments: usize = self.arguments.iter().map(|each| OsStr::len(each)).sum();
-        self.arguments.len() <= MOST && arguments + folder <= LONGEST
+        arguments + folder
+    }
+
+    /// Whether it is within what one start may give another.
+    pub(crate) fn is_bounded(&self) -> bool {
+        self.arguments.len() <= MOST && self.length() <= LONGEST
     }
 }
 

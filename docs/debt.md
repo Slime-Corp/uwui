@@ -795,6 +795,10 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   that needs it, Pluto most likely, as an answer given beforehand.
 - **A program that runs once and loses the session's bus takes no more starts** (`crates/uwui-one-instance/src/linux.rs`). It is told so, `Starts::next` gives none, and the next start is a first beside it. A bus that
   restarts ends most of a desktop's session with it: nothing is written until a person meets it.
+- **A start killed while it waits is taken all the same** (`crates/uwui-one-instance/src/linux.rs`), up to ten seconds later by a first that was busy: only a question to the bus at each start would tell. The person sees the
+  window that they had asked for.
+- **A start is opened twice where the bus dies between the program's taking it and the turn after,** when it is told so (same file): it hears nothing, and runs too. Told at the taking, a program that ends in that turn would lose it,
+  which is worse. No bus dies while the session lives.
 - **A desktop's launcher cannot start an action of the desktop file, *New window*, in the program that runs** (`crates/uwui-one-instance/src/linux.rs`): `ActivateAction` is refused. Nor is a program started by the bus itself
   (`DBusActivatable`) tried. Both come with the first program that installs a desktop file.
 - **On Windows, no test counts that the program rests while the system's window shows** (`crates/uwui-desktop/tests/windows/file_dialog.rs`).

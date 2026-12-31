@@ -35,8 +35,9 @@ type Given = (Vec<Vec<u8>>, Vec<u8>, u64);
 /// How long before a start stops waiting the first one stops taking it: far above what the answer takes to come back.
 const MARGIN: Duration = Duration::from_secs(1);
 
-/// The most starts that wait for the program to take them; one more is refused.
-const WAITING: usize = 16;
+/// The most that the starts that wait for the program to take them cost, as [`Start::cost`] counts; one more is refused. A person
+/// who opens a thousand files at once stays far below.
+const WAITING: usize = 8 << 20;
 
 /// How many times a start asks again after a first that left, which a hostile program could do without end.
 const TRIES: u32 = 32;
@@ -48,8 +49,10 @@ const TOO_MANY: &str = "org.freedesktop.DBus.Error.LimitsExceeded";
 /// The bus's own error for a program that left before it answered, which this one says too as it stops being the first.
 const NO_REPLY: &str = "org.freedesktop.DBus.Error.NoReply";
 /// The bus's errors for a program that is there no longer.
-const GONE: [&str; 3] = [
+const GONE: [&str; 4] = [
     NO_REPLY,
+    // Of a program that runs without being the first any longer.
+    "org.freedesktop.DBus.Error.UnknownObject",
     "org.freedesktop.DBus.Error.ServiceUnknown",
     "org.freedesktop.DBus.Error.NameHasNoOwner",
 ];
@@ -66,7 +69,10 @@ struct Shared {
     /// The conversation is over: no more start comes.
     over: Cell<bool>,
     waiting: RefCell<VecDeque<Call>>,
-    waker: Cell<Option<Waker>>,
+    /// The calls of the starts that the program took, answered at the next read alone: a program that ends in between, in the very
+    /// turn where it took one, leaves it its place.
+    taken: RefCell<Vec<Message>>,
+    waker: RefCell<Option<Waker>>,
 }
 
 #[derive(Clone, Copy)]
@@ -85,7 +91,6 @@ struct Call {
 }
 
 pub(crate) struct Starts {
-    system: System,
     shared: Rc<Shared>,
 }
 
@@ -122,10 +127,7 @@ pub(crate) fn claim(system: &System, start: Start, patience: Patience) -> Claim 
     match claimed {
         Claimed::First => {
             shared.closed.set(false);
-            Claim::First(crate::Starts(Starts {
-                system: system.clone(),
-                shared,
-            }))
+            Claim::First(crate::Starts(Starts { shared }))
         }
         Claimed::Given => Claim::Given,
         Claimed::Alone(why) => Claim::Alone(why),
@@ -159,51 +161,44 @@ fn nanoseconds(duration: Duration) -> u64 {
 
 impl Starts {
     pub(crate) fn poll_next(&mut self, context: &mut Context<'_>) -> Poll<Option<Start>> {
-        loop {
-            let Some(call) = self.shared.waiting.borrow_mut().pop_front() else {
-                break;
-            };
-            if call.until.is_some_and(|until| moment() >= until) {
-                tracing::debug!("another start of the program waits no more: it is left out");
-                continue;
-            }
-            let told = call.call.as_ref().map_or(Ok(()), |call| {
-                self.system
-                    .send(&Message::method_return(call, Body::empty()))
-            });
-            match told {
-                Ok(()) => return Poll::Ready(Some(call.start)),
-                // It runs by itself, not told that this one took it.
-                Err(error) => {
-                    tracing::warn!(%error, "another start of the program cannot be answered: it is left out");
-                }
-            }
+        self.shared.leave_out_the_late();
+        if let Some(call) = self.shared.waiting.borrow_mut().pop_front() {
+            self.shared.taken.borrow_mut().extend(call.call);
+            return Poll::Ready(Some(call.start));
         }
         if self.shared.over.get() {
             return Poll::Ready(None);
         }
-        self.shared.waker.set(Some(context.waker().clone()));
+        *self.shared.waker.borrow_mut() = Some(context.waker().clone());
         Poll::Pending
     }
 }
 
-impl Drop for Starts {
-    /// The program goes on without being the first, or ends: the starts that wait try again, and one takes the name.
-    fn drop(&mut self) {
-        self.shared.closed.set(true);
-        if self.shared.over.get() {
-            return;
-        }
-        // Before the answers, so that the name is free as they come.
-        let released = release(self.system.identity());
-        let waiting = self.shared.waiting.take().into_iter();
-        let answers = waiting.filter_map(|call| Some(gone(&call.call?)));
-        for message in std::iter::once(released).chain(answers.map(Ok)) {
-            if let Err(error) = message.and_then(|message| self.system.send(&message)) {
-                tracing::debug!(%error, "the bus is not told that the program takes no more starts");
-                return;
+impl Shared {
+    /// Forgets the starts that wait no more: they run by themselves.
+    fn leave_out_the_late(&self) {
+        let mut waiting = self.waiting.borrow_mut();
+        let before = waiting.len();
+        // The clock is read for a start alone.
+        if before > 0 {
+            let now = moment();
+            waiting.retain(|call| call.until.is_none_or(|until| now < until));
+            let late = before - waiting.len();
+            if late > 0 {
+                tracing::debug!(
+                    late,
+                    "other starts of the program wait no more: they are left out"
+                );
             }
         }
+    }
+}
+
+impl Drop for Starts {
+    /// The program goes on without being the first, or ends: at the next read, the starts that wait try again, and one takes
+    /// the name.
+    fn drop(&mut self) {
+        self.shared.closed.set(true);
     }
 }
 
@@ -358,16 +353,17 @@ impl Instance {
     fn hear_call(&self, call: &Message, bus: &mut Bus) {
         let refused = match read(call) {
             Ok((start, until)) if !self.shared.closed.get() => {
+                self.shared.leave_out_the_late();
                 let mut waiting = self.shared.waiting.borrow_mut();
-                if waiting.len() < WAITING {
+                let held: usize = waiting.iter().map(|call| call.start.cost()).sum();
+                if held + start.cost() <= WAITING {
                     waiting.push_back(Call {
                         start,
                         until,
                         call: wants_answer(call).then(|| hollow(call)),
                     });
-                    drop(waiting);
-                    if let Some(waker) = self.shared.waker.take() {
-                        waker.wake();
+                    if let Some(waker) = &*self.shared.waker.borrow() {
+                        bus.wake_after(waker.clone());
                     }
                     return;
                 }
@@ -412,10 +408,7 @@ impl Conversation for Instance {
             {
                 self.hear_first(message, bus)
             }
-            State::First
-                if message.kind == Kind::MethodCall
-                    && message.path.as_deref() == Some(&*path_of(&self.name)) =>
-            {
+            State::First if message.kind == Kind::MethodCall => {
                 self.hear_call(message, bus);
                 false
             }
@@ -434,12 +427,38 @@ impl Conversation for Instance {
             return false;
         }
         // The bus may give the name yet to one that waits for it no more.
-        if let (State::Claiming(_), Some(bus)) = (&self.state, bus)
-            && let Err(error) = release(&self.name).and_then(|release| bus.send(&release))
-        {
-            tracing::debug!(%error, "the program's name is not given back");
+        let named = matches!(self.state, State::Claiming(1..) | State::First);
+        if let (true, Some(bus)) = (named, bus) {
+            // Before the answers, so that the name is free as they come.
+            let released = release(&self.name).and_then(|release| bus.send(&release).map(drop));
+            let waiting = self.shared.waiting.take().into_iter();
+            let taken = self.shared.taken.take().into_iter();
+            let left = taken.chain(waiting.filter_map(|call| call.call));
+            let told = left.map(|call| bus.send(&gone(&call)).map(drop));
+            if let Err(error) = std::iter::once(released)
+                .chain(told)
+                .collect::<Result<(), _>>()
+            {
+                tracing::debug!(%error, "the bus is not told that the program takes no more starts");
+            }
         }
         true
+    }
+
+    fn serves(&self, path: &str) -> bool {
+        matches!(self.state, State::First) && path == path_of(&self.name)
+    }
+
+    fn has_to_speak(&self) -> bool {
+        self.shared.closed.get() || !self.shared.taken.borrow().is_empty()
+    }
+
+    fn speak(&mut self, bus: &mut Bus) {
+        for call in self.shared.taken.take() {
+            if let Err(error) = bus.send(&Message::method_return(&call, Body::empty())) {
+                tracing::warn!(%error, "another start of the program is not told that it was taken: it runs too");
+            }
+        }
     }
 }
 

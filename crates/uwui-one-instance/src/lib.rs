@@ -53,8 +53,8 @@ pub enum Alone {
     /// given later, once it goes on.
     #[error("the program runs already and does not answer")]
     Unanswered,
-    /// What holds the program's name does not take what this one was given: another program, or a version that reads it
-    /// otherwise.
+    /// What holds the program's name does not take what this one was given: another program, a version that reads it
+    /// otherwise, or one for which too many wait already.
     #[error("what holds the program's name does not take another start")]
     Refused,
     /// The one that runs cannot be given so much: more than 1 MiB, or than 4096 arguments.
@@ -103,8 +103,9 @@ pub struct Starts(platform::Starts);
 impl Starts {
     /// The next start of the program, once there is one; none once no more can come, as the system's end of the session.
     ///
-    /// That start waits until then, and ends once its own is taken here: a program that ends without taking it leaves it the
-    /// place. So a program takes them as it can answer them, its window there. One task at a time awaits it.
+    /// That start waits meanwhile. It is told that it was taken as the loop next turns the system, once the program has answered
+    /// it: a program that ends before, in the same turn even, leaves it its place. So a program takes one as it can answer it, its
+    /// window there, and answers it at once. One task at a time awaits it.
     pub async fn next(&mut self) -> Option<Start> {
         std::future::poll_fn(|context| self.0.poll_next(context)).await
     }
