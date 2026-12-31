@@ -7,17 +7,17 @@ use crate::tree::{ElementId, Ui};
 
 impl Bound {
     pub(in crate::tree) fn let_go(self, drops: &mut Drops) {
-        drops.let_each_go(self.values);
-        drops.let_each_go(self.handlers);
+        self.values.let_go(drops);
+        self.handlers.let_go(drops);
     }
 }
 
 impl Held {
     pub(in crate::tree) fn let_go(self, drops: &mut Drops) {
         drops.let_go(self.live);
-        drops.let_each_go(self.kept);
-        drops.let_each_go(self.values);
-        drops.let_each_go(self.handlers);
+        self.kept.let_go(drops);
+        self.values.let_go(drops);
+        self.handlers.let_go(drops);
     }
 }
 
@@ -37,7 +37,7 @@ impl Lives {
     /// Lets go of the handlers of the elements that went, whose last actions came.
     pub(super) fn let_departed_go(&mut self, drops: &mut Drops) {
         for (_, handlers) in self.departed.drain(..) {
-            drops.let_each_go(handlers);
+            handlers.let_go(drops);
         }
     }
 }

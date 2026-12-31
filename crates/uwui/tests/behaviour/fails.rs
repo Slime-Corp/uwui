@@ -464,3 +464,240 @@ fn what_an_element_removed_held_goes_whole_though_it_panics() {
     assert!(program.app.ui.element_by_path("main/rows/fused").is_none());
     assert_eq!(program.app.ui.close(), 0, "all of it went");
 }
+
+/// Two closures or two values that an element held both panic as others take their place: each goes, and the
+/// first panic alone goes on.
+#[test]
+fn what_is_replaced_goes_whole_though_it_panics() {
+    hush();
+    let fuse = || Fuse("drop of what is replaced");
+    let handlers = |button: Element| {
+        let (first, second) = (fuse(), fuse());
+        button
+            .on_press(move |_| {
+                let _ = &first;
+            })
+            .on_action(move |_, _| {
+                let _ = &second;
+            })
+    };
+    let values = |button: Element| {
+        let (first, second) = (fuse(), fuse());
+        let named = move || {
+            let _ = &first;
+            "Go".to_owned()
+        };
+        let held = move || {
+            let _ = &second;
+            true
+        };
+        button.named(named).class_if("$held", held)
+    };
+    type Given<'a> = &'a dyn Fn(Element) -> Element;
+    let plain: Given<'_> = &|button| button.named("Go");
+    // What takes the place has one of them, or none.
+    let handled: Given<'_> = &|button| button.on_press(|_| {});
+    let named: Given<'_> = &|button| button.named(|| "Go".to_owned());
+    let cases: [(&str, Given<'_>, Given<'_>); 4] = [
+        ("handlers by none", &handlers, plain),
+        ("handlers by one", &handlers, handled),
+        ("values by none", &values, plain),
+        ("values by one", &values, named),
+    ];
+    for (case, before, after) in cases {
+        let mut app = App::empty();
+        let root = app.root;
+        app.ui.build(root, 0, |children| {
+            children.add("go", before(Element::button("Go")), |_| {});
+        });
+        app.ui.frame(MAIN);
+        replace(app, case, |ui| {
+            ui.build(root, 1, |children| {
+                children.add("go", after(Element::button("Go")), |_| {});
+            });
+        });
+    }
+    // Another page under the same key: what the first kept goes.
+    let mut app = App::empty();
+    let root = app.root;
+    app.ui.build(root, 0, |children| {
+        children.live("page", Element::container(), move |page| {
+            page.once("first", || Rc::new(fuse()));
+            page.once("second", || Rc::new(fuse()));
+        });
+    });
+    replace(app, "what a page kept", |ui| {
+        ui.build(root, 1, |children| {
+            children.live("page", Element::container(), |_| {});
+        });
+    });
+}
+
+/// `with` takes the place of what `app` holds, all of which panics as it goes.
+#[track_caller]
+fn replace(mut app: App, case: &str, with: impl FnOnce(&mut Ui)) {
+    AGAIN.set(true);
+    THROWN.set(true);
+    let replaced = catch_unwind(AssertUnwindSafe(|| with(&mut app.ui)));
+    let closed = app.ui.close();
+    disarm();
+    let what = replaced.expect_err(case);
+    let what = what.downcast_ref::<String>().expect("a message");
+    assert_eq!(what, "thrown again at drop of what is replaced", "{case}");
+    assert_eq!(closed, 0, "{case}: all of it went");
+}
+
+/// A widget that keeps the number of its state and one thing that may panic as it goes. It panics itself where
+/// its description says so.
+#[derive(Clone, Debug)]
+struct Loose<const TAKES: bool> {
+    number: u32,
+    /// Whether it panics as it is given that description, or, for one that takes none, as it draws it.
+    panics: bool,
+    /// The state, by its number, that it panics as it draws.
+    panics_at: Option<u32>,
+    _fuse: Rc<Fuse>,
+}
+
+impl<const TAKES: bool> Loose<TAKES> {
+    fn new(number: u32) -> Self {
+        Self {
+            number,
+            panics: false,
+            panics_at: None,
+            _fuse: Rc::new(Fuse("drop of a loose description")),
+        }
+    }
+}
+
+impl<const TAKES: bool> PartialEq for Loose<TAKES> {
+    fn eq(&self, other: &Self) -> bool {
+        self.number == other.number
+    }
+}
+
+static TAKES: KindSpec = KindSpec::new("tried.takes");
+static KEEPS: KindSpec = KindSpec::new("tried.keeps");
+
+thread_local! {
+    static STATES: Cell<u32> = const { Cell::new(0) };
+}
+
+macro_rules! loose {
+    ($takes:literal, $kind:ident, $($given:item)?) => {
+        impl Behaviour for Loose<$takes> {
+            type State = (u32, Fuse);
+            const KIND: &'static KindSpec = &$kind;
+
+            fn mount(&self, _: &mut MountCx<'_>) -> (u32, Fuse) {
+                STATES.set(STATES.get() + 1);
+                (STATES.get(), Fuse("drop of a loose state"))
+            }
+
+            $($given)?
+
+            fn draw(&self, state: &(u32, Fuse), _: &mut DrawCx<'_>) {
+                if self.panics_at == Some(state.0) || (!$takes && self.panics) {
+                    throw("a loose drawing");
+                }
+            }
+
+            fn meaning(&self, _: &(u32, Fuse), cx: &mut MeaningCx<'_>) {
+                cx.role(Role::Label);
+                cx.name(self.number.to_string());
+            }
+        }
+    };
+}
+
+loose!(
+    true,
+    TAKES,
+    fn given(&self, _: &mut Lent<'_, (u32, Fuse)>, _: &mut GivenCx<'_>) {
+        if self.panics {
+            throw("a loose description");
+        }
+    }
+);
+loose!(false, KEEPS,);
+
+fn throw(name: &str) {
+    THROWN.set(true);
+    panic!("thrown at {name}");
+}
+
+/// `run` panics by itself, at `name`; the interface then goes whole, though all that it holds panics again.
+#[track_caller]
+fn closes_after(mut app: App, name: &str, run: impl FnOnce(&mut App)) {
+    AGAIN.set(true);
+    THROWN.set(false);
+    let ran = catch_unwind(AssertUnwindSafe(|| run(&mut app)));
+    let closed = catch_unwind(AssertUnwindSafe(|| app.ui.close()));
+    disarm();
+    let what = ran.expect_err("it panics");
+    let what = what.downcast_ref::<String>().expect("a message");
+    assert_eq!(*what, format!("thrown at {name}"));
+    assert!(closed.expect("closing panics never") > 0, "{name}");
+}
+
+#[test]
+fn a_panic_as_a_signal_gives_a_description_drops_it_in_no_unwinding() {
+    hush();
+    let mut app = App::empty();
+    let number = app.ui.in_scope(|| Signal::new(0));
+    app.ui.view(app.root, |children| {
+        let widget = Element::behaviour(Loose::<true>::new(0), |values| {
+            values.give(
+                move || number.get(),
+                |widget, number| {
+                    if number > 0 {
+                        *widget = Loose::new(number);
+                        widget.panics = true;
+                    }
+                },
+            )
+        });
+        children.add("loose", widget, |_| {});
+    });
+    app.ui.frame(MAIN);
+    closes_after(app, "a loose description", |app| {
+        number.set(1);
+        app.ui.frame(MAIN);
+    });
+}
+
+/// The check that tests turn on holds the description before, and the state of the widget while another is
+/// tried: neither goes as a panic unwinds.
+#[test]
+fn a_panic_under_the_check_of_behaviours_closes_whole_too() {
+    hush();
+    let give = |app: &mut App, revision: u64, widget: Loose<false>| {
+        let root = app.root;
+        app.ui.build(root, revision, |children| {
+            children.add("loose", Element::behaviour(widget, |values| values), |_| {});
+        });
+    };
+    let new = |panics_at| {
+        let mut app = App::empty();
+        app.ui.check_behaviours(true);
+        STATES.set(0);
+        let mut first = Loose::new(0);
+        first.panics_at = panics_at;
+        give(&mut app, 0, first);
+        app.ui.frame(MAIN);
+        app
+    };
+    closes_after(new(None), "a loose drawing", |app| {
+        let mut second = Loose::new(1);
+        second.panics = true;
+        give(app, 1, second);
+        app.ui.frame(MAIN);
+    });
+    // The first state that the check makes.
+    closes_after(new(None), "a loose drawing", |app| {
+        let mut second = Loose::new(1);
+        second.panics_at = Some(2);
+        give(app, 1, second);
+        app.ui.frame(MAIN);
+    });
+}

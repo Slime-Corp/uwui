@@ -2,10 +2,13 @@
 //! wrong, then what to write instead, which a person or an agent follows as it stands. A change of one
 //! is a change made on purpose. And when one that the program runs on with is told, and goes.
 
-use uwui::behaviour::{Behaviour, DrawCx, KindSpec, MeaningCx, MountCx};
+use std::cell::Cell;
+
+use uwui::action::{Action, ActionKind, Origin};
+use uwui::behaviour::{Behaviour, DrawCx, KindSpec, LaidCx, Lent, MeaningCx, MountCx};
 use uwui::color::Color;
 use uwui::declaration::{Actions, Call, Declaration, Parameter};
-use uwui::dock::{self, Reading};
+use uwui::dock::{self, Dock, Layout, Node, Reading};
 use uwui::host::{Event, Input, TargetId, TargetSize, WindowFrame};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
 use uwui::shortcuts::Shortcuts;
@@ -645,6 +648,30 @@ fn no_class_of_what_uwui_shows_itself_is_told() {
     assert_eq!(problems(&ui), [""; 0]);
 }
 
+#[test]
+fn no_class_of_a_dock_s_nor_of_a_picker_s_is_told() {
+    let well = Element::color_well(Color::WHITE).style(|s| {
+        s.width(Dimension::Pixels(40.0))
+            .height(Dimension::Pixels(20.0))
+    });
+    let (mut ui, _) = of_classes(well);
+    // The bar of a window that is not the active one.
+    let mut frame = WindowFrame::new("App");
+    frame.active = false;
+    ui.set_window_frame(TargetId::MAIN, Some(frame));
+    let docked = ui.add_root("docked", RootSettings::on(TargetId::MAIN), |s| s);
+    let nodes = [Node::tabs(&["history", "console"]), Node::tabs(&["files"])];
+    let split = Node::split(true, nodes.map(|node| (1.0, node)).into());
+    let mut dock = Dock::new(Layout::new(split));
+    dock.build(&mut ui, docked, &|panel| panel.to_uppercase());
+    ui.frame(TargetId::MAIN);
+    let well = ui.element_by_path("main/element").expect("built");
+    ui.act(Action::new(Some(well), ActionKind::Press, Origin::Person));
+    ui.frame(TargetId::MAIN);
+    assert!(ui.state(well).expect("there").expanded, "its picker shows");
+    assert_eq!(problems(&ui), [""; 0]);
+}
+
 /// A widget whose state is the title that it was first given, which it means.
 #[derive(Clone, Debug, PartialEq)]
 struct Titled<const KEEPS: bool> {
@@ -668,6 +695,78 @@ impl<const KEEPS: bool> Behaviour for Titled<KEEPS> {
         cx.role(Role::Label);
         cx.name(shown.clone());
     }
+}
+
+thread_local! {
+    /// How many states of [`Numbered`] were made, and how many of the signals that it makes there are.
+    static NUMBERS: Cell<[i32; 2]> = const { Cell::new([0; 2]) };
+}
+
+/// What a signal holds, counted while it is there.
+struct Counted;
+
+impl Counted {
+    fn new() -> Self {
+        NUMBERS.set([NUMBERS.get()[0], NUMBERS.get()[1] + 1]);
+        Self
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        NUMBERS.set([NUMBERS.get()[0], NUMBERS.get()[1] - 1]);
+    }
+}
+
+/// A widget whose state is a number of its own, which it means beside the title given. It makes a signal at each
+/// box that it is told.
+#[derive(Clone, Debug, PartialEq)]
+struct Numbered(String);
+
+static NUMBERED: KindSpec = KindSpec::new("tried.numbered");
+
+impl Behaviour for Numbered {
+    type State = i32;
+    const KIND: &'static KindSpec = &NUMBERED;
+
+    fn mount(&self, _: &mut MountCx<'_>) -> i32 {
+        let [made, live] = NUMBERS.get();
+        NUMBERS.set([made + 1, live]);
+        made
+    }
+
+    fn laid_out(&self, _: &mut Lent<'_, i32>, _: &mut LaidCx<'_>) {
+        let _ = Signal::new(Counted::new());
+    }
+
+    fn draw(&self, _: &i32, _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, number: &i32, cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Label);
+        cx.name(format!("{} {number}", self.0));
+    }
+}
+
+#[test]
+fn a_widget_that_numbers_its_states_is_not_told_and_keeps_nothing_of_the_check() {
+    let live = [false, true].map(|check| {
+        let mut ui = Ui::new(geist());
+        ui.check_behaviours(check);
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+        for revision in 0..5 {
+            ui.build(root, revision, |children| {
+                let widget = Element::behaviour(Numbered(revision.to_string()), |values| values);
+                children.add("numbered", widget, |_| {});
+            });
+            ui.frame(TargetId::MAIN);
+        }
+        assert_eq!(problems(&ui), [""; 0]);
+        // What the last check left goes.
+        ui.settle();
+        NUMBERS.get()[1]
+    });
+    assert!(live[0] > 0 && live[0] == live[1], "{live:?}");
+    assert!(NUMBERS.get()[0] > 6, "the check made some of its own");
 }
 
 /// What a widget tells as it is given one title, then another.

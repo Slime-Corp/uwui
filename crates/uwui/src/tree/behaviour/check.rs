@@ -3,9 +3,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::{Follows, Read};
+use super::{Behaviours, Follows, Read};
 use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, MountCx, Room};
 use crate::document::Fault;
+use crate::drops::{Apart, Drops};
 use crate::host::TargetId;
 use crate::input::Modifiers;
 use crate::problem::{Cause, Problem, Silent};
@@ -13,6 +14,15 @@ use crate::signals::graph::Id;
 use crate::style::{Same, Style, StyleDeclaration};
 use crate::theme::{KindRef, StateName};
 use crate::tree::{ElementId, Node, Ui, kind_name};
+
+impl Behaviours {
+    /// Lets go of what a panic left in them.
+    pub(in crate::tree) fn let_go(&mut self, drops: &mut Drops) {
+        drops.let_go(self.given.take());
+        drops.let_go(self.aside.take());
+        std::mem::take(&mut self.unkept).let_go(drops);
+    }
+}
 
 impl Ui {
     /// Whether each frame makes again, beside itself, every measure, drawing and meaning of a
@@ -114,14 +124,11 @@ impl Ui {
 
     /// Tells of the behaviours on `t` that show their first description though they were given another.
     fn tell_unkept(&mut self, t: TargetId) {
-        for (id, before) in std::mem::take(&mut self.behaviours.unkept) {
-            match self.target_of(id) {
-                Some(on) if on == t => {}
-                Some(_) => {
-                    self.behaviours.unkept.push((id, before));
-                    continue;
-                }
-                None => continue,
+        // They stay in the list while the calls of their widgets run, where a panic leaves them.
+        for at in 0..self.behaviours.unkept.len() {
+            let (id, before) = self.behaviours.unkept[at].clone();
+            if self.target_of(id) != Some(t) {
+                continue;
             }
             let Some(now) = self.node(id).and_then(|node| node.element.kind.behaviour()) else {
                 continue;
@@ -133,7 +140,8 @@ impl Ui {
             }
             let shown = |ui: &mut Self, first: &AnyBehaviour| ui.shown_from(id, first);
             let (of_the_first, of_this) = (shown(self, &before), shown(self, &now));
-            if of_the_first == of_this {
+            // One that gives something else each time, a number of its own, says nothing of its description.
+            if of_the_first == of_this || shown(self, &before) != of_the_first {
                 continue;
             }
             let fault = Fault::new(
@@ -150,6 +158,11 @@ impl Ui {
             let tell = || Problem::in_code(made, fault);
             self.problems.tell(cause, persons, tell);
         }
+        let unkept = std::mem::take(&mut *self.behaviours.unkept);
+        let elsewhere = |(id, _): &(ElementId, _)| self.target_of(*id).is_some_and(|on| on != t);
+        let (wait, done): (Vec<_>, Vec<_>) = unkept.into_iter().partition(elsewhere);
+        self.behaviours.unkept = wait.into();
+        drop(Apart::from(done));
     }
 
     /// What `id` measures, draws and means by its description, from a state that `first` made and that nobody
@@ -179,8 +192,14 @@ impl Ui {
                 let living = ui.node_mut(id)?.living.as_mut()?;
                 Some(std::mem::replace(&mut living.state, state))
             };
-            let own = living(self, state)?;
+            self.behaviours.aside = Some(living(self, state)?);
+            // What the calls make goes with the trial, not with the element.
+            let scope = self.put_scope(id, None);
             let shown = self.shown_now(id, &facts);
+            if let Some(made) = self.put_scope(id, scope) {
+                graph.leave(made);
+            }
+            let own = self.behaviours.aside.take()?;
             living(self, own)?;
             shown
         })

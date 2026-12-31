@@ -53,8 +53,7 @@ impl Ui {
 
     /// Frees `id` and the elements below it, what each held dropped by `drops`. A field among them that holds
     /// what the person typed and did not commit gives it to the program as [`ActionKind::Committed`], as the
-    /// focus leaving it would, though it no longer exists
-    /// (`docs/adr/0319-m6d9a3a-cut-in-two-a-secret-field-drawn-masked-and-read-by-no-one-typing-kept-as-the-interface-changes.md`).
+    /// focus leaving it would, though it no longer exists: nothing typed is lost to a list that changes.
     ///
     /// [`ActionKind::Committed`]: crate::action::ActionKind::Committed
     fn free_into(&mut self, id: ElementId, drops: &mut Drops) {

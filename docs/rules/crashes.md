@@ -29,7 +29,7 @@ own, does when a run fails, and what it leaves for who looks into it.
 - **uwui catches no panic of a widget nor of a program's closure:** it comes out of the call that the host made, and the host catches it. That interface, a `Ui`, is then only let go, by `Ui::close` or as it
   is dropped; another beside it is as it was. Refused: a panic caught within uwui, which would go on with a state half written. Checked by `a_panic_at_each_call_closes_its_interface_alone`, which has each call of a widget and of its
   program panic in turn.
-- **Each thing that the program gave goes in a catch of its own,** a state, a description, a signal's value, a closure, a task: one that panics as it goes keeps none from going, though the interface goes by a panic itself. `Ui::close` tells
+- **Each thing that the program gave goes in a catch of its own,** a state, a description, a signal's value, a closure, a task: one that panics as it goes keeps none from going, though the interface goes by a panic itself, or though others take their place. Several are kept in an `Apart`, never in a `Vec`, whose own drop meets the second panic as it unwinds for the first. `Ui::close` tells
   how many did, and the log where nothing calls it. An element removed as the interface lives goes so too, then the first panic goes on.
 - **A state never leaves the tree while a call runs,** `unmount` included, nor a description while it is given: dropped as a panic unwinds, either could throw a second one, at which Rust ends the process.
 - **Not contained,** beside what [the contract with Yuna](yuna-failures.md#what-fails) names: a state that holds two values which both panic as they go; what a call that panics held itself, a closure that it was being given or a value of the task

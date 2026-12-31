@@ -3,7 +3,9 @@
 
 use std::any::Any;
 use std::mem;
+use std::ops::{Deref, DerefMut};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::thread;
 
 /// What went, and what of it panicked.
 #[derive(Default)]
@@ -54,5 +56,63 @@ impl Drops {
 impl Drop for Drops {
     fn drop(&mut self) {
         mem::forget(self.first.take());
+    }
+}
+
+/// Things of the program's which go apart wherever the list goes, replaced, dropped or unwound past by a panic:
+/// a `Vec` would meet the second panic as it still unwinds for the first. The first panic goes on once all went,
+/// unless another is under way.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Apart<T>(Vec<T>);
+
+impl<T> Default for Apart<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> Deref for Apart<T> {
+    type Target = Vec<T>;
+
+    fn deref(&self) -> &Vec<T> {
+        &self.0
+    }
+}
+
+impl<T> DerefMut for Apart<T> {
+    fn deref_mut(&mut self) -> &mut Vec<T> {
+        &mut self.0
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Apart<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<T> From<Vec<T>> for Apart<T> {
+    fn from(values: Vec<T>) -> Self {
+        Self(values)
+    }
+}
+
+impl<T> Apart<T> {
+    /// Lets them go by `drops`, with others.
+    pub(crate) fn let_go(mut self, drops: &mut Drops) {
+        drops.let_each_go(mem::take(&mut self.0));
+    }
+}
+
+impl<T> Drop for Apart<T> {
+    fn drop(&mut self) {
+        let mut drops = Drops::default();
+        drops.let_each_go(mem::take(&mut self.0));
+        if !thread::panicking() {
+            drops.rethrow();
+        }
     }
 }
