@@ -916,74 +916,73 @@ fn hit_at(window: HWND, at: [i32; 2]) -> Option<u32> {
 /// The middles on the screen of the buttons of uwui's bar, from its start to its end, as the hit
 /// test finds them along the bar's middle: the runs of a button's code between the caption's.
 fn bar_buttons(window: HWND) -> Vec<[i32; 2]> {
+    buttons_among(&bar_answers(window))
+}
+
+/// What the window answers Windows' hit test at each point of the screen along the middle of
+/// uwui's bar, from its start to its end; none where it did not answer.
+fn bar_answers(window: HWND) -> Vec<([i32; 2], Option<u32>)> {
     let [left, y] = on_screen(window, [0.0, f64::from(BAR_HEIGHT) / 2.0]);
-    let right = left + client_width(window);
-    let mut buttons = Vec::new();
-    let mut run: Option<i32> = None;
-    for x in left..right {
-        let button = matches!(
-            hit_at(window, [x, y]),
-            Some(HTMINBUTTON | HTMAXBUTTON | HTCLOSE)
-        );
-        match (button, run) {
-            (true, None) => run = Some(x),
-            (false, Some(start)) => {
-                buttons.push([(start + x - 1) / 2, y]);
-                run = None;
-            }
-            _ => {}
-        }
-    }
-    if let Some(start) = run {
-        buttons.push([(start + right - 1) / 2, y]);
-    }
-    buttons
+    (left..left + client_width(window))
+        .map(|x| ([x, y], hit_at(window, [x, y])))
+        .collect()
+}
+
+/// The middles of the buttons among a bar's `answers`.
+fn buttons_among(answers: &[([i32; 2], Option<u32>)]) -> Vec<[i32; 2]> {
+    let button = |answer| matches!(answer, Some(HTMINBUTTON | HTMAXBUTTON | HTCLOSE));
+    answers
+        .chunk_by(|before, after| button(before.1) == button(after.1))
+        .filter(|run| button(run[0].1))
+        .map(|run| {
+            let ([first, y], _) = run[0];
+            let ([last, _], _) = run[run.len() - 1];
+            [(first + last) / 2, y]
+        })
+        .collect()
 }
 
 /// The bar's buttons once the window's layout follows its size, waited for 2 s at most: as many,
 /// and each as far from the client area's right side, as `from_right` says; a scan of the layout
 /// before, as the window maximized or moved but not drawn yet, answers the buttons where they lay.
-/// Where they never settled, the last scan and what the window answered then, for the failure.
+/// Where they never settled, what the last scan found, for the failure: each answer of the hit test
+/// from the first point that gives it, and the window's place and state, which tell apart a window
+/// that does not answer, one whose host is not asked or has no answer, and one laid out elsewhere.
 fn buttons_laid_out(window: HWND, from_right: &[i32]) -> Result<Vec<[i32; 2]>, String> {
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let started = Instant::now();
+    let mut scans = 0;
     loop {
-        let buttons = bar_buttons(window);
-        let right = client_bounds(window)[2];
+        let scanned = Instant::now();
+        let answers = bar_answers(window);
+        let buttons = buttons_among(&answers);
+        let client = client_bounds(window);
         if buttons
             .iter()
-            .map(|at| right - at[0])
+            .map(|at| client[2] - at[0])
             .eq(from_right.iter().copied())
         {
             return Ok(buttons);
         }
-        if Instant::now() >= deadline {
-            return Err(format!("{buttons:?} ({})", bar_answers(window)));
+        scans += 1;
+        if started.elapsed() >= Duration::from_secs(2) {
+            let took = scanned.elapsed();
+            let codes: Vec<([i32; 2], Option<u32>)> = answers
+                .chunk_by(|before, after| before.1 == after.1)
+                .map(|run| run[0])
+                .collect();
+            // SAFETY: a plain read of the window's state.
+            let minimized = unsafe { IsIconic(window) } != 0;
+            return Err(format!(
+                "{buttons:?} (scan {scans} in {:?}, which took {took:?}; the hit test's answers, each \
+                 from its first point: {codes:?}; client area {client:?}, window {:?}, maximized {}, \
+                 minimized {minimized})",
+                started.elapsed(),
+                bounds(window),
+                zoomed(window)
+            ));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-}
-
-/// What the window answers Windows' hit test along the bar's middle, each code with the first point
-/// that gives it, and the window's place and state: a failure tells a window that does not answer, one
-/// whose host is not asked, and one laid out elsewhere apart.
-fn bar_answers(window: HWND) -> String {
-    let [left, y] = on_screen(window, [0.0, f64::from(BAR_HEIGHT) / 2.0]);
-    let mut answers: Vec<(i32, Option<u32>)> = Vec::new();
-    for x in left..left + client_width(window) {
-        let answer = hit_at(window, [x, y]);
-        if answers.last().is_none_or(|&(_, last)| last != answer) {
-            answers.push((x, answer));
-        }
-    }
-    // SAFETY: a plain read of the window's state.
-    let minimized = unsafe { IsIconic(window) } != 0;
-    format!(
-        "hit test along y {y}, each code from its first x: {answers:?}; window {:?}, client area {:?}, \
-         maximized {}, minimized {minimized}",
-        bounds(window),
-        client_bounds(window),
-        zoomed(window)
-    )
 }
 
 /// The rectangle of the window's client area on the screen as left, top, right and bottom.
