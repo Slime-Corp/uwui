@@ -22,7 +22,7 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **Whether an application may refuse the system's power saving,** before the 1.0 ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)).
 - **One seat whose pointer and keys are in two windows,** before the 1.0 ([ADR-0256](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md), [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
 - **A GPU that refuses again and again in Yuna,** a submission or an object, memory aside: [the contract](rules/yuna-failures.md#what-fails) closes the interface at a second lack of memory in a row, and says nothing of the other
-  faults, for which Yuna would lend again without end. Before Yuna's side is written.
+  faults, for which Yuna would lend again without end; nor whether the person is told why an interface closed, after a panic or for want of memory. Before Yuna's side is written.
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 ## What is missing or wrong

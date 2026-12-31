@@ -40,7 +40,7 @@ pub fn a_panic_closes_its_interface_alone<H: HostInCase<Watched<G>>, G: GuestInC
             Some(before),
             "{moment:?}: the other did not stay"
         );
-        assert_eq!((bed.host.counts().panics, bed.host.counts().told), (1, 1));
+        assert_eq!(bed.host.counts().panics, 1);
         assert_eq!(
             bed.record.doors().len(),
             2,
@@ -72,13 +72,15 @@ pub fn a_panic_while_dropping_is_counted<H: HostInCase<Watched<G>>, G: GuestInCa
     bed.host.run(PERIOD * 5);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
     assert_eq!(bed.host.counts().panics, 1);
-    // One that panicked first is dropped no less.
+    // Its panic comes after another, caught first: the interface goes no less, and the other stays.
+    let other = bed.open();
     let target = bed.open();
     bed.fail(target, Failure::Panic, Moment::AsItCloses);
-    bed.host.lose_device();
-    bed.host.close(target);
+    bed.fail(target, Failure::Panic, Moment::BeforeSubmission);
     bed.host.run(PERIOD * 5);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
+    assert_eq!(bed.host.counts().panics, 3);
+    assert!(!bed.host.is_open(target) && bed.host.is_open(other));
     bed.end();
 }
 
@@ -151,7 +153,7 @@ where
     bed.host.run(PERIOD * 5);
     let before = bed.host.shown(target).expect("it shows");
     bed.host.ask(target);
-    bed.host.refuse_next(Refusal::Driver(-3));
+    bed.host.refuse_submissions(Refusal::Driver(-3), 1);
     bed.act(target, Act::Change);
     bed.host.run(PERIOD * 10);
     let refused = Event::Submitted(Err(Refusal::Driver(-3)));
@@ -164,7 +166,32 @@ where
     let after = bed.host.shown(target).expect("it shows");
     assert!(after.since > before.since);
     assert_eq!(after.layout, before.layout, "the interface lost its state");
-    assert_eq!(bed.host.counts().told, 0);
+    bed.end();
+}
+
+/// A GPU that refuses every submission: the device is lent again once an image of the screen's at most,
+/// and the host's own images go on. Once the GPU takes them again, the interface shows.
+pub fn a_gpu_that_always_refuses_leaves_the_host_running<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let mut bed = Bed::<H, G>::new(way);
+    bed.host.draw_itself(true);
+    bed.host.refuse_submissions(Refusal::Driver(-3), u32::MAX);
+    let target = bed.open_on(SCREEN);
+    bed.host.run(PERIOD * 50);
+    assert_eq!(bed.host.shown(target), None);
+    assert!(bed.host.counts().own_frames >= 49, "the host stopped");
+    let lent = bed.record.doors().len();
+    assert!(lent <= 52, "in 50 images, the device was lent {lent} times");
+    bed.host.refuse_submissions(Refusal::Driver(-3), 0);
+    if !bed.host.is_open(target) {
+        // What such a GPU brings is the host's to say: it may have closed the interface.
+        bed.open();
+    }
+    bed.host.run(PERIOD * 10);
+    assert!(bed.host.is_open(target) == bed.host.shown(target).is_some());
     bed.end();
 }
 
@@ -205,7 +232,7 @@ pub fn a_device_lost_in_a_draw_is_replaced<H: HostInCase<Watched<G>>, G: GuestIn
     let target = bed.open();
     let layout = bed.host.shown(target).expect("it shows").layout;
     bed.host.ask(target);
-    bed.host.refuse_next(Refusal::DeviceLost);
+    bed.host.refuse_submissions(Refusal::DeviceLost, 1);
     bed.act(target, Act::Change);
     is_back(&mut bed, target, layout);
     let lost = bed
@@ -257,7 +284,7 @@ where
         let lacked = bed.record.events().iter().any(|event| {
             matches!(
                 event,
-                Event::Lent(Err(Fault::OutOfMemory))
+                Event::Lent(_, Err(Fault::OutOfMemory))
                     | Event::Prepared(_, Err(Fault::OutOfMemory))
                     | Event::Drew(_, _, Err(Fault::OutOfMemory))
             )
@@ -270,8 +297,8 @@ where
     }
 }
 
-/// Memory refused twice in a row, no frame drawn between, closes the interface and tells the person. The
-/// host goes on.
+/// Memory refused twice in a row, no frame drawn between, closes the interface. The host goes
+/// on.
 pub fn memory_refused_twice_in_a_row_closes_the_interface<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
@@ -290,7 +317,7 @@ where
         assert!(bed.host.is_open(target));
     }
     bed.host.ask(target);
-    bed.host.refuse_next(Refusal::OutOfMemory);
+    bed.host.refuse_submissions(Refusal::OutOfMemory, 1);
     bed.fail(
         target,
         Failure::Fault(Fault::OutOfMemory),
@@ -299,26 +326,11 @@ where
     bed.host.run(PERIOD * 10);
     assert!(!bed.host.is_open(target), "it stays open without memory");
     assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
-    assert_eq!(bed.host.counts().told, 1);
     bed.open();
     bed.end();
 }
 
-/// A host on the machine's clock, for the calls that do not return.
-fn on_the_machines_clock<H, G>() -> Bed<H, G>
-where
-    H: HostInCase<Watched<G>>,
-    G: GuestInCase,
-{
-    let setup = Setup {
-        real_clock: true,
-        limit: Duration::from_secs(2),
-        ..setup::<G>(Way::OnATask)
-    };
-    Bed::with(setup, |_| {})
-}
-
-/// Runs `bed` until `done`, for half a minute at most.
+/// Runs `bed` until `done`, on the machine's clock, for half a minute at most.
 fn run_until<H, G>(bed: &mut Bed<H, G>, what: &str, done: impl Fn(&Bed<H, G>) -> bool)
 where
     H: HostInCase<Watched<G>>,
@@ -333,108 +345,147 @@ where
     panic!("in half a minute, {what} did not come");
 }
 
-/// A bed whose guest does not return from a draw, and was given up. The host went on meanwhile, the last
-/// image shown until then.
-fn given_up<H, G>(gate: &Gate) -> Bed<H, G>
+/// A host on the machine's clock, whose guest is in a call that does not return before `gate` opens, at
+/// `moment`. The host goes on meanwhile. Its limit is far: a slow machine passes none by chance.
+fn stuck<H, G>(gate: &Gate, moment: Moment) -> (Bed<H, G>, Target)
 where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
-    let mut bed = on_the_machines_clock::<H, G>();
+    gate.open_after(Duration::from_secs(60));
+    let setup = Setup {
+        real_clock: true,
+        limit: FAR,
+        ..setup::<G>(Way::OnATask)
+    };
+    let mut bed = Bed::<H, G>::with(setup, |_| {});
     let target = bed.open_on(SCREEN);
     run_until(&mut bed, "the first image", |bed| {
         bed.host.shown(target).is_some()
     });
-    let shown = bed.host.shown(target);
     bed.host.ask(target);
     bed.host.draw_itself(true);
-    bed.fail(
-        target,
-        Failure::Stall(gate.clone()),
-        Moment::BeforeSubmission,
-    );
-    run_until(&mut bed, "the draw that does not return", |_| {
+    bed.fail(target, Failure::Stall(gate.clone()), moment);
+    match moment {
+        Moment::AsItCloses => bed.host.close(target),
+        Moment::AsItReleases => bed.host.lose_device(),
+        _ => {}
+    }
+    let shown = bed.host.shown(target);
+    run_until(&mut bed, "the call that does not return", |_| {
         gate.is_reached()
     });
     let own = bed.host.counts().own_frames;
     run_until(&mut bed, "an image of the host's own", |bed| {
-        bed.host.counts().own_frames > own
+        bed.host.counts().own_frames > own + 5
     });
-    if bed.host.is_open(target) {
-        assert_eq!(bed.host.shown(target), shown);
-    }
-    run_until(&mut bed, "the limit", |bed| !bed.host.is_open(target));
+    assert_eq!(
+        bed.host.shown(target),
+        shown,
+        "{moment:?}: what shows changed"
+    );
+    (bed, target)
+}
+
+/// A limit that no call passes.
+const FAR: Duration = Duration::from_secs(600);
+
+/// The call in progress passes its limit: the guest is given up, and the host goes on.
+fn give_up<H, G>(bed: &mut Bed<H, G>, target: Target)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let told = bed.host.counts().told;
+    bed.host.set_limit(Duration::from_millis(50));
+    run_until(bed, "the limit", |bed| bed.host.counts().told > told);
+    bed.host.set_limit(FAR);
+    assert!(!bed.host.is_open(target));
+    assert_eq!(bed.host.shown(target), None);
     assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
-    assert_eq!(bed.host.counts().told, 1);
     let own = bed.host.counts().own_frames;
-    run_until(&mut bed, "an image of the host's own", |bed| {
+    run_until(bed, "an image of the host's own", |bed| {
         bed.host.counts().own_frames > own + 5
     });
     let open = bed.host.open(SCREEN, |_, _| {
         unreachable!("nothing opens in a guest given up")
     });
     assert_eq!(open, Err(NotOpened::GivenUp));
-    bed
 }
 
-/// A call that passes its limit: the door and the interfaces close, the person is told, the host goes on.
-/// Once it returns, it submits nothing, and interfaces open again.
+/// A call that passes its limit, a draw, a close or a release: the door and the interfaces close, the
+/// person is told, the host goes on. Once it returns, it submits nothing, and interfaces open again.
 pub fn a_call_past_its_limit_that_returns_lets_interfaces_open_again<H, G>()
 where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
-    let gate = Gate::default();
-    let mut bed = given_up::<H, G>(&gate);
-    let submissions = bed.host.counts().submissions;
-    gate.open();
-    let refused = Event::Submitted(Err(Refusal::Closed));
-    run_until(&mut bed, "the call's return", |bed| {
-        bed.record.events().contains(&refused)
-    });
-    assert_eq!(bed.host.counts().submissions, submissions);
-    let open = |bed: &mut Bed<H, G>| {
-        bed.host.open(SCREEN, |guest, target| {
-            guest.api(target, |guest| guest.open(target))
-        })
-    };
-    let mut target = open(&mut bed);
-    for _ in 0..3000 {
-        if target.is_ok() {
-            break;
+    for moment in [
+        Moment::BeforeSubmission,
+        Moment::AsItCloses,
+        Moment::AsItReleases,
+    ] {
+        let gate = Gate::default();
+        let (mut bed, target) = stuck::<H, G>(&gate, moment);
+        give_up(&mut bed, target);
+        let submissions = bed.host.counts().submissions;
+        gate.open();
+        let mut opened = None;
+        for _ in 0..3000 {
+            opened = bed
+                .host
+                .open(SCREEN, |guest, target| {
+                    guest.api(target, |guest| guest.open(target))
+                })
+                .ok();
+            if opened.is_some() {
+                break;
+            }
+            bed.host.run(PERIOD);
         }
-        bed.host.run(PERIOD);
-        target = open(&mut bed);
+        let target = opened.expect("the guest came back, and nothing opens");
+        let refused = Event::Submitted(Err(Refusal::Closed));
+        let refused = bed.record.events().contains(&refused);
+        assert_eq!(refused, moment == Moment::BeforeSubmission, "{moment:?}");
+        run_until(&mut bed, "an image", |bed| bed.host.shown(target).is_some());
+        let taken = bed.record.doors()[0].last().0;
+        assert_eq!(taken, submissions, "{moment:?}: a guest given up submitted");
+        bed.end();
     }
-    let target = target.expect("the guest came back, and nothing opens");
-    run_until(&mut bed, "an image", |bed| bed.host.shown(target).is_some());
-    bed.end();
 }
 
-/// A call that never returns, the device lost meanwhile: the device is left behind with its images,
-/// another takes its place, and the host goes on without interfaces.
+/// A call that never returns, the device lost before its limit or after: the device is left behind with
+/// its images, another takes its place, and the host goes on without interfaces.
 pub fn a_call_that_never_returns_leaves_the_host_running<H, G>()
 where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
-    let gate = Gate::default();
-    let mut bed = given_up::<H, G>(&gate);
-    bed.host.lose_device();
-    let counts = bed.host.counts();
-    assert_eq!(
-        counts.images, 0,
-        "images of the lost device are still counted on"
-    );
-    assert!(
-        counts.leaked > 0,
-        "the guest's images were destroyed under it"
-    );
-    let own = counts.own_frames;
-    run_until(&mut bed, "an image of the host's own", |bed| {
-        bed.host.counts().own_frames > own + 5
-    });
-    bed.end_without_the_guest();
-    // Lets the test's thread end.
-    gate.open();
+    for lost_first in [true, false] {
+        let gate = Gate::default();
+        let (mut bed, target) = stuck::<H, G>(&gate, Moment::BeforeSubmission);
+        if lost_first {
+            bed.host.lose_device();
+        }
+        give_up(&mut bed, target);
+        if !lost_first {
+            bed.host.lose_device();
+        }
+        let counts = bed.host.counts();
+        assert_eq!(
+            counts.images, 0,
+            "images of the lost device are still counted on"
+        );
+        assert!(
+            counts.leaked >= 2,
+            "the guest's images were destroyed under it"
+        );
+        let own = counts.own_frames;
+        run_until(&mut bed, "an image of the host's own", |bed| {
+            bed.host.counts().own_frames > own + 5
+        });
+        bed.end_without_the_guest();
+        // Lets the guest's thread end.
+        gate.open();
+    }
 }

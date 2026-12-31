@@ -43,8 +43,8 @@ pub struct ImageNeeds {
     pub view_formats: Vec<i32>,
 }
 
-/// The two or three images that a target's frames go round, by a number that no other set of that target
-/// has. A new size, a new scale or a new device is a new set.
+/// The two or three images that a target's frames go round, by a number above those of the target's sets
+/// before. A new size, a new scale or a new device is a new set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ImageSet(pub u64);
 

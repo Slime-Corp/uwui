@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use crate::cases::Choice;
 use crate::guest::{Answer, Fault, Next, Prepared};
 
 /// A call to the guest.
@@ -21,8 +22,7 @@ pub(super) enum Reply {
     Drew(Result<Answer, Fault>),
     /// How many parts of the interface panicked as they went.
     Closed(usize),
-    /// The item that a press chose.
-    Chose(u64),
+    Chose(Choice),
 }
 
 /// How a call ended: its answer, or the message of its panic.

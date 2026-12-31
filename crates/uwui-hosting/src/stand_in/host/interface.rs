@@ -27,6 +27,8 @@ pub(super) struct Interface {
     pub(super) set: ImageSet,
     /// Whether its images are to be made, or made again.
     pub(super) stale: bool,
+    /// Whether its last draw was a fault: it is drawn again, asked or not.
+    pub(super) owed: bool,
     pub(super) free: Vec<Image>,
     /// Drawn, in order, and not shown yet.
     pub(super) flying: VecDeque<Flying>,
@@ -59,6 +61,7 @@ pub(super) struct Flying {
     pub(super) door: Arc<StandInDoor>,
     pub(super) after: Submission,
     pub(super) submission: Submission,
+    /// What it is once it shows, at the time that its draw was told at the earliest.
     pub(super) shown: Shown,
 }
 
@@ -90,6 +93,7 @@ impl Interface {
             wants: Next::Never,
             set: ImageSet(0),
             stale: true,
+            owed: false,
             free: Vec::new(),
             flying: VecDeque::new(),
             showing: None,
@@ -134,6 +138,7 @@ impl Interface {
             return None;
         }
         match self.wants {
+            _ if self.owed => Some(earliest),
             Next::Now => Some(earliest),
             Next::At(at) => {
                 let before = at.saturating_duration_since(Instant::ZERO + period);
@@ -143,10 +148,11 @@ impl Interface {
         }
     }
 
-    /// When its next image shows: the first of the screen's once the GPU has drawn it.
+    /// When its next image shows: when it was to, or at the first of the screen's once the GPU has drawn
+    /// it.
     pub(super) fn shows_from(&self) -> Option<Instant> {
         let flying = self.flying.front()?;
         let done = flying.door.done_at(flying.submission)?;
-        Some(image_from(done, self.screen.period))
+        Some(image_from(done.max(flying.shown.since), self.screen.period))
     }
 }

@@ -52,8 +52,8 @@ where
 }
 
 /// A press that began before the layout had stood half a second grants nothing: as the interface opens,
-/// after a box moved, and while the frame that moves it is not shown yet. A change that moves no box
-/// starts nothing again.
+/// after a box moved, while the frame that moves it is not drawn or not shown yet, and after the device
+/// was lost. A change that moves no box starts nothing again.
 pub fn a_press_begun_too_early_grants_nothing<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
@@ -80,7 +80,15 @@ where
         "just after a move"
     );
     early(&mut bed, "after a move");
-    // The box moved, and the screen does not show it yet.
+    // The box moves as the press ends, before any frame is drawn, then while the GPU draws it.
+    bed.act(target, Act::Move);
+    press(&mut bed, target, Duration::ZERO);
+    assert_eq!(
+        bed.host.verdict(target),
+        Some(Verdict::Open),
+        "before a move is drawn"
+    );
+    bed.host.run(GRANT_DELAY * 2);
     bed.host.hold_gpu(true);
     bed.act(target, Act::Move);
     bed.host.run(PERIOD * 3);
@@ -89,6 +97,15 @@ where
         bed.host.verdict(target),
         Some(Verdict::Open),
         "before a move shows"
+    );
+    // No image is free: what moves now waits to be drawn.
+    bed.act(target, Act::AddItem);
+    bed.host.run(GRANT_DELAY * 2);
+    press(&mut bed, target, Duration::ZERO);
+    assert_eq!(
+        bed.host.verdict(target),
+        Some(Verdict::Open),
+        "with no image free"
     );
     bed.host.hold_gpu(false);
     bed.host.run(GRANT_DELAY + PERIOD * 5);
@@ -99,6 +116,11 @@ where
         bed.host.verdict(target),
         Some(Verdict::Granted(_))
     ));
+    // It left the screen with the device, and stands there anew.
+    bed.host.lose_device();
+    bed.host.run(PERIOD * 10);
+    bed.host.ask(target);
+    early(&mut bed, "after the device was lost");
     bed.end();
 }
 

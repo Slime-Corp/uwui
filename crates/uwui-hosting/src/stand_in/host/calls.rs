@@ -3,6 +3,7 @@
 use uwui_types::time::Instant;
 
 use super::interface::Image;
+use crate::cases::Choice;
 use crate::door::Submission;
 use crate::guest::Target;
 
@@ -17,7 +18,7 @@ pub(super) enum Todo<G> {
     Prepare(Target),
     Ask(Target),
     Tell(Target, Told<G>),
-    Press(Target, Instant, Box<dyn FnOnce(&mut G) -> u64 + Send>),
+    Press(Target, Instant, Box<dyn FnOnce(&mut G) -> Choice + Send>),
     Close(Target),
 }
 
@@ -45,6 +46,7 @@ pub(super) enum Doing {
 #[derive(Debug)]
 pub(super) struct Drawing {
     pub(super) image: Image,
+    pub(super) shows_at: Instant,
     /// The door's last number before it.
     pub(super) before: Submission,
 }

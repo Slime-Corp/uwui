@@ -10,19 +10,21 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 
+use uwui_types::color::ColorDescription;
 use uwui_types::time::Instant;
 
-use crate::device::{GpuHalf, LentGpu, Needs};
+use crate::cases::Held;
+use crate::device::{GpuHalf, LentGpu, Needs, TurnedOn};
 use crate::door::{CommandBuffer, Door, Refusal, Submission};
 use crate::guest::{Answer, Fault, Frame, Guest, Next, Prepared, Target, TargetId, check_answer};
-use crate::image::{Contents, Format, ImageNeeds, ImageSet};
+use crate::image::{Alpha, Contents, Format, ImageNeeds, ImageSet, Size};
 
 /// A call that ended, or a submission within one.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
-    /// [`Guest::lend`].
-    Lent(Result<(), Fault>),
+    /// [`Guest::lend`], with what was turned on.
+    Lent(TurnedOn, Result<(), Fault>),
     /// [`Guest::prepare`].
     Prepared(TargetId, Result<Prepared, Fault>),
     /// [`Guest::next`].
@@ -56,8 +58,8 @@ struct Kept {
     failed: bool,
     targets: BTreeMap<TargetId, Seen>,
     closed: BTreeSet<TargetId>,
-    /// Whether a call is in progress, and for which target.
-    inside: bool,
+    /// The thread of the call in progress, and for which target it is.
+    inside: Option<ThreadId>,
     inside_of: Option<TargetId>,
 }
 
@@ -66,8 +68,12 @@ struct Kept {
 struct Seen {
     ready: bool,
     set: Option<ImageSet>,
-    /// Whether a frame of the set was drawn.
+    /// What every image of the set is.
+    kind: Option<(Size, f64, Format)>,
+    /// Whether a frame of the set was drawn on the device lent.
     drawn: bool,
+    /// Whether the last draw was a fault, so that the host owes another.
+    owed: bool,
     images: HashMap<u64, Handed>,
     /// The last submission made in one of its calls.
     last: Submission,
@@ -177,7 +183,7 @@ impl Kept {
             if seen.set.is_some_and(|before| before > image.set) {
                 broken.push("into a set that was replaced");
             }
-        } else if seen.drawn {
+        } else if !seen.owed {
             match asked {
                 None => broken.push("without asking `next` after the last call"),
                 Some(Next::Never) => broken.push("that asked for none"),
@@ -186,6 +192,14 @@ impl Kept {
                 }
                 Some(Next::Now | Next::At(_)) => {}
             }
+        }
+        let kind = (image.size, image.scale, image.format);
+        if !new_set && seen.kind != Some(kind) {
+            broken.push("into a set of another size, scale or format");
+        }
+        seen.kind = Some(kind);
+        if image.color != ColorDescription::SRGB || image.alpha != Alpha::MultipliesEncoded {
+            broken.push("in colors that version 1 does not have");
         }
         if frame.shows_at < seen.shows_at {
             broken.push("for a time before the last frame's");
@@ -199,6 +213,7 @@ impl Kept {
         if new_set {
             seen.set = Some(image.set);
             seen.drawn = false;
+            seen.owed = true;
             seen.images.clear();
         }
         if new_set && !self.reached(last_of_target) {
@@ -218,6 +233,7 @@ impl Kept {
         match answer {
             Ok(Answer::Drawn { submission, .. }) => {
                 seen.drawn = true;
+                seen.owed = false;
                 let drawn = Handed {
                     last: submission,
                     contents: Contents::Kept,
@@ -225,12 +241,13 @@ impl Kept {
                 seen.images.insert(frame.image.image, drawn);
             }
             Ok(Answer::Unchanged) if !seen.drawn => {
-                self.breaks(format_args!(
-                    "{target:?} said unchanged for the first frame of a set"
-                ));
+                self.breaks(format_args!("{target:?} said unchanged for a first frame"));
             }
             Ok(Answer::Unchanged) => {}
-            Err(_) => self.fails(),
+            Err(_) => {
+                seen.owed = true;
+                self.fails();
+            }
         }
         self.events.push(Event::Drew(target, frame, answer));
     }
@@ -242,15 +259,17 @@ pub struct Watched<G> {
     guest: G,
     record: Record,
     thread: ThreadId,
+    held: Held,
 }
 
 impl<G> Watched<G> {
-    /// Watches `guest`, made by this thread, into `record`.
-    pub fn new(guest: G, record: Record) -> Self {
+    /// Watches `guest`, made by this thread, into `record`. It counts in `held` what it has on the device.
+    pub fn new(guest: G, record: Record, held: Held) -> Self {
         Self {
             guest,
             record,
             thread: thread::current().id(),
+            held,
         }
     }
 
@@ -280,7 +299,7 @@ impl<G> Watched<G> {
         if let Some(target) = target {
             kept.targets.entry(target).or_default().asked = None;
         }
-        kept.inside = true;
+        kept.inside = Some(thread::current().id());
         kept.inside_of = target;
         drop(kept);
         let _ends = Ends(&self.record);
@@ -294,10 +313,19 @@ struct Ends<'r>(&'r Record);
 impl Drop for Ends<'_> {
     fn drop(&mut self) {
         let mut kept = self.0.kept();
-        kept.inside = false;
+        kept.inside = None;
         if thread::panicking() {
             kept.fails();
             kept.events.push(Event::Panicked);
+        }
+    }
+}
+
+impl<G> Drop for Watched<G> {
+    fn drop(&mut self) {
+        let mut kept = self.record.kept();
+        if kept.lent {
+            kept.breaks("the guest was dropped with the device lent");
         }
     }
 }
@@ -323,12 +351,13 @@ impl<G: Guest> Guest for Watched<G> {
             door: gpu.door,
             record: self.record.clone(),
         });
+        let turned_on = gpu.turned_on.clone();
         let answer = self.call("lend", None, |guest| guest.lend(half, gpu));
         let mut kept = self.record.kept();
         if answer.is_err() {
             kept.fails();
         }
-        kept.events.push(Event::Lent(answer.clone()));
+        kept.events.push(Event::Lent(turned_on, answer.clone()));
         answer
     }
 
@@ -401,11 +430,16 @@ impl<G: Guest> Guest for Watched<G> {
         }
         drop(kept);
         self.call("release", None, |guest| guest.release(half));
+        let left = self.held.count();
         let mut kept = self.record.kept();
+        if left > 0 {
+            kept.breaks(format_args!("release left {left} objects on the device"));
+        }
         kept.lent = false;
         kept.failed = false;
         for seen in kept.targets.values_mut() {
             seen.ready = false;
+            seen.drawn = false;
             // The next door's numbers start again.
             seen.last = Submission::default();
             for image in seen.images.values_mut() {
@@ -437,8 +471,12 @@ impl Door for WatchedDoor {
             }
             _ => {}
         }
-        if !kept.inside {
-            kept.breaks("the guest submitted outside a call");
+        match kept.inside {
+            None => kept.breaks("the guest submitted outside a call"),
+            Some(thread) if thread != thread::current().id() => {
+                kept.breaks("the guest submitted from a thread of its own")
+            }
+            Some(_) => {}
         }
         if let (Some(target), Ok(number)) = (kept.inside_of, answer) {
             kept.targets.entry(target).or_default().last = number;

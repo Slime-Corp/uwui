@@ -1,11 +1,12 @@
 //! The stand-in for uwui.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use uwui_types::time::Instant;
 
 use super::gpu::DEVICE;
-use crate::cases::{Act, Failure, GuestInCase, Held, HeldObject, Moment};
+use crate::cases::{Act, Choice, Failure, GuestInCase, Held, HeldObject, Moment};
 use crate::device::{ApiVersion, GpuHalf, LentGpu, Name, Needs};
 use crate::door::{CommandBuffer, Submission};
 use crate::guest::{Answer, Fault, Frame, Guest, Layout, Next, Prepared, Target, TargetId};
@@ -53,7 +54,8 @@ struct Interface {
     asks: bool,
     moves: bool,
     draws_at: Option<Instant>,
-    fails: Option<(Failure, Moment)>,
+    /// How it is to fail, each once.
+    fails: Vec<(Failure, Moment)>,
 }
 
 /// The device's memory, which may lack once.
@@ -81,12 +83,14 @@ impl Memory {
 impl Interface {
     /// Fails as it was told, if this is the moment. Gives whether it leaves its submission out.
     fn may_fail(&mut self, now: Moment) -> Result<bool, Fault> {
-        match self.fails.take_if(|(_, moment)| *moment == now) {
-            None => Ok(false),
-            Some((Failure::Panic, _)) => panic!("the stand-in was told to panic"),
-            Some((Failure::Fault(fault), _)) => Err(fault),
-            Some((Failure::Swallow, _)) => Ok(true),
-            Some((Failure::Stall(gate), _)) => {
+        let Some(place) = self.fails.iter().position(|(_, moment)| *moment == now) else {
+            return Ok(false);
+        };
+        match self.fails.remove(place) {
+            (Failure::Panic, _) => panic!("the stand-in was told to panic"),
+            (Failure::Fault(fault), _) => Err(fault),
+            (Failure::Swallow, _) => Ok(true),
+            (Failure::Stall(gate), _) => {
                 gate.wait();
                 Ok(false)
             }
@@ -174,9 +178,7 @@ impl Guest for StandInGuest {
             interface.asks = false;
             return Ok(Answer::Unchanged);
         }
-        if let std::collections::btree_map::Entry::Vacant(view) =
-            on_gpu.views.entry(frame.image.image)
-        {
+        if let Entry::Vacant(view) = on_gpu.views.entry(frame.image.image) {
             view.insert(self.memory.allocate()?);
         }
         let swallows = interface.may_fail(Moment::BeforeSubmission)?;
@@ -186,14 +188,10 @@ impl Guest for StandInGuest {
             half.lent.door.submit(&[COMMANDS])?
         };
         interface.may_fail(Moment::AfterSubmission)?;
-        // What was to be drawn is, but for a frame that was swallowed: the fault that the host finds
-        // leaves it to draw again.
-        if !swallows {
-            on_gpu.set = Some(frame.image.set);
-            interface.changed = false;
-            interface.asks = false;
-            interface.draws_at.take_if(|_| due);
-        }
+        on_gpu.set = Some(frame.image.set);
+        interface.changed = false;
+        interface.asks = false;
+        interface.draws_at.take_if(|_| due);
         Ok(Answer::Drawn {
             submission,
             layout: interface.layout,
@@ -204,13 +202,21 @@ impl Guest for StandInGuest {
         if let Some(half) = &mut self.gpu {
             half.targets.remove(&target.id);
         }
-        let interface = self.interfaces.remove(&target.id);
-        let failing =
-            |interface: Interface| matches!(interface.fails, Some((_, Moment::AsItCloses)));
-        usize::from(interface.is_some_and(failing))
+        let Some(mut interface) = self.interfaces.remove(&target.id) else {
+            return 0;
+        };
+        // uwui catches the panic of a part that it drops, and counts it.
+        let panics =
+            |fail: &(Failure, Moment)| matches!(fail, (Failure::Panic, Moment::AsItCloses));
+        let panicked = interface.fails.extract_if(.., |fail| panics(fail)).count();
+        let _ = interface.may_fail(Moment::AsItCloses);
+        panicked
     }
 
     fn release(&mut self, _half: GpuHalf) {
+        for interface in self.interfaces.values_mut() {
+            let _ = interface.may_fail(Moment::AsItReleases);
+        }
         self.gpu = None;
     }
 }
@@ -236,7 +242,7 @@ impl GuestInCase for StandInGuest {
             asks: false,
             moves: false,
             draws_at: None,
-            fails: None,
+            fails: Vec::new(),
         };
         self.interfaces.insert(target.id, interface);
     }
@@ -259,8 +265,8 @@ impl GuestInCase for StandInGuest {
             Act::AskForNothing => interface.asks = true,
             Act::KeepMoving(moves) => interface.moves = moves,
             Act::Fail(failure, moment) => {
-                interface.fails = Some((failure, moment));
-                if moment != Moment::AsItCloses {
+                interface.fails.push((failure, moment));
+                if matches!(moment, Moment::BeforeSubmission | Moment::AfterSubmission) {
                     interface.changed = true;
                 }
                 // A call of the guest's own API has no fault to answer: it panics, or takes its time.
@@ -269,16 +275,15 @@ impl GuestInCase for StandInGuest {
         }
     }
 
-    fn chosen(&self, target: Target) -> u64 {
+    fn chosen(&self, target: Target) -> Choice {
         let interface = &self.interfaces[&target.id];
-        interface.items[interface.chosen]
+        Choice {
+            item: interface.items[interface.chosen],
+            layout: interface.layout,
+        }
     }
 
     fn refuse_memory(&mut self, skipped: u32) {
         self.memory.refused_after = Some(skipped);
-    }
-
-    fn refuses_memory(&self) -> bool {
-        self.memory.refused_after.is_some()
     }
 }

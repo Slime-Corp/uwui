@@ -66,6 +66,9 @@ pub struct Frame {
 
 /// A number that changes when an interactive box of the target moves, comes, goes, is enabled or not, or
 /// when a root or a layer comes over it or leaves it: what a press may land on is no more the same.
+///
+/// It changes with the interface, before any frame shows it. The host has it with each frame drawn, and,
+/// from uwui's own API, with the answer to each press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Layout(pub u64);
 
@@ -82,7 +85,7 @@ pub enum Answer {
         layout: Layout,
     },
     /// Nothing changed since the last frame of the same set: the image was not touched, and the one
-    /// before stays. Never for the first frame of a set.
+    /// before stays. Never for the first frame of a set, nor for the first since the device was lent.
     Unchanged,
 }
 
@@ -96,8 +99,9 @@ pub enum Prepared {
     Ready,
 }
 
-/// What failed on the GPU. For all of them, the host [releases](Guest::release) the GPU half, then lends
-/// it again: the interfaces keep their state, which holds nothing of the GPU's.
+/// What failed on the GPU. The host [releases](Guest::release) the GPU half, then lends it again: the
+/// interfaces keep their state, which holds nothing of the GPU's. After [`Lacking`](Self::Lacking) alone,
+/// which would come back, it closes them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Fault {
@@ -168,8 +172,11 @@ impl From<Lacking> for Fault {
 /// set of images come once the last submission of what they drop is [reached](Door::reached): the guest
 /// drops it there and then, and keeps nothing to drop at a call that may never come.
 ///
-/// Nothing here is `unsafe`, though the numbers that cross are handles: a real guest and a real host are
-/// each made by an `unsafe` function, whose promise is that the other side keeps this contract.
+/// **The guest is dropped once released:** what it holds on the device goes before the handles do.
+///
+/// Nothing here is `unsafe`, though the numbers that cross are handles, which safe code could make up. A
+/// real guest and a real host are each made by an `unsafe` function, whose promise covers every later
+/// call: what it gives is called by a side that keeps this contract, and by nothing else.
 pub trait Guest {
     /// What the guest asks of the device, before there is a guest.
     fn needs() -> Needs
@@ -196,7 +203,10 @@ pub trait Guest {
     /// A [`Fault`].
     fn prepare(&mut self, target: Target) -> Result<Prepared, Fault>;
 
-    /// When to draw the target. The host may draw without being asked, for a new set of images.
+    /// When to draw the target.
+    ///
+    /// The host draws without being asked where it alone knows that a frame is owed: for a new set of
+    /// images, and after a draw that was a fault, once the device is lent again.
     fn next(&mut self, target: Target) -> Next;
 
     /// Draws the target into the image of `frame`, and submits it.

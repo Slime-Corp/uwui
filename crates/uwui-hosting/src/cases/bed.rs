@@ -61,9 +61,9 @@ impl<H: HostInCase<Watched<G>>, G: GuestInCase> Bed<H, G> {
         let host = {
             let (record, held) = (record.clone(), held.clone());
             H::new(setup, move || {
-                let mut guest = G::new(held);
+                let mut guest = G::new(held.clone());
                 first(&mut guest);
-                Watched::new(guest, record)
+                Watched::new(guest, record, held)
             })
         };
         Self {

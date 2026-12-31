@@ -1,6 +1,6 @@
 # Errors and open types
 
-Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui/src/problem.rs`, `crates/uwui`, `crates/uwui-types`
+Concerns: `crates/uwui-*/src/error.rs`, `crates/uwui/src/problem.rs`, `crates/uwui`, `crates/uwui-types`, `crates/uwui-hosting`
 
 How uwui's crates tell what went wrong, and how their public types stay open.
 
@@ -14,7 +14,7 @@ How uwui's crates tell what went wrong, and how their public types stay open.
   `Box<dyn std::error::Error + Send + Sync>`, so that the cause is still printed and the dependency can be replaced. A `DocumentError` has none: it says all that
   `uwui-kdl` told.
   ([ADR-0282](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0282-errors-logging-assertions-uwuis-public-enumerations-open-to-new-cases.md))
-- **Errors are derived with `thiserror`,** which shows in no public type. Written by hand: those of a crate that depends on no library,
+- **Errors are derived with `thiserror`,** which shows in no public type. Written by hand: those of a crate that depends on no library of others',
   `uwui-hosting`, `uwui-kdl`, `uwui-types`, `uwui-x11` and `uwui-xml`, and `DocumentErrors`, whose message walks a list.
 - **An error that whoever writes a program can mend has one form, everywhere:** `file:line:column: what is wrong`, then `  fix: ` and what to write instead, in the log, a test's failure and the
   answer to an agent (owner). The fix is a field that has no default, `Fault`'s in `uwui-kdl`, so that no error of a document comes without one. It is followed as it stands: `tests/error_texts.rs` holds the

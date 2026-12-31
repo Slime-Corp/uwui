@@ -47,22 +47,48 @@ pub fn a_name_that_lacks_is_refused_by_its_name<H: HostInCase<Watched<G>>, G: Gu
     }
 }
 
-/// All that the guest requires, and what it wants that the GPU offers, is turned on: it takes the device,
-/// and its image shows.
+/// All that the guest requires, and what it wants that the GPU offers, is turned on, and nothing that the
+/// GPU does not offer: it takes the device, and its image shows. Before the first interface opens, nothing
+/// is lent.
 pub fn what_the_gpu_offers_is_turned_on<H: HostInCase<Watched<G>>, G: GuestInCase>(way: Way) {
+    let needs = G::needs();
     for wanted in [true, false] {
         let mut setup = setup::<G>(way);
         if !wanted {
-            setup.offered.names = G::needs().required;
+            setup.offered.names.clone_from(&needs.required);
         }
+        let offered = setup.offered.names.clone();
         let mut bed = Bed::<H, G>::with(setup, |_| {});
+        bed.host.run(PERIOD * 5);
         assert_eq!(
-            bed.record.doors().len(),
-            0,
-            "a device was lent before an interface opened"
+            bed.record.events(),
+            [],
+            "the guest was called before an interface opened"
         );
         bed.open();
-        assert!(bed.record.events().contains(&Event::Lent(Ok(()))));
+        let lent = bed
+            .record
+            .events()
+            .into_iter()
+            .find_map(|event| match event {
+                Event::Lent(turned_on, answer) => Some((turned_on, answer)),
+                _ => None,
+            });
+        let (turned_on, answer) = lent.expect("an interface shows on no device");
+        assert_eq!(answer, Ok(()));
+        let asked = needs.required.iter().chain(&needs.wanted);
+        for name in asked.filter(|name| offered.contains(name)) {
+            assert!(
+                turned_on.names.contains(name),
+                "{name} is offered, and not turned on"
+            );
+        }
+        for name in &turned_on.names {
+            assert!(
+                offered.contains(name),
+                "{name} is said turned on, and not offered"
+            );
+        }
         bed.end();
     }
 }
@@ -76,7 +102,7 @@ where
 {
     let mut bed = Bed::<H, G>::new(way);
     bed.open();
-    bed.host.refuse_next(Refusal::Driver(-1));
+    bed.host.refuse_submissions(Refusal::Driver(-1), 1);
     let target = bed.open_on(SCREEN);
     bed.host.run(PERIOD * 10);
     assert!(bed.host.shown(target).is_some());

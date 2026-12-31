@@ -50,9 +50,22 @@ pub fn nothing_is_drawn_while_no_image_is_free<H: HostInCase<Watched<G>>, G: Gue
     bed.host.run(PERIOD * 5);
     bed.host.hold_gpu(true);
     bed.host.run(PERIOD * 5);
+    let shown = bed.host.shown(target).expect("it shows");
     let drawn = bed.drawn(target);
     bed.host.run(PERIOD * 50);
     assert_eq!(bed.drawn(target), drawn, "a frame was drawn into no image");
+    assert_eq!(bed.host.shown(target), Some(shown));
+    // What was drawn for later than it went elsewhere.
+    let since = bed
+        .record
+        .draws(target)
+        .into_iter()
+        .filter(|draw| draw.0.shows_at > shown.since);
+    let mut since = since.map(|draw| draw.0.image.image);
+    assert!(
+        since.all(|image| image != shown.image),
+        "a frame was drawn into the image that shows"
+    );
     bed.host.hold_gpu(false);
     bed.host.run(PERIOD * 10);
     assert!(bed.drawn(target) > drawn + 5, "drawing did not start again");
@@ -125,6 +138,13 @@ where
         last(&bed) >= asked && last(&bed) - asked < PERIOD,
         "it shows {:?}",
         last(&bed)
+    );
+
+    let shown = bed.host.shown(target).expect("it shows");
+    assert_eq!(
+        shown.since,
+        last(&bed),
+        "it shows at another time than its draw was told"
     );
 
     let asked = bed.host.now() + Duration::from_secs(3600);
@@ -345,11 +365,18 @@ where
     bed.host.gpu_takes(takes);
     bed.host.work_itself(Duration::from_millis(55));
     bed.act(target, Act::Change);
-    bed.host.run(PERIOD * 5);
+    bed.host.run(PERIOD);
+    let wakes = bed.host.counts().wakes;
+    bed.host.run(PERIOD * 4);
     assert_eq!(
         bed.host.shown(target),
         Some(before),
         "the queue has not come to it"
+    );
+    assert_eq!(
+        bed.host.counts().wakes,
+        wakes,
+        "the host polls while the GPU works"
     );
     bed.host.run(PERIOD * 2);
     assert!(

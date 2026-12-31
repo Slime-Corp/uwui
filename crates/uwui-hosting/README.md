@@ -37,7 +37,8 @@ let lacking = needs.turned_on(&bare).expect_err("the GPU offers nothing");
 assert_eq!(lacking.names, [Name::DeviceExtension("VK_KHR_image_format_list")]);
 ```
 
-A real side runs the cases in a test, against the other's stand-in:
+A real side will run the cases in a test, against a stand-in of the other that knows a real device, which
+comes with it:
 
 ```rust,ignore
 uwui_hosting::contract_cases!(StandInHost<Watched<MyGuest>>, MyGuest);

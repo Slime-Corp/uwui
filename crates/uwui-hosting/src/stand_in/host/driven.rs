@@ -10,7 +10,7 @@ use uwui_types::time::Instant;
 use super::calls::Todo;
 use super::interface::Interface;
 use super::{Clock, Gpu, GuestState, OWN_PERIOD, Runner, StandInHost};
-use crate::cases::{Counts, HostInCase, NotOpened, Screen, Setup, Shown, Verdict, Way};
+use crate::cases::{Choice, Counts, HostInCase, NotOpened, Screen, Setup, Shown, Verdict, Way};
 use crate::device::GpuHalf;
 use crate::door::Refusal;
 use crate::guest::{Guest, Target, TargetId};
@@ -26,6 +26,7 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
             todo: VecDeque::new(),
             busy: None,
             lending: None,
+            lent_at: None,
             device_lost: false,
             lost_images: Vec::new(),
             interfaces: BTreeMap::new(),
@@ -69,6 +70,10 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
 
     fn sleep(&mut self, span: Duration) {
         self.clock.advance(span);
+    }
+
+    fn set_limit(&mut self, limit: Duration) {
+        self.setup.limit = limit;
     }
 
     fn open(
@@ -186,8 +191,8 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
         self.gpu.hold(held);
     }
 
-    fn refuse_next(&mut self, refusal: Refusal) {
-        self.gpu.refuse_next(refusal);
+    fn refuse_submissions(&mut self, refusal: Refusal, times: u32) {
+        self.gpu.refuse(refusal, times);
     }
 
     fn lose_device(&mut self) {
@@ -212,7 +217,7 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
         &mut self,
         target: Target,
         began: Instant,
-        choose: impl FnOnce(&mut G) -> u64 + Send + 'static,
+        choose: impl FnOnce(&mut G) -> Choice + Send + 'static,
     ) {
         self.todo
             .push_back(Todo::Press(target, began, Box::new(choose)));

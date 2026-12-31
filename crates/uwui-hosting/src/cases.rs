@@ -14,6 +14,9 @@
 //!
 //! These ask for a driver, or for uwui's drawing, and come with the side that has it:
 //!
+//! - a stand-in that a real side can be tried against: today's know a simulated device alone, on which a
+//!   guest that draws, or a door that submits, has nothing to call;
+//! - a device lost by a function of Vulkan's put in the place of its own;
 //! - the device made with the guest's names, and every case here, draw no message of Vulkan's validation
 //!   layer;
 //! - a control: with the door's lock taken away, that layer reports a queue used by two threads;
@@ -35,6 +38,7 @@ mod lending;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread;
 use std::time::Duration;
 
 use uwui_types::time::Instant;
@@ -75,6 +79,7 @@ macro_rules! contract_cases {
                 a_fault_on_the_first_image_leaves_the_next_whole
                 a_frame_said_drawn_that_was_not_submitted_is_a_fault
                 a_submission_refused_makes_the_gpu_half_again
+                a_gpu_that_always_refuses_leaves_the_host_running
                 a_device_lost_at_rest_is_replaced
                 a_device_lost_in_a_draw_is_replaced
                 a_device_lost_with_an_image_in_flight_is_replaced
@@ -182,7 +187,7 @@ pub struct Counts {
     pub images: usize,
     /// The images left behind with a lost device that a stuck guest still holds.
     pub leaked: usize,
-    /// The times that it told the person that an interface failed.
+    /// The times that it told the person that uwui was given up.
     pub told: usize,
     /// The panics that it caught, those that the guest told as it dropped an interface included.
     pub panics: usize,
@@ -225,6 +230,8 @@ pub trait HostInCase<G: Guest>: Sized {
     fn run(&mut self, span: Duration);
     /// The machine sleeps for `span`: the clock counts it, and nothing runs.
     fn sleep(&mut self, span: Duration);
+    /// Changes how long a call may take, the one in progress included ([`Setup::limit`]).
+    fn set_limit(&mut self, limit: Duration);
 
     /// Opens an interface on `screen`, `open` being the guest's own call for it.
     ///
@@ -262,8 +269,8 @@ pub trait HostInCase<G: Guest>: Sized {
     fn gpu_takes(&mut self, takes: Duration);
     /// Holds the guest's work back on the queue, or lets it go on.
     fn hold_gpu(&mut self, held: bool);
-    /// Has the driver refuse the guest's next submission.
-    fn refuse_next(&mut self, refusal: Refusal);
+    /// Has the driver refuse the guest's next submissions, `times` of them.
+    fn refuse_submissions(&mut self, refusal: Refusal, times: u32);
     /// The device is lost, and another takes its place.
     fn lose_device(&mut self);
 
@@ -271,12 +278,12 @@ pub trait HostInCase<G: Guest>: Sized {
     fn ask(&mut self, target: Target);
     /// What became of the last question of `target`'s.
     fn verdict(&self, target: Target) -> Option<Verdict>;
-    /// The person ends, now, a press that began at `began`, on what the guest says that `choose` is.
+    /// The person ends, now, a press that began at `began`, on what the guest answers to `choose`.
     fn press(
         &mut self,
         target: Target,
         began: Instant,
-        choose: impl FnOnce(&mut G) -> u64 + Send + 'static,
+        choose: impl FnOnce(&mut G) -> Choice + Send + 'static,
     );
     /// The person refuses.
     fn refuse(&mut self, target: Target);
@@ -294,12 +301,19 @@ pub trait GuestInCase: Guest + 'static {
     fn open(&mut self, target: Target);
     /// Has the interface do `act`.
     fn act(&mut self, target: Target, act: Act);
-    /// The item that is chosen, by a number that stays its own as the list moves.
-    fn chosen(&self, target: Target) -> u64;
+    /// The item that is chosen, and the interface's layout as it answers.
+    fn chosen(&self, target: Target) -> Choice;
     /// Has the device lack memory, `skipped` allocations later, for that one alone.
     fn refuse_memory(&mut self, skipped: u32);
-    /// Whether that allocation has not come yet.
-    fn refuses_memory(&self) -> bool;
+}
+
+/// What a press chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Choice {
+    /// The item, by a number that stays its own as the list moves.
+    pub item: u64,
+    /// The interface's layout as it answers the press, which no frame may show yet.
+    pub layout: Layout,
 }
 
 /// What a case has an interface do.
@@ -355,8 +369,10 @@ pub enum Moment {
     BeforeSubmission,
     /// In its next draw, once it submitted.
     AfterSubmission,
-    /// As it closes: one of its parts panics, the only failure there.
+    /// As it closes: a panic is one of its parts', which the guest counts; else it stalls.
     AsItCloses,
+    /// In the next release of its GPU half, where it can only stall.
+    AsItReleases,
 }
 
 /// How many objects a guest has on the device. Its clones are one count.
@@ -417,6 +433,16 @@ impl Gate {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .reached
+    }
+
+    /// Opens after `span` of the machine's time, whatever becomes of the case: a host that waits for the
+    /// call then fails, where it would hang.
+    pub fn open_after(&self, span: Duration) {
+        let gate = self.clone();
+        thread::spawn(move || {
+            thread::sleep(span);
+            gate.open();
+        });
     }
 
     /// Lets go what waits, and what comes.

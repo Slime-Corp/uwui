@@ -13,7 +13,8 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
   again when an interactive box moves, comes, goes, is enabled or not, or when a root or a layer comes over it or leaves it, which the guest tells by a number that changes. What only draws over a box, in its
   own root, is not told. Refusing works at once. Refused: a delay at the opening alone, since a list that moves later still shares the wrong window; and a second press to confirm, a gesture more each
   time, which an Enter on its way still confirms.
-- **The layout shown must be the one that the guest answers from:** a press that ends after a move was drawn, and before it shows, grants nothing. `Standing` judges both.
+- **The layout shown must be the guest's own as it answers the press:** a press that ends after a box moved, and before the move shows, grants nothing, even if the move is not drawn yet. The
+  answer carries its layout, and `Standing` judges both.
 - **The keyboard's choice follows the item,** never its rank in a list that moves (owner).
 - **A session that locks refuses the question that is open (owner).** So does any fault, closing it, or the end of the program that asked: never a grant. Refused: the question suspended while locked, whose asker
   may be gone.
@@ -28,13 +29,14 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 | A panic in uwui or an interface | Caught around the call alone, inline too. That interface closes, the GPU half is made again, the others keep their state |
 | A panic as an interface is dropped | uwui [still drops the rest](crashes.md#not-built-yet), and tells how many panicked |
 | The device lost or replaced, a submission refused, memory lacking | `release`, then lent again; states kept. A second lack of memory in a row, no frame drawn between, closes the interface |
-| A call past its limit, which the host sets, longer for `prepare` and on a software device | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
+| A call past its limit, which the host sets | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
 | The guest stuck inside the driver; a second panic while the first unwinds, an abort, a stack overflow, undefined behaviour | *Not contained:* Yuna's keeper, which comes with its Stage 2b, restarts it |
 | GPU work without end | *Not contained:* the screen stops until the driver resets; then the device is lost, as above |
 
 ## Not built yet
 
-- **What a GPU that refuses again and again brings, memory aside,** [is not decided](../debt.md#decisions-left-open). Until then the host lends again each time, once an image of the screen's at most.
+- **A limit longer for `prepare` and on a software device** comes with Yuna's side: the stand-in host has one for every call.
+- **What a GPU that refuses again and again brings, memory aside,** [is not decided](../debt.md#decisions-left-open). Until then the host lends again each time, some time after the last: the stand-in, every 10 ms at most.
 - **Yuna's own panic hook lets a call of uwui's unwind inline:** Yuna marks its thread for that call alone. It comes with Yuna's side.
 - **A test holds `GRANT_DELAY` equal to `PERSON_ROOT_DELAY`,** with uwui's side, the first crate that sees both.
 

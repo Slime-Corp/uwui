@@ -32,8 +32,8 @@ struct State {
     held: bool,
     /// When the queue has done all that it was given.
     busy_until: Instant,
-    /// What the driver answers to the guest's next submission, in place of taking it.
-    refuses: Option<Refusal>,
+    /// What the driver answers to the guest's next submissions, in place of taking them, and to how many.
+    refuses: Option<(Refusal, u32)>,
     /// The submissions of the guest's that the driver took.
     taken: u64,
     images: BTreeSet<u64>,
@@ -133,8 +133,8 @@ impl Gpu {
         self.state().run(now, takes);
     }
 
-    pub(super) fn refuse_next(&self, refusal: Refusal) {
-        self.state().refuses = Some(refusal);
+    pub(super) fn refuse(&self, refusal: Refusal, times: u32) {
+        self.state().refuses = Some((refusal, times));
     }
 
     /// Holds the guest's work back, or lets it go on.
@@ -220,8 +220,11 @@ impl Door for StandInDoor {
         if state.doors[self.lending].lost {
             return Err(Refusal::DeviceLost);
         }
-        if let Some(refusal) = state.refuses.take() {
-            return Err(refusal);
+        if let Some((refusal, left)) = &mut state.refuses
+            && *left > 0
+        {
+            *left -= 1;
+            return Err(*refusal);
         }
         let takes = state.takes;
         let done = if state.held {

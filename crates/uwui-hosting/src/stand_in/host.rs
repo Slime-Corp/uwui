@@ -21,7 +21,7 @@ use super::clock::Clock;
 use super::gpu::{Gpu, StandInDoor};
 use super::pace::Pace;
 use super::runner::{Ended, Job, Reply, Runner};
-use crate::cases::{Counts, Setup, Shown, Verdict};
+use crate::cases::{Choice, Counts, Setup, Shown, Verdict};
 use crate::device::GpuHalf;
 use crate::door::{Door, Submission};
 use crate::guest::{Answer, Fault, Frame, Guest, Prepared, Target, TargetId, check_answer};
@@ -33,6 +33,8 @@ use interface::{Flying, Image, Interface, Showing, image_after};
 const IMAGES: usize = 2;
 /// The time between two images of the host's own.
 const OWN_PERIOD: Duration = Duration::from_millis(10);
+/// The least time between two lendings: a GPU that refuses again and again takes no more than this.
+const LENT_AGAIN: Duration = Duration::from_millis(10);
 const FORMAT: Format = Format::Bgra8;
 
 /// A host that composes nothing, and keeps the contract as a compositor does.
@@ -46,6 +48,8 @@ pub struct StandInHost<G: Guest + 'static> {
     /// The call in progress, on a task.
     busy: Option<Busy>,
     lending: Option<Lending>,
+    /// When the device was last lent.
+    lent_at: Option<Instant>,
     /// Whether the device is lost, and not replaced yet.
     device_lost: bool,
     /// The images that go with the lost device.
@@ -108,14 +112,22 @@ impl<G: Guest + 'static> StandInHost<G> {
         }
     }
 
-    /// Whether the GPU is done with what `todo` drops.
+    /// Whether `todo` can be done now.
     fn can_do(&self, todo: &Todo<G>) -> bool {
+        self.can_do_from(todo)
+            .is_some_and(|at| at <= self.clock.now())
+    }
+
+    /// When `todo` can be done, if nothing holds it back: once the GPU is done with what it drops, or
+    /// some time after the last lending.
+    fn can_do_from(&self, todo: &Todo<G>) -> Option<Instant> {
         match todo {
-            Todo::Release | Todo::Close(_) => self
-                .lending
-                .as_ref()
-                .is_none_or(|lending| lending.door.reached(lending.door.last())),
-            _ => true,
+            Todo::Release | Todo::Close(_) => match &self.lending {
+                Some(lending) => lending.door.done_at(lending.door.last()),
+                None => Some(Instant::ZERO),
+            },
+            Todo::Lend => Some(self.lent_at.map_or(Instant::ZERO, |at| at + LENT_AGAIN)),
+            _ => Some(Instant::ZERO),
         }
     }
 
@@ -184,6 +196,7 @@ impl<G: Guest + 'static> StandInHost<G> {
             .expect("an interface opened, so that nothing lacks");
         let (gpu, door) = self.gpu.lend(turned_on);
         self.lending = Some(Lending { door, works: false });
+        self.lent_at = Some(self.clock.now());
         self.call(Doing::Lend, |guest| {
             Reply::Lent(guest.lend(GpuHalf::FIRST, gpu))
         });
@@ -209,9 +222,20 @@ impl<G: Guest + 'static> StandInHost<G> {
         if let Some(given_up) = self.given_up.take() {
             // It came back: what it still holds goes, and interfaces may open again.
             self.lost_images.extend(given_up.images);
-            self.todo
-                .extend(given_up.targets.into_iter().map(Todo::Close));
-            self.todo.push_back(Todo::Release);
+            let dropped = match busy.what {
+                Doing::Close(target) => Some(target),
+                _ => None,
+            };
+            let left = given_up
+                .targets
+                .into_iter()
+                .filter(|target| Some(*target) != dropped);
+            self.todo.extend(left.map(Todo::Close));
+            if matches!(busy.what, Doing::Release) {
+                self.released();
+            } else {
+                self.todo.push_back(Todo::Release);
+            }
             if end.is_err() {
                 self.counts.panics += 1;
             }
@@ -264,8 +288,8 @@ impl<G: Guest + 'static> StandInHost<G> {
                     interface.wants = next;
                 }
             }
-            (Doing::Press(target, began), Ok(Reply::Chose(item))) => {
-                self.pressed(target, began, item);
+            (Doing::Press(target, began), Ok(Reply::Chose(choice))) => {
+                self.pressed(target, began, choice);
                 self.todo.push_back(Todo::Ask(target));
             }
             (Doing::Close(target), Ok(Reply::Closed(panicked))) => {
@@ -334,6 +358,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         let target = interface.target;
         let drawing = Drawing {
             image,
+            shows_at,
             before: door.last(),
         };
         self.call(Doing::Draw(target, drawing), move |guest| {
@@ -360,7 +385,7 @@ impl<G: Guest + 'static> StandInHost<G> {
             Ok(Answer::Drawn { submission, layout }) => {
                 image.contents = Contents::Kept;
                 interface.lacked = 0;
-                interface.standing.drew(layout);
+                interface.owed = false;
                 interface.flying.push_back(Flying {
                     image,
                     door: door.clone(),
@@ -371,7 +396,7 @@ impl<G: Guest + 'static> StandInHost<G> {
                         layout,
                         size: image.screen.size,
                         scale: image.screen.scale,
-                        since: Instant::ZERO,
+                        since: drawing.shows_at,
                     },
                 });
             }
@@ -379,6 +404,7 @@ impl<G: Guest + 'static> StandInHost<G> {
             Err(fault) => {
                 image.contents = Contents::Undefined;
                 interface.free.push(image);
+                interface.owed = true;
                 self.failed(&[target], &fault);
                 return;
             }
@@ -393,10 +419,9 @@ impl<G: Guest + 'static> StandInHost<G> {
     fn show(&mut self, id: TargetId) {
         let now = self.clock.now();
         let interface = self.interfaces.get_mut(&id).expect("what shows is open");
-        while let Some(flying) = interface
-            .flying
-            .pop_front_if(|flying| flying.door.reached(flying.submission))
-        {
+        while let Some(flying) = interface.flying.pop_front_if(|flying| {
+            flying.shown.since <= now && flying.door.reached(flying.submission)
+        }) {
             let cost = flying.door.time_of(flying.after, flying.submission);
             interface.measured = Some(cost);
             interface.pace.cost(cost, now);
@@ -434,7 +459,6 @@ impl<G: Guest + 'static> StandInHost<G> {
                 interface.lacked += 1;
             }
             if interface.lacked >= 2 || matches!(fault, Fault::Lacking(_)) {
-                self.counts.told += 1;
                 self.start_closing(*target);
             }
         }
@@ -443,7 +467,6 @@ impl<G: Guest + 'static> StandInHost<G> {
     /// A call panicked: its interface closes, and the GPU half is made again.
     fn panicked(&mut self, what: Doing) {
         self.counts.panics += 1;
-        self.counts.told += 1;
         let concerned = match &what {
             Doing::Release | Doing::Lend => {
                 self.interfaces.values().map(|open| open.target).collect()
@@ -505,15 +528,24 @@ impl<G: Guest + 'static> StandInHost<G> {
             self.lost_images.extend(interface.take_images());
         }
         self.refuse_all();
-        if let Some(given_up) = &mut self.given_up {
-            // The guest may still use it: the device stays, with its images, and nobody waits for it.
-            self.counts.leaked += given_up.images.len();
-            for image in given_up.images.drain(..) {
-                self.gpu.leave_image(image);
-            }
+        if self.given_up.is_some() {
             self.device_lost = false;
+            self.leave_device();
         } else if self.lending.is_none() {
             self.released();
+        }
+    }
+
+    /// Leaves the lost device behind with its images, which the guest given up may still use: nobody waits
+    /// for it, and another takes its place.
+    fn leave_device(&mut self) {
+        let given_up = self
+            .given_up
+            .as_mut()
+            .expect("a guest that came back is released");
+        self.counts.leaked += given_up.images.len();
+        for image in given_up.images.drain(..) {
+            self.gpu.leave_image(image);
         }
     }
 
@@ -550,10 +582,10 @@ impl<G: Guest + 'static> StandInHost<G> {
         }
     }
 
-    fn pressed(&mut self, target: Target, began: Instant, item: u64) {
+    fn pressed(&mut self, target: Target, began: Instant, choice: Choice) {
         let interface = self.interfaces.get(&target.id);
-        if interface.is_some_and(|interface| interface.standing.grants(began)) {
-            self.answer(target, Verdict::Granted(item));
+        if interface.is_some_and(|interface| interface.standing.grants(began, choice.layout)) {
+            self.answer(target, Verdict::Granted(choice.item));
         }
     }
 
@@ -587,6 +619,9 @@ impl<G: Guest + 'static> StandInHost<G> {
         given_up.images.append(&mut self.lost_images);
         self.counts.told += 1;
         self.given_up = Some(given_up);
+        if mem::take(&mut self.device_lost) {
+            self.leave_device();
+        }
     }
 
     /// Whether nothing is owed to the guest, nor in progress.
@@ -607,11 +642,8 @@ impl<G: Guest + 'static> StandInHost<G> {
         let shows = self.interfaces.values().filter_map(Interface::shows_from);
         let draws = self.interfaces.values();
         let draws = draws.filter_map(|interface| self.draws_from(interface, now));
-        let blocked = self
-            .lending
-            .as_ref()
-            .filter(|_| self.busy.is_none() && !self.todo.is_empty());
-        let blocked = blocked.and_then(|lending| lending.door.done_at(lending.door.last()));
+        let blocked = self.todo.front().filter(|_| self.busy.is_none());
+        let blocked = blocked.and_then(|todo| self.can_do_from(todo));
         let limit = self.passes_limit();
         shows
             .chain(draws)
