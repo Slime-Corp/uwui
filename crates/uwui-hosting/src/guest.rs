@@ -101,9 +101,10 @@ pub enum Prepared {
 
 /// What failed on the GPU. The host [releases](Guest::release) the GPU half, then lends it again: the
 /// interfaces keep their state, which holds nothing of the GPU's. After [`Lacking`](Self::Lacking),
-/// which would come back, it closes them all. A second [refusal](Self::is_refusal) in a row, no frame
+/// which would come back, it closes them all. A second fault in a row, no frame
 /// drawn between, closes the interface that it was for. One in [`lend`](Guest::lend) was for every
-/// interface open.
+/// interface open. [`DeviceLost`](Self::DeviceLost) does not count, nor does what a call answers once
+/// the host has closed the door that it lent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Fault {
@@ -119,15 +120,6 @@ pub enum Fault {
     Refused(Refusal),
     /// The driver refused something else, in words for the log.
     Driver(String),
-}
-
-impl Fault {
-    /// Whether the GPU refused something, or the guest gave it nothing, which counts towards closing the
-    /// interface. A lost device does not, nor the door that the host closed on the guest.
-    #[must_use]
-    pub fn is_refusal(&self) -> bool {
-        !matches!(self, Self::DeviceLost | Self::Refused(Refusal::Closed))
-    }
 }
 
 impl fmt::Display for Fault {

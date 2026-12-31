@@ -179,6 +179,10 @@ impl StandInDoor {
         self.gpu.state().doors[self.lending].closed = true;
     }
 
+    pub(super) fn is_closed(&self) -> bool {
+        self.gpu.state().doors[self.lending].closed
+    }
+
     /// When the work up to `number` is done: a time that may be past, or none while it is held back.
     pub(super) fn done_at(&self, number: Submission) -> Option<Instant> {
         let state = self.gpu.state();

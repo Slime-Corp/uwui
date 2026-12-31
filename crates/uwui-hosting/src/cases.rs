@@ -307,7 +307,8 @@ pub trait GuestInCase: Guest + 'static {
     fn act(&mut self, target: Target, act: Act);
     /// The item that is chosen, and the interface's layout.
     fn chosen(&self, target: Target) -> Choice;
-    /// Has the device lack memory, `skipped` allocations later, for `times` of them.
+    /// Has the device lack memory, `skipped` allocations later, for `times` of them. The first allocation
+    /// of a lending is made in [`Guest::lend`].
     fn refuse_memory(&mut self, skipped: u32, times: u32);
 }
 
@@ -370,7 +371,7 @@ pub enum Failure {
 pub enum Moment {
     /// In the event that says so.
     AtOnce,
-    /// In its next preparation, before it submits: it can only stall.
+    /// In its next preparation, before it submits.
     AsItPrepares,
     /// In its next draw, before it submits.
     BeforeSubmission,

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::bed::{Bed, PERIOD, SCREEN, all_offered, setup};
+use super::bed::{Bed, PERIOD, SCREEN, setup};
 use super::frames::{last_frame, undefined};
 use super::{Act, Failure, Gate, GuestInCase, HostInCase, Moment, NotOpened, Setup, Verdict, Way};
 use crate::door::Refusal;
@@ -337,7 +337,8 @@ where
 }
 
 /// Two refusals in a row, no frame drawn between, close the interface, whatever was refused: memory, an
-/// object, or a frame said drawn that the door never took. The others stay, and the host goes on.
+/// object, or a frame said drawn that the door never took. The others stay, and the host goes on. A lost
+/// device counts for none.
 pub fn a_second_refusal_in_a_row_closes_the_interface<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
@@ -345,10 +346,13 @@ where
 {
     let memory = || Failure::Fault(Fault::OutOfMemory);
     let object = || Failure::Fault(Fault::Driver("no pipeline".to_owned()));
+    // The door that the guest has now is open: it kept one of before.
+    let old_door = || Failure::Fault(Fault::Refused(Refusal::Closed));
     for refusals in [
         [memory(), memory()],
         [object(), object()],
         [Failure::Swallow, Failure::Swallow],
+        [old_door(), old_door()],
         [memory(), object()],
     ] {
         let mut bed = Bed::<H, G>::new(way);
@@ -374,7 +378,13 @@ where
             bed.host.shown(other).is_some(),
             "{refusals:?}: the other went"
         );
-        bed.open();
+        // A loss, then a refusal, no frame drawn between: that one is the first.
+        let target = bed.open();
+        for fault in [Failure::Fault(Fault::DeviceLost), refusals[0].clone()] {
+            bed.fail(target, fault, Moment::BeforeSubmission);
+        }
+        bed.host.run(PERIOD * 10);
+        assert!(bed.host.is_open(target), "{refusals:?}: a loss counted");
         bed.end();
     }
 }
@@ -388,6 +398,15 @@ where
 {
     let mut bed = Bed::<H, G>::new(way);
     let targets = [bed.open(), bed.open()];
+    for _ in 0..2 {
+        // Refused as it is prepared again, it is drawn whole again too.
+        let failing = bed.open();
+        let refused = Failure::Fault(Fault::Driver("no atlas".to_owned()));
+        bed.fail(targets[0], refused, Moment::AsItPrepares);
+        bed.fail(failing, Failure::Panic, Moment::AtOnce);
+        bed.host.run(PERIOD * 10);
+        assert!(bed.host.is_open(targets[0]), "not in a row");
+    }
     for (times, stay) in [(1, true), (1, true), (2, false)] {
         // Another's panic has the device lent again: neither of them had a fault of its own.
         let failing = bed.open();
@@ -400,12 +419,10 @@ where
             assert_eq!(bed.host.is_open(target), stay, "refused {times} times");
         }
     }
-    let refused = Event::Lent(all_offered::<G>(), Err(Fault::OutOfMemory));
-    let refused = bed
-        .record
-        .events()
-        .into_iter()
-        .filter(|event| *event == refused);
+    let events = bed.record.events();
+    let refused = events
+        .iter()
+        .filter(|event| matches!(event, Event::Lent(_, Err(Fault::OutOfMemory))));
     assert_eq!(refused.count(), 4, "no lending was refused");
     bed.open();
     bed.end();
@@ -601,7 +618,13 @@ where
         bed.drawn(target) > drawn || !bed.host.is_open(target)
     });
     assert!(bed.host.is_open(target), "it closed at the first refusal");
-    let closed = Event::Prepared(target.id, Err(Fault::Refused(Refusal::Closed)));
-    assert!(bed.record.events().contains(&closed));
+    let events = bed.record.events();
+    let refused = |event: &Event| {
+        matches!(
+            event,
+            Event::Prepared(_, Err(Fault::DeviceLost | Fault::Refused(Refusal::Closed)))
+        )
+    };
+    assert!(events.iter().any(refused), "nothing refused the guest");
     bed.end();
 }

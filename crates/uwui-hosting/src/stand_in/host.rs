@@ -452,6 +452,12 @@ impl<G: Guest + 'static> StandInHost<G> {
 
     /// The GPU refused something in a call about `targets`: the GPU half is made again.
     fn failed(&mut self, targets: &[Target], fault: &Fault) {
+        // Once the door is closed, the guest is refused by the host, not by the GPU.
+        let closed = self
+            .lending
+            .as_ref()
+            .is_some_and(|lending| lending.door.is_closed());
+        let counts = *fault != Fault::DeviceLost && !closed;
         if *fault == Fault::DeviceLost {
             self.lose();
         }
@@ -462,7 +468,7 @@ impl<G: Guest + 'static> StandInHost<G> {
                 continue;
             };
             interface.owed = true;
-            if fault.is_refusal() {
+            if counts {
                 interface.refused += 1;
             }
             if interface.refused >= 2 || matches!(fault, Fault::Lacking(_)) {

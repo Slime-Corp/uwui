@@ -23,9 +23,9 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 
 - **`release` drops the GPU half without waiting.** The host calls it once the guest's last number is reached, or the device is lost: on a lost device, the door says every number reached.
 - **A GPU that keeps refusing closes the interface (owner),** which the person opens again. Refused: trying again without end, with a pause between, where Yuna works for an interface that shows nothing.
-- **What counts as a refusal** (`Fault::is_refusal`): also a frame said drawn that was not submitted. One in `lend` counts for every interface open. A lost device counts for none, nor the door that the host
-  closed on the guest. After any fault, the interface is drawn once unasked, so that a refusal long after is a first one.
-- **The device is never lent again at once:** 10 ms apart in the stand-in, and near enough that an interface is back within the 100 ms that the cases give.
+- **What counts as a refusal:** any fault, a frame said drawn that was not submitted among them, but neither a lost device nor what a call answers once the host has closed the door that it lent. One in
+  `lend` counts for every interface open. After any fault, the interface is drawn once unasked, so that a refusal long after is a first one.
+- **Some time passes between two lendings:** 10 ms in the stand-in, and near enough that an interface is back within the 100 ms that the cases give.
 - **Each fault has its answer (owner):**
 
 | What fails | What happens |
