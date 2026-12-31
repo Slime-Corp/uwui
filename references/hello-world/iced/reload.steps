@@ -1,5 +1,5 @@
 # The reload of Iced, timed by scripts/reloads.sh in the copy that reload.sh made: the file saved by
-# a rename once, then written in place 21 times (docs/measurements.md, "The rivals' reloads").
+# a rename once, then written in place 21 times (docs/quality-bar.md, "A change seen").
 still 600
 shot before
 save renamed 1 src/main.rs '"Hello, World!"' '"Hello, Reload!"' --limit 10

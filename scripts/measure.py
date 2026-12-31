@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measures an application from outside, without a probe in its code (SlimeEngine's ADR-0200;
-docs/measurements.md, "The method checked against Slatty's probe"): it runs it in a headless sway
-of its own and reads what the compositor shows and what the kernel counts.
+docs/rules/measures.md): it runs it in a headless sway of its own and reads what the compositor
+shows and what the kernel counts.
 
     scripts/measure.py [options] <folder> -- <command> [<argument>...]
 
@@ -73,7 +73,8 @@ not, as Slatty's own measure counts them); the compositor's
 ticks, sway's and Xwayland's; and the GPU's load and power, which the card's driver gives
 (amdgpu's `gpu_busy_percent` and `power1_average`), read ten times a second. The compositor's
 ticks and the GPU's load include the copies that read the frames, which cost them most in motion
-at the display's rate (docs/measurements.md, "Opium's songs, from outside").
+at the display's rate: on Opium's songs, 7.1 % of a core for sway against 4.3 without them, and
+nothing more for the program.
 
 sway's output is 3840 x 2160 at 240 Hz, scale 1.5, the window alone on it; drawn by sway's GL
 renderer on the machine's GPU. The program runs without a session bus and behind a closed proxy,

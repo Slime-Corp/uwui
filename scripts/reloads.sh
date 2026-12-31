@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Times the reloads of the "Hello, World!" of references/hello-world that can reload, each by
 # scripts/measure.py's step `save`, from a change saved to the first frame that shows it
-# (docs/measurements.md, "The rivals' reloads").
+# (docs/quality-bar.md, "A change seen").
 #
 #     scripts/reloads.sh <work> <figures> [<name>...]
 #

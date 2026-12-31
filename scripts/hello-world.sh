@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the "Hello, World!" of references/hello-world, then measures each by scripts/measure.py
-# (docs/measurements.md): 10 starts, the memory and 60 s at rest under Wayland, the same under
+# (docs/quality-bar.md): 10 starts, the memory and 60 s at rest under Wayland, the same under
 # Xwayland, and the GPU's power with sway alone before and after.
 #
 #     scripts/hello-world.sh <builds> <figures> [<name>...]

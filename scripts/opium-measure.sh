@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures the floor of the screen of reference "Opium's songs" (docs/ROADMAP.md): its start to the
+# Measures the floor of the screen of reference "Opium's songs" (docs/quality-bar.md): its start to the
 # first frame that it saves, with Opium's own script; then from outside, by scripts/measure.py, its
 # start to its first frame shown, and the steps of scripts/opium-songs.steps: the table of songs
 # opened by a click, its memory, its rest, scrolled from end to end, closed, and a song playing.

@@ -41,7 +41,7 @@ The last column names the decision or the page of rules that the benchmark judge
 
 - A figure compares with a figure of the same machine and build only.
 - `ui.tree.list.100k`'s 90th percentile compares with the budget of a list's frame, in
-  [uwui's quality bar](../docs/ROADMAP.md#budgets): scrolled by 7 pixels a frame over rows of 20, one
+  [uwui's quality bar](../docs/quality-bar.md#budgets): scrolled by 7 pixels a frame over rows of 20, one
   frame in three builds rows, and the median measures those that only move them.
 - The fonts are named rather than found by the system's fallback, so that the machine's own fonts
   change nothing.

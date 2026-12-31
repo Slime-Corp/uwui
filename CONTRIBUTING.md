@@ -138,7 +138,8 @@ What no test keeps is checked by hand on GitHub's `windows-2025`, by the milesto
 
 ### Measuring
 
-A change that claims a gain shows the figures before and after, from the same machine, driver and build, at rest. Figures to keep go to [`docs/measurements.md`](docs/measurements.md), with their date and machine.
+A change that claims a gain shows the figures before and after, from the same machine, driver and build, at rest. A budget's latest figure goes to [the quality bar](docs/quality-bar.md#budgets), in the place of the one before, with its date and machine;
+one that justifies a rule, to the rule's page. The commit's message says the command and the spread: no file keeps a log.
 
 - **[The benchmarks](benches/README.md),** `uwui-benches`: times, read by a person, and counters, which CI compares with [`benches/counters.txt`](benches/counters.txt).
 - **[The bench of agents](benches/agents/README.md):** how well agents write programs with uwui. It spends its starter's subscriptions.

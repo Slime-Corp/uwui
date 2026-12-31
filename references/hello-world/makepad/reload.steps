@@ -1,6 +1,6 @@
 # The reload of Makepad, timed by scripts/reloads.sh in the copy that reload.sh made: the text is
 # in a `script_mod!` block, which `--hot` evaluates again. The file is saved both ways
-# (docs/measurements.md, "The rivals' reloads").
+# (docs/quality-bar.md, "A change seen").
 still 600
 shot before
 save renamed 2 src/main.rs '"Hello, World!"' '"Hello, Reload!"' --limit 30

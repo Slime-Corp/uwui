@@ -12,10 +12,9 @@ code. And how to tell what an application adds to uwui's desktop host, with `scr
 
 - **One tool measures every application,**
   [`measure.py`](../../scripts/measure.py): it reads what the compositor
-  shows and what the kernel counts, never the application itself. It agrees with a probe inside Slatty, the owner's
-  launcher, within the margin that
-  [uwui's measurements](../measurements.md#the-method-checked-against-slattys-probe-2026-11-06)
-  give. ([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md))
+  shows and what the kernel counts, never the application itself. Against a probe inside Slatty, the owner's
+  launcher, read on the same runs (2026-11-06), the time between frames agrees within 1 ms at the median and the high percentiles, 2.6 for the
+  longest; the frames over 6.25 ms are counted within 3 %; and the still frame is found within 22 ms. ([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md))
 - **In a headless sway of its own,** a compositor without a screen: one output of 3840 × 2160 at 240 Hz and a scale of
   1.5, drawn on the machine's GPU, the window alone on it, through Wayland or X11. The application has no session bus
   and stands behind a closed proxy, but for the rivals below.
@@ -27,7 +26,8 @@ code. And how to tell what an application adds to uwui's desktop host, with `scr
 - **A start has two figures,** both from the launch: to the first frame shown, and to the first *still* frame, from
   which the image stays the same until no frame comes for 1.5 s and the processes use next to no processor time. For an
   application whose last image is its useful one, the second is its *first useful frame*. Both count
-  the compositor's own delays, which a probe inside does not see. An application that never stands still has no still
+  the compositor's own delays, which a probe inside does not see: in sway, a program that does not answer its new size is shown some 200 ms
+  after its first frame, once the transaction times out. An application that never stands still has no still
   frame. ([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md))
 - **Memory** is the resident size; the proportional size summed over the process and its children, so that an
   application of several processes does not count its shared libraries twice; and the video memory. It is read again

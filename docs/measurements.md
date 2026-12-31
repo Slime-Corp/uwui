@@ -1,7 +1,7 @@
 # Measurements
 
 What the programs of uwui's pilots and their rivals measured, on the
-[screens of reference](ROADMAP.md#screens-of-reference): one section per measurement, newest last.
+[screens of reference](quality-bar.md#screens-of-reference): one section per measurement, newest last.
 A section names the machine, the program's version, the command, and the figures with their
 spread. Sizes are in MB of 10⁶ bytes, the unit of uwui's budgets. A figure compares with another only on the same machine, screen and data.
 
@@ -262,7 +262,7 @@ services off; the processor's power, which only root reads.
 The rivals of three screens, for SlimeEngine's milestone M6d.0c, each measured from outside by
 [`scripts/market.sh`](../scripts/market.sh), which runs [`scripts/measure.py`](../scripts/measure.py)
 with the steps of [`scripts/market/`](../scripts/market). The bar that they set, the best of them
-criterion by criterion, is in [`ROADMAP.md`](ROADMAP.md#the-bar-of-each-screen). Strawberry,
+criterion by criterion, is in [`quality-bar.md`](quality-bar.md#the-bar-of-each-screen). Strawberry,
 Elisa, GNOME Music and Heroic were set aside by the owner on the same day
 ([ADR-0201](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0201-the-rivals-narrowed.md)).
 
@@ -2424,7 +2424,7 @@ the development shell's linker, not the project's toolchain, which lacks the tar
 | uwui's core, nothing read | 4 559 559 | 2 757 208 | 2 516 902 | 2 322 144 |
 | the same, a sheet and a theme read | 4 816 073 | 2 849 324 | 2 593 018 | 2 391 008 |
 
-- uwui's core alone is some 2.3 MB compressed by xz, against the [budget](ROADMAP.md) of 1 MB
+- uwui's core alone is some 2.3 MB compressed by xz, against the [budget](quality-bar.md#budgets) of 1 MB
   compressed by brotli, fonts apart, before any document is read: 3.4 MB of its 4.6 MB is data,
   its crate not found, the scripts of `parley` the first suspect.
 - Brotli was not available: xz stands in for it. SlimeEngine's M6d.3b2 measures again with the
@@ -3056,7 +3056,7 @@ used about half a core on average, with brief peaks around 1.5 cores. The first 
 | After touching `src/main.rs` | 0.3 s | 1.0 s | 35.1 s |
 | Binary, as built / stripped | | 17.9 / 14.1 MB | 13.6 / 12.2 MB |
 
-Both clean builds with a [time budget](ROADMAP.md#budgets) met it. Touching the file forces a rebuild without changing the source. The timer stops when the build
+Both clean builds with a [time budget](quality-bar.md#budgets) met it. Touching the file forces a rebuild without changing the source. The timer stops when the build
 finishes. Measuring when an interface change appears on screen still awaits [live reload](rules/reload.md).
 
 ## The system's preferences read at the start (2026-12-30)

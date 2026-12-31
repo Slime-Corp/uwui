@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Writes the file of the screen of reference "Zed's file" (docs/ROADMAP.md): 100,000 lines of
+"""Writes the file of the screen of reference "Zed's file" (docs/quality-bar.md): 100,000 lines of
 Rust, for Zed to scroll; the same bytes at every run of one version of Python, whose random
-numbers a later version may draw otherwise (docs/measurements.md names the file's SHA-256).
+numbers a later version may draw otherwise (Python 3.14's file has the SHA-256
+31d1c25023b38e71858dd70f87c5de82b9dc40d6616e1019c81872ae682d15c8).
 
     scripts/long-file.py <file> [<lines>]
 

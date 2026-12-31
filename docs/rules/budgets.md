@@ -3,7 +3,7 @@
 Concerns: `crates/uwui`, `benches`, `scripts/host-cost.py`
 
 What an interface on uwui, and an application on it, may cost; on which machines; and what it must equal or beat. The
-figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are taken is [another page](measures.md).
+figures are in [the quality bar](../quality-bar.md); how they are taken is [another page](measures.md).
 
 ## The budgets
 
@@ -45,7 +45,7 @@ figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are take
 ## The machines
 
 - **An application must stay smooth on the lowest of uwui's machines,** which
-  [its quality bar](../ROADMAP.md#machines) names apart from the engine's
+  [its quality bar](../quality-bar.md#machines) names apart from the engine's
   tiers: the owner's very modest laptop, measured before anything is bought, and an entry-level Android phone, of the
   class of a Helio G99 with 4 GB of memory. Neither is measured yet. The owner's Pixel serves for phones, and the
   owner's Steam Deck measures the handheld tier. ([ADR-0181](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0181-uwuis-scope.md),
@@ -57,7 +57,7 @@ figures are in [the quality bar](../ROADMAP.md#2-quality-bar); how they are take
 - **Four screens, chosen before any work on them, never tuned for, never changed after:** a "Hello, World!"; the library
   of 10,000 games of Slatty, the owner's launcher; the table of 8,500 songs of Opium, the owner's music player; the
   editor Zed scrolling a file of 100,000 lines.
-  [uwui's quality bar](../ROADMAP.md#screens-of-reference) describes
+  [uwui's quality bar](../quality-bar.md#screens-of-reference) describes
   each. ([ADR-0198](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0198-screens-of-reference-and-the-rivals-measured.md),
   [ADR-0203](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0203-pilots-replaced-pluto-and-a-daw.md))
 - **Each has a floor and a bar.** The *floor* is the owner's program on the framework that it has today, which its port
