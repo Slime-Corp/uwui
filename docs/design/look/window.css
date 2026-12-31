@@ -1,0 +1,24 @@
+/* The window that the look is judged on: a small program's, invented. Its arrangement is the program's own; the parts
+   are the look's. The side panels are areas of the window, told apart by their shade and one line. */
+.win { width: 1280px; height: 660px; display: grid; grid-template-columns: minmax(228px, max-content) 1fr minmax(296px, max-content); position: relative; overflow: hidden; border-radius: 14px; background: var(--ground); box-shadow: 0 0 0 1px var(--line); }
+.win-ends { position: absolute; z-index: 4; top: 8px; inset-inline-end: 8px; display: flex; gap: 2px; } .win-ends .ib { width: 28px; height: 28px; border-radius: 9px; } .look .win-ends svg { width: 14px; height: 14px; }
+h1, h2, h3 { font-weight: 600; } .look h2 { font-size: var(--fs); }
+.title p { color: var(--faint); font-size: var(--fs-s); }
+.set { display: grid; gap: 7px; } .set > .says { display: flex; justify-content: space-between; font-size: var(--fs-s); font-weight: 500; color: var(--muted); } .set > .says output { color: var(--text); }
+.set.flat { grid-template-columns: 1fr auto; align-items: center; } .set.flat > .says { font-size: var(--fs); font-weight: 400; color: var(--text); display: block; } .set.flat small { display: block; color: var(--faint); font-size: var(--fs-s); }
+.set .choice { width: 100%; font-weight: 400; } .checks { display: flex; gap: 20px; }
+.now .line { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--muted); white-space: nowrap; } .now .line b { font-weight: 500; color: var(--text); } .now .line span:last-child { margin-inline-start: auto; color: var(--faint); } .look .now svg { width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); }
+
+.side { background: var(--side); border-inline-end: 1px solid var(--line); padding: 10px 8px; display: flex; flex-direction: column; } .side h3 { font-size: var(--fs-l); letter-spacing: -.015em; padding: 7px 10px 14px; } .side .item { margin-bottom: 2px; }
+.side .now { contain: inline-size; position: relative; margin-top: auto; padding: 10px 6px 6px 10px; } .side .now .line { flex-wrap: wrap; gap: 2px 8px; margin-bottom: 9px; } .side .now .line span:last-child { margin: 0; flex-basis: 100%; padding-inline-start: calc(14px * var(--text-scale) + 8px); } .side .now .ib { position: absolute; inset-inline-end: 0; top: 11px; width: max(28px, calc(14px * var(--text-scale) + 8px)); height: max(28px, calc(14px * var(--text-scale) + 8px)); }
+.work { padding: var(--top) var(--wide) 0; min-width: 0; overflow: hidden; } .work { container-type: inline-size; } .work .title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: calc(var(--gap) + 3px); } .work .title > div:first-child { flex: 1; } .work h1 { font-size: var(--fs-xl); line-height: 1.25; letter-spacing: -.022em; } .work .title > div:first-child { min-width: max-content; } .work .find { flex: 0 1 180px; min-width: calc(150px * var(--text-scale)); } .work .copy { margin-bottom: 1px; }
+.aside { background: var(--side); border-inline-start: 1px solid var(--line); padding: 48px var(--pad) var(--pad); display: grid; gap: var(--gap); align-content: start; }
+.d-compact .aside, .d-compact .set { --control: 26px; }
+
+/* The second window: areas docked side by side, each with its bar of tabs. */
+.garden { width: 1280px; height: 800px; display: grid; grid-template-rows: 36px 1fr; position: relative; overflow: hidden; border-radius: 12px; background: var(--ground); box-shadow: 0 0 0 1px var(--line); }
+.docks { display: grid; grid-template-columns: minmax(232px, max-content) minmax(0, 1fr) minmax(280px, max-content); min-height: 0; } .dock { background: var(--side); min-width: 0; min-height: 0; overflow: hidden; } .dock.mid { background: var(--ground); display: grid; grid-template-rows: auto 1fr 172px; border-inline: 1px solid var(--line); } .dock.mid > .tabs { background: var(--side); } .dock .seek { padding: 6px 8px 2px; --control: 26px; }
+.canvas { position: relative; min-height: 0; } .canvas .plan { position: absolute; inset: 0; } .garden .menus { position: absolute; top: 38px; inset-inline-start: 132px; z-index: 6; } .low { border-top: 1px solid var(--line); min-height: 0; } .panel .in { padding: 10px 12px 18px; display: grid; gap: 8px; --control: 26px; } .low .check { min-height: 0; gap: 0; }
+.notices { position: absolute; inset-inline-end: 16px; bottom: 16px; z-index: 6; display: grid; gap: 8px; }
+.garden .tabs > .ib { border-radius: var(--r-in); }
+.garden .is-done .name { color: var(--faint); text-decoration: line-through; }

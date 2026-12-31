@@ -1,38 +1,40 @@
-/* The parts, the same in the three directions but for the values above. One light, from above: what can be pressed
+/* How each control of uwui's look uses the values. One light, from above: what can be pressed
    catches it on its upper edge, what takes a text or a value is sunk, what is on is bright. */
 .look, .look * { box-sizing: border-box; margin: 0; }
 .look { font: 400 var(--fs)/1.4 Geist, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); -webkit-font-smoothing: antialiased; --ease: cubic-bezier(.2,0,0,1); }
 :where(.look) :where(button, input) { font: inherit; color: inherit; background: none; border: 0; padding: 0; outline: 0; text-align: start; }
-.look svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.look svg { width: calc(16px * var(--text-scale)); height: calc(16px * var(--text-scale)); flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
 .look :is(.btn,.field,.seg,.item,.copy,.box,.rail,.choice,.option,.ib) { transition: background-color 110ms var(--ease), box-shadow 110ms var(--ease), color 110ms var(--ease); }
-@media (prefers-reduced-motion: reduce) { .look * { transition: none !important; } }
+/* Less motion: what moves or changes its size does so at once; a colour keeps its short fade. */
+.look.less-motion .knob { transition: none; }
+@media (prefers-reduced-motion: reduce) { .look .knob { transition: none; } }
 
-.btn, .choice { height: var(--control); border-radius: var(--r); background: var(--raise); box-shadow: var(--up); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-weight: 500; }
-.btn { padding: 0 calc(var(--control) * .42); } .choice { padding: 0 calc(var(--control) * .28) 0 calc(var(--control) * .38); justify-content: space-between; }
-.choice svg:last-child { width: 13px; height: 13px; color: var(--faint); }
+.btn, .choice { min-height: var(--control); border-radius: var(--r); background: var(--raise); box-shadow: var(--up); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-weight: 500; }
+.btn { padding: 3px calc(var(--control) * .42); } .choice { padding: 3px calc(var(--control) * .28) 3px calc(var(--control) * .38); justify-content: space-between; }
+.choice svg:last-child { width: calc(13px * var(--text-scale)); height: calc(13px * var(--text-scale)); color: var(--faint); }
 :is(.btn,.choice):is(:hover,.is-hover) { background: var(--raise-2); } :is(.btn,.choice):is(:active,.is-press,[aria-expanded=true]) { background: var(--raise-3); box-shadow: inset 0 0 0 1px var(--line); }
 .btn.chief { background: var(--main); color: var(--main-ink); box-shadow: inset 0 1px 0 var(--main-lit), 0 1px 2px rgba(0,0,0,.3); }
 .btn.chief:is(:hover,.is-hover) { background: var(--main-2); } .btn.chief:is(:active,.is-press) { background: var(--main-3); box-shadow: none; }
 .look :is(.btn,.choice):disabled { background: var(--off-fill); color: var(--off); box-shadow: none; } .choice:disabled svg:last-child { color: var(--off); }
-.ib { width: var(--control); height: var(--control); border-radius: var(--r); display: grid; place-items: center; color: var(--muted); } .ib:hover { background: var(--press); color: var(--text); }
+.ib { width: max(var(--control), calc(16px * var(--text-scale) + 10px)); height: max(var(--control), calc(16px * var(--text-scale) + 10px)); border-radius: var(--r); display: grid; place-items: center; color: var(--muted); } .ib:hover { background: var(--press); color: var(--text); }
 
-.field { width: 100%; height: var(--control); padding: 0 calc(var(--control) * .36); border-radius: var(--r); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
+.field { width: 100%; min-height: var(--control); padding: 3px calc(var(--control) * .36); border-radius: var(--r); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
 .field::placeholder { color: var(--faint); opacity: 1; }
 .field:is(:hover,.is-hover) { box-shadow: inset 0 0 0 1px var(--edge-2); } .field:is(:focus,.is-ring) { box-shadow: inset 0 0 0 2px var(--focus); }
 .field.is-fail { box-shadow: inset 0 0 0 1px var(--bad); } .field:disabled { background: var(--off-fill); box-shadow: inset 0 0 0 1px var(--off-edge); color: var(--off); }
-.find { position: relative; } .find svg { position: absolute; inset-inline-start: 10px; top: calc(50% - 7px); width: 14px; height: 14px; color: var(--faint); } .find .field { padding-inline-start: 32px; }
-.why { color: var(--bad); font-size: var(--fs-s); display: flex; gap: 6px; align-items: center; } .look .why svg { width: 14px; height: 14px; }
+.find { position: relative; } .find svg { position: absolute; inset-inline-start: 10px; top: calc(50% - 7px * var(--text-scale)); width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); color: var(--faint); } .find .field { padding-inline-start: calc(18px + 14px * var(--text-scale)); }
+.why { color: var(--bad); font-size: var(--fs-s); display: flex; gap: 6px; align-items: center; } .look .why svg { width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); }
 
 .pick { position: relative; } .pick:not(.open) .menu { display: none; }
-.menu { position: absolute; z-index: 5; top: calc(100% + 6px); inset-inline: -6px; padding: 6px; border-radius: var(--r-menu); background: var(--float); box-shadow: var(--shadow); }
+.menu { position: absolute; z-index: 5; top: calc(100% + 6px); inset-inline-end: -6px; width: max-content; min-width: calc(100% + 12px); padding: 6px; border-radius: var(--r-menu); background: var(--float); box-shadow: var(--shadow); }
 .option { width: 100%; min-height: var(--item); padding: 0 10px; border-radius: calc(var(--r-menu) - 6px); display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .option span { flex: 1; } .option small { font-size: var(--fs-s); color: var(--faint); padding-inline-start: 8px; } .option svg { color: var(--muted); }
-.look .option .tick { color: var(--text); width: 14px; height: 14px; stroke-width: 2.4; } .option .gap { width: 14px; }
+.look .option .tick { color: var(--text); width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); stroke-width: 2.4; } .option .gap { width: calc(14px * var(--text-scale)); }
 .option:is(:hover,.is-hover) { background: var(--press); } .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 10px; }
 
-.segs { display: flex; padding: 3px; border-radius: var(--r); background: var(--press); }
-.seg { flex: 1; text-align: center; height: calc(var(--control) - 6px); padding: 0 calc(var(--control) * .36); border-radius: var(--r-in); color: var(--muted); font-weight: 500; white-space: nowrap; }
-.seg:hover { color: var(--text); } .seg[aria-checked=true] { background: var(--raise); color: var(--text); box-shadow: inset 0 0 0 1px var(--chosen-edge), 0 1px 3px rgba(0,0,0,.25); }
+.segs { display: flex; flex-wrap: wrap; padding: 3px; border-radius: var(--r); background: var(--press); }
+.seg { flex: 1 1 auto; text-align: center; min-height: calc(var(--control) - 6px); padding: 0 calc(var(--control) * .36); border-radius: var(--r-in); color: var(--muted); font-weight: 500; white-space: nowrap; }
+.seg:is(:hover,.is-hover) { color: var(--text); } .look .seg:disabled { color: var(--off); } .look .seg[aria-checked=true]:disabled { background: var(--off-fill); box-shadow: inset 0 0 0 1px var(--off-edge); color: var(--off); } .seg[aria-checked=true] { background: var(--raise); color: var(--text); box-shadow: inset 0 0 0 1px var(--chosen-edge), 0 1px 3px rgba(0,0,0,.25); }
 
 .check { display: inline-flex; align-items: center; gap: 9px; min-height: 28px; white-space: nowrap; }
 .box { width: var(--box); height: var(--box); border-radius: var(--r-box); background: var(--well); box-shadow: inset 0 0 0 1.5px var(--edge); display: grid; place-items: center; color: transparent; flex: none; }
@@ -43,7 +45,7 @@
 .check:disabled { color: var(--off); } .check:disabled .box { background: var(--off-fill); box-shadow: inset 0 0 0 1.5px var(--off-edge); } .look .check[aria-checked=true]:disabled .box { background: var(--off-edge); color: var(--off); }
 
 /* Off is a hollow, on is full and bright: they differ by their shape, not by a shade. */
-.switch { --h: calc(var(--control) * .5 + 6px); display: inline-flex; flex: none; vertical-align: middle; }
+.switch { --h: calc((var(--control) * .5 + 6px) * var(--text-scale)); display: inline-flex; flex: none; vertical-align: middle; }
 .rail { width: calc(var(--h) * 1.7); height: var(--h); border-radius: 99px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--edge); position: relative; display: block; }
 .knob { position: absolute; top: 5px; inset-inline-start: 5px; width: calc(var(--h) - 10px); height: calc(var(--h) - 10px); border-radius: 99px; background: var(--edge-2); transition: inset 160ms var(--ease), width 160ms var(--ease), height 160ms var(--ease); }
 .switch:is(:hover,.is-hover) .rail { box-shadow: inset 0 0 0 1.5px var(--edge-2); } .switch:is(:hover,.is-hover) .knob { background: var(--text); } .switch:is(:active,.is-press) .rail { background: var(--raise-2); }
@@ -55,38 +57,26 @@
 .slide { position: relative; height: var(--slide); border-radius: 99px; background: var(--press); --x: calc((100% - var(--slide)) * var(--at)); }
 .slide i { position: absolute; inset: 0 auto 0 0; width: calc(var(--slide) + var(--x)); border-radius: 99px; background: var(--filled); }
 .slide b { position: absolute; top: 3px; left: calc(3px + var(--x)); width: calc(var(--slide) - 6px); height: calc(var(--slide) - 6px); border-radius: 99px; background: var(--knob); box-shadow: 0 1px 3px rgba(0,0,0,.45); }
-.slide:hover b { background: #fff; } .slide input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; } .slide:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.slide:is(:hover,.is-hover) b { box-shadow: 0 0 0 2px var(--edge-2), 0 1px 3px rgba(0,0,0,.45); } .slide:has(input:disabled) { background: var(--off-fill); } .slide:has(input:disabled) i { background: var(--off-edge); } .slide:has(input:disabled) b { background: var(--off); box-shadow: none; } .slide input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; } .slide:is(.is-ring,:has(input:focus-visible)) { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .meter { height: 4px; border-radius: 99px; background: var(--press); overflow: hidden; } .meter i { display: block; height: 100%; width: 20.5%; border-radius: 99px; background: var(--main); }
 .glyph-work { color: var(--work); } .glyph-bad { color: var(--bad); } .look .disc { fill: var(--wait); stroke: var(--wait-ink); }
 
-.item { width: 100%; min-height: var(--control); padding: 0 10px; border-radius: var(--r); display: flex; align-items: center; gap: 10px; color: var(--muted); position: relative; }
+.item { width: 100%; min-height: var(--control); padding: 3px 10px; border-radius: var(--r); display: flex; align-items: center; gap: 10px; color: var(--muted); position: relative; }
 .item:is(:hover,.is-hover) { background: var(--hover); color: var(--text); } .item:is(:active,.is-press) { background: var(--press); }
 .item[aria-current=true] { background: var(--raise); box-shadow: var(--up); color: var(--text); font-weight: 500; }
 .item .name { flex: 1; } .item small { display: block; font-size: var(--fs-s); line-height: 1.3; color: var(--wait-text); } .item.two { padding-block: 7px; align-items: flex-start; } .item.two svg { margin-top: 2px; }
 
 /* A list of rows: the pointer lights one, the person chooses one, which then shows what can be done with it. */
-.copy { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 1.9fr) 84px 72px; align-items: center; gap: 14px; width: 100%; padding: 0 14px; border-radius: var(--r); color: var(--muted); position: relative; }
-.copy b { font-weight: 500; color: var(--text); } .copy span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .copy .size { text-align: end; } .copy .tint { color: var(--bad); display: flex; align-items: center; gap: 7px; } .look .copy svg { width: 14px; height: 14px; stroke-width: 2.2; }
+.copy { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1.9fr) minmax(84px, max-content) minmax(72px, max-content); align-items: center; gap: 14px; width: 100%; min-height: var(--row); padding: 2px 14px; border-radius: var(--r); color: var(--muted); position: relative; }
+.copy b { font-weight: 500; color: var(--text); } .copy span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .copy .size { text-align: end; } .copy .tint { color: var(--bad); display: flex; align-items: center; gap: 7px; } .look .copy svg { width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); stroke-width: 2.2; }
+/* Where a row lacks the room, its second text goes below the first: nothing is cut. */
+@container (max-width: 540px) { .copy { grid-template-columns: minmax(0, 1fr) max-content; padding-block: 6px; row-gap: 0; } .copy span:not(.size) { grid-row: 2; grid-column: 1 / 3; white-space: normal; font-size: var(--fs-s); } .copy .size { grid-row: 1; grid-column: 2; } .copy .btn { grid-row: 2; grid-column: 2; } .copy > i { display: none; } }
 .copy:hover, .copy.is-hover { background: var(--hover); }
-.copy[aria-selected=true] { background: var(--raise); box-shadow: var(--up); color: var(--text); } .copy .btn { --control: 26px; justify-self: end; background: var(--raise-2); font-size: var(--fs-s); } .copy .btn:hover { background: var(--raise-3); }
-:is(.item[aria-current=true],.copy[aria-selected=true])::before { content: ""; position: absolute; inset-inline-start: 4px; top: 30%; bottom: 30%; width: 3px; border-radius: 9px; background: var(--main); }
+.copy[aria-selected=true] { background: var(--raise); box-shadow: var(--up); color: var(--text); } .copy .btn { --control: var(--small); justify-self: end; background: var(--raise-2); font-size: var(--fs-s); } .copy .btn:hover { background: var(--raise-3); }
+:is(.item[aria-current=true],.copy[aria-selected=true])::before { content: ""; position: absolute; inset-inline-start: 4px; top: calc(50% - .5em); height: 1em; width: 3px; border-radius: 9px; background: var(--main); }
 
 .look :is(.btn,.choice,.option,.ib):is(:focus-visible,.is-ring) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.look :is(.item,.seg,.copy):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.look :is(.item,.seg,.copy):is(:focus-visible,.is-ring) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .look .check:is(:focus-visible,.is-ring) .box, .look .switch:is(:focus-visible,.is-ring) .rail { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* The window. */
-.win { width: 1280px; height: 660px; position: relative; overflow: hidden; border-radius: 14px; background: var(--ground); box-shadow: 0 0 0 1px var(--line); }
-.win-ends { position: absolute; z-index: 4; top: 8px; inset-inline-end: 8px; display: flex; gap: 2px; } .win-ends .ib { width: 28px; height: 28px; border-radius: 9px; } .look .win-ends svg { width: 14px; height: 14px; }
-h1, h2, h3 { font-weight: 600; } .look h2 { font-size: var(--fs); font-weight: 600; }
-.title p { color: var(--faint); font-size: var(--fs-s); }
-.set { display: grid; gap: 7px; } .set > .says { display: flex; justify-content: space-between; font-size: var(--fs-s); font-weight: 500; color: var(--muted); } .set > .says output { color: var(--text); }
-.set.flat { grid-template-columns: 1fr auto; align-items: center; } .set.flat > .says { font-size: var(--fs); font-weight: 400; color: var(--text); display: block; } .set.flat small { display: block; color: var(--faint); font-size: var(--fs-s); }
-.set .choice { width: 100%; font-weight: 400; } .checks { display: flex; gap: 20px; }
-.now .line { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--muted); white-space: nowrap; } .now .line b { font-weight: 500; color: var(--text); } .now .line span:last-child { margin-inline-start: auto; color: var(--faint); } .look .now svg { width: 14px; height: 14px; }
-
-/* The sheet of parts, each in its states. */
-.states { width: 708px; background: var(--ground); border-radius: 14px; padding: 18px 22px 22px; display: grid; grid-template-columns: 84px repeat(5, minmax(0, 1fr)); gap: 14px 14px; align-items: center; box-shadow: 0 0 0 1px var(--line); }
-.states > b, .states > em { font: 400 12px/16px Geist, sans-serif; color: var(--faint); }
-.states .wide { grid-column: 2 / 7; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; align-items: center; } .states .pair { display: flex; gap: 14px; align-items: center; } .states .refused { display: grid; gap: 6px; }

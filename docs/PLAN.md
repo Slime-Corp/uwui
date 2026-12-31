@@ -6,7 +6,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 ## In progress
 
 - [1.5](plan/1.05-signals.md), signals: branch `1.5-signals`, since 2026-12-30.
-- [M](#beside-it), the mock-up of uwui's look: branch `m-look-mockup`, since 2026-12-31. Of three directions drawn from the desktop of Pluto, the owner chose the panel one, its panels docked (`docs/design/look/docked.html`), to be confirmed on the drawing; the other components follow.
+- [M](#beside-it), the mock-up of uwui's look: branch `m-look-mockup`, since 2026-12-31. Of three directions drawn from the desktop of Pluto, the owner chose the panel one, its panels docked. Every component is drawn, in [`docs/design/look/`](design/look/DESIGN.md), which says what is not settled; the owner has yet to validate it.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
