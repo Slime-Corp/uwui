@@ -70,6 +70,23 @@ fn holds(count: usize) -> bool {
     within(FOREGROUND, || held() == count)
 }
 
+/// Finds the example at rest: a whole watch of ten seconds without a wake-up, of three at most. Windows' threads in it, its pool's and
+/// one of `shcore.dll`, may still end what a press or a reading of the screen began; what wakes for as long as a notification shows
+/// would wake in each.
+fn rests(example: &Example, when: &str) {
+    let mut woke = Vec::new();
+    for _ in 0..3 {
+        match example.at_rest() {
+            Ok(()) => return,
+            Err(error) => {
+                println!("notification: {when}, a watch made again: {error}");
+                woke.push(error);
+            }
+        }
+    }
+    panic!("{when}, the example wakes at rest: {woke:?}");
+}
+
 /// The files of the example's images.
 fn images() -> usize {
     let all = std::env::temp_dir().join(format!("uwui-notifications.{NAME}"));
@@ -144,27 +161,29 @@ fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() 
     assert!(holds(0), "Windows still holds {}", held());
     assert!(within(FOREGROUND, || images() == 0), "{} images", images());
 
-    // Its thread sleeps while one shows, and once none does.
+    rests(&example, "once its notifications are gone");
+    // Its thread sleeps while one shows too.
     example.command("tell other Still there?", "telling of other");
     assert_eq!(next(&example), "told of other");
-    if let Err(error) = example.at_rest() {
-        panic!("while its notification shows, the example wakes at rest: {error}");
-    }
+    rests(&example, "while its notification shows");
     example.close();
     let (success, rest) = example.ended();
     assert!(success, "{rest:?}");
-    assert_eq!((held(), images()), (0, 0), "one outlives the example");
+    assert!(holds(0), "{} outlive the example", held());
+    assert_eq!(images(), 0, "an image outlives the example");
 
     // Killed, it leaves its own, which the next start takes back with its image.
     let mut killed = Example::start("notification-killed", &["--commands"]);
     killed.command("tell left Anybody?", "telling of left");
     assert_eq!(next(&killed), "told of left");
     drop(killed);
-    assert_eq!((held(), images()), (1, 1), "the scene shows nothing");
+    assert!(holds(1), "Windows holds {}", held());
+    assert_eq!(images(), 1, "nothing is left to take back");
     let mut later = Example::start("notification-later", &["--commands"]);
     later.command("tell mine Here", "telling of mine");
     assert_eq!(next(&later), "told of mine");
-    assert_eq!((held(), images()), (1, 1), "what was left stays");
+    assert!(holds(1), "what was left stays: Windows holds {}", held());
+    assert_eq!(images(), 1, "an image that was left stays");
     later.command("untell mine", "telling of mine no more");
     assert!(holds(0), "Windows still holds {}", held());
 }
