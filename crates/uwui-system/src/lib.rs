@@ -18,7 +18,8 @@ pub use parent::{Parent, ParentWindow, WindowName};
 ///
 /// It stays on the thread that made it. It never waits, starts no thread and does nothing until it is asked. On Linux, the
 /// loop of the program turns it: it watches the socket that `System::watched` gives, and calls `System::read` when that is
-/// ready, at the time that `System::due` gives, and as one of its windows closes. uwui's desktop host does so for an application.
+/// ready, at the time that `System::due` gives, and as one of its windows closes; then `System::speak` at each turn, once its work
+/// is done and it goes on. uwui's desktop host does so for an application.
 #[derive(Clone, Debug)]
 pub struct System(Rc<Inner>);
 

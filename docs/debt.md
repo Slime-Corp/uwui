@@ -791,8 +791,18 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **A window of the system's that chooses files cannot be closed by the program, but with its own window** (`crates/uwui-file-dialogs`).
   Nothing needs it yet. xdg-desktop-portal, up to 1.22.2, forgets a request closed before its window shows, and leaves that one open: a window of the program's closed so early leaves the system's alone on the
   screen. Read in its source, not seen.
-- **A program's own test cannot choose a file in the person's place:** its system is absent, and the answer always `Unavailable` (`crates/uwui-desktop/src/testing.rs`). To be written with the first program
+- **A program's own test can neither choose a file in the person's place nor start it again:** its system is absent, and the answer always `Unavailable` (`crates/uwui-desktop/src/testing.rs`). To be written with the first program
   that needs it, Pluto most likely, as an answer given beforehand.
+- **A program that runs once and loses the session's bus takes no more starts** (`crates/uwui-one-instance/src/linux.rs`). It is told so, `Starts::next` gives none, and the next start is a first beside it. A bus that
+  restarts ends most of a desktop's session with it: nothing is written until a person meets it.
+- **A start killed while it waits is taken all the same** (`crates/uwui-one-instance/src/linux.rs`), up to ten seconds later by a first that was busy: only a question to the bus at each start would tell. The person sees the
+  window that they had asked for.
+- **A start is opened twice where the program's step that takes it then works for longer than the start still waits,** a second at least, or where the bus dies in that step (same file): it hears nothing, and runs too. Told at the
+  taking, it would be lost by a program that ends in that step, which is worse.
+- **A start is lost where the program that took it fails right after its answer, on a panic or on a device of the GPU that does not come back** (`crates/uwui-desktop/src/host.rs`): the answer goes before the device is made again and
+  the frames drawn, which may last longer than the start waits. The person sees the program end, and starts it again.
+- **A desktop's launcher cannot start an action of the desktop file, *New window*, in the program that runs** (`crates/uwui-one-instance/src/linux.rs`): `ActivateAction` is refused. Nor is a program started by the bus itself
+  (`DBusActivatable`) tried. Both come with the first program that installs a desktop file.
 - **On Windows, no test counts that the program rests while the system's window shows** (`crates/uwui-desktop/tests/windows/file_dialog.rs`).
   That window has a thread of its own, and nothing of it reaches the host's loop before the choice.
 - **The system's preferences are not read on macOS, and on Linux from no desktop's real portal in a test** (`crates/uwui-system-preferences`).

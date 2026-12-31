@@ -1,0 +1,25 @@
+[package]
+name = "uwui-one-instance"
+description = "One instance of a program: a second start hands what it was given to the first, and ends."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Why a program runs beside another.
+thiserror.workspace = true
+# The program's name and its one connection to the desktop.
+uwui-system.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The wait for the first start's answer, before the program has a loop, and the clock that both starts share.
+rustix = { workspace = true, features = ["event"] }
+# What is refused of another program.
+tracing.workspace = true
+# The messages between the two starts.
+uwui-dbus.workspace = true

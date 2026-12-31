@@ -91,6 +91,11 @@
 //! `--panic-in start` panics in its start, before it writes `started`; `--panic-in stop`, in its
 //! stop, before it writes `stopped`. `--full-screen` opens its window over the whole display.
 //!
+//! `--once`, first, has the program run once (`uwui-one-instance`): another start with it writes `given to the one that runs` and ends
+//! before it opens anything, and the one that runs writes `started again with <the arguments>`, puts at the end of the list
+//! those that do not begin with `--`, and brings its window to the front. Where nothing tells whether another runs, it writes `running
+//! alone: <why>`.
+//!
 //! In a debug build, it writes what its host tells of itself, by `tracing`, on its standard error:
 //! what Vulkan's validation layer or Direct3D's debug layer says among it, which the tests refuse. A
 //! release build, which the measures run, writes none of it.
@@ -108,12 +113,15 @@ use uwui::style::FlexDirection;
 use uwui::tasks::{channel, sleep, spawn};
 use uwui::tree::{Notification, NotificationKind, RootSettings, Ui};
 use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
+use uwui_one_instance::Starts;
 use uwui_system::ActivationToken;
 
 #[path = "application/file.rs"]
 mod file;
 #[path = "application/look.rs"]
 pub mod look;
+#[path = "application/once.rs"]
+mod once;
 #[path = "application/preferences.rs"]
 mod preferences;
 #[path = "application/told.rs"]
@@ -122,6 +130,9 @@ mod told;
 pub mod view;
 
 use view::Shown;
+
+/// The program's name for the system.
+const NAME: &str = "dev.uwui.Application";
 
 /// How long after its key the window asks for the front or for attention: time to bring another
 /// program to the front first, as the system refuses a window that the person did not last use.
@@ -187,6 +198,8 @@ pub struct Application {
     stays: bool,
     /// Whether each step lasts [`SLOW`], with `slow`.
     slow: bool,
+    /// The other starts of the program, with `--once`, until it starts.
+    starts: Option<Starts>,
     /// How many other windows it opened.
     opened: usize,
 }
@@ -239,6 +252,9 @@ impl App for Application {
                 }
             });
             self.commands = Commands::Reading(lines);
+        }
+        if let Some(starts) = self.starts.take() {
+            once::follow(ui, starts, shown);
         }
         println!("started");
         Ok(())
@@ -396,7 +412,7 @@ impl App for Application {
         shown.preferences.set(preferences::said(ui.preferences()));
         // What no element's handler took. Taken without a window too: an agent's or a notification's would wait for the next one.
         let actions = ui.take_actions();
-        file::step(ui, windows, shown);
+        answer(ui, windows, shown);
         let Some(window) = first(windows) else {
             return;
         };
@@ -659,6 +675,12 @@ fn place(ui: &Ui, path: &str) -> String {
     )
 }
 
+/// Does what the system answered or what the person asked of it since the last step.
+fn answer(ui: &mut Ui, windows: &mut Windows, shown: Shown) {
+    file::step(ui, windows, shown);
+    once::step(windows, shown);
+}
+
 /// Cloaks the window of this thread, or shows it again, as Windows does to a window on another
 /// virtual desktop: whether Windows took it.
 #[cfg(windows)]
@@ -713,7 +735,7 @@ fn cloak(cloaks: bool) -> bool {
 
 /// The settings of its first window.
 pub fn window() -> WindowSettings {
-    WindowSettings::new("uwui application", "dev.uwui.Application")
+    WindowSettings::new("uwui application", NAME)
         .version(env!("CARGO_PKG_VERSION"))
         .size(720, 480)
         .min_size(480, 320)
@@ -725,9 +747,11 @@ fn main() {
         let messages = std::env::var_os("APPLICATION_MESSAGES").is_some();
         let _ = tracing::subscriber::set_global_default(told::Told { messages });
     }
-    let look = look::look();
-    let mut application = Application::default();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    // Before the look, which reads the system's fonts: another start opens nothing.
+    let once = arguments.first().is_some_and(|first| first == "--once");
+    let claimed = once.then(|| once::claim(NAME));
+    let mut application = Application::default();
     let mut given = arguments.iter().map(String::as_str);
     while let Some(argument) = given.next() {
         match (
@@ -737,13 +761,22 @@ fn main() {
             ("--commands", _) => application.commands = Commands::Asked,
             ("--full-screen", _) => application.opens_full_screen = true,
             (_, Some(call @ ("start" | "stop"))) => application.panic_in = Some(call.to_owned()),
+            ("--once", _) => {}
+            (name, _) if once && !name.starts_with("--") => {}
             _ => {
                 eprintln!(
-                    "usage: application [--commands] [--full-screen] [--panic-in start|stop]"
+                    "usage: application [--once] [--commands] [--full-screen] [--panic-in start|stop] [names, with --once]"
                 );
                 std::process::exit(2);
             }
         }
     }
-    uwui_desktop::run(look, window(), application);
+    let look = look::look();
+    match claimed {
+        Some((system, starts)) => {
+            application.starts = starts;
+            uwui_desktop::run_on(system, look, window(), application)
+        }
+        None => uwui_desktop::run(look, window(), application),
+    }
 }

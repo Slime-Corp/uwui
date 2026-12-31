@@ -7,6 +7,7 @@ use uwui::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder}
 use uwui::tree::{
     Along, Children, Element, ElementId, ItemMark, Layer, Place, Role, RootSettings, Side, Ui,
 };
+use uwui_system::ActivationToken;
 
 /// The height of the list's rows, in logical pixels.
 const ROW: f32 = 28.0;
@@ -34,6 +35,8 @@ pub struct Shown {
     pub file_asked: Signal<bool>,
     /// Why the system chose no file, which the step says in a notification.
     pub refused: Signal<Option<String>>,
+    /// What lets the window come to the front for another start of the program, which the step gives the host.
+    pub started_again: Signal<Option<ActivationToken>>,
     /// Whether *Agents* was pressed, which the step answers.
     #[cfg(feature = "agents")]
     pub agents_asked: Signal<bool>,
@@ -53,6 +56,7 @@ impl Shown {
             file_menu: Signal::new(None),
             file_asked: Signal::new(false),
             refused: Signal::new(None),
+            started_again: Signal::new(None),
             #[cfg(feature = "agents")]
             agents_asked: Signal::new(false),
         })

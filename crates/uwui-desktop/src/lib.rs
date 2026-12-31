@@ -81,6 +81,7 @@ mod window_frame;
 
 pub use app::{App, Asked, Close, Look, Window, WindowSettings, Windows};
 pub use trace::TRACE_ENV_VAR;
+use uwui_system::System;
 
 /// The process's exit status when the host cannot start, a compositor or a GPU missing, or stops
 /// on a failure of its own: the connection to the compositor broken, the device or the surface lost
@@ -162,5 +163,14 @@ pub const EXIT_TERMINATED: i32 = uwui_windowing::EXIT_TERMINATED;
 /// and DXGI's, check every call where they are installed, and what they say goes to the program's
 /// log, by `tracing`.
 pub fn run(look: Look, window: WindowSettings, app: impl App) -> ! {
-    std::process::exit(host::run(look, window, app))
+    std::process::exit(host::run(look, Windows::on_the_system(window, None), app))
+}
+
+/// [`run`], for a program that made its tie to its system before, as one that runs once does
+/// (`uwui_one_instance::claim`): what it asked there goes on, and [`Windows::system`] gives the same.
+///
+/// `system` names the program as `window` does.
+pub fn run_on(system: System, look: Look, window: WindowSettings, app: impl App) -> ! {
+    let windows = Windows::on_the_system(window, Some(system));
+    std::process::exit(host::run(look, windows, app))
 }

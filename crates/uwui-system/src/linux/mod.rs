@@ -11,9 +11,10 @@ use std::fmt;
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::task::Waker;
 use std::time::{Duration, Instant};
 
-use uwui_dbus::{Address, Connection, ConnectionError, Descriptors, Message};
+use uwui_dbus::{Address, Connection, ConnectionError, Descriptors, Kind, Message};
 
 pub use bus::{Bus, PORTAL};
 
@@ -51,6 +52,23 @@ pub trait Conversation {
     fn is_given_up(&mut self, bus: Option<&mut Bus>) -> bool {
         let _ = bus;
         false
+    }
+
+    /// Whether it serves the object at `path` to other programs. A call to an object that no conversation serves is answered by an
+    /// error, so that who makes it does not wait for nothing.
+    fn serves(&self, path: &str) -> bool {
+        let _ = path;
+        false
+    }
+
+    /// Whether the program gave it something to say on the bus, or gave it up: the loop's next turn is then due at once.
+    fn has_to_speak(&self) -> bool {
+        false
+    }
+
+    /// Says it, at [`System::speak`].
+    fn speak(&mut self, bus: &mut Bus) {
+        let _ = bus;
     }
 }
 
@@ -104,12 +122,20 @@ impl System {
         }
     }
 
-    /// How long from now to the next [`System::read`] that the socket would not ask; none most of the time.
+    /// How long from now to the next turn of the loop, its [`System::read`] and its [`System::speak`], that the socket would not ask;
+    /// none most of the time. It stays at zero while the program has something to say: a loop that never has it speak would turn
+    /// without rest.
     #[must_use]
     pub fn due(&self) -> Option<Duration> {
         match &self.0.session.borrow().state {
             State::Busy { at, .. } => Some(at.saturating_duration_since(Instant::now())),
-            _ => None,
+            State::Joined(joined) => {
+                let mut conversations = joined.conversations.iter();
+                conversations
+                    .any(|each| each.has_to_speak())
+                    .then_some(Duration::ZERO)
+            }
+            State::Apart => None,
         }
     }
 
@@ -118,7 +144,25 @@ impl System {
     /// nothing.
     pub fn read(&self) {
         // What ended is dropped once the session is free: whoever learns so may ask something else.
-        let over = self.0.session.borrow_mut().read();
+        let (over, wakers) = {
+            let mut session = self.0.session.borrow_mut();
+            let over = session.read();
+            (over, session.wakers())
+        };
+        drop(over);
+        wakers.into_iter().for_each(Waker::wake);
+    }
+
+    /// Says what the program has to say to others, as that it took what one of them gave. The program's loop calls it at each turn,
+    /// once its own work of the turn is done, before it draws, and only where it goes on: a program that ends has taken nothing.
+    pub fn speak(&self) {
+        let over = {
+            let mut session = self.0.session.borrow_mut();
+            if let State::Joined(joined) = &mut session.state {
+                joined.speak();
+            }
+            session.settle(Over::new())
+        };
         drop(over);
     }
 
@@ -246,6 +290,14 @@ impl Session {
         }
     }
 
+    /// Who is told that something came, once the session is free.
+    fn wakers(&mut self) -> Vec<Waker> {
+        match &mut self.state {
+            State::Joined(joined) => joined.bus.wakers(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Leaves a bus that failed: what was under way there ends too, after what is `over` already.
     fn settle(&mut self, mut over: Over) -> Over {
         let State::Joined(joined) = &mut self.state else {
@@ -286,6 +338,13 @@ impl Joined {
         let mut over = Over::new();
         for message in self.bus.take() {
             let left = self.bus.hear(&message);
+            if message.kind == Kind::MethodCall {
+                let path = message.path.as_deref().unwrap_or_default();
+                if !self.conversations.iter().any(|each| each.serves(path)) {
+                    self.bus.refuse(&message);
+                    continue;
+                }
+            }
             let bus = &mut self.bus;
             over.extend(self.conversations.extract_if(.., |conversation| {
                 let ends = left.is_some_and(|service| conversation.left(service, bus));
@@ -296,6 +355,20 @@ impl Joined {
         over.extend((self.conversations).extract_if(.., |each| each.is_given_up(Some(&mut *bus))));
         self.bus.flush();
         over
+    }
+
+    fn speak(&mut self) {
+        let mut spoke = false;
+        for conversation in &mut self.conversations {
+            if conversation.has_to_speak() {
+                conversation.speak(&mut self.bus);
+                spoke = true;
+            }
+        }
+        // At rest, nothing is written.
+        if spoke {
+            self.bus.flush();
+        }
     }
 }
 

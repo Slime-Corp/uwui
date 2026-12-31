@@ -39,6 +39,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | The system's preferences: light or dark, contrast, less motion | Available (9) | Available (9) | Available (9) | Planned |
 | Files chosen in the system's own window | Available (11) | Available (11) | Available | Planned |
 | A window brought to the front by another program's word | Available (12) | Experimental (4) | Not checked | Planned |
+| One instance: a second start gives way to the first | Available (12) | Available | Planned | Planned |
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
 | A report left by a crash | Available | Not checked | Available | Experimental (10) |
@@ -131,6 +132,8 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
 - **A window brought to the front by another program's word**
   - Wayland: `another_programs_token_brings_the_window_to_the_front`
   - X11: `a_start_from_another_program_brings_the_window_to_the_front`
+- **One instance: a second start gives way to the first**
+  - Linux: `another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
   - macOS: `it_draws_again_after_its_device_and_its_surface_are_lost`
@@ -188,6 +191,7 @@ elsewhere.
 | Preferences | followed | followed | followed | followed, the bar's buttons placed | — not run | followed |
 | File dialog | alone, closed with it | over its window, closed with it | over its window, closed with it | over its window, closed with it | over its window, closed with it | over its window, closed with it |
 | Front | comes with another program's token, and not without | stays behind | comes with another program's token, and not without | comes with another program's token, and not without | comes with another program's token, and not without | — not run, no window manager under Xvfb |
+| One instance | comes to the front for another start | stays behind | comes to the front for another start | comes to the front for another start | comes to the front for another start | — not run, no window manager under Xvfb |
 | Input method | kept when left; at rest; never ends; composed, written | kept when left; at rest; ends, another comes; composed, written, deleted, told | kept when left; at rest; never ends; composed, written, deleted, told | — GNOME Shell's alone, checked by hand | — not run | — not served |
 | Screen readers | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 24 and 22 | — not run | read and used, right on the screen, the window moved |
 
@@ -243,6 +247,9 @@ The rows:
   which; the example at rest while it shows; what it answers written; then one asked again and the example's window closed, which takes it back.
 - **Front**: the example behind another program's window, maximized, which the person presses; asked to come without a token, then with
   the one that the compositor gave the other for that press.
+- **One instance**: the example with `--once`, on a bus that the test starts, started again: the second start opens nothing and ends, the first writes
+  what it was given and rests; started again with the token of another program that lies over it, it comes to the front or not; ended,
+  it leaves its place to the next start.
 - **Input method**: the example's fields written in through the compositor's input method, `zwp_text_input_v3`,
   which the test drives: what it composes, commits and deletes around the caret, the text and the caret's place
   told back to it; a composition kept as its field, or its window, is left, or ended by the program's own text,

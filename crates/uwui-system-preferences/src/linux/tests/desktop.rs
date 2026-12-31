@@ -98,6 +98,11 @@ impl Bus {
         Connection::connect(&self.address, Descriptors::Refused).expect("a connection")
     }
 
+    #[allow(dead_code, reason = "for the tests of uwui-one-instance")]
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn stop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();

@@ -50,7 +50,7 @@ use uwui_windowing::{
 
 #[cfg(feature = "agents")]
 use crate::agents::Agents;
-use crate::app::{App, Asked, Look, Window, WindowSettings, Windows};
+use crate::app::{App, Asked, Look, Window, Windows};
 use crate::crash::{self, Crashes};
 use crate::gpu::{Acquired, Device, Handles, Loss, Lost, Remade, Surface};
 use crate::pacing::{Judge, Missed, Next, Pacing};
@@ -97,11 +97,10 @@ enum Failure {
     Panicked(String),
 }
 
-/// Runs `app` in a first window of `settings`, in `look`, until it ends: the process's exit
+/// Runs `app` in `windows`, the first alone at the beginning, in `look`, until it ends: the process's exit
 /// status.
-pub(crate) fn run<A: App>(look: Look, settings: WindowSettings, app: A) -> i32 {
-    let version = settings.version.clone();
-    let mut windows = Windows::on_the_system(settings);
+pub(crate) fn run<A: App>(look: Look, mut windows: Windows, app: A) -> i32 {
+    let version = windows.version();
     let tied = Tied::of(&windows);
     let first = windows
         .get_mut(TargetId::MAIN)
@@ -856,10 +855,8 @@ impl<A: App> Host<A> {
         self.tell_frames();
         let mut deadline: Option<Instant> = None;
         let mut earlier = |at: Instant| deadline = Some(deadline.map_or(at, |due| due.min(at)));
-        // While a lost device is not replaced, no window has a surface: the next attempt alone wakes
-        // the loop.
-        let asked = [self.preferences.due(), self.tied.due()];
-        let asked = asked.into_iter().flatten().map(|due| now + due);
+        // While a lost device is not replaced, no window has a surface: the next attempt alone wakes the loop.
+        let asked = self.preferences.due().map(|due| now + due);
         (self.devices.next().into_iter().chain(asked)).for_each(&mut earlier);
         // The agents' requests that this turn's budget left run another at once.
         #[cfg(feature = "agents")]
@@ -939,9 +936,11 @@ impl<A: App> Host<A> {
         if std::mem::take(&mut self.served.refused) {
             deadline = Some(now);
         }
-        // What the tasks wait for, frames or not.
+        // What the tasks wait for, frames or not, and the tie, to which a task may have given something as a frame ran it.
         let tasks = (self.session.as_ref()).and_then(|session| session.ui.next_wake());
-        Ok(Control::Wait(deadline.into_iter().chain(tasks).min()))
+        let tie = self.tied.due().map(|due| layer.now() + due);
+        let due = [deadline, tasks, tie].into_iter().flatten().min();
+        Ok(Control::Wait(due))
     }
 
     /// Tells uwui each window's frame again where it changed: the window's title, the desktop's
@@ -1675,6 +1674,7 @@ mod tests {
     use uwui_windowing::Input as Given;
 
     use super::*;
+    use crate::app::WindowSettings;
 
     /// Who reads it could come to the front in the program's place.
     #[test]
