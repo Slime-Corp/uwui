@@ -61,6 +61,6 @@ Each in a session of its own.
 
 ## Waiting for the owner
 
-- The bench of agents run again after 1.10: DeepSeek, the five tasks that [the rules](rules/for-agents.md) name, 15 runs, which cost $0.43 the first time. Their figures go beside [the first ones](../benches/agents/README.md#the-first-run).
+- The bench of agents run again after 1.10: DeepSeek, the five tasks that [the rules](rules/for-agents.md) name, 15 runs, which cost $0.43 the first time: it spends money, so the session of 1.10 asked first, and had no answer. It is run on the merge of 1.10, so that its figures speak of 1.10 alone. They go beside [the first ones](../benches/agents/README.md#the-first-run).
 - The trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
 - The [decisions left open](debt.md#decisions-left-open), each put when a milestone needs it.
