@@ -349,6 +349,13 @@ fn a_desktop_that_shows_no_window_says_which_reason() {
         matches!(given, Err(FileDialogError::Unavailable)),
         "still no bus: {given:?}"
     );
+    let bus = Daemon::starting("files-unstarted", PORTAL, "false");
+    let unstarted = system(&bus);
+    let given = wait(&unstarted, FileDialog::new().open(&unstarted));
+    assert!(
+        matches!(given, Err(FileDialogError::Unavailable)),
+        "a portal that does not start: {given:?}"
+    );
 
     let mut stage = Stage::new("files-refused");
     for (name, unavailable) in [

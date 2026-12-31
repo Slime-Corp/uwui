@@ -57,8 +57,8 @@ enum Asked {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum FileDialogError {
-    /// The system has no such window: on Linux, a desktop without a portal that chooses files; and macOS, Android and the web,
-    /// on which this crate shows none yet.
+    /// The system has no such window: on Linux, a desktop without a portal that chooses files, or without a bus that takes the
+    /// program; and macOS, Android and the web, on which this crate shows none yet.
     #[error("the system offers no window that chooses files")]
     Unavailable,
     /// What showed the window ended before the person chose.
@@ -144,10 +144,35 @@ fn file_name(name: &str) -> Option<String> {
     (!matches!(shown, "" | "." | "..")).then(|| shown.to_owned())
 }
 
-/// Whether `character` shows nothing, or turns the order of those around it: `photo\u{202e}gpj.exe` shows as `photoexe.jpg`.
+/// Whether `character` shows nothing, shows as a blank that is no space, or turns the order of those around it:
+/// `photo\u{202e}gpj.exe` shows as `photoexe.jpg`.
+///
+/// These are Unicode's `Default_Ignorable_Code_Point`, its separators of lines and paragraphs, and the signs drawn blank. Kept: what
+/// joins or parts two letters (U+200C, U+200D) and the selectors of variants, which Persian words and emoji are written with.
 fn hidden(character: char) -> bool {
     character.is_control()
-        || matches!(character, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        || matches!(
+            character,
+            '\u{ad}'
+                | '\u{34f}'
+                | '\u{61c}'
+                | '\u{115f}'..='\u{1160}'
+                | '\u{17b4}'..='\u{17b5}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{200b}'
+                | '\u{200e}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff0}'..='\u{fffb}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d159}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
 }
 
 #[cfg(test)]
@@ -163,6 +188,14 @@ mod tests {
             ("C:\\Windows\\system.ini", Some("system.ini")),
             ("photo\u{202e}gpj.exe", Some("photogpj.exe")),
             ("a\0b\n.txt", Some("ab.txt")),
+            (
+                "a\u{61c}b\u{2028}c\u{3164}d\u{2800}\u{e0041}.txt",
+                Some("abcd.txt"),
+            ),
+            (
+                "می\u{200c}خواهم 👩\u{200d}💻.txt",
+                Some("می\u{200c}خواهم 👩\u{200d}💻.txt"),
+            ),
             ("", None),
             ("folder/", None),
             ("..", None),

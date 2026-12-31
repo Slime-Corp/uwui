@@ -4,7 +4,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::thread;
 
 use uwui_system::System;
@@ -25,10 +25,15 @@ use crate::{Asked, FileDialog, FileDialogError, Promise};
 
 pub(crate) fn show(_: &System, dialog: FileDialog, asked: Asked, mut promise: Promise) {
     // Dropped with the thread, whether it starts, answers or panics.
-    promise.tell(Err(FileDialogError::Gone));
+    promise.tell(Err(FileDialogError::Refused(
+        "no thread to show the window that chooses files".into(),
+    )));
     let started = thread::Builder::new()
         .name("uwui-file-dialog".to_owned())
-        .spawn(move || promise.tell(choose(&dialog, &asked)));
+        .spawn(move || {
+            promise.tell(Err(FileDialogError::Gone));
+            promise.tell(choose(&dialog, &asked));
+        });
     if let Err(error) = started {
         tracing::warn!(%error, "no thread to show the window that chooses files");
     }
@@ -116,7 +121,7 @@ fn set_up(window: &IFileDialog, dialog: &FileDialog, asked: &Asked) -> Result<()
     }
     let folder = dialog.folder.as_ref().filter(|folder| folder.is_absolute());
     if let Some(folder) = folder {
-        let folder = wide(folder.as_os_str());
+        let folder = wide(plain(folder));
         #[expect(unsafe_code, reason = "calls of COM and of the shell")]
         // SAFETY: as above.
         let set = unsafe {
@@ -148,9 +153,28 @@ fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
 }
 
-/// `name` without what no name holds on Windows, or means something else there: `a.txt:b` names a stream of `a.txt`.
+/// `folder` without the `\\?\` that Rust's canonical paths begin with, and that the shell does not read.
+fn plain(folder: &Path) -> &OsStr {
+    let text = folder.as_os_str();
+    match folder.components().next() {
+        Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::VerbatimDisk(_)) => text
+            .to_str()
+            .and_then(|text| text.strip_prefix(r"\\?\"))
+            .map_or(text, OsStr::new),
+        _ => text,
+    }
+}
+
+/// `name` without what no name holds on Windows, or means something else there: `a.txt:b` names a stream of `a.txt`, and
+/// `%TEMP%.txt` a file of another folder, since the window puts a variable's value in its place.
 fn allowed(name: &str) -> String {
-    name.replace(['<', '>', ':', '"', '|', '?', '*'], "_")
+    let name = name.replace(['<', '>', ':', '"', '|', '?', '*'], "_");
+    // One alone names no variable: `100%.txt` stays.
+    if name.matches('%').count() > 1 {
+        name.replace('%', "_")
+    } else {
+        name
+    }
 }
 
 /// COM's apartment of this thread, in which the window lives.

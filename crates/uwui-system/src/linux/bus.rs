@@ -21,8 +21,8 @@ pub struct Bus {
     services: Vec<Service>,
     /// The rules of the signals asked already.
     rules: Vec<String>,
-    /// Whether the portals that hold their name now were told the program's identity.
-    registered: bool,
+    /// The call that told the portals the program's identity: none where those that hold their name now were not told.
+    registered: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -41,7 +41,7 @@ impl Bus {
             identity: identity.clone(),
             services: Vec::new(),
             rules: Vec::new(),
-            registered: false,
+            registered: None,
         }
     }
 
@@ -102,21 +102,20 @@ impl Bus {
     /// When they cannot be told, as [`Connection::send`] says.
     pub fn meet_the_portals(&mut self) -> Result<(), ConnectionError> {
         self.follow(PORTAL)?;
-        if self.registered {
+        if self.registered.is_some() {
             return Ok(());
         }
         let options: std::collections::HashMap<String, Variant> = Default::default();
-        let mut call = Message::method_call(
+        let call = Message::method_call(
             PORTAL,
             "/org/freedesktop/portal/desktop",
             "org.freedesktop.host.portal.Registry",
             "Register",
             Body::new((self.identity.as_str(), options))?,
         );
-        // Older portals have no such thing, and those of a sandbox know the program already: neither changes what follows.
-        call.flags |= NO_REPLY_EXPECTED;
-        self.send(&call)?;
-        self.registered = true;
+        // Older portals have no such thing, and those of a sandbox know the program already: their refusal changes nothing. The
+        // bus's says that no portal was there to be told.
+        self.registered = Some(self.send(&call)?);
         Ok(())
     }
 
@@ -151,6 +150,10 @@ impl Bus {
         if !is_from_bus(message) {
             return None;
         }
+        if message.kind == Kind::Error && message.reply_serial == self.registered {
+            self.registered = None;
+            return None;
+        }
         if message.kind == Kind::MethodReturn {
             let service = self
                 .services
@@ -170,7 +173,7 @@ impl Bus {
             return None;
         }
         if service.name == PORTAL {
-            self.registered = false;
+            self.registered = None;
         }
         Some(service.name)
     }

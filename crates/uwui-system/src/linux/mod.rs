@@ -1,7 +1,7 @@
 //! Linux: the bus of the person's session, which the crates of uwui's that tie a program to its system share.
 //!
 //! A program has one connection, joined at the first need. What one of these crates asks of the desktop is a
-//! [`Conversation`]: it begins with what it sends, then hears every message until it ends.
+//! [`Conversation`]: it begins once there is a bus, then hears every message until it ends.
 
 mod bus;
 #[cfg(test)]
@@ -28,9 +28,16 @@ const TRIES: u32 = 7;
 
 /// What a crate asks of the desktop, until it is answered.
 ///
-/// It is dropped once over, or when the bus goes. Whoever waits for its answer is best told as it is dropped: the tie is then
-/// free to be asked something else.
+/// It is dropped once over, when the bus goes, or, without having begun, when there is none. Whoever waits for its answer is
+/// told as it is dropped, and never before: the tie is then free to be asked something else.
 pub trait Conversation {
+    /// Sends the question on `bus`, once, before anything else is called.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be sent, as [`Bus::send`] says: the conversation is then over.
+    fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError>;
+
     /// Takes `message`, which came on `bus`, for it or not: whether the conversation is over.
     fn hear(&mut self, message: &Message, bus: &mut Bus) -> bool;
 
@@ -38,9 +45,6 @@ pub trait Conversation {
     /// whether the conversation is over.
     fn left(&mut self, service: &str, bus: &mut Bus) -> bool;
 }
-
-/// What begins a conversation, once there is a bus.
-type Begin = Box<dyn FnOnce(&mut Bus) -> Result<Box<dyn Conversation>, ConnectionError>>;
 
 /// The program's one connection to the bus of the person's session.
 pub(crate) struct Session {
@@ -58,7 +62,7 @@ enum State {
         address: Address,
         at: Instant,
         tried: u32,
-        waiting: Vec<Begin>,
+        waiting: Vec<Box<dyn Conversation>>,
     },
     Joined(Box<Joined>),
 }
@@ -108,24 +112,17 @@ impl System {
         drop(over);
     }
 
-    /// Asks something of the desktop: `begin` sends it, at once, or once a bus too busy takes the connection. Without a bus,
-    /// it is dropped. It may not ask anything itself.
-    pub fn converse<C: Conversation + 'static>(
-        &self,
-        begin: impl FnOnce(&mut Bus) -> Result<C, ConnectionError> + 'static,
-    ) {
-        let begin: Begin = Box::new(move |bus| Ok(Box::new(begin(bus)?)));
-        let over = self.0.session.borrow_mut().converse(begin);
+    /// Asks something of the desktop: `conversation` begins at once, or once a bus too busy takes the connection. Without a
+    /// bus, it is dropped.
+    pub fn converse(&self, conversation: impl Conversation + 'static) {
+        let conversation = Box::new(conversation);
+        let over = self.0.session.borrow_mut().converse(conversation);
         drop(over);
     }
 }
 
-/// What ended with the call: dropped by whoever called, once the session is free.
-#[derive(Default)]
-struct Over {
-    _begins: Vec<Begin>,
-    _conversations: Vec<Box<dyn Conversation>>,
-}
+/// The conversations that ended with a call: dropped by whoever called, once the session is free.
+type Over = Vec<Box<dyn Conversation>>;
 
 impl Session {
     pub(crate) fn new(identity: &Identity, address: Option<Address>) -> Self {
@@ -136,15 +133,15 @@ impl Session {
         }
     }
 
-    fn converse(&mut self, begin: Begin) -> Over {
+    fn converse(&mut self, conversation: Box<dyn Conversation>) -> Over {
         match &mut self.state {
             State::Joined(joined) => {
-                joined.begin(vec![begin]);
-                self.settle()
+                let over = joined.begin(vec![conversation]);
+                self.settle(over)
             }
             State::Busy { waiting, .. } => {
-                waiting.push(begin);
-                Over::default()
+                waiting.push(conversation);
+                Over::new()
             }
             State::Apart => {
                 let address = match &self.address {
@@ -152,13 +149,10 @@ impl Session {
                     None => Address::session(),
                 };
                 match address {
-                    Ok(address) => self.join(address, 0, vec![begin]),
+                    Ok(address) => self.join(address, 0, vec![conversation]),
                     Err(error) => {
                         tracing::debug!(%error, "no session's bus to ask the desktop through");
-                        Over {
-                            _begins: vec![begin],
-                            ..Over::default()
-                        }
+                        vec![conversation]
                     }
                 }
             }
@@ -166,7 +160,7 @@ impl Session {
     }
 
     /// Joins the bus at `address`, tried `tried` times before, and begins what waits for it.
-    fn join(&mut self, address: Address, tried: u32, waiting: Vec<Begin>) -> Over {
+    fn join(&mut self, address: Address, tried: u32, waiting: Vec<Box<dyn Conversation>>) -> Over {
         let connected =
             Connection::connect(&address, Descriptors::Refused).and_then(|bus| {
                 match bus.as_fd().try_clone_to_owned() {
@@ -181,9 +175,9 @@ impl Session {
                     socket,
                     conversations: Vec::new(),
                 };
-                joined.begin(waiting);
+                let over = joined.begin(waiting);
                 self.state = State::Joined(Box::new(joined));
-                self.settle()
+                self.settle(over)
             }
             Err(ConnectionError::Busy) if tried < TRIES => {
                 self.state = State::Busy {
@@ -192,23 +186,20 @@ impl Session {
                     tried: tried + 1,
                     waiting,
                 };
-                Over::default()
+                Over::new()
             }
             Err(error) => {
                 tracing::warn!(%error, "the session's bus takes no connection: the desktop is not asked");
                 self.state = State::Apart;
-                Over {
-                    _begins: waiting,
-                    ..Over::default()
-                }
+                waiting
             }
         }
     }
 
     fn read(&mut self) -> Over {
         match &mut self.state {
-            State::Apart => Over::default(),
-            State::Busy { at, .. } if *at > Instant::now() => Over::default(),
+            State::Apart => Over::new(),
+            State::Busy { at, .. } if *at > Instant::now() => Over::new(),
             State::Busy { .. } => {
                 let State::Busy {
                     address,
@@ -217,51 +208,51 @@ impl Session {
                     ..
                 } = std::mem::replace(&mut self.state, State::Apart)
                 else {
-                    return Over::default();
+                    return Over::new();
                 };
                 self.join(address, tried, waiting)
             }
             State::Joined(joined) => {
-                let ended = joined.exchange();
-                let mut over = self.settle();
-                over._conversations.extend(ended);
-                over
+                let over = joined.exchange();
+                self.settle(over)
             }
         }
     }
 
-    /// Leaves a bus that failed: what was under way ends with it.
-    fn settle(&mut self) -> Over {
+    /// Leaves a bus that failed: what was under way there ends too, after what is `over` already.
+    fn settle(&mut self, mut over: Over) -> Over {
         let State::Joined(joined) = &mut self.state else {
-            return Over::default();
+            return over;
         };
-        let Some(error) = joined.bus.failure() else {
-            return Over::default();
-        };
-        tracing::warn!(%error, "the session's bus is gone");
-        let conversations = std::mem::take(&mut joined.conversations);
-        self.state = State::Apart;
-        Over {
-            _conversations: conversations,
-            ..Over::default()
+        if let Some(error) = joined.bus.failure() {
+            tracing::warn!(%error, "the session's bus is gone");
+            over.append(&mut joined.conversations);
+            self.state = State::Apart;
         }
+        over
     }
 }
 
 impl Joined {
-    fn begin(&mut self, waiting: Vec<Begin>) {
-        for begin in waiting {
-            match begin(&mut self.bus) {
-                Ok(conversation) => self.conversations.push(conversation),
-                Err(error) => tracing::warn!(%error, "the desktop cannot be asked"),
+    /// Begins what waited: the conversations that could not.
+    fn begin(&mut self, waiting: Vec<Box<dyn Conversation>>) -> Over {
+        let mut over = Over::new();
+        for mut conversation in waiting {
+            match conversation.begin(&mut self.bus) {
+                Ok(()) => self.conversations.push(conversation),
+                Err(error) => {
+                    tracing::warn!(%error, "the desktop cannot be asked");
+                    over.push(conversation);
+                }
             }
         }
         self.bus.flush();
+        over
     }
 
     /// Reads what came, and writes what is answered: the conversations that ended.
-    fn exchange(&mut self) -> Vec<Box<dyn Conversation>> {
-        let mut over = Vec::new();
+    fn exchange(&mut self) -> Over {
+        let mut over = Over::new();
         for message in self.bus.take() {
             let left = self.bus.hear(&message);
             let bus = &mut self.bus;

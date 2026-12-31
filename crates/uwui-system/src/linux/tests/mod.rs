@@ -10,9 +10,10 @@ mod program;
 
 use std::cell::{Cell, RefCell};
 use std::os::unix::net::UnixListener;
+use std::path::Path;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use uwui_dbus::Body;
+use uwui_dbus::{BUS_INTERFACE, BUS_PATH, Body, Kind};
 
 use super::*;
 use desktop::{Bus as Daemon, PATH};
@@ -28,14 +29,20 @@ const REST: Duration = Duration::from_millis(150);
 #[derive(Clone, Debug, PartialEq)]
 enum Fate {
     Answered(String),
+    /// By the error of this name.
+    Refused(String),
     /// It was dropped without an answer.
     Lost,
 }
+
+/// What the bus answers where nobody holds a name, nor can be started to.
+const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
 
 type Fates = Rc<RefCell<Vec<Fate>>>;
 
 /// A conversation that asks the portals one thing, and keeps their answer.
 struct Question {
+    text: &'static str,
     call: u32,
     answer: Fate,
     fates: Fates,
@@ -44,11 +51,26 @@ struct Question {
 }
 
 impl Conversation for Question {
+    fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError> {
+        bus.meet_the_portals()?;
+        let body = Body::new((self.text,))?;
+        self.call = bus.send(&Message::method_call(
+            PORTAL,
+            PATH,
+            "org.example.Echo",
+            "Ask",
+            body,
+        ))?;
+        Ok(())
+    }
+
     fn hear(&mut self, message: &Message, bus: &mut Bus) -> bool {
         let answers = bus.answers(PORTAL, self.call, message);
         if answers {
-            let (text,) = message.body().expect("a text");
-            self.answer = Fate::Answered(text);
+            self.answer = match message.kind {
+                Kind::Error => Fate::Refused(message.error_name.clone().expect("a name")),
+                _ => Fate::Answered(message.body::<(String,)>().expect("a text").0),
+            };
         }
         answers
     }
@@ -73,24 +95,18 @@ fn identity() -> Identity {
 
 /// Asks the portals `text`.
 fn ask(system: &System, text: &'static str, fates: &Fates, then: Option<Box<dyn FnOnce()>>) {
-    let fates = Rc::clone(fates);
-    system.converse(move |bus| {
-        bus.meet_the_portals()?;
-        let body = Body::new((text,))?;
-        let call = bus.send(&Message::method_call(
-            PORTAL,
-            PATH,
-            "org.example.Echo",
-            "Ask",
-            body,
-        ))?;
-        Ok(Question {
-            call,
-            answer: Fate::Lost,
-            fates,
-            then,
-        })
+    system.converse(Question {
+        text,
+        call: 0,
+        answer: Fate::Lost,
+        fates: Rc::clone(fates),
+        then,
     });
+}
+
+/// Turns the tie until a question ends: what became of it.
+fn ended(system: &System, fates: &Fates) -> Fate {
+    until(system, || fates.borrow_mut().pop())
 }
 
 /// Whether the tie's socket is ready within `wait`.
@@ -174,10 +190,6 @@ fn a_question_is_answered_and_then_the_bus_is_quiet() {
         )>()
         .expect("a name and options");
     assert_eq!(name, "org.example.Notes");
-    assert!(
-        !register.expects_reply(),
-        "its answer would wake the program"
-    );
     assert_eq!(*fates.borrow(), []);
 
     answer(&mut portal, &call, "yes");
@@ -228,35 +240,62 @@ fn portals_that_leave_end_what_they_were_asked_and_the_next_ones_are_told_who_as
     assert_eq!(before[0].member.as_deref(), Some("Register"));
 }
 
+/// Any program may send this one what only the bus says: that a name changed hands, or that a call reached nobody.
 #[test]
-fn a_desktop_without_portals_says_so() {
-    struct Refused(u32, Rc<Cell<bool>>);
-    impl Conversation for Refused {
-        fn hear(&mut self, message: &Message, bus: &mut Bus) -> bool {
-            let answers = bus.answers(PORTAL, self.0, message);
-            if answers {
-                assert_eq!(
-                    message.error_name.as_deref(),
-                    Some("org.freedesktop.DBus.Error.ServiceUnknown")
-                );
-                self.1.set(true);
-            }
-            answers
-        }
-        fn left(&mut self, _: &str, _: &mut Bus) -> bool {
-            unreachable!("nobody held the name")
-        }
-    }
+fn what_only_the_bus_may_say_is_heard_from_it_alone() {
+    let bus = Daemon::start("tie-forged");
+    let mut portal = Program::holding(PORTAL, bus.connect());
+    let mut impostor = Program::nameless(bus.connect());
+    let system = System::on(identity(), bus.address.clone());
+    let fates = Fates::default();
+    ask(&system, "one", &fates, None);
+    let (_, call) = called(&system, &mut portal, "Ask");
+    let holder = portal.connection.unique_name().expect("a name").to_owned();
+    let gone = Body::new((PORTAL, holder, "")).expect("a body");
+    let mut forged = Message::signal(BUS_PATH, BUS_INTERFACE, "NameOwnerChanged", gone);
+    forged.destination = call.sender.clone();
+    impostor.send(&forged);
+    impostor.send(&Message::error(&call, SERVICE_UNKNOWN, "no"));
+    settle(&system);
+    assert_eq!(*fates.borrow(), []);
+    answer(&mut portal, &call, "yes");
+    assert_eq!(ended(&system, &fates), Fate::Answered("yes".to_owned()));
+}
+
+/// The first question of a session most often finds portals that the bus starts for it: they were not there, and nothing left.
+#[test]
+fn portals_that_the_bus_starts_for_a_question_answer_it() {
+    // It ends at once, well: the test takes the name in its place.
+    let bus = Daemon::starting("tie-starts", PORTAL, "true");
+    let system = System::on(identity(), bus.address.clone());
+    let fates = Fates::default();
+    ask(&system, "one", &fates, None);
+    settle(&system);
+    assert_eq!(*fates.borrow(), [], "the bus holds the question");
+    let mut portal = Program::holding(PORTAL, bus.connect());
+    let (before, call) = called(&system, &mut portal, "Ask");
+    assert_eq!(before.len(), 1, "{before:?}");
+    assert_eq!(before[0].member.as_deref(), Some("Register"));
+    answer(&mut portal, &call, "yes");
+    assert_eq!(ended(&system, &fates), Fate::Answered("yes".to_owned()));
+}
+
+#[test]
+fn a_desktop_without_portals_says_so_and_those_that_come_later_are_told_who_asks() {
     let bus = Daemon::start("tie-none");
     let system = System::on(identity(), bus.address.clone());
-    let refused = Rc::new(Cell::new(false));
-    let seen = Rc::clone(&refused);
-    system.converse(move |bus| {
-        bus.meet_the_portals()?;
-        let call = Message::method_call(PORTAL, PATH, "org.example.Echo", "Ask", Body::empty());
-        Ok(Refused(bus.send(&call)?, seen))
-    });
-    until(&system, || refused.get().then_some(()));
+    let fates = Fates::default();
+    ask(&system, "one", &fates, None);
+    assert_eq!(
+        ended(&system, &fates),
+        Fate::Refused(SERVICE_UNKNOWN.to_owned())
+    );
+    let mut portal = Program::holding(PORTAL, bus.connect());
+    settle(&system);
+    ask(&system, "two", &fates, None);
+    let (before, _) = called(&system, &mut portal, "Ask");
+    assert_eq!(before.len(), 1, "{before:?}");
+    assert_eq!(before[0].member.as_deref(), Some("Register"));
 }
 
 #[test]
@@ -273,14 +312,9 @@ fn a_bus_that_goes_ends_every_question_and_one_that_is_not_there_takes_none() {
     assert_eq!(*fates.borrow(), [Fate::Lost, Fate::Lost]);
     assert!(system.watched().is_none(), "nothing to watch");
 
-    let asked = Rc::new(Cell::new(false));
-    let begun = Rc::clone(&asked);
-    system.converse(move |_| -> Result<Question, _> {
-        begun.set(true);
-        Err(ConnectionError::Closed)
-    });
-    assert!(!asked.get());
-    assert_eq!(Rc::strong_count(&asked), 1, "it is dropped");
+    fates.borrow_mut().clear();
+    ask(&system, "three", &fates, None);
+    assert_eq!(*fates.borrow(), [Fate::Lost], "at once");
     assert_eq!(system.due(), None);
 }
 
@@ -302,43 +336,107 @@ fn what_ends_may_ask_again() {
     assert_eq!(call.body::<(String,)>().expect("a text").0, "again");
 }
 
-#[test]
-fn a_bus_too_busy_is_tried_again_then_the_question_is_lost() {
-    let folder = std::env::temp_dir().join(format!("uwui-tie-busy-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir(&folder).expect("a folder");
+/// A bus whose queue of connections is full, its listener in `folder`, and the tie whose question it did not take.
+fn busy(folder: &Path) -> Busy {
+    let _ = std::fs::remove_dir_all(folder);
+    std::fs::create_dir(folder).expect("a folder");
     let address = Address::unix(folder.join("bus"));
     let listener = UnixListener::bind(folder.join("bus")).expect("a socket");
     // A queue of one, which `listen` may shorten once bound.
     rustix::net::listen(&listener, 0).expect("a shorter queue");
     let mut held = Vec::new();
-    let (system, fates) = loop {
-        let system = System::on(identity(), address.clone());
-        let fates = Fates::default();
-        ask(&system, "one", &fates, None);
-        if system.due().is_some() {
-            break (system, fates);
+    loop {
+        let connected = Connection::connect(&address, Descriptors::Refused);
+        if let Err(ConnectionError::Busy) = connected {
+            break;
         }
-        held.push(system);
+        held.push(connected.expect("a connection"));
         assert!(held.len() < 100, "the queue never fills");
-    };
-    let lost = Rc::new(());
-    let waiting = Rc::clone(&lost);
-    system.converse(move |_| -> Result<Question, _> {
-        drop(waiting);
-        Err(ConnectionError::Closed)
-    });
+    }
+    let system = System::on(identity(), address);
+    let fates = Fates::default();
+    ask(&system, "one", &fates, None);
+    assert!(system.due().is_some(), "it is to be tried again");
+    assert!(system.watched().is_none());
+    Busy {
+        listener,
+        held,
+        system,
+        fates,
+    }
+}
+
+struct Busy {
+    listener: UnixListener,
+    held: Vec<Connection>,
+    system: System,
+    fates: Fates,
+}
+
+#[test]
+fn a_bus_too_busy_is_tried_again_then_the_question_is_lost() {
+    let folder = std::env::temp_dir().join(format!("uwui-tie-busy-{}", std::process::id()));
+    let Busy {
+        listener: _listener,
+        held: _held,
+        system,
+        fates,
+    } = busy(&folder);
+    ask(&system, "two", &fates, None);
     let mut tries = 0;
     while let Some(wait) = system.due() {
-        assert_eq!(Rc::strong_count(&lost), 2, "it waits");
-        assert!(system.watched().is_none());
+        assert_eq!(*fates.borrow(), [], "they wait");
         std::thread::sleep(wait);
         system.read();
         tries += 1;
         assert!(tries < 50, "it goes on for ever");
     }
     assert!(tries >= 3, "{tries}");
-    assert_eq!(Rc::strong_count(&lost), 1, "it is lost");
-    assert_eq!(*fates.borrow(), [], "it never began");
+    assert_eq!(*fates.borrow(), [Fate::Lost, Fate::Lost]);
+    std::fs::remove_dir_all(&folder).expect("removed");
+}
+
+/// Once the bus takes the connection, what waited begins; what cannot is dropped with the tie free, and may ask again.
+#[test]
+fn a_question_that_a_busy_bus_held_begins_once_it_frees() {
+    struct TooLong(Rc<Cell<bool>>, System);
+    impl Conversation for TooLong {
+        fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError> {
+            self.0.set(true);
+            let body = Body::new(("a".repeat(uwui_dbus::MAX_MESSAGE + 1),))?;
+            let call = Message::method_call(PORTAL, PATH, "org.example.Echo", "Ask", body);
+            bus.send(&call).map(drop)
+        }
+        fn hear(&mut self, _: &Message, _: &mut Bus) -> bool {
+            unreachable!("it never began")
+        }
+        fn left(&mut self, _: &str, _: &mut Bus) -> bool {
+            unreachable!("it never began")
+        }
+    }
+    impl Drop for TooLong {
+        fn drop(&mut self) {
+            ask(&self.1, "again", &Fates::default(), None);
+        }
+    }
+    let folder = std::env::temp_dir().join(format!("uwui-tie-frees-{}", std::process::id()));
+    let Busy {
+        listener,
+        held,
+        system,
+        fates,
+    } = busy(&folder);
+    let begun = Rc::new(Cell::new(false));
+    system.converse(TooLong(Rc::clone(&begun), system.clone()));
+    let taken: Vec<_> = held
+        .iter()
+        .map(|_| listener.accept().expect("a connection"))
+        .collect();
+    std::thread::sleep(system.due().expect("a try"));
+    system.read();
+    assert!(begun.get());
+    assert!(system.watched().is_some() && system.due().is_none());
+    assert_eq!(*fates.borrow(), [], "the first is under way");
+    drop(taken);
     std::fs::remove_dir_all(&folder).expect("removed");
 }

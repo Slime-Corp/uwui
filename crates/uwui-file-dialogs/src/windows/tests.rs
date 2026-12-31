@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use uwui_system::Identity;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetClassNameW, GetDlgItem, IDCANCEL, IDOK, IsWindowVisible, PostMessageW,
-    SendMessageW, WM_COMMAND, WM_SETTEXT,
+    FindWindowExW, GetClassNameW, GetDlgCtrlID, GetDlgItem, GetWindowTextW, IDCANCEL, IDOK,
+    IsWindowVisible, PostMessageW, SendMessageW, WM_COMMAND, WM_SETTEXT,
 };
 use windows::core::{HSTRING, w};
 
@@ -52,7 +52,10 @@ fn play<T>(
         if let Poll::Ready(given) = answer.as_mut().poll(&mut Context::from_waker(&waker)) {
             return given;
         }
-        assert!(Instant::now() < limit, "no answer; pressed: {pressed:?}");
+        assert!(
+            Instant::now() < limit,
+            "{title}: no answer; pressed: {pressed:?}"
+        );
         if pressed.is_none_or(|at| at.elapsed() > ANSWER) && press(&title, text, button) {
             pressed = Some(Instant::now());
         }
@@ -63,29 +66,60 @@ fn play<T>(
 /// Whether the window was there to be answered.
 #[expect(unsafe_code, reason = "calls of Win32")]
 fn press(title: &HSTRING, text: Option<(i32, &str)>, button: i32) -> bool {
+    let mut last = None;
     // SAFETY: these take a window of this process's, or one that went, which they refuse; each text outlives its call.
-    unsafe {
-        let Ok(window) = FindWindowExW(None, None, w!("#32770"), title) else {
-            return false;
-        };
-        if !IsWindowVisible(window).as_bool() {
-            return false;
+    while let Ok(window) = unsafe { FindWindowExW(None, last, w!("#32770"), title) } {
+        last = Some(window);
+        // SAFETY: as above.
+        if !unsafe { IsWindowVisible(window) }.as_bool() {
+            continue;
         }
-        if let Some((field, text)) = text {
-            let Some(field) = GetDlgItem(Some(window), field).ok().and_then(edit) else {
-                return false;
+        if let Some((number, text)) = text {
+            // SAFETY: as above.
+            let field = unsafe { GetDlgItem(Some(window), number) }.ok();
+            let Some(field) = field.and_then(edit) else {
+                println!(
+                    "no field {number} in a window that holds {:?}",
+                    inside(window)
+                );
+                continue;
             };
             let text = HSTRING::from(text);
-            SendMessageW(
-                field,
-                WM_SETTEXT,
-                None,
-                Some(LPARAM(text.as_ptr() as isize)),
-            );
+            let text = LPARAM(text.as_ptr() as isize);
+            // SAFETY: as above.
+            unsafe { SendMessageW(field, WM_SETTEXT, None, Some(text)) };
         }
         let button = WPARAM(usize::try_from(button).expect("a button's number"));
-        PostMessageW(Some(window), WM_COMMAND, button, LPARAM(0)).is_ok()
+        // SAFETY: as above.
+        return unsafe { PostMessageW(Some(window), WM_COMMAND, button, LPARAM(0)) }.is_ok();
     }
+    false
+}
+
+/// The number, the class and the text of all that `window` holds.
+#[expect(unsafe_code, reason = "calls of Win32")]
+fn inside(window: HWND) -> Vec<(i32, String, String)> {
+    let mut found = Vec::new();
+    let mut child = None;
+    // SAFETY: as in `press`.
+    while let Ok(next) = unsafe { FindWindowExW(Some(window), child, None, None) } {
+        child = Some(next);
+        let (mut class, mut text) = ([0; 64], [0; 64]);
+        // SAFETY: as above; what is written is cut to the length of each.
+        let (number, class_length, text_length) = unsafe {
+            (
+                GetDlgCtrlID(next),
+                GetClassNameW(next, &mut class),
+                GetWindowTextW(next, &mut text),
+            )
+        };
+        let read = |text: &[u16], length| {
+            String::from_utf16_lossy(&text[..usize::try_from(length).unwrap_or_default()])
+        };
+        found.push((number, read(&class, class_length), read(&text, text_length)));
+        found.extend(inside(next));
+    }
+    found
 }
 
 /// The field in which one writes, `control` or within it.
@@ -184,10 +218,10 @@ fn a_name_to_save_under_is_proposed_in_the_folder_given() {
     let answer = FileDialog::new()
         .title("uwui saves")
         .folder(plain(&folder))
-        .save(&system(), "../a:b.txt");
+        .save(&system(), "../a:b %TEMP%.txt");
     let file = play("uwui saves", None, IDOK.0, answer);
     let file = file.expect("an answer").expect("a file");
-    assert_eq!(name_in(&folder, &file), "a_b.txt");
+    assert_eq!(name_in(&folder, &file), "a_b _TEMP_.txt");
     assert!(!file.exists(), "nothing is written");
     std::fs::remove_dir_all(&folder).expect("removed");
 }

@@ -4,8 +4,10 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
 
-/// The path that `uri` names on this computer, absolute; none for any other address, or one that breaks the rules of
-/// [RFC 8089](https://www.rfc-editor.org/rfc/rfc8089) and RFC 3986.
+/// The path that `uri` names on this computer, absolute; none for any other address, or one badly written.
+///
+/// It reads `file:///…`, the one form that the desktops write, and `file://localhost/…`, not every form that
+/// [RFC 8089](https://www.rfc-editor.org/rfc/rfc8089) allows.
 ///
 /// A name is bytes, which need not be text. A `/` or a zero written as `%2F` and `%00` is refused: no name holds one.
 pub(super) fn path(uri: &str) -> Option<PathBuf> {

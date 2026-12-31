@@ -29,12 +29,14 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
   question is given up.
 - **The desktop's portal is asked, never a desktop's own service,** so that a sandbox changes nothing. The program tells it its identity before any other call, once for each portal that takes the name.
 - **Any program of the session may write to this one.** So the bus alone is believed about who holds the portal's name, and that holder alone about the answer. A request's name holds 128 random bits.
-- **A portal that leaves ends what it was asked:** its window went with it.
+- **A portal that leaves ends what it was asked:** its window went with it. A question on its way as another takes its place ends too, by an error, though the second may show its window:
+  nothing tells which of them got it. Refused: to wait for the second, which waits without end when the first had it.
 
 ## On Windows
 
 - **A window that chooses files has a thread of its own,** which ends with it: such a window holds the thread that shows it, and would stop every window of the program.
 - **It leaves the program's current folder alone,** which Windows' older dialogs change.
+- **A name proposed there names no variable:** the window puts a variable's value in the place of `%TEMP%`, which would lead to another folder.
 
 ## What comes back
 

@@ -99,3 +99,41 @@ impl<T> Future for Answer<T> {
 fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_promise_dropped_wakes_who_waits_with_what_was_told_last() {
+        let (mut promise, answer) =
+            promise(FileDialogError::Unavailable, |files| Some(files.len()));
+        promise.tell(Err(FileDialogError::Gone));
+        promise.tell(Ok(Some(vec!["/a".into()])));
+        let mut answer = std::pin::pin!(answer);
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(answer.as_mut().poll(&mut context).is_pending());
+        drop(promise);
+        let given = answer.as_mut().poll(&mut context);
+        assert!(matches!(given, Poll::Ready(Ok(Some(1)))), "{given:?}");
+    }
+
+    /// As in the thread that shows Windows' window.
+    #[test]
+    fn a_thread_that_panics_leaves_nobody_waiting() {
+        let (promise, answer) = promise(FileDialogError::Gone, Some);
+        let ended = std::thread::spawn(move || {
+            let _promise = promise;
+            // Unwinds without the message that a panic writes.
+            std::panic::resume_unwind(Box::new(()));
+        })
+        .join();
+        assert!(ended.is_err());
+        let mut context = Context::from_waker(Waker::noop());
+        let given = std::pin::pin!(answer).poll(&mut context);
+        assert!(
+            matches!(given, Poll::Ready(Err(FileDialogError::Gone))),
+            "{given:?}"
+        );
+    }
+}

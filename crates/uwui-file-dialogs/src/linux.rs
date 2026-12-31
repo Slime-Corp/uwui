@@ -19,13 +19,17 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 
-/// The errors that say that the desktop has no such window: nothing serves the portal, or what does shows none.
-const UNAVAILABLE: [&str; 4] = [
+/// The errors that say that the desktop has no such window: nothing serves the portal, or what does shows none. The bus's own,
+/// `dbus-daemon`'s and `dbus-broker`'s, are for a portal that is not there; [`SPAWN`] begins those for one that does not start.
+const UNAVAILABLE: [&str; 6] = [
+    "org.freedesktop.DBus.Error.NameHasNoOwner",
     "org.freedesktop.DBus.Error.ServiceUnknown",
     "org.freedesktop.DBus.Error.UnknownInterface",
     "org.freedesktop.DBus.Error.UnknownMethod",
     "org.freedesktop.DBus.Error.UnknownObject",
+    "org.freedesktop.DBus.Error.TimedOut",
 ];
+const SPAWN: &str = "org.freedesktop.DBus.Error.Spawn.";
 
 pub(crate) fn show(system: &System, dialog: FileDialog, asked: Asked, mut promise: Promise) {
     let token = match token() {
@@ -35,19 +39,13 @@ pub(crate) fn show(system: &System, dialog: FileDialog, asked: Asked, mut promis
             return;
         }
     };
-    system.converse(move |bus| {
-        let sent = send(bus, &dialog, &asked, &token);
-        if let Err(error) = &sent {
-            promise.tell(Err(FileDialogError::Refused(Box::new(error.clone()))));
-        } else {
-            promise.tell(Err(FileDialogError::Gone));
-        }
-        Ok(Open {
-            call: sent?,
-            token,
-            request: None,
-            promise,
-        })
+    system.converse(Open {
+        dialog,
+        asked,
+        token,
+        call: 0,
+        request: None,
+        promise,
     });
 }
 
@@ -107,9 +105,11 @@ fn ended(folder: &Path) -> Option<Vec<u8>> {
 
 /// A window that shows, or is about to.
 struct Open {
-    /// The call that asked for it.
-    call: u32,
+    dialog: FileDialog,
+    asked: Asked,
     token: String,
+    /// The call that asked for it, once begun: 0 is no call's.
+    call: u32,
     /// The object by which its answer comes, once the portal named it.
     request: Option<ObjectPath>,
     promise: Promise,
@@ -130,6 +130,17 @@ impl Open {
 }
 
 impl Conversation for Open {
+    fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError> {
+        let sent = send(bus, &self.dialog, &self.asked, &self.token);
+        // What is said if nothing answers: the bus went, or the portal did.
+        self.promise.tell(Err(match &sent {
+            Ok(_) => FileDialogError::Gone,
+            Err(error) => FileDialogError::Refused(Box::new(error.clone())),
+        }));
+        self.call = sent?;
+        Ok(())
+    }
+
     fn hear(&mut self, message: &Message, bus: &mut Bus) -> bool {
         if bus.answers(PORTAL, self.call, message) {
             let refused = match message.kind {
@@ -162,6 +173,8 @@ impl Conversation for Open {
         answers
     }
 
+    /// A question on its way as another portal takes the place of the first ends too, though the second may show its window:
+    /// nothing tells which of them got it, and the first would never answer.
     fn left(&mut self, service: &str, _: &mut Bus) -> bool {
         service == PORTAL
     }
@@ -170,7 +183,7 @@ impl Conversation for Open {
 /// What an error in the place of the window says.
 fn refusal(error: &Message) -> FileDialogError {
     let name = error.error_name.as_deref().unwrap_or_default();
-    if UNAVAILABLE.contains(&name) {
+    if UNAVAILABLE.contains(&name) || name.starts_with(SPAWN) {
         tracing::debug!(name, "the desktop has no window that chooses files");
         return FileDialogError::Unavailable;
     }
@@ -192,8 +205,16 @@ fn response(message: &Message) -> Chosen {
     };
     match code {
         0 => {}
-        // Refused by its button, or ended in another way: GTK's window says the second when the person closes it by Escape.
-        _ => return Ok(None),
+        1 => return Ok(None),
+        // Ended in another way than by its button: GTK's portal says so when the person closes the window by Escape, and any does
+        // when the window itself failed, which nothing tells apart.
+        code => {
+            tracing::debug!(
+                code,
+                "the window that chooses files closed without a choice"
+            );
+            return Ok(None);
+        }
     }
     let files: Option<Vec<PathBuf>> = results
         .remove("uris")
