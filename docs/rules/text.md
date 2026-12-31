@@ -17,8 +17,8 @@ fonts draw: a letter, several joined, an emoji. The module is `uwui::text`; text
   ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md))
 - **uwui cuts a text to its box itself,** which parley does not do. The text ends in `…`, and what is left of it is shaped
   again: an Arabic letter before the cut takes its final form. ([ADR-0136](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0136-the-interfaces-text.md))
-- **A text laid out is shared, not copied:** the display list holds the one that the cache of texts keeps. The cache copies it
-  only to break its lines again, for another box, while a list still holds it. Past the cache's budget of memory, the texts used
+- **A text laid out is shared, not copied:** the display list holds the one that the cache of texts keeps, in each of the last
+  four boxes that it was asked in: a layout asks for a text in several, a drawing in another, each frame. Past the cache's budget of memory, the texts used
   least recently leave. ([ADR-0136](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0136-the-interfaces-text.md),
   [ADR-0139](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0139-text-drawn-and-the-display-list.md))
 

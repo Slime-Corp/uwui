@@ -1,7 +1,5 @@
 //! What each element draws, kept until it changes, and the display list gathered from it.
 
-use std::sync::Arc;
-
 use crate::Rect;
 use crate::display::{
     BoxPrimitive, DisplayList, ImagePrimitive, Primitive, ShadowPrimitive, TextPrimitive, snap,
@@ -72,13 +70,13 @@ fn primitives(
         | Kind::ToggleButton { label: text, .. }
         | Kind::Segment { title: text } => {
             let centred = !matches!(element.kind, Kind::Label(_));
-            let layout = Arc::clone(texts.get(
+            let layout = texts.get(
                 fonts,
                 text,
                 &node.style.text.style,
                 scale,
                 TextBounds::width(content.width / scale),
-            ));
+            );
             // A button's label in the middle of its box, as browsers place it; a label's at its
             // top, as CSS does.
             let y = if centred {
@@ -109,8 +107,7 @@ fn primitives(
                     fonts: vec![icons.font.clone()],
                     ..node.style.text.style.clone()
                 };
-                let layout =
-                    Arc::clone(texts.get(fonts, glyph, &style, scale, TextBounds::default()));
+                let layout = texts.get(fonts, glyph, &style, scale, TextBounds::default());
                 let drawn = layout.drawn_box();
                 primitives.push((
                     Primitive::Text(TextPrimitive {
