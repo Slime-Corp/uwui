@@ -778,6 +778,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **Two crates join the session's bus, each by its own code** (`crates/uwui-system/src/linux`, `crates/uwui-system-preferences/src/linux`).
   Both try a busy bus again by the same steps, and both ask who holds the portal's name; a program that reads the preferences and chooses a file has two connections. The preferences could be a conversation of
   `uwui-system`'s, once uwui's host turns it: followed by [S2](plan/system.md).
+- **A portal that starts between two questions may never learn which program asks** (`crates/uwui-system/src/linux/bus.rs`).
+  The first found none, and the bus's word of it is not read yet when the second leaves for the portal that has just started: that one is asked without the identity, and refuses it later. Read, not
+  seen: the moment lasts one turn of the program's loop, and files are chosen all the same. What it costs is to be known with S4, whose notifications may need the name.
 - **The system's windows that choose files are tried by a test on no desktop's real portal** (`crates/uwui-file-dialogs`).
   GTK's was tried by hand, in Yuna, on 2026-12-31, through xdg-desktop-portal 1.22.1; GNOME's and KDE's were not. macOS, Android and the web show none: the answer is `Unavailable`. None stands over the
   program's window yet, on Linux nor on Windows, so that one may end up behind it: followed by [S2](plan/system.md).

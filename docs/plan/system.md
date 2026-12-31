@@ -3,7 +3,7 @@
 **The owner decided on 2026-12-31:** the five steps below, one function after the other; a crate for each function, on a common one, where this framing advised a single crate; `unsafe` in the Windows part
 alone of the crate that needs it, from S1. The rest was drafted, then attacked by a second reader. What a step settles goes to [the page of rules](../rules/system.md), and this file goes with the last step.
 
-**Where it stands:** S1 is written, on the branch `system-integrations`. S2 is next, once 1.8 is merged.
+**Where it stands:** S1 is done. S2 is next, once 1.8 is merged, in a branch of its own.
 
 - **Goal.** A program on uwui chooses files, runs once, notifies and sits in the tray, in the same way on Linux and Windows, without a line for one system.
 - **Out of scope.** The adapter for tokio, dragging between programs, links, a start with the session, settings kept, a badge on the program's icon.

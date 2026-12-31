@@ -2,6 +2,7 @@
 //!
 //! Such a window holds the thread that shows it until the person chose. So each has a thread of its own, which ends with it.
 
+use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -121,7 +122,7 @@ fn set_up(window: &IFileDialog, dialog: &FileDialog, asked: &Asked) -> Result<()
     }
     let folder = dialog.folder.as_ref().filter(|folder| folder.is_absolute());
     if let Some(folder) = folder {
-        let folder = wide(plain(folder));
+        let folder = wide(&plain(folder));
         #[expect(unsafe_code, reason = "calls of COM and of the shell")]
         // SAFETY: as above.
         let set = unsafe {
@@ -153,15 +154,27 @@ fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
 }
 
-/// `folder` without the `\\?\` that Rust's canonical paths begin with, and that the shell does not read.
-fn plain(folder: &Path) -> &OsStr {
-    let text = folder.as_os_str();
-    match folder.components().next() {
-        Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::VerbatimDisk(_)) => text
-            .to_str()
-            .and_then(|text| text.strip_prefix(r"\\?\"))
-            .map_or(text, OsStr::new),
-        _ => text,
+/// `folder` without the `\\?\` that Rust's canonical paths begin with, on a disk or on a share, and that the shell does not read.
+fn plain(folder: &Path) -> Cow<'_, OsStr> {
+    let whole = folder.as_os_str();
+    let Some(text) = whole.to_str() else {
+        return whole.into();
+    };
+    let kind = match folder.components().next() {
+        Some(Component::Prefix(prefix)) => Some(prefix.kind()),
+        _ => None,
+    };
+    let plain = match kind {
+        Some(Prefix::VerbatimDisk(_)) => text.strip_prefix(r"\\?\").map(Cow::from),
+        Some(Prefix::VerbatimUNC(..)) => text
+            .get(r"\\?\UNC\".len()..)
+            .map(|share| format!(r"\\{share}").into()),
+        _ => None,
+    };
+    match plain {
+        Some(Cow::Borrowed(plain)) => Cow::Borrowed(OsStr::new(plain)),
+        Some(Cow::Owned(plain)) => Cow::Owned(plain.into()),
+        None => whole.into(),
     }
 }
 

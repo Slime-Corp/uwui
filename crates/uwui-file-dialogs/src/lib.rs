@@ -114,7 +114,8 @@ impl FileDialog {
     /// Shows it, for the person to choose where to save, under `name` to begin with. Nothing is written: the program does, and
     /// the system asks the person before it gives the name of a file that is there.
     ///
-    /// `name` may come from anyone: what stands before its last `/` or `\` is left out, with the characters that show nothing.
+    /// `name` may come from anyone: what stands before its last `/` or `\` is left out, with the characters that show nothing, but for those that
+    /// join letters.
     pub fn save(self, system: &System, name: &str) -> Answer<PathBuf> {
         self.ask(system, Asked::Save(file_name(name)), only)
     }
@@ -141,14 +142,22 @@ fn file_name(name: &str) -> Option<String> {
     let last = name.rsplit(['/', '\\']).next()?;
     let shown: String = last.chars().filter(|each| !hidden(*each)).collect();
     let shown = shown.trim();
-    (!matches!(shown, "" | "." | "..")).then(|| shown.to_owned())
+    // What is kept to join letters shows nothing alone.
+    let seen = shown.chars().any(|each| !joins(each));
+    (seen && !matches!(shown, "." | "..")).then(|| shown.to_owned())
+}
+
+/// Whether `character` joins or parts two letters, or chooses the form of the one before it.
+fn joins(character: char) -> bool {
+    matches!(character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
 }
 
 /// Whether `character` shows nothing, shows as a blank that is no space, or turns the order of those around it:
 /// `photo\u{202e}gpj.exe` shows as `photoexe.jpg`.
 ///
-/// These are Unicode's `Default_Ignorable_Code_Point`, its separators of lines and paragraphs, and the signs drawn blank. Kept: what
-/// joins or parts two letters (U+200C, U+200D) and the selectors of variants, which Persian words and emoji are written with.
+/// These are Unicode's `Default_Ignorable_Code_Point`, its separators of lines and paragraphs, and the signs drawn blank. Kept:
+/// what [`joins`], with which Persian words and emoji are written, and which the name of an agent does without (`uwui`'s
+/// `agents::consent`, where the full list comes from a library).
 fn hidden(character: char) -> bool {
     character.is_control()
         || matches!(
@@ -171,7 +180,8 @@ fn hidden(character: char) -> bool {
                 | '\u{1bca0}'..='\u{1bca3}'
                 | '\u{1d159}'
                 | '\u{1d173}'..='\u{1d17a}'
-                | '\u{e0000}'..='\u{e0fff}'
+                | '\u{e0000}'..='\u{e00ff}'
+                | '\u{e01f0}'..='\u{e0fff}'
         )
 }
 
@@ -201,6 +211,7 @@ mod tests {
             ("..", None),
             (" . ", None),
             ("\u{200b}", None),
+            ("\u{200c}\u{fe0f}", None),
         ] {
             assert_eq!(file_name(given).as_deref(), shown, "{given:?}");
         }

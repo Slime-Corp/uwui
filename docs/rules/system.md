@@ -42,7 +42,8 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 - **A path is one of this computer, whole, or an error:** `file://` alone, without a host but `localhost`, its bytes decoded, no zero nor written `/` among them. One bad path refuses the whole answer: a program
   told of nine files out of ten would believe that it has them all.
-- **A name proposed to save under may come from outside,** from a web page or a message: it leads to no other folder and holds no character that hides or turns the others.
+- **A name proposed to save under may come from outside,** from a web page or a message: it leads to no other folder and holds no character that hides or turns the others. Those that
+  join letters stay, since Persian words and emoji are written with them.
 - **Nothing is read, written nor opened by these crates,** and the log never holds a path.
 
 ## Not built yet

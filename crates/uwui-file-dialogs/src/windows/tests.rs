@@ -119,6 +119,19 @@ fn system() -> System {
     System::new(Identity::new("org.example.Notes").expect("an identity"))
 }
 
+#[test]
+fn a_canonical_folder_is_given_as_the_shell_reads_it() {
+    for (folder, given) in [
+        (r"\\?\C:\Users\été", r"C:\Users\été"),
+        (r"\\?\UNC\server\share\été", r"\\server\share\été"),
+        (r"C:\Users", r"C:\Users"),
+        (r"\\server\share", r"\\server\share"),
+        (r"\\?\Volume{1}\a", r"\\?\Volume{1}\a"),
+    ] {
+        assert_eq!(super::plain(Path::new(folder)), OsStr::new(given));
+    }
+}
+
 /// A folder of the test's own, with two files.
 fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("uwui-files-{name}-{}", std::process::id()));
