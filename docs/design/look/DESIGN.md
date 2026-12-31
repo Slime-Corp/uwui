@@ -52,14 +52,13 @@ touches its neighbours. The table says what comes beside them.
 
 - **More contrast:** black or white, texts at 7 to 1, an edge around every part, no shadow. The usual themes hold 4.5 to 1 for a text and 3 to 1 for an edge or a mark.
 - **Density:** the compact one has a text of 13 and controls of 28 in place of 15 and 32.
-- **Size of the text:** every height is a least height and gives way. What stood on one line takes two where the room is short. A tab's and a row's name end with dots, and
+- **Size of the text:** icons, check boxes and switches [grow with it](../../rules/preferences.md#not-built-yet) (owner). Every height is a least height and gives way. What stood on one line takes two where the room is short. A tab's and a row's name end with dots, and
   their tooltip says them whole. The window's bar keeps its height.
 - **Less motion:** what moves or changes its size does so at once; a colour keeps its short fade.
 - **Less transparency:** nothing changes but the frame of the window, solid. The look has no glass; its veil and its washes are there to be read through.
 
 ## Not settled
 
-- **Icons, check boxes and switches grow with the text here.** [uwui's rule](../../rules/preferences.md#the-size-of-text) says that icons keep their size. The owner decides.
 - **A progress without a share is still here,** and moves in uwui.
 - **Menus in the window's bar** wait for a program's own content there, [not built yet](../../rules/frame-bar.md).
 

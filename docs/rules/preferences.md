@@ -77,6 +77,8 @@ They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
   lasts stops, and shows a still state that its part gives.
 - **Less transparency:** glass and backdrops are drawn opaque. A look gives a set of values for it, reached by their names as for
   contrast.
+- **Icons grow with the text** (owner), and so do a check box, a switch and the button that holds an icon alone, with [uwui's look](../plan/1.30-uwuis-look.md). Kept at their
+  size, they are lost beside a text at 200 %, for the very person who enlarged it. The buttons of the window's bar, whose height stays, keep theirs. Until then icons keep their size.
 - **Saving power,** on battery or in the system's saving mode: effects [lighten](motion.md).
 - **The *couch* density,** for a screen across the room, enlarges a whole root, numbers written in code included, by a factor over
   its target's scale, with a theme for the named values. It is built with its first reader.
