@@ -100,14 +100,18 @@ pub enum Prepared {
 }
 
 /// What failed on the GPU. The host [releases](Guest::release) the GPU half, then lends it again: the
-/// interfaces keep their state, which holds nothing of the GPU's. After [`Lacking`](Self::Lacking) alone,
-/// which would come back, it closes them all.
+/// interfaces keep their state, which holds nothing of the GPU's. After [`Lacking`](Self::Lacking),
+/// which would come back, it closes them all. A second fault in a row, no frame of
+/// it shown between, closes the interface that it was for. One in [`lend`](Guest::lend) was for every
+/// interface open. A lost device is the fault of the interface whose work the GPU was on, the oldest not
+/// finished before the loss, whichever call answers [`DeviceLost`](Self::DeviceLost). It counts for the
+/// interface of that call too, by half, or wholly if the GPU was on no such work. What a call answers once the host has closed the door that it lent does not count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Fault {
     /// The device is lost.
     DeviceLost,
-    /// Memory lacks, the GPU's or the processor's. A second time in a row for an interface, it closes.
+    /// Memory lacks, the GPU's or the processor's.
     OutOfMemory,
     /// The device lent lacks what the guest requires.
     Lacking(Lacking),
@@ -206,7 +210,8 @@ pub trait Guest {
     /// When to draw the target.
     ///
     /// The host draws without being asked where it alone knows that a frame is owed: for a new set of
-    /// images, and after a draw that was a fault, once the device is lent again.
+    /// images, and after a fault in a call for the target or in [`lend`](Self::lend), once the device is
+    /// lent again.
     fn next(&mut self, target: Target) -> Next;
 
     /// Draws the target into the image of `frame`, and submits it.
