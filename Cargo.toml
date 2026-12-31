@@ -158,6 +158,7 @@ uwui-dbus = { path = "crates/uwui-dbus" }
 uwui-kdl = { path = "crates/uwui-kdl" }
 uwui-macros = { path = "crates/uwui-macros" }
 uwui-render = { path = "crates/uwui-render" }
+uwui-system = { path = "crates/uwui-system" }
 uwui-system-preferences = { path = "crates/uwui-system-preferences" }
 uwui-testing = { path = "crates/uwui-testing" }
 uwui-types = { path = "crates/uwui-types" }

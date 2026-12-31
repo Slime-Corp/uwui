@@ -2313,6 +2313,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwui-file-dialogs"
+version = "0.6.0"
+dependencies = [
+ "getrandom",
+ "rustix",
+ "thiserror",
+ "tracing",
+ "uwui-dbus",
+ "uwui-system",
+ "windows",
+]
+
+[[package]]
 name = "uwui-hosting"
 version = "0.6.0"
 dependencies = [
@@ -2366,6 +2379,16 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-test",
  "windows",
+]
+
+[[package]]
+name = "uwui-system"
+version = "0.6.0"
+dependencies = [
+ "rustix",
+ "thiserror",
+ "tracing",
+ "uwui-dbus",
 ]
 
 [[package]]

@@ -27,6 +27,8 @@ another. From the bottom up:
   them, on `uwui-types` alone. Neither side uses it yet.
 - **What the system says:** `uwui-system-preferences`, a person's preferences read from the system and followed, on `uwui-types` and
   `uwui-dbus` alone, for any host.
+- **What a program asks of the system:** `uwui-system`, the program's name and its one connection to the desktop; on it, a crate for each function,
+  `uwui-file-dialogs`, the system's windows that choose files, the first. A program without uwui's interface may use them, and no host turns them yet.
 - **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
   the GPU; `uwui-desktop`, the host on it, for an application on uwui alone.
 
@@ -39,6 +41,7 @@ A part depends on those above it in that list, never on those below, and there i
 - The core depends on neither the libraries of windows nor those of the GPU, its tests included.
 - `uwui-components` knows `uwui` alone, and the core knows no component.
 - `uwui-system-preferences` knows of uwui's crates `uwui-types` and `uwui-dbus` alone, so that SlimeEngine's host reads it too.
+- `uwui-system` and `uwui-file-dialogs` know neither uwui's interface, nor its windows, nor its GPU.
 - `uwui-hosting` knows `uwui-types` alone: neither uwui nor a binding to Vulkan.
 - `uwui-windowing` knows neither `uwui` nor the GPU, and `uwui-desktop` alone is built on it.
 - `uwui-desktop` speaks to a system through its layer only, but for the GPU, each graphics interface within one module of `src/gpu/`.

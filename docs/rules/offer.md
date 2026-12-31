@@ -70,8 +70,8 @@ Stage 4 is Pluto on the desktop.
 
 ### Around the interface
 
-- **The system's integrations are in one crate, apart from the core.** At Stage 4: notifications, with an image; an icon in
-  the tray; the system's dialogs that choose and save files; one instance of the program, brought to the front. Beside them:
+- **The system's integrations are apart from the core,** [a crate for each function](system.md) (owner). Files are chosen already; one
+  instance of the program, brought to the front, notifications with an image and an icon in the tray [follow](../plan/system.md). Beside them, at Stage 4:
   dragging between applications, both ways, Wayland included; links and files that open the program; a start with the
   session; media keys and the system's player; the system's own menus, as an option beside uwui's.
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),

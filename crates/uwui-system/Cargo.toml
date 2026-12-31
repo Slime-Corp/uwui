@@ -1,0 +1,25 @@
+[package]
+name = "uwui-system"
+description = "What the crates that tie a program to its system share: the program's identity, and its one connection to the desktop."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# An identity refused, and why.
+thiserror.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# What the bus refuses, and its end.
+tracing.workspace = true
+# The bus of the person's session.
+uwui-dbus.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The tests wait for the bus's socket, and fill the queue of one.
+rustix = { workspace = true, features = ["event", "net"] }
