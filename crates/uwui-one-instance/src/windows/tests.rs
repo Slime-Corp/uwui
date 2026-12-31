@@ -456,7 +456,9 @@ fn a_question_is_never_asked_by_the_events_of_another() {
     let (question, _taken, _gone) = ask(&name).expect("its events");
     let mut others = Vec::new();
     for other in question + 1..question + 20 {
-        let name = event_name(&name, std::process::id(), other, Answer::Gone);
+        // One of the two is enough.
+        let held = [Answer::Taken, Answer::Gone][usize::from(other % 2 == 0)];
+        let name = event_name(&name, std::process::id(), other, held);
         #[expect(unsafe_code, reason = "a call of Win32")]
         // SAFETY: as in `ask`.
         let event = owned(unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) });

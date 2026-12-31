@@ -377,7 +377,8 @@ fn send(window: HWND, given: &[u8], left: Duration) -> io::Result<usize> {
             0,
             (&raw const data) as LPARAM,
             SMTO_ERRORONEXIT,
-            wait_of(left),
+            // Zero may mean without end.
+            wait_of(left).max(1),
             &raw mut answer,
         )
     };
