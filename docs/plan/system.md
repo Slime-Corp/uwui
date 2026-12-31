@@ -3,7 +3,7 @@
 **The owner decided on 2026-12-31:** the five steps below, one function after the other; a crate for each function, on a common one, where this framing advised a single crate; `unsafe` in the Windows part
 alone of the crate that needs it, from S1. The rest was drafted, then attacked by a second reader. What a step settles goes to [the page of rules](../rules/system.md), and this file goes with the last step.
 
-**Where it stands:** S1 and S2 are done. S3 is taken on 2026-12-31, on the branch `one-instance`: [its rules](../rules/one-instance.md), its interface and Linux are written; Windows waits for the owner's word on the hidden window.
+**Where it stands:** S1 and S2 are done. S3 is taken on 2026-12-31: [its rules](../rules/one-instance.md), its interface and Linux are done; Windows waits for the owner's word on the hidden window.
 
 - **Goal.** A program on uwui chooses files, runs once, notifies and sits in the tray, in the same way on Linux and Windows, without a line for one system.
 - **Out of scope.** The adapter for tokio, dragging between programs, links, a start with the session, settings kept, a badge on the program's icon.
