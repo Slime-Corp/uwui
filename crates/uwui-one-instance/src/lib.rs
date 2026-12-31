@@ -1,6 +1,13 @@
 #![doc = include_str!("../README.md")]
 // A public enumeration may gain cases, and a public structure fields, without breaking a program.
 #![warn(clippy::exhaustive_enums, clippy::exhaustive_structs)]
+#![cfg_attr(
+    not(target_os = "linux"),
+    allow(
+        dead_code,
+        reason = "nothing is given where two starts do not meet yet"
+    )
+)]
 
 #[cfg(target_os = "linux")]
 mod linux;
