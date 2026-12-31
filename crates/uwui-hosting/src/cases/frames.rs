@@ -210,7 +210,8 @@ where
     bed.end();
 }
 
-/// Two interfaces, on screens of different rates and scales, are each drawn at their screen's.
+/// Two interfaces, on screens of different rates and scales, are each drawn at their screen's. One that
+/// goes to a faster screen as it moves takes its rate.
 pub fn two_screens_keep_their_own_rate_and_scale<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
@@ -249,6 +250,25 @@ where
         assert!(gaps.len() > 50, "{} frames of {target:?}", gaps.len());
         let steady = gaps.iter().skip(5).all(|gap| *gap == screen.period);
         assert!(steady, "the frames of {target:?} are spaced by {gaps:?}");
+    }
+    let (moved, _) = targets[0];
+    let faster = Screen {
+        period: fast.period,
+        ..slow
+    };
+    for screen in [faster, slow, fast] {
+        bed.host.change_screen(moved, screen);
+        // It changes between two images.
+        bed.host.run(Duration::from_millis(101));
+        let shown = bed.host.shown(moved).expect("it shows");
+        assert_eq!((shown.size, shown.scale.to_bits()), of(screen));
+        let frames: Vec<_> = bed
+            .record
+            .draws(moved)
+            .into_iter()
+            .map(|draw| draw.0)
+            .collect();
+        assert_eq!(gaps(&frames).last(), Some(&screen.period));
     }
     bed.end();
 }

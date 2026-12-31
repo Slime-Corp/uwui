@@ -36,8 +36,8 @@ impl Standing {
 
     /// Whether a press that began at `began`, a button or a key going down, may grant something as it
     /// ends now: the layout on the screen had stood [`GRANT_DELAY`] when the press began, and is
-    /// `answered`, the interface's own as it answers the press. A box that moved since the last image
-    /// thus grants nothing, drawn or not.
+    /// `answered`, the interface's own as the press reached it, before the press changed anything. A box
+    /// that moved since the last image thus grants nothing, drawn or not.
     #[must_use]
     pub fn grants(&self, began: Instant, answered: Layout) -> bool {
         self.shown

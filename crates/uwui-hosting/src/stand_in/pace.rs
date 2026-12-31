@@ -8,7 +8,8 @@ use crate::guest::Effects;
 
 /// How long a rate is kept at least, and how long an interface fits before it is asked for more again.
 const KEPT: Duration = Duration::from_secs(1);
-/// The least that the rate is divided to: a fourth of the screen's.
+/// The least that the rate is divided to, a fourth of the screen's: the stand-in's choice, where the
+/// contract sets none.
 const MOST_DIVIDED: u32 = 4;
 
 /// The effects and the rate that a target is asked for: too costly, it loses its effects first, then

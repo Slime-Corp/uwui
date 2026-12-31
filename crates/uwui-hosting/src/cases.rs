@@ -293,7 +293,8 @@ pub trait HostInCase<G: Guest>: Sized {
     fn lock(&mut self);
 }
 
-/// A guest, as a case drives it. What it does is what a program's interface may do.
+/// A guest, as a case drives it. What it does is what a program's interface may do. It requires at least
+/// one name, or a version, that a GPU may lack.
 pub trait GuestInCase: Guest + 'static {
     /// A guest that counts in `held` the objects that it has on the device.
     fn new(held: Held) -> Self;
@@ -301,7 +302,7 @@ pub trait GuestInCase: Guest + 'static {
     fn open(&mut self, target: Target);
     /// Has the interface do `act`.
     fn act(&mut self, target: Target, act: Act);
-    /// The item that is chosen, and the interface's layout as it answers.
+    /// The item that is chosen, and the interface's layout.
     fn chosen(&self, target: Target) -> Choice;
     /// Has the device lack memory, `skipped` allocations later, for that one alone.
     fn refuse_memory(&mut self, skipped: u32);
@@ -312,7 +313,8 @@ pub trait GuestInCase: Guest + 'static {
 pub struct Choice {
     /// The item, by a number that stays its own as the list moves.
     pub item: u64,
-    /// The interface's layout as it answers the press, which no frame may show yet.
+    /// The interface's layout as the press reaches it, before it changes anything. No frame may show it
+    /// yet.
     pub layout: Layout,
 }
 

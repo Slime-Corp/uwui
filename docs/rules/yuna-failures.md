@@ -13,7 +13,7 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
   again when an interactive box moves, comes, goes, is enabled or not, or when a root or a layer comes over it or leaves it, which the guest tells by a number that changes. What only draws over a box, in its
   own root, is not told. Refusing works at once. Refused: a delay at the opening alone, since a list that moves later still shares the wrong window; and a second press to confirm, a gesture more each
   time, which an Enter on its way still confirms.
-- **The layout shown must be the guest's own as it answers the press:** a press that ends after a box moved, and before the move shows, grants nothing, even if the move is not drawn yet. The
+- **The layout shown must be the guest's own as the press reaches it,** before the press changes anything: one that ends after a box moved, and before the move shows, grants nothing, even if the move is not drawn yet. The
   answer carries its layout, and `Standing` judges both.
 - **The keyboard's choice follows the item,** never its rank in a list that moves (owner).
 - **A session that locks refuses the question that is open (owner).** So does any fault, closing it, or the end of the program that asked: never a grant. Refused: the question suspended while locked, whose asker

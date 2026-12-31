@@ -37,8 +37,8 @@ pub(super) struct Interface {
     pub(super) leaving: Vec<u64>,
     /// The last submission of a call about it.
     pub(super) last: Submission,
-    /// The image of the screen's at which it was last drawn.
-    pub(super) drawn_at: Option<Instant>,
+    /// The image of the screen's for which it was last drawn.
+    pub(super) drawn_for: Option<Instant>,
     /// How many times in a row memory lacked.
     pub(super) lacked: u32,
     pub(super) pace: Pace,
@@ -99,7 +99,7 @@ impl Interface {
             showing: None,
             leaving: Vec::new(),
             last: Submission::default(),
-            drawn_at: None,
+            drawn_for: None,
             lacked: 0,
             pace: Pace::new(budget),
             measured: None,
@@ -128,7 +128,10 @@ impl Interface {
     /// When the next image drawn reaches the screen's loop, at `now` at the earliest.
     pub(super) fn draws_from(&self, now: Instant, door: &StandInDoor) -> Option<Instant> {
         let period = self.screen.period;
-        let spaced = self.drawn_at.map(|at| at + period * self.pace.division);
+        // Drawn at one image of the screen's, it shows at the next.
+        let spaced = self
+            .drawn_for
+            .map(|at| at + period * (self.pace.division - 1));
         let earliest = image_from(spaced.map_or(now, |at| at.max(now)), period);
         if self.stale {
             // The guest drops what it holds of the images before: the GPU is done with them first.

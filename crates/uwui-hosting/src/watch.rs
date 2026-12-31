@@ -201,7 +201,8 @@ impl Kept {
         if image.color != ColorDescription::SRGB || image.alpha != Alpha::MultipliesEncoded {
             broken.push("in colors that version 1 does not have");
         }
-        if frame.shows_at < seen.shows_at {
+        // A frame of the set before, not shown yet, never does.
+        if !new_set && frame.shows_at < seen.shows_at {
             broken.push("for a time before the last frame's");
         }
         seen.shows_at = frame.shows_at;

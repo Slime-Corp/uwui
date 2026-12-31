@@ -126,7 +126,9 @@ impl<G: Guest + 'static> StandInHost<G> {
                 Some(lending) => lending.door.done_at(lending.door.last()),
                 None => Some(Instant::ZERO),
             },
-            Todo::Lend => Some(self.lent_at.map_or(Instant::ZERO, |at| at + LENT_AGAIN)),
+            Todo::Lend if self.lends() => {
+                Some(self.lent_at.map_or(Instant::ZERO, |at| at + LENT_AGAIN))
+            }
             _ => Some(Instant::ZERO),
         }
     }
@@ -186,8 +188,13 @@ impl<G: Guest + 'static> StandInHost<G> {
         });
     }
 
+    /// Whether a device is to be lent: none is, and an interface needs one.
+    fn lends(&self) -> bool {
+        self.lending.is_none() && !self.interfaces.is_empty()
+    }
+
     fn lend(&mut self) {
-        if self.lending.is_some() || self.interfaces.is_empty() {
+        if !self.lends() {
             return;
         }
         let offered = &self.setup.offered;
@@ -340,7 +347,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         }
         let image = interface.free.remove(0);
         let shows_at = image_after(now, screen.period);
-        interface.drawn_at = Some(Instant::ZERO + (shows_at - (Instant::ZERO + screen.period)));
+        interface.drawn_for = Some(shows_at);
         let frame = Frame {
             image: LentImage {
                 image: image.image,

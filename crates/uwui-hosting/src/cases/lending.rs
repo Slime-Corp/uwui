@@ -77,16 +77,12 @@ pub fn what_the_gpu_offers_is_turned_on<H: HostInCase<Watched<G>>, G: GuestInCas
         let (turned_on, answer) = lent.expect("an interface shows on no device");
         assert_eq!(answer, Ok(()));
         let asked = needs.required.iter().chain(&needs.wanted);
-        for name in asked.filter(|name| offered.contains(name)) {
-            assert!(
+        // The host may turn on names of its own beside.
+        for name in asked {
+            assert_eq!(
                 turned_on.names.contains(name),
-                "{name} is offered, and not turned on"
-            );
-        }
-        for name in &turned_on.names {
-            assert!(
                 offered.contains(name),
-                "{name} is said turned on, and not offered"
+                "{name}: turned on, then offered"
             );
         }
         bed.end();

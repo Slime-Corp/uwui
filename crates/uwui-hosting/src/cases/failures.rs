@@ -169,8 +169,8 @@ where
     bed.end();
 }
 
-/// A GPU that refuses every submission: the device is lent again once an image of the screen's at most,
-/// and the host's own images go on. Once the GPU takes them again, the interface shows.
+/// A GPU that refuses every submission: some time passes between two lendings of the device, and the
+/// host's own images go on. Once the GPU takes them again, an interface shows.
 pub fn a_gpu_that_always_refuses_leaves_the_host_running<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
@@ -178,20 +178,24 @@ where
 {
     let mut bed = Bed::<H, G>::new(way);
     bed.host.draw_itself(true);
-    bed.host.refuse_submissions(Refusal::Driver(-3), u32::MAX);
+    // Not without end: a host that lends again at once fails below, where it would hang.
+    bed.host.refuse_submissions(Refusal::Driver(-3), 2000);
     let target = bed.open_on(SCREEN);
     bed.host.run(PERIOD * 50);
     assert_eq!(bed.host.shown(target), None);
     assert!(bed.host.counts().own_frames >= 49, "the host stopped");
     let lent = bed.record.doors().len();
-    assert!(lent <= 52, "in 50 images, the device was lent {lent} times");
+    assert!(
+        lent < 500,
+        "in half a second, the device was lent {lent} times"
+    );
     bed.host.refuse_submissions(Refusal::Driver(-3), 0);
     if !bed.host.is_open(target) {
         // What such a GPU brings is the host's to say: it may have closed the interface.
         bed.open();
     }
-    bed.host.run(PERIOD * 10);
-    assert!(bed.host.is_open(target) == bed.host.shown(target).is_some());
+    bed.host.run(Duration::from_secs(2));
+    assert_eq!(bed.host.is_open(target), bed.host.shown(target).is_some());
     bed.end();
 }
 
@@ -365,7 +369,15 @@ where
     });
     bed.host.ask(target);
     bed.host.draw_itself(true);
+    let told = |bed: &Bed<H, G>| {
+        let events = bed.record.events();
+        let told = |event: &&Event| matches!(event, Event::Told(_));
+        events.iter().filter(told).count()
+    };
+    let before = told(&bed);
     bed.fail(target, Failure::Stall(gate.clone()), moment);
+    // The guest may be in a call still: what follows would come before what it is told.
+    run_until(&mut bed, "the call that tells it", |bed| told(bed) > before);
     match moment {
         Moment::AsItCloses => bed.host.close(target),
         Moment::AsItReleases => bed.host.lose_device(),

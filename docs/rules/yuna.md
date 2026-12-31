@@ -15,7 +15,7 @@ owes, a stand-in for each side, and the cases that try them. Neither real side i
 - **One small crate, on `uwui-types` alone (owner):** neither uwui nor a binding to Vulkan, so that Yuna builds it without either and keeps its own `ash`. `scripts/check.sh`
   checks it. Refused: a crate in Yuna's repository, shaped by one side alone, and nothing written before uwui comes to Yuna, its faults found late.
 - **Each case is written once,** for a stand-in and for a real side: each side against the other's stand-in, then both together. None is judged by a duration. Between the two
-  sides, `Watched` checks every call against the contract.
+  sides, `Watched` checks each call for what it can see.
 - **A change of what a side must *do* is a new version (owner),** with a case that fails before it, since no compiler sees it. Yuna names one exact commit of uwui, which holds the contract
   and the guest: two versions never meet, and nothing is read as a program runs. Yuna runs the cases at each change of that commit.
 - **No `unsafe` in the crate:** a handle is a number there. Each real side is made by an `unsafe` function, whose promise covers every later call: only a side that keeps the contract makes them.
