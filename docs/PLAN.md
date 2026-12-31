@@ -5,7 +5,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 
 ## In progress
 
-- [1.11](plan/1.11-parts-and-looks.md), parts and looks: branch `1.11-parts`, since 2026-12-31.
+- [1.12](plan/1.12-texts.md), texts: branch `1.12-texts`, since 2027-01-01.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
@@ -15,18 +15,17 @@ A session that takes a milestone writes it here, with its branch; one that stops
 [Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). It waited for
 [the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
 Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; 1.4,
-[the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); 1.6, [tasks, timers, channels, live values](rules/tasks.md); 1.7, [who caused each change](rules/causes.md); 1.8, [the contract that a widget is written on](rules/behaviour.md), and the check box on it; 1.9, [the kinds of any crate](rules/kinds.md), with properties of their own; 1.10, [the kit of tests](rules/kit.md) that any widget goes through, and [what fails](rules/crashes.md), with [the bench run again](../benches/agents/README.md#after-110); beside,
+[the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); 1.6, [tasks, timers, channels, live values](rules/tasks.md); 1.7, [who caused each change](rules/causes.md); 1.8, [the contract that a widget is written on](rules/behaviour.md), and the check box on it; 1.9, [the kinds of any crate](rules/kinds.md), with properties of their own; 1.10, [the kit of tests](rules/kit.md) that any widget goes through, and [what fails](rules/crashes.md), with [the bench run again](../benches/agents/README.md#after-110); 1.11, [the parts of a widget](rules/parts.md), and [a look as one value](rules/themes.md), which draws them from another crate; beside,
 [uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md),
 [the system's preferences](rules/preferences.md), [the mock-up of uwui's look](design/look/DESIGN.md), validated by the owner on 2026-12-31, and [the quality bar](quality-bar.md) in a file of its own; and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md) and
 [the contract by which it will host uwui](rules/yuna.md). Beside it may start what needs nothing below.
 
-- *The contract.* [1.11](plan/1.11-parts-and-looks.md) parts and looks.
 - *Text and input.* [1.12](plan/1.12-texts.md) texts: messages, a locale, and uwui's own interface; [1.13](plan/1.13-long-texts.md) long texts laid out by paragraph; [1.14](plan/1.14-pointers.md) pointers; [1.15](plan/1.15-field-moves.md) the fields move; [1.16](plan/1.16-field-rules.md) the field's new rules.
 - *Lists and layers.* [1.17](plan/1.17-one-list.md) one list; [1.18](plan/1.18-held-rows.md) rows held, and what is chosen; [1.19](plan/1.19-layers.md) layers, menus, tooltips, choices; [1.20](plan/1.20-trial-of-pluto.md) Pluto tried on Linux, then thrown away.
 - *Components.* [1.21](plan/1.21-simple-controls.md) the simple controls; [1.22](plan/1.22-tabs-and-splits.md) tabs and splits; [1.23](plan/1.23-docks-and-the-bar.md) docks, floating panels, the window's bar; [1.24](plan/1.24-palette-notices-prompt.md) the palette, notices, shortcuts, the agents' prompt; [1.25](plan/1.25-the-old-way-closes.md) the old way closes.
 - *What a frame costs.* [1.26](plan/1.26-visit-what-changed.md) a frame visits what changed; [1.27](plan/1.27-fades-and-scroll-apart.md) fades and scrolling apart; [1.28](plan/1.28-items-kept.md) the list of items kept and corrected; [1.29](plan/1.29-canvas-keeps-its-items.md) the canvas keeps its items.
 - *The end.* [1.30](plan/1.30-uwuis-look.md) uwui's one look; [1.31](plan/1.31-facade.md) an application started in one call; [1.32](plan/1.32-reference-for-agents.md) the reference for agents, and the bench again; [1.33](plan/1.33-stage-ends.md) Stage 1's end.
-- *Beside.* [a theme's change seen without compiling](plan/1-beside-themes-live.md), after 1.11.
+- *Beside.* [a theme's change seen without compiling](plan/1-beside-themes-live.md), which may start.
 
 **How each is held.** It starts from its share of the 293 tests of the contract's prototype, uwui's branch `e1c-prototype` at `68d774d`, in `crates/uwui-e1-widgets/tests`, failing first, and lists the old tests that a
 decision changes; of the prototype's files, `moved` is for 1.8, its check box, and 1.19, its choice; `group`,
