@@ -1,0 +1,44 @@
+[package]
+name = "uwui-file-dialogs"
+description = "The system's own windows that choose files, a folder, or where to save, for any program: a future of what the person chose."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Why no file was chosen.
+thiserror.workspace = true
+# The program's name and its one connection to the desktop.
+uwui-system.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# What nobody else can guess in a request's name.
+getrandom.workspace = true
+# What the desktop answers that does not read.
+tracing.workspace = true
+# The messages to the desktop's portal.
+uwui-dbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# A folder that Windows does not find.
+tracing.workspace = true
+# Windows' own windows that choose files: COM's interfaces, and the apartment that they live in.
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The tests wait for the bus's socket.
+rustix = { workspace = true, features = ["event"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# The test plays the person: it finds the window, writes a name in it and presses its button.
+windows = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }

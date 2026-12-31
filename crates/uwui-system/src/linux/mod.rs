@@ -1,0 +1,281 @@
+//! Linux: the bus of the person's session, which the crates of uwui's that tie a program to its system share.
+//!
+//! A program has one connection, joined at the first need. What one of these crates asks of the desktop is a
+//! [`Conversation`]: it begins once there is a bus, then hears every message until it ends.
+
+mod bus;
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+use std::os::fd::{AsFd, OwnedFd};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use uwui_dbus::{Address, Connection, ConnectionError, Descriptors, Message};
+
+pub use bus::{Bus, PORTAL};
+
+use crate::{Identity, System};
+
+/// How long after the bus was too busy to take a connection the first new try comes; each next one waits twice as long.
+const FIRST_WAIT: Duration = Duration::from_millis(10);
+
+/// How many times a busy bus is tried again, some 1.3 s in all. What was asked is then refused: to go on would be to wake for
+/// nothing.
+const TRIES: u32 = 7;
+
+/// What a crate asks of the desktop, until it is answered.
+///
+/// It is dropped once over, when the bus goes, or, without having begun, when there is none. Whoever waits for its answer is
+/// told as it is dropped, and never before: the tie is then free to be asked something else.
+pub trait Conversation {
+    /// Sends the question on `bus`, once, before anything else is called.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be sent, as [`Bus::send`] says: the conversation is then over.
+    fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError>;
+
+    /// Takes `message`, which came on `bus`, for it or not: whether the conversation is over.
+    fn hear(&mut self, message: &Message, bus: &mut Bus) -> bool;
+
+    /// The program that held the name `service`, which it [follows](Bus::follow), left the bus, or gave the name up:
+    /// whether the conversation is over.
+    fn left(&mut self, service: &str, bus: &mut Bus) -> bool;
+}
+
+/// The program's one connection to the bus of the person's session.
+pub(crate) struct Session {
+    identity: Identity,
+    /// Another bus than the session's.
+    address: Option<Address>,
+    state: State,
+}
+
+enum State {
+    /// Nothing was asked yet, or the bus went: the next question joins it.
+    Apart,
+    /// The bus was too busy: when it is tried again, how many times it was, and what waits for it.
+    Busy {
+        address: Address,
+        at: Instant,
+        tried: u32,
+        waiting: Vec<Box<dyn Conversation>>,
+    },
+    Joined(Box<Joined>),
+}
+
+struct Joined {
+    bus: Bus,
+    /// The bus's socket, held apart so that a loop may watch it without holding the session.
+    socket: Rc<OwnedFd>,
+    conversations: Vec<Box<dyn Conversation>>,
+}
+
+impl System {
+    /// The tie of the program that `identity` names, through the bus at `address` in place of the session's: for a test, whose
+    /// bus is its own.
+    #[must_use]
+    pub fn on(identity: Identity, address: Address) -> Self {
+        Self(Rc::new(crate::Inner {
+            session: Session::new(&identity, Some(address)).into(),
+            identity,
+        }))
+    }
+
+    /// The socket to watch for reading and, where the second says so, for writing; none where there is nothing to watch. It
+    /// changes as something is asked and from one [`System::read`] to the next.
+    #[must_use]
+    pub fn watched(&self) -> Option<(Rc<OwnedFd>, bool)> {
+        match &self.0.session.borrow().state {
+            State::Joined(joined) => Some((Rc::clone(&joined.socket), joined.bus.wants_write())),
+            _ => None,
+        }
+    }
+
+    /// How long from now to the next [`System::read`] that the socket would not ask; none most of the time.
+    #[must_use]
+    pub fn due(&self) -> Option<Duration> {
+        match &self.0.session.borrow().state {
+            State::Busy { at, .. } => Some(at.saturating_duration_since(Instant::now())),
+            _ => None,
+        }
+    }
+
+    /// Reads what came since the last call, and gives it to whoever awaits it. The program's loop calls it as the socket is
+    /// ready, and as the time due comes; at another time, it finds nothing.
+    pub fn read(&self) {
+        // What ended is dropped once the session is free: whoever learns so may ask something else.
+        let over = self.0.session.borrow_mut().read();
+        drop(over);
+    }
+
+    /// Asks something of the desktop: `conversation` begins at once, or once a bus too busy takes the connection. Without a
+    /// bus, it is dropped.
+    pub fn converse(&self, conversation: impl Conversation + 'static) {
+        let conversation = Box::new(conversation);
+        let over = self.0.session.borrow_mut().converse(conversation);
+        drop(over);
+    }
+}
+
+/// The conversations that ended with a call: dropped by whoever called, once the session is free.
+type Over = Vec<Box<dyn Conversation>>;
+
+impl Session {
+    pub(crate) fn new(identity: &Identity, address: Option<Address>) -> Self {
+        Self {
+            identity: identity.clone(),
+            address,
+            state: State::Apart,
+        }
+    }
+
+    fn converse(&mut self, conversation: Box<dyn Conversation>) -> Over {
+        match &mut self.state {
+            State::Joined(joined) => {
+                let over = joined.begin(vec![conversation]);
+                self.settle(over)
+            }
+            State::Busy { waiting, .. } => {
+                waiting.push(conversation);
+                Over::new()
+            }
+            State::Apart => {
+                let address = match &self.address {
+                    Some(address) => Ok(address.clone()),
+                    None => Address::session(),
+                };
+                match address {
+                    Ok(address) => self.join(address, 0, vec![conversation]),
+                    Err(error) => {
+                        tracing::debug!(%error, "no session's bus to ask the desktop through");
+                        vec![conversation]
+                    }
+                }
+            }
+        }
+    }
+
+    /// Joins the bus at `address`, tried `tried` times before, and begins what waits for it.
+    fn join(&mut self, address: Address, tried: u32, waiting: Vec<Box<dyn Conversation>>) -> Over {
+        let connected =
+            Connection::connect(&address, Descriptors::Refused).and_then(|bus| {
+                match bus.as_fd().try_clone_to_owned() {
+                    Ok(socket) => Ok((Rc::new(socket), bus)),
+                    Err(error) => Err(ConnectionError::Io(Arc::new(error))),
+                }
+            });
+        match connected {
+            Ok((socket, connection)) => {
+                let mut joined = Joined {
+                    bus: Bus::new(connection, &self.identity),
+                    socket,
+                    conversations: Vec::new(),
+                };
+                let over = joined.begin(waiting);
+                self.state = State::Joined(Box::new(joined));
+                self.settle(over)
+            }
+            Err(ConnectionError::Busy) if tried < TRIES => {
+                self.state = State::Busy {
+                    address,
+                    at: Instant::now() + FIRST_WAIT * 2_u32.pow(tried),
+                    tried: tried + 1,
+                    waiting,
+                };
+                Over::new()
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the session's bus takes no connection: the desktop is not asked");
+                self.state = State::Apart;
+                waiting
+            }
+        }
+    }
+
+    fn read(&mut self) -> Over {
+        match &mut self.state {
+            State::Apart => Over::new(),
+            State::Busy { at, .. } if *at > Instant::now() => Over::new(),
+            State::Busy { .. } => {
+                let State::Busy {
+                    address,
+                    tried,
+                    waiting,
+                    ..
+                } = std::mem::replace(&mut self.state, State::Apart)
+                else {
+                    return Over::new();
+                };
+                self.join(address, tried, waiting)
+            }
+            State::Joined(joined) => {
+                let over = joined.exchange();
+                self.settle(over)
+            }
+        }
+    }
+
+    /// Leaves a bus that failed: what was under way there ends too, after what is `over` already.
+    fn settle(&mut self, mut over: Over) -> Over {
+        let State::Joined(joined) = &mut self.state else {
+            return over;
+        };
+        if let Some(error) = joined.bus.failure() {
+            tracing::warn!(%error, "the session's bus is gone");
+            over.append(&mut joined.conversations);
+            self.state = State::Apart;
+        }
+        over
+    }
+}
+
+impl Joined {
+    /// Begins what waited: the conversations that could not.
+    fn begin(&mut self, waiting: Vec<Box<dyn Conversation>>) -> Over {
+        let mut over = Over::new();
+        for mut conversation in waiting {
+            match conversation.begin(&mut self.bus) {
+                Ok(()) => self.conversations.push(conversation),
+                Err(error) => {
+                    tracing::warn!(%error, "the desktop cannot be asked");
+                    over.push(conversation);
+                }
+            }
+        }
+        self.bus.flush();
+        over
+    }
+
+    /// Reads what came, and writes what is answered: the conversations that ended.
+    fn exchange(&mut self) -> Over {
+        let mut over = Over::new();
+        for message in self.bus.take() {
+            let left = self.bus.hear(&message);
+            let bus = &mut self.bus;
+            over.extend(self.conversations.extract_if(.., |conversation| {
+                let ends = left.is_some_and(|service| conversation.left(service, bus));
+                ends || conversation.hear(&message, bus)
+            }));
+        }
+        self.bus.flush();
+        over
+    }
+}
+
+impl fmt::Debug for Session {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let state = match &self.state {
+            State::Apart => "apart",
+            State::Busy { .. } => "busy",
+            State::Joined(_) => "joined",
+        };
+        f.debug_struct("Session")
+            .field("identity", &self.identity)
+            .field("state", &state)
+            .finish_non_exhaustive()
+    }
+}

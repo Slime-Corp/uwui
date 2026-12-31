@@ -31,14 +31,40 @@ pub struct Bus {
 impl Bus {
     /// Starts one, its folder named after `name`.
     pub fn start(name: &str) -> Bus {
+        Bus::with_service(name, None)
+    }
+
+    /// Starts one that runs `program`, found on the path, once somebody calls who holds the name `service`.
+    #[allow(
+        dead_code,
+        reason = "for the tests of uwui-system and uwui-file-dialogs"
+    )]
+    pub fn starting(name: &str, service: &str, program: &str) -> Bus {
+        let path = std::env::var_os("PATH").expect("a path");
+        let program = std::env::split_paths(&path)
+            .map(|folder| folder.join(program))
+            .find(|program| program.is_file())
+            .expect("the program, which the development shell has on its path");
+        let service = format!(
+            "[D-BUS Service]\nName={service}\nExec={}\n",
+            program.display()
+        );
+        Bus::with_service(name, Some(&service))
+    }
+
+    fn with_service(name: &str, service: Option<&str>) -> Bus {
         let folder =
             std::env::temp_dir().join(format!("uwui-desktop-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir(&folder).expect("a folder");
         let address = Address::unix(folder.join("bus"));
         let configuration = folder.join("bus.conf");
+        let services = service.map_or_else(String::new, |service| {
+            std::fs::write(folder.join("test.service"), service).expect("a service");
+            format!("<servicedir>{}</servicedir>", folder.display())
+        });
         let text = format!(
-            "<busconfig><type>session</type><listen>{address}</listen><auth>EXTERNAL</auth>\
+            "<busconfig><type>session</type><listen>{address}</listen><auth>EXTERNAL</auth>{services}\
              <policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/>\
              <allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>"
         );
