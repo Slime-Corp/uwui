@@ -1,0 +1,6 @@
+/* Docked: the panel direction with nothing afloat. The side panels are areas of the window, from edge to edge, told
+   apart by their shade and one line; only a menu still lies over the rest. Read after panel.css. */
+.win.l-docked { grid-template-columns: 228px 1fr 296px; }
+.l-docked .side, .l-docked .aside { margin: 0; border-radius: 0; box-shadow: none; }
+.l-docked .side { border-inline-end: 1px solid var(--line); padding: 10px 8px; }
+.l-docked .aside { border-inline-start: 1px solid var(--line); padding: 52px 18px 18px; }

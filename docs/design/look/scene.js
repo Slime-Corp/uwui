@@ -48,7 +48,8 @@ const ARRANGED = {
   tiles: `${ends}<div class="top">Backups</div><nav class="side">${items}</nav><main class="work"><header class="title">${name}${find}${chief}</header>${copies(14)}</main><aside class="aside">${settings(true)}</aside><div class="now">${line}${meter}${button('Pause')}</div>`,
   capsule: `${ends}<nav class="side">${items}</nav><main class="work"><header class="title">${name}${find}</header>${copies(9, 0)}</main><aside class="aside">${settings(false)}</aside><div class="now"><div class="what">${line}${meter}</div>${button('Settings', 'is-press')}${chief}</div>`,
 };
-const windowOf = (look, theme) => `<div class="look win l-${look} t-${theme}">${ARRANGED[look]}</div>`;
+ARRANGED.docked = ARRANGED.panel;
+const windowOf = (look, theme) => `<div class="look win ${look === 'docked' ? 'l-panel l-docked' : `l-${look}`} t-${theme}">${ARRANGED[look]}</div>`;
 
 const FORCED = [['', ''], ['is-hover', ''], ['is-press', ''], ['is-ring', ''], ['', 'disabled']];
 const statesOf = (look, theme) => {
