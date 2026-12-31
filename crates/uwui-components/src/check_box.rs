@@ -14,7 +14,10 @@ use uwui::text::{TextBounds, TextLayout};
 use uwui::theme::{ACCENT, BUTTON_FACE, CANVAS_TEXT, HIGHLIGHT_TEXT};
 use uwui::tree::{Element, Role};
 
-pub(crate) static KIND: KindSpec = KindSpec::new("CheckBox").press().parts(PARTS).reads(&[
+/// The kind of a [check box](check_box), for a look that draws it with [pieces of its own](uwui::behaviour::Parts):
+/// its parts are `box`, its square, whose size a rule may set, `tick`, the mark in it once it is checked, and
+/// `label`.
+pub static CHECK_BOX: KindSpec = KindSpec::new("CheckBox").press().parts(PARTS).reads(&[
     StyleLeaf::color("text", CANVAS_TEXT),
     StyleLeaf::new("control.size"),
     StyleLeaf::new("control.radius"),
@@ -127,7 +130,7 @@ fn draw_tick(square: Rect, cx: &mut DrawCx<'_>) {
 impl Behaviour for CheckBox {
     type State = State;
 
-    const KIND: &'static KindSpec = &KIND;
+    const KIND: &'static KindSpec = &CHECK_BOX;
 
     fn mount(&self, cx: &mut MountCx<'_>) -> State {
         cx.set_checked(self.checked);

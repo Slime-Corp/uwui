@@ -7,8 +7,8 @@ use uwui::behaviour::KindSpec;
 
 mod check_box;
 
-pub use check_box::check_box;
+pub use check_box::{CHECK_BOX, check_box};
 
 /// The kinds that style sheets name, for [`Ui::declare_kinds`](uwui::tree::Ui::declare_kinds) or the look of
 /// a host.
-pub const KINDS: &[&KindSpec] = &[&check_box::KIND];
+pub const KINDS: &[&KindSpec] = &[&CHECK_BOX];

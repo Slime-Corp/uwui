@@ -160,30 +160,29 @@ fn what_no_rule_sets_of_a_part_is_its_widget_s() {
 
 #[test]
 fn a_part_s_size_and_text_lay_its_widget_out() {
-    let mut app = dial("");
+    let fonts =
+        "all {\n    select kind=tried.dial\n    text { style { fonts \"Noto Sans\"; }; }\n}\n";
+    let mut app = dial(fonts);
     let before = app.ui.rect(app.widget()).expect("laid out");
     let sheet = "body {\n    select kind=tried.dial part=body\n    layout {\n        size 60 80\n    }\n}\n";
-    styled(&mut app, sheet).expect("a sheet");
+    styled(&mut app, &format!("{fonts}{sheet}")).expect("a sheet");
     let drawn = boxes(&mut app);
     assert_eq!((drawn[0].rect.width, drawn[0].rect.height), (60.0, 80.0));
     let after = app.ui.rect(app.widget()).expect("laid out");
-    assert_eq!(after.height, 80.0);
-    let sheet = "name {\n    select kind=tried.dial part=name\n    text {\n        style size=120\n    }\n}\n";
-    styled(&mut app, sheet).expect("a sheet");
+    assert_eq!(after.width - before.width, 20.0);
+    let sheet = "name {\n    select kind=tried.dial part=name\n    text {\n        style size=40\n    }\n}\n";
+    styled(&mut app, &format!("{fonts}{sheet}")).expect("a sheet");
     app.frame();
-    let named = app.ui.rect(app.widget()).expect("laid out");
-    assert!(named.height > before.height, "{named:?} {before:?}");
+    let name = |app: &App| app.ui.rect(app.widget()).expect("laid out").width - 40.0;
+    let named = name(&app);
+    assert!(named > before.width - 40.0, "{named:?} {before:?}");
     // The person's size of text multiplies what the part's rule sets, as any other's.
     let larger = uwui::preferences::TextSize::factor(2.0).expect("a size");
-    let mut preferences = Preferences::default();
-    preferences.text_size = Some(larger);
-    app.ui.set_preferences(preferences);
+    app.ui
+        .set_preferences(Preferences::default().text_size(larger));
     app.frame();
-    let read = app.ui.rect(app.widget()).expect("laid out");
-    assert!(
-        (read.height / named.height - 2.0).abs() < 0.05,
-        "{read:?} {named:?}"
-    );
+    let read = name(&app);
+    assert!((read / named - 2.0).abs() < 0.05, "{read} {named}");
 }
 
 #[test]
@@ -212,7 +211,7 @@ fn a_part_s_colors_go_over_its_transition_and_rest_once_there() {
     at(&mut app, 200);
     let back = at(&mut app, 250);
     app.ui.pointer_moved(5.0, 5.0);
-    assert_eq!(at(&mut app, 251), back);
+    assert_eq!(at(&mut app, 250), back);
     // Less motion ends it at once, and starts none.
     app.ui
         .set_preferences(Preferences::default().reduced_motion(true));

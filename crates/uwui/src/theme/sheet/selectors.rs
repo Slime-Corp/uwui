@@ -127,7 +127,7 @@ pub(super) fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> S
     );
     // Once its kind is known, whichever is written first.
     if let Some(entry) = part {
-        match read_part(&entry, reading.selected) {
+        match read_part(&entry, reading) {
             Ok(part) => selector.part = part,
             Err(fault) => reading.fail(fault),
         }
@@ -135,9 +135,13 @@ pub(super) fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> S
     selector
 }
 
-/// The part of the kind `selected` that `entry` names; none of a kind that was refused already.
-fn read_part(entry: &Entry<'_, '_>, selected: Selected) -> Result<Option<&'static str>, Refusal> {
-    let kind = match selected {
+/// The part, or the piece of the look's own, that `entry` names of the kind that its rule selects; none of a
+/// kind that was refused already.
+fn read_part(
+    entry: &Entry<'_, '_>,
+    reading: &Reading<'_>,
+) -> Result<Option<&'static str>, Refusal> {
+    let kind = match reading.selected {
         Selected::Kind(kind) => kind,
         Selected::Unknown => return Ok(None),
         Selected::Any => {
@@ -150,11 +154,13 @@ fn read_part(entry: &Entry<'_, '_>, selected: Selected) -> Result<Option<&'stati
             ));
         }
     };
-    let parts: Vec<(&str, &'static str)> = kind
-        .parts()
-        .iter()
-        .map(|part| (part.name, part.name))
-        .collect();
+    let given = reading.parts.iter().rev().find(|parts| match kind {
+        KindRef::Declared(kind) => parts.kind().is(kind),
+        KindRef::Own(_) => false,
+    });
+    let own = given.iter().flat_map(|parts| parts.own_names());
+    let names = kind.parts().iter().map(|part| part.name).chain(own);
+    let parts: Vec<(&str, &'static str)> = names.map(|name| (name, name)).collect();
     if parts.is_empty() {
         return Err((
             entry.span().start,

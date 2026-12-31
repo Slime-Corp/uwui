@@ -10,7 +10,7 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 - **A behaviour is one public trait, `Behaviour`,** beside the core's closed kinds. The program gives its *description*, a value compared by `==`, at each build or by closures that follow
   [signals](state.md); the tree keeps its *state*, from `mount` to `unmount`.
 - **Each call reaches the world through its context alone:** no other element, nothing of the GPU. What it asks, to tell the program a value or to be checked, is done once the call has ended, in
-  order. A call that measures, draws or says what it means has no way to ask nor to write its state.
+  order. One that measures, draws or says what it means can neither ask nor write its state.
 - **The state is lent through a handle that notices the first write.** Refused: a change that the widget declares; one forgotten leaves an old image without a word.
 - **Whether it is checked is its element's, not its state's,** read by `World::checked` and written by a context's `set_checked`: the program writes it too (`Ui::set_state`), as it refuses a turn, and a
   copy would then show another than the widget means.
@@ -18,7 +18,7 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 
 ## Which call is made again
 
-- **The tree writes down what each call read:** the parts of the style, the scale, the direction, each state of the element that `World` gives, its box, and the signals read by their own `get`. Once one of these
+- **The tree writes down what each call read:** the parts of the style, a part's, a token, less motion, the scale, the direction, each state of the element that `World` gives, its box, a slot's, and the signals read by their own `get`. Once one of these
   changed, or the description, or the state, the calls that read it are made again, and no other. Checked by `a_call_is_made_again_once_what_it_read_changed_and_no_other_is`, on every call and
   every thing read. Fonts registered since make every call again.
 - **A measure is kept for each room it was asked in,** six at most; one that gives the same size as before lays nothing out.
@@ -28,7 +28,7 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 - **The calls that make the state and take a description read nothing of the world:** the style that they would find is not the one that the next frame gives, and neither runs again. The contexts of
   `mount` and `given` lack it; a signal read there is a [`Problem`](errors.md).
 - **A widget that shows its first description only is told, in tests:** it has no `given`, and a state made of the old description shows otherwise than one made of the new. States are made beside its own, where nothing that
-  they write or start counts; one that shows otherwise at each state made, by a number of its own, is let be. Refused: `given` asked of every widget, since most draw from their description alone; one that means to keep a first value writes it empty.
+  they write or start counts; one that shows otherwise at each state made, by a number of its own, is let be. Refused: `given` asked of every widget; one that means to keep a first value writes it empty.
 
 ## Input, and who acts
 
@@ -56,13 +56,13 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 
 ## Not built yet
 
-- **What each milestone of [Stage 1](stages.md) adds to the contract:** parts, at [1.11](../plan/1.11-parts-and-looks.md); the wheel, the pointer's shape, its device and its button, at [1.14](../plan/1.14-pointers.md); typing, a wake at a given
+- **What each milestone of [Stage 1](stages.md) adds to the contract:** the wheel, the pointer's shape, its device and its button, at [1.14](../plan/1.14-pointers.md); typing, a wake at a given
   time and the clipboard, at [1.15](../plan/1.15-field-moves.md); rows and the view of what scrolls, at [1.17](../plan/1.17-one-list.md); a layer, at [1.19](../plan/1.19-layers.md); acts of its own, named, and whether it is selected or open, at
   [1.21](../plan/1.21-simple-controls.md). Until then a widget that needs one stays a kind of the core.
 
 ## See also
 
-- [Kinds](kinds.md): how a sheet reaches a widget, and what it sets of it
+- [Kinds](kinds.md): how a sheet reaches a widget, and what it sets of it; [parts](parts.md): what draws it, and who may replace it
 - [Widgets](widgets.md): what every widget keeps, and tells
 - [The tree of elements](tree.md): what a frame does again
 - [Styles](styles.md): which source wins

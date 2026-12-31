@@ -36,6 +36,8 @@ pub struct Fonts {
     faces: Vec<Face>,
     /// The families registered, by name, in the order registered.
     registered: Vec<String>,
+    /// The bytes of those registered by looks, each once whatever the looks that give it.
+    of_looks: Vec<Arc<dyn AsRef<[u8]> + Send + Sync>>,
     /// With the system's fonts, the families that their fallback found.
     found: Option<Found>,
     /// The families named in a stack that these fonts do not have, warned of once.
@@ -157,6 +159,7 @@ impl Fonts {
             layouts: LayoutContext::new(),
             faces: Vec::new(),
             registered: Vec::new(),
+            of_looks: Vec::new(),
             found: system.then(HashMap::new),
             unknown: HashSet::new(),
             added: false,
@@ -174,10 +177,32 @@ impl Fonts {
         &mut self,
         bytes: impl AsRef<[u8]> + Send + Sync + 'static,
     ) -> Result<Vec<String>, FontError> {
+        self.register_shared(Arc::new(bytes))
+    }
+
+    /// Registers the fonts that `bytes` hold, unless these very ones were.
+    pub(crate) fn register_once(
+        &mut self,
+        bytes: &Arc<dyn AsRef<[u8]> + Send + Sync>,
+    ) -> Result<(), FontError> {
+        let address = |bytes: &Arc<dyn AsRef<[u8]> + Send + Sync>| Arc::as_ptr(bytes).cast::<()>();
+        let mut before = self.of_looks.iter();
+        if before.any(|each| address(each) == address(bytes)) {
+            return Ok(());
+        }
+        self.register_shared(Arc::clone(bytes))?;
+        self.of_looks.push(Arc::clone(bytes));
+        Ok(())
+    }
+
+    fn register_shared(
+        &mut self,
+        bytes: Arc<dyn AsRef<[u8]> + Send + Sync>,
+    ) -> Result<Vec<String>, FontError> {
         let registered = self
             .context
             .collection
-            .register_fonts(Blob::new(Arc::new(bytes)), None);
+            .register_fonts(Blob::new(bytes), None);
         if registered.is_empty() {
             return Err(FontError::NoFont);
         }

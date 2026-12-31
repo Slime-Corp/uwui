@@ -209,7 +209,10 @@ impl<'a> Children<'a> {
                 self.ui.describe(id, element);
                 id
             }
-            None => self.make(key, element),
+            None => {
+                self.ui.tell_no_slot(self.parent, &key, made);
+                self.make(key, element)
+            }
         };
         self.ui.keep_watched(id, watched);
         self.given.push(id);

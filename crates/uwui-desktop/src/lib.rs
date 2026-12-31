@@ -13,10 +13,10 @@
 //! ```no_run
 //! use std::error::Error;
 //!
-//! use uwui::text::Fonts;
+//! use uwui::theme::Look;
 //! use uwui::tree::{Element, RootSettings, Ui};
 //! use uwui::host::TargetId;
-//! use uwui_desktop::{App, Look, WindowSettings, Windows};
+//! use uwui_desktop::{App, WindowSettings, Windows};
 //!
 //! struct Hello;
 //!
@@ -34,12 +34,7 @@
 //!     }
 //! }
 //!
-//! let look = Look {
-//!     fonts: Fonts::with_system_fonts(),
-//!     kinds: Vec::new(),
-//!     sheets: Vec::new(),
-//!     themes: Vec::new(),
-//! };
+//! let look = Look::new().with_system_fonts();
 //! uwui_desktop::run(look, WindowSettings::new("Hello", "org.example.Hello"), Hello);
 //! ```
 //!
@@ -79,8 +74,9 @@ mod text_input;
 mod trace;
 mod window_frame;
 
-pub use app::{App, Asked, Close, Look, Window, WindowSettings, Windows};
+pub use app::{App, Asked, Close, Window, WindowSettings, Windows};
 pub use trace::TRACE_ENV_VAR;
+use uwui::theme::Look;
 use uwui_system::System;
 
 /// The process's exit status when the host cannot start, a compositor or a GPU missing, or stops

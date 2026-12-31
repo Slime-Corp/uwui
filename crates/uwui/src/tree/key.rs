@@ -61,6 +61,13 @@ impl fmt::Display for Key {
     }
 }
 
+impl Key {
+    /// Whether it is the name `name`.
+    pub(super) fn is_named(&self, name: &str) -> bool {
+        matches!(self, Self::Name(key) if **key == *name)
+    }
+}
+
 /// Whether `text` names `key`, as a rule names a key: a name as it is, a number after `#`. One that names a key
 /// names each child that was given it.
 pub(super) fn named(key: &Key, text: &str) -> bool {

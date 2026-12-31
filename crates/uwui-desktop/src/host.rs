@@ -40,8 +40,8 @@ use uwui::host::{
     BAR_HEIGHT, Event, Input, ReadId, TargetId, TargetSize, WindowFrame, WindowRequest,
 };
 use uwui::time::{EventTime, Instant};
-use uwui::tree::Ui;
 use uwui::window::PointKind;
+use uwui::{theme::Look, tree::Ui};
 use uwui_accesskit::ScreenReaders;
 use uwui_windowing::{
     ClipboardRead, Control, Drawn, Handler, Happened, Layer, Opening, Shape, Stopped,
@@ -50,7 +50,7 @@ use uwui_windowing::{
 
 #[cfg(feature = "agents")]
 use crate::agents::Agents;
-use crate::app::{App, Asked, Look, Window, Windows};
+use crate::app::{App, Asked, Window, Windows};
 use crate::crash::{self, Crashes};
 use crate::gpu::{Acquired, Device, Handles, Loss, Lost, Remade, Surface};
 use crate::pacing::{Judge, Missed, Next, Pacing};
@@ -1670,7 +1670,6 @@ mod tests {
     use std::task::Waker;
 
     use uwui::input::Pointer;
-    use uwui::text::Fonts;
     use uwui_windowing::Input as Given;
 
     use super::*;
@@ -1738,12 +1737,7 @@ mod tests {
     }
 
     fn started_with<A: App>(app: A) -> Host<A> {
-        let look = Look {
-            fonts: Fonts::new(),
-            kinds: Vec::new(),
-            sheets: Vec::new(),
-            themes: Vec::new(),
-        };
+        let look = Look::new();
         let windows = Windows::new(WindowSettings::new("a window", "org.example.Test"));
         let mut session = Session::new(
             look,

@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{StyleLeaf, is_among, is_states_name};
-use crate::style::{Dimension, PaintStyle, Same as _, Style, StyleDeclaration};
+use super::{Parts, StyleLeaf, is_among, is_states_name};
+use crate::style::{Dimension, LayoutStyle, PaintStyle, Same as _, Style, StyleDeclaration};
 use crate::tree::{Clock, Motion};
 
 /// A named piece that draws a kind of behaviour: a slider's rail, its knob. The widget gives it its box each
@@ -89,14 +89,16 @@ impl PartSpec {
     }
 }
 
-/// How the rules style the parts of the elements that they alike select: of one kind, whose widgets take one
-/// style.
+/// How the rules style the parts, and the pieces that the look adds, of the elements that they alike select: of
+/// one kind, whose widgets take one style.
 #[derive(Debug)]
 pub(crate) struct PartStyles {
     /// The parts that a rule sets something of; the others are drawn as their widget has them.
     styled: Vec<PartStyle>,
     /// The style that a part takes from its widget where no rule sets it.
     widget: Arc<Style>,
+    /// What the look draws it with; none for what its crate does.
+    pub(super) tree: Option<&'static Parts>,
 }
 
 #[derive(Debug)]
@@ -115,8 +117,16 @@ impl PartStyle {
 }
 
 impl PartStyles {
-    pub(crate) fn new(widget: Arc<Style>, styled: Vec<PartStyle>) -> Self {
-        Self { styled, widget }
+    pub(crate) fn new(
+        widget: Arc<Style>,
+        styled: Vec<PartStyle>,
+        tree: Option<&'static Parts>,
+    ) -> Self {
+        Self {
+            styled,
+            widget,
+            tree,
+        }
     }
 
     /// The style of the part `name`, its paint aside.
@@ -141,9 +151,13 @@ impl PartStyles {
 
     /// The whole style of the part `name`, whose widget paints it as `rest`.
     fn made(&self, name: &str, rest: &PaintStyle) -> Style {
+        let styled = self.styled.iter().find(|part| part.name == name);
         let mut style = (**self.style(name)).clone();
         style.paint = *rest;
-        let styled = self.styled.iter().find(|part| part.name == name);
+        if styled.is_none() {
+            // Its widget's margins and size are not a piece's.
+            style.layout = LayoutStyle::default();
+        }
         for declaration in styled.iter().flat_map(|part| &part.paint) {
             declaration.apply(&mut style);
         }
@@ -152,13 +166,16 @@ impl PartStyles {
 }
 
 /// What a widget keeps of each of its parts that it drew, where a rule may style them: its colors go from what
-/// they showed to what they become over the transition of its style.
+/// they showed to what they become over the transition of its style. One drawn several times, a mark at each
+/// step of a scale, is kept once for each, in their order.
 #[derive(Clone, Default)]
 pub(crate) struct PartsShown(Vec<PartShown>);
 
 #[derive(Clone)]
 struct PartShown {
     name: &'static str,
+    /// Whether the drawing under way drew it.
+    drawn: bool,
     /// What its style was made of: how the rules styled it, and how its widget painted it.
     by: Rc<PartStyles>,
     rest: PaintStyle,
@@ -197,6 +214,11 @@ impl PartsShown {
         }
     }
 
+    /// Forgets what the drawing that ends did not draw: a part drawn again later starts from nothing.
+    pub(crate) fn drawn(&mut self) {
+        self.0.retain_mut(|part| std::mem::take(&mut part.drawn));
+    }
+
     /// Ends every motion at once.
     pub(crate) fn finish(&mut self) {
         for part in &mut self.0 {
@@ -204,7 +226,7 @@ impl PartsShown {
         }
     }
 
-    /// The style that the part `name` shows now, its widget painting it as `rest` and the rules styling it as
+    /// The style that the part `name` shows now, the next of this name that this drawing draws, its widget painting it as `rest` and the rules styling it as
     /// `by` says; `start` begins a motion from the style that it showed to the one that it takes, or gives none
     /// where it takes it at once.
     pub(super) fn show(
@@ -214,10 +236,12 @@ impl PartsShown {
         rest: &PaintStyle,
         start: impl FnOnce(&Style, &Arc<Style>) -> Option<Motion>,
     ) -> Arc<Style> {
-        let Some(part) = self.0.iter_mut().find(|part| part.name == name) else {
+        let mut before = self.0.iter_mut();
+        let Some(part) = before.find(|part| part.name == name && !part.drawn) else {
             let target = Arc::new(by.made(name, rest));
             self.0.push(PartShown {
                 name,
+                drawn: true,
                 by: Rc::clone(by),
                 rest: *rest,
                 target: Arc::clone(&target),
@@ -226,6 +250,7 @@ impl PartsShown {
             });
             return target;
         };
+        part.drawn = true;
         let now = part.now();
         if Rc::ptr_eq(&part.by, by) && part.rest.same(rest) {
             return now;

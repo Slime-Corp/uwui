@@ -9,12 +9,13 @@ It holds the widgets that uwui offers beside its core, one module each: a functi
 closure that follows signals. The core's own kinds come here one after the other during uwui's
 [Stage 1](https://github.com/Slime-Corp/uwui/blob/main/docs/PLAN.md#stage-1).
 
-- `check_box`: a box that is checked or not, with its label.
+- `check_box`: a box that is checked or not, with its label. Its parts are `box`, `tick` and `label`.
 
 ## Entry points
 
-A function for each widget, and `KINDS`, the kinds that style sheets name: a program gives them to its interface by `Ui::declare_kinds`, or
-to its host with its look, before its sheets.
+A function for each widget, and `KINDS`, the kinds that style sheets name: a program gives them with its look, `Look::kinds`, or to its interface
+by `Ui::declare_kinds`, before its sheets. Each kind is public too, as `CHECK_BOX`, for a look of another crate to
+[draw it](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/parts.md) with pieces of its own.
 
 ## Tests
 

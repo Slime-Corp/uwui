@@ -5,16 +5,16 @@ use std::panic::Location;
 use std::sync::Arc;
 
 use super::reads::{Facts, Reads, bit, with_bit};
-use super::{PartsShown, Properties};
+use super::{Group, PartsShown, Properties};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue, Origin};
 use crate::color::Color;
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
 use crate::input::Modifiers;
-use crate::style::{ControlStyle, Icons, PaintStyle, TextLook};
+use crate::style::{ControlStyle, Icons, PaintStyle, Style, TextLook};
 use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
 use crate::theme::{Token, TokenKind, unwrapped};
-use crate::tree::{Moment, Motion, Role, ValueRange};
+use crate::tree::{LayoutDirection, Moment, Motion, Role, ValueRange};
 use sealed::Context as _;
 
 /// What a call asked, done once it has ended.
@@ -36,6 +36,8 @@ pub(crate) struct Core<'a> {
     pub(crate) reads: Reads,
     pub(crate) asks: Vec<Ask>,
     pub(crate) drawn: Drawn,
+    /// What it drew of its parts, where a look lays them among its own pieces.
+    pub(crate) groups: Vec<Group>,
     /// What its parts show, for a call that draws.
     pub(crate) parts: PartsShown,
     /// When a motion of theirs that begins now does; none where nothing moves.
@@ -63,6 +65,7 @@ impl<'a> Core<'a> {
             reads: Reads::new(facts),
             asks: Vec::new(),
             drawn: Drawn::new(),
+            groups: Vec::new(),
             parts: PartsShown::default(),
             moment: None,
             clip: None,
@@ -271,6 +274,24 @@ pub trait Boxed: World {
     fn content(&mut self) -> Rect {
         self.noted(bit::BOX).content
     }
+
+    /// The box of what the program put in its slot `slot`, from its box's top left corner; none where it put
+    /// nothing there.
+    ///
+    /// # Panics
+    ///
+    /// If its kind has no such slot ([`KindSpec::slots`](super::KindSpec::slots)).
+    #[track_caller]
+    fn slot(&mut self, slot: &str) -> Option<Rect> {
+        let facts = self.noted(bit::BOX);
+        assert!(
+            facts.kind.has_slot(slot),
+            "`{}` has no slot `{slot}`: `KindSpec::slots` gives its own",
+            facts.kind.name
+        );
+        let mut slots = facts.slots.iter();
+        slots.find(|(name, _)| *name == slot).map(|&(_, rect)| rect)
+    }
 }
 
 macro_rules! context {
@@ -475,25 +496,64 @@ impl DrawCx<'_> {
     pub fn part(&mut self, part: &str, rect: Rect, rest: PaintStyle, draw: impl FnOnce(&mut Self)) {
         let facts = self.noted(bit::PARTS);
         let part = facts.kind.part(part).name;
-        let style = facts.parts.clone().map(|styles| {
-            let moment = self.0.moment;
-            self.0.parts.show(part, &styles, &rest, |from, to| {
-                Motion::begin(from, to, moment?)
-            })
-        });
-        let (scale, right_to_left) = (self.scale(), self.right_to_left());
+        let laid = facts
+            .parts
+            .as_ref()
+            .is_some_and(|parts| parts.tree.is_some());
+        let style = self.part_style(part, &rest);
         let paint = style.as_ref().map_or(rest, |style| style.paint);
-        let start = self.0.drawn.len();
-        for primitive in crate::paint::boxes(&paint, rect, scale, right_to_left) {
-            self.push(primitive);
-        }
-        self.in_style(style, draw);
         let opacity = paint.opacity.clamp(0.0, 1.0);
+        // Apart where a look's pieces lie between, the place kept of one drawn within another.
+        let place = self.0.groups.len();
+        let outer = laid.then(|| {
+            self.0.groups.push(Group::default());
+            std::mem::take(&mut self.0.drawn)
+        });
+        self.push_box(&paint, rect, opacity);
+        let boxes = self.0.drawn.len();
+        self.in_style(style, draw);
         if opacity < 1.0 {
-            for (primitive, _) in &mut self.0.drawn[start..] {
+            for (primitive, _) in &mut self.0.drawn[boxes..] {
                 *primitive = primitive.clone().faded(opacity);
             }
         }
+        if let Some(outer) = outer {
+            let content = self.0.drawn.split_off(boxes);
+            self.0.groups[place] = Group {
+                name: part,
+                rect,
+                clip: self.0.clip,
+                opacity,
+                boxes: std::mem::replace(&mut self.0.drawn, outer),
+                content,
+            };
+        }
+    }
+
+    /// Draws what `paint` draws of a box at `rect`, seen through `opacity`.
+    pub(super) fn push_box(&mut self, paint: &PaintStyle, rect: Rect, opacity: f32) {
+        let direction = if self.right_to_left() {
+            LayoutDirection::RightToLeft
+        } else {
+            LayoutDirection::LeftToRight
+        };
+        let scale = self.scale();
+        crate::paint::box_primitives(paint, rect, scale, direction, |drawn| {
+            self.push(drawn.faded(opacity));
+        });
+    }
+
+    /// The style that the part or the piece `name` shows now, painted as `rest` where no rule says otherwise;
+    /// none where no rule nor piece of a look reaches the widgets of its kind.
+    pub(super) fn part_style(
+        &mut self,
+        name: &'static str,
+        rest: &PaintStyle,
+    ) -> Option<Arc<Style>> {
+        let styles = self.0.reads.facts.parts.clone()?;
+        let moment = self.0.moment;
+        let begin = |from: &Style, to: &Arc<Style>| Motion::begin(from, to, moment?);
+        Some(self.0.parts.show(name, &styles, rest, begin))
     }
 
     /// Runs `draw`, what it draws cut to `rect`.

@@ -262,6 +262,12 @@ impl Ui {
     fn facts_of(&self, node: &Node, right_to_left: bool) -> Option<Facts> {
         let kind = node.element.kind.behaviour()?.kind();
         let (rect, content) = (node.rect, node.content_box());
+        let filled = kind.slots.iter().filter_map(|&slot| {
+            let children = node.children.iter().filter_map(|&child| self.node(child));
+            let mut held = children.filter(|child| child.key.is_named(slot));
+            let held = held.find(|child| child.style.layout.display != Display::None)?;
+            Some((slot, held.rect.moved([-rect.x, -rect.y])))
+        });
         Some(Facts {
             version: node.living.as_ref().map_or(0, |living| living.version),
             kind,
@@ -280,6 +286,7 @@ impl Ui {
                 content.width,
                 content.height,
             ),
+            slots: filled.collect(),
             tokens: Some(Rc::clone(&self.tokens)),
             reduced_motion: self.preferences.reduced_motion == Some(true),
         })
@@ -436,6 +443,19 @@ impl Ui {
             self.behaviours.touched.push(id);
         }
         self.changed_on(drawn_on);
+    }
+
+    /// Something that lies in `id` moved: a widget with slots draws again if it read where they lie.
+    pub(crate) fn moved_in(&mut self, id: ElementId) {
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        let kind = node.element.kind.behaviour().map(|kind| kind.kind());
+        if let Some(living) = &mut node.living
+            && kind.is_some_and(|kind| !kind.slots.is_empty())
+        {
+            living.redraw = true;
+        }
     }
 
     /// The person asks for less motion, or no longer: what each behaviour read says whether it draws again.
@@ -927,6 +947,8 @@ impl Ui {
             (core.parts, core.moment) = (parts, moment);
             let mut cx = DrawCx(core);
             behaviour.0.draw(state, &mut cx);
+            cx.lay_pieces();
+            cx.0.parts.drawn();
             (std::mem::take(&mut cx.0.parts), cx.0)
         })?;
         let read = Read::new(called.reads, called.observer);

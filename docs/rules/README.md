@@ -30,10 +30,10 @@ ADRs that the page cites rule, not the page;** a milestone that touches one chec
   [desktop](desktop.md), [fields](fields.md),
   [frames](frames.md), [host-api](host-api.md), [input-methods](input-methods.md), [input](input.md),
   [linux](linux.md), [macos](macos.md), [measures](measures.md), [motion](motion.md),
-  [offer](offer.md), [parts](parts.md), [platforms](platforms.md),
+  [offer](offer.md), [platforms](platforms.md),
   [reload](reload.md), [resume](resume.md), [scope](scope.md), [stages](stages.md),
   [start](start.md), [targets](targets.md), [text](text.md),
-  [themes](themes.md), [windows-bar](windows-bar.md), [windows-input](windows-input.md),
+  [windows-bar](windows-bar.md), [windows-input](windows-input.md),
   [windows](windows.md).
 
 ## Writing a page

@@ -133,6 +133,8 @@ pub(crate) enum Silent {
     GivenInVain,
     /// A key that a sibling has.
     SameKey,
+    /// A child of a widget with slots, whose key names none.
+    NoSlot,
 }
 
 /// What a problem comes from, which the program may change as it runs.

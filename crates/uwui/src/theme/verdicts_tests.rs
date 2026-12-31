@@ -117,7 +117,7 @@ fn random_stacks_of_themes_read_as_the_fixture_records() {
             }
         }
         let mut tokens = TokenValues::default();
-        let read = super::read(&sheets, &themes, &declared, [], &mut tokens);
+        let read = super::read(&sheets, &themes, &declared, [], &[], &mut tokens);
         let verdict = verdict(read, &declared, &tokens);
         refused += usize::from(verdict == "refused\n");
         largest = largest.max(verdicts_tests::check(
@@ -153,6 +153,7 @@ fn random_style_sheets_read_as_the_fixture_records() {
             &theme,
             &[],
             [],
+            &[],
             &mut tokens,
         );
         if let Ok(styling) = &read {

@@ -51,8 +51,9 @@ pub struct Facts {
     /// Its box's width and height, and the part of it inside its padding, in pixels of the screen.
     pub(crate) size: [f32; 2],
     pub(crate) content: Rect,
-    /// The themes' values. What a call read keeps them no longer than the call, so that another theme takes
-    /// their room.
+    /// The box of what lies in each of its kind's slots, from its box's corner.
+    pub(crate) slots: Vec<(&'static str, Rect)>,
+    /// The themes' values. What a call read keeps them no longer than the call: those of a theme gone go.
     pub(crate) tokens: Option<Rc<TokenValues>>,
     pub(crate) reduced_motion: bool,
 }
@@ -145,7 +146,9 @@ impl Reads {
                 || read(bit::REDUCED_MOTION) && then.reduced_motion != now.reduced_motion
                 || read(bit::PARTS)
                     && then.parts.as_ref().map(Rc::as_ptr) != now.parts.as_ref().map(Rc::as_ptr)
-                || read(bit::BOX) && (then.size, then.content) != (now.size, now.content))
+                || read(bit::BOX)
+                    && (then.size, then.content, &then.slots)
+                        != (now.size, now.content, &now.slots))
             && (state.own ^ now_state.own) & self.own_states == 0
             && self.tokens.iter().all(|read| {
                 let values = now.tokens.as_ref().expect("those of now");

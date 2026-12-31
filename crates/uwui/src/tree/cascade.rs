@@ -100,15 +100,17 @@ impl Ui {
         (style, ratio)
     }
 
-    /// How the rules `selected`, those of a widget of `kind` whose style is `widget`, style its parts: none
-    /// where no rule names a part of that kind, whatever it asks for besides.
+    /// How the rules `selected`, those of a widget of `kind` whose style is `widget`, style its parts, and the
+    /// pieces that the look draws it with: none where the look gives none and no rule names a part of that
+    /// kind, whatever it asks for besides.
     pub(super) fn compose_parts(
         &self,
         kind: KindRef,
         selected: &[u32],
         widget: &Arc<Style>,
     ) -> Option<Rc<PartStyles>> {
-        if !self.rules.style_parts_of(kind) {
+        let tree = self.look_parts_of(kind);
+        if tree.is_none() && !self.rules.style_parts_of(kind) {
             return None;
         }
         let of_parts = selected.iter().filter_map(|&rule| {
@@ -142,6 +144,7 @@ impl Ui {
         Some(Rc::new(PartStyles::new(
             Arc::clone(widget),
             styled.collect(),
+            tree,
         )))
     }
 

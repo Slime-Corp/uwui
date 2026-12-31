@@ -212,6 +212,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   On X11, a person who composes, Chinese, Japanese or Korean, on Xfce, MATE, i3 or KDE's X11 session, composes nothing there; dead keys and Compose work. Left out, the owner's choice; reopened if a person asks for it.
   On Wayland ([ADR-0387](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0387-text-input-one-contract-for-every-platform-a-composition-kept-as-its-field-is-left.md)), an on-screen keyboard is asked and never seen, and niri and COSMIC, whose numbers a test plays, are not run.
   sway drops, without a word, an edit that a method sends as the field tells a change.
+  In CI's job of compositors, `an_input_method_writes_in_a_field` fails under sway at random, twice by 2026-12-31: the field holds にほん, not 日本; whether it is this same drop is not known.
   Each change of the field copies up to 8,000 bytes of its text to the layer, and a selection whole, however long; only what differs is sent.
   Of version 2's hints of what is composed, the clause alone is read: a `prediction`, a text that the person did not type, shows as composed, and is kept as typed when the focus leaves.
   The on-screen keyboard is asked as an input starts alone: once the person closed it, a tap in the same field does not bring it back.
@@ -444,10 +445,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   They go on only while the host gives the interface its frames' times (`Ui::set_frame_shown`); a section that opens is laid out twice in the frame that starts it.
   An opacity multiplies each primitive's alpha, rather than drawing the element apart and blending it whole: overlapping parts of a translucent element show through each other, until groups are drawn apart ([ADR-0171](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0171-effects-of-the-interface.md)), at [Stage 2](ROADMAP.md#stage-2-a-games-interface).
   A shadow is not placed on whole pixels.
-- **No test here looks for a text cut at 200 %, and `Preferences` chooses no set of a look** ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md)).
+- **No test here looks for a text cut at 200 %** ([ADR-0237](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md)).
   SlimeEngine's test of its `widgets` example finds none: it reads labels, buttons, toggles, segments, tabs without a count and check boxes, not a field's text, a menu item's, a section's or a floating panel's title, a tab's count nor a list to choose from: menus, the palette of commands and the colour picker are not checked.
-  Light or dark and more contrast, which `Preferences` holds and the system's change moves, choose a look's themes only where the program does it by hand.
-  Followed at [1.30](plan/1.30-uwuis-look.md), where the look becomes a value whose sets the interface chooses from `Preferences`, and CI looks for a text cut at 200 %. SlimeEngine's debt holds its own look and its editor.
+  Followed at [1.30](plan/1.30-uwuis-look.md), where CI looks for a text cut at 200 %. SlimeEngine's debt holds its own look and its editor.
 - **A motion asks for every frame while it moves, and an event's source is not kept** ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md), [ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md)).
   An event carries its time ([ADR-0253](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0253-input-as-the-hosts-events-each-targets-outputs-m6d5c-cut-in-three.md)), of which uwui keeps the time, not its source.
   No host gives a root a clock of its own: no game's root runs on uwui yet.
@@ -587,7 +587,6 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **Style sheets and themes** ([ADR-0141](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0141-style-sheets-and-themes.md), [ADR-0229](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0229-styles-typed-as-declarations.md), [ADR-0231](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0231-an-elements-own-style-written-in-code.md)).
   A token has no kind of text, though a theme gives texts in a group of their own and a sheet's field of text names them: code gets no token of text until something reads one ([ADR-0241](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md)).
   A token names a colour, a length, a duration or a number alone: no shadow, easing nor font, and a shadow written in code stays under high contrast; followed at [1.30](plan/1.30-uwuis-look.md).
-  A token is read by an own style alone: a component drawn on the canvas, a knob or a meter, cannot read one, nor less motion when it draws; followed at [1.11](plan/1.11-parts-and-looks.md), with live values ([ADR-0242](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0242-the-canvas-moved-in-three-steps-tokens-read-when-drawn-later.md)).
   The frames' times since M6d.2b2b1, measured at M6d.3a under a load of 2.2 to 2.6, were not measured at rest: they need the benchmarks run before and after on the owner's machine at rest, which no milestone since has had time for; M6d.5, which changed the host that draws them, was to take them.
   A token that a reload of code adds takes its fallback until the next `Ui::set_style`, which reads the lists declared; followed when code is reloaded, [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
   The styles made are kept up to a number for each set of rules, each for a kind's defaults, an element's own style and its own states that hold (`Ui::set_style`).
@@ -596,6 +595,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   The frame after a change of theme has its targets ([ADR-0232](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md)), but `ui.tree.look` holds a dozen styles, far below the cap: no benchmark measures a tree past it.
   Followed at [1.26](plan/1.26-visit-what-changed.md), which benchmarks its own cascade.
   Selectors hold no combinators but an ancestor's kind or class.
+- **A `backdrop` that nothing draws is not told.**
+  The layer's root and a person's root alone draw theirs (`crates/uwui/src/paint.rs`, `gather`): given to any other element, or to a root that the program adds, it draws nothing, and no [problem](rules/errors.md) says so.
+  Followed at [1.19](plan/1.19-layers.md), which writes the layers again.
 - **uwui's own layers take no defaults, and selected text no color of its own** ([ADR-0230](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md)).
   The tooltip, the palette of commands, the notifications and the colour picker are containers that the look styles by their classes: without a look they draw no box, and their colors are their elements' kinds' alone.
   A field's selected text keeps the text's color, over the selection drawn at 40 % of the role `highlight`: under forced colours, whose selection is opaque, it would not show.
@@ -670,8 +672,8 @@ How SlimeEngine follows uwui is [ADR-0276](https://github.com/Slime-Corp/SlimeEn
 - **A widget written outside uwui cannot do all that uwui's own can** ([ADR-0283](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0283-uwuis-widgets-and-a-programs-on-one-public-path.md)).
   A program writes a [behaviour](rules/behaviour.md) since 1.8; what uwui's other kinds do, `Kind`'s 28, stays private (`tree/control.rs`).
   A surface declares its role and name, but not its actions: a screen reader or an agent cannot use what a program draws in it (`tree/meaning.rs`).
-  A widget that types, scrolls, holds rows or opens a layer still needs a kind of the core.
-  The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built from [1.11](plan/1.11-parts-and-looks.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
+  A widget that types, scrolls, holds rows or opens a layer still needs a kind of the core, and no kind of the core has [parts](rules/parts.md).
+  The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built, the rest from [1.14](plan/1.14-pointers.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
 - **The interface's text has no identity for translation** ([ADR-0284](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md)).
   A label is a `String`; uwui has no catalogue of messages, no plurals and no formatting by locale ([`uwui-needs.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md) asks for Fluent).
   Every label written before them is to be found and keyed again.

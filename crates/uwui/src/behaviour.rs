@@ -83,6 +83,7 @@ use crate::theme::{Erased, ErasedFallback, Token};
 mod context;
 mod erased;
 mod parts;
+mod pieces;
 mod properties;
 mod reads;
 #[cfg(feature = "test-input")]
@@ -99,6 +100,8 @@ pub use erased::AnyBehaviour;
 pub(crate) use erased::StateBox;
 pub use parts::PartSpec;
 pub(crate) use parts::{PartStyle, PartStyles, PartsShown};
+pub(crate) use pieces::{Group, own_piece_takes};
+pub use pieces::{Parts, Piece};
 pub(crate) use properties::MOST_PROPERTIES;
 pub use properties::{Properties, Property, PropertyReader, PropertySpec};
 pub(crate) use reads::{Facts, Reads, with_bit};
@@ -198,6 +201,7 @@ pub struct KindSpec {
     pub(crate) properties: &'static [PropertySpec],
     pub(crate) states: &'static [&'static str],
     pub(crate) parts: &'static [PartSpec],
+    pub(crate) slots: &'static [&'static str],
     /// Where it is written, by which two of one name are told apart.
     pub(crate) made: &'static Location<'static>,
 }
@@ -229,6 +233,7 @@ impl KindSpec {
             properties: &[],
             states: &[],
             parts: &[],
+            slots: &[],
             made: Location::caller(),
         }
     }
@@ -337,15 +342,21 @@ impl KindSpec {
         self
     }
 
-    /// The named pieces that draw it, which a style sheet reaches one by one.
+    /// The named pieces that draw it, which a style sheet reaches one by one, and which a look may take the
+    /// place of ([`Parts`]).
     ///
     /// # Panics
     ///
-    /// Which stops the build of a kind written in a `static` or a `const`: if a part is given twice.
+    /// Which stops the build of a kind written in a `static` or a `const`: if a part is given twice, or has the
+    /// name of a slot.
     #[must_use]
     pub const fn parts(mut self, parts: &'static [PartSpec]) -> Self {
         let mut at = 0;
         while at < parts.len() {
+            assert!(
+                !is_among(parts[at].name, self.slots),
+                "a part has the name of a slot"
+            );
             let mut other = at + 1;
             while other < parts.len() {
                 assert!(
@@ -358,6 +369,52 @@ impl KindSpec {
         }
         self.parts = parts;
         self
+    }
+
+    /// The places where the program puts content of its own: a button's icon and its label. A slot takes one
+    /// element, the child of the widget that has its name for key, `children.add("icon", …)`, laid out among the
+    /// others by the style of the widget, and drawn over what draws it. Its widget reads where it lies
+    /// ([`Boxed::slot`]); a child of any other key is laid out too, and [told](crate::tree::Ui::problems).
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: if a slot is given twice, has the name
+    /// of a part, or one that is not a lowercase letter, then lowercase letters, digits or `_`.
+    #[must_use]
+    pub const fn slots(mut self, slots: &'static [&'static str]) -> Self {
+        let mut at = 0;
+        while at < slots.len() {
+            assert!(
+                is_states_name(slots[at]),
+                "a slot is named in lowercase letters, digits and `_`, a letter first"
+            );
+            assert!(!self.has_part(slots[at]), "a slot has the name of a part");
+            let mut other = at + 1;
+            while other < slots.len() {
+                assert!(!same(slots[at], slots[other]), "a slot is given twice");
+                other += 1;
+            }
+            at += 1;
+        }
+        self.slots = slots;
+        self
+    }
+
+    /// Whether it has a part `name`.
+    pub(crate) const fn has_part(&self, name: &str) -> bool {
+        let mut at = 0;
+        while at < self.parts.len() {
+            if same(self.parts[at].name, name) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// Whether it has a slot `name`.
+    pub(crate) const fn has_slot(&self, name: &str) -> bool {
+        is_among(name, self.slots)
     }
 
     /// Its part `name`.
@@ -396,6 +453,7 @@ impl KindSpec {
                 && takes(self) == takes(other)
                 && own(self) == own(other)
                 && self.states == other.states
+                && self.slots == other.slots
                 && self.parts.len() == other.parts.len()
                 && self
                     .parts

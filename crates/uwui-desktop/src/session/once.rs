@@ -9,14 +9,14 @@ use std::task::{Wake, Waker};
 use std::time::{Duration, Instant};
 
 use uwui::host::TargetId;
-use uwui::text::Fonts;
+use uwui::theme::Look;
 use uwui::tree::Ui;
 use uwui_dbus::Address;
 use uwui_one_instance::{Claim, Starts};
 use uwui_system::{Identity, System};
 
 use super::Session;
-use crate::app::{App, Asked, Look, WindowSettings, Windows};
+use crate::app::{App, Asked, WindowSettings, Windows};
 use crate::preferences::Followed;
 
 #[path = "../../../uwui-system-preferences/src/linux/tests/desktop.rs"]
@@ -97,12 +97,7 @@ fn started_as_it_ends(name: &str, end: End) -> &'static str {
         took: Rc::clone(&took),
         quits: Rc::clone(&quit),
     };
-    let look = Look {
-        fonts: Fonts::new(),
-        kinds: Vec::new(),
-        sheets: Vec::new(),
-        themes: Vec::new(),
-    };
+    let look = Look::new();
     let windows = Windows::new(WindowSettings::new("Test", "org.example.Test"));
     let woken = Arc::new(Woken::default());
     let (waker, now) = (Waker::from(Arc::clone(&woken)), uwui_windowing::now());

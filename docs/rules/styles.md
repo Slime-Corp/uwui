@@ -30,7 +30,7 @@ What gives an element of uwui its style, which source wins, and how a change of 
 - **Rules stay in files, the style sheets:** none is built in Rust.
 - **A rule selects** by kind, classes, key, states, and the kind or a class of an ancestor, at any depth. Every condition that it gives must hold.
 - **A class that nothing names is told,** in a debug build: no rule, once a program gives any, for the element or for what lies in it, nor any [scope of the shortcuts](input.md). Not told: uwui's own, and one that starts with `$`, the program's own mark.
-- **A rule that names a kind sets only what that kind reads,** and [what it has of its own](kinds.md#what-a-rule-sets-of-it), else the interface refuses its sheet, as for a wrong type. One that names no kind may set anything.
+- **A rule that names a kind sets only what that kind reads,** and [what it has of its own](kinds.md#what-a-rule-sets-of-it), or what [a part](parts.md) that it names reads, else the interface refuses its sheet, as for a wrong type. One that names no kind may set anything.
   `crates/uwui/src/tree/reads_tests.rs` holds the table to what each kind draws.
 
 ## An element's own style, in code
@@ -66,7 +66,6 @@ What gives an element of uwui its style, which source wins, and how a change of 
 
 They come at uwui's [Stage 1](stages.md).
 
-- **A rule for a [part](parts.md) of a component** sets only what that part reads.
 - **A theme may add a group of fields of its own to a style,** with the look that a root is given. Sheets take it once the theme names its type, and its colours are listed as the core's are,
   for transitions.
 - **Constructors of elements get new names;** what is written within `style` stays.

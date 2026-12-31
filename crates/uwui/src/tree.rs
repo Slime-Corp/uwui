@@ -9,21 +9,18 @@ use std::sync::Arc;
 
 use crate::color::{Color, ColorDescription};
 
-use crate::DocumentErrors;
 use crate::Rect;
 use crate::behaviour::AnyBehaviour;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
 use crate::paint;
-use crate::preferences::{Preferences, TextSize};
-use crate::problem::{Cause, Problems};
+use crate::preferences::Preferences;
+use crate::problem::Problems;
 use crate::style::{Style, StyleBuilder};
 use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache};
 use crate::theme::rules::Rules;
-use crate::theme::{
-    self, Erased, KindName, StateName, StyleSheet, Theme, TokenError, TokenValues, Tokens,
-};
+use crate::theme::{self, Erased, KindName, StateName, TokenValues};
 use crate::time::{FrameShown, Instant, RootClock};
 
 mod bases;
@@ -58,6 +55,7 @@ mod interact;
 mod key;
 mod layer;
 mod live;
+mod look;
 mod meaning;
 mod menu;
 mod motion;
@@ -747,8 +745,10 @@ pub struct Ui {
     scrolled: Vec<ElementId>,
     /// The elements whose style is to be made again.
     restyled: Vec<ElementId>,
-    /// The rules of the style sheets that style the elements, their theme's values in them.
-    rules: Rules,
+    /// What it is dressed in, read for each scheme that its look gives.
+    look: look::Dressed,
+    /// The rules of the style sheets that style the elements, the values of the themes shown in them.
+    rules: Rc<Rules>,
     /// What a person's input reached, and the actions that wait for the program.
     interaction: Interaction,
     /// The clipboard as the host serves it: what waits to be written, the reads awaited.
@@ -758,9 +758,6 @@ pub struct Ui {
     declared: Vec<Erased>,
     /// The value of each token declared, which own styles and each kind's defaults take.
     tokens: Rc<TokenValues>,
-    /// The table that the next [`Ui::set_style`] reads the tokens into, the one before kept for its
-    /// room, so that reading them again allocates nothing.
-    spare_tokens: TokenValues,
     /// The styles that elements start from, under every rule: one for each set of kinds whose
     /// defaults are the same.
     bases: Vec<Style>,
@@ -838,10 +835,10 @@ impl Ui {
             restyled: Vec::new(),
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
-            rules: Rules::default(),
+            look: look::Dressed::default(),
+            rules: Rc::default(),
             tokens: Rc::new(TokenValues::fallbacks(&declared)),
             declared,
-            spare_tokens: TokenValues::default(),
             bases: Vec::new(),
             base_of: [0; KindName::ALL.len()],
             behaviours: behaviour::Behaviours::default(),
@@ -1096,155 +1093,6 @@ impl Ui {
         }
         self.run_builder(parent, false, build);
         self.node_mut(parent).expect("built above").built = Some(revision);
-    }
-
-    /// Styles the elements with the rules of `sheets`, in their order and the order of their
-    /// files, their names given the values of `themes`, stacked: of the themes that give a name, the
-    /// last gives its value, and the values that name it follow it. Every element's style is made
-    /// again at the next [`Ui::frame`]. Each *token* that the interface declared
-    /// ([`Ui::declare_tokens`]), the core's *roles* among them ([`theme`]), is read here once, in
-    /// its kind (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`); a token
-    /// that the themes lack takes its fallback, the values that an interface given no theme draws
-    /// in, with a warning once for each token, given only when themes are given. An element's style
-    /// starts from its kind's defaults, whose colors are the roles' values
-    /// (`docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md`). A rule that selects an element sets
-    /// the fields of its style that it gives; a later rule, those it gives in turn; then the
-    /// element's own style ([`Element::style`]), in the *mask order*
-    /// (`docs/adr/0231-an-elements-own-style-written-in-code.md`): its base sets each field that
-    /// it writes, but where the last rule that set it names a state, then its states that hold
-    /// set theirs, in the order hovered, focused, focus shown, pressed, checked, expanded,
-    /// selected, disabled; last, the user's size of text scales the text's size
-    /// ([`Ui::set_preferences`]). A color, a list and an option are each one field; an array's elements
-    /// are each one. The styles made are kept and shared, for up to 64 of a kind's defaults, an
-    /// element's own style and its own states that hold, that the same rules select: past them,
-    /// the style of such an element is made again each time, more slowly.
-    ///
-    /// # Errors
-    ///
-    /// [`DocumentErrors`], each error at its line, the errors of every document gathered: if a
-    /// theme or a style sheet is of a later version of its format than this crate reads
-    /// ([`Theme::VERSION`](crate::theme::Theme::VERSION),
-    /// [`StyleSheet::VERSION`](crate::theme::StyleSheet::VERSION)), which the error keeps
-    /// ([`DocumentError::later`](crate::DocumentError::later)), or writes its version wrongly; if
-    /// a theme is not a document of KDL, gives a value outside its groups or not of its group's
-    /// kind, gives a name twice, or in another group than a theme below it gave it, writes
-    /// `#null`, a duration without its unit or negative, a unit on a name, a number that is not
-    /// finite or past an `f32`, names a value that no theme gives or of another kind, a chain of
-    /// names that comes back to itself or passes its bound, or a color function unknown, given what
-    /// it does not take, nested past its bound or computing a color that is no finite number; if a
-    /// theme gives a declared token a value of another group; if a style
-    /// sheet is not a document of its types, names a value that no theme gives or of a kind that its
-    /// field does not hold, sets some of a color's channels and not all, or a rule that names a kind
-    /// sets what that kind does not read ([`theme`]): the interface keeps the style it had.
-    pub fn set_style(
-        &mut self,
-        sheets: &[StyleSheet],
-        themes: &[Theme],
-    ) -> Result<(), DocumentErrors> {
-        let styling = theme::read(
-            sheets,
-            themes,
-            &self.declared,
-            self.behaviours.declared(),
-            &mut self.spare_tokens,
-        )?;
-        self.rules = styling.rules.into();
-        // No call of a behaviour runs, which alone would hold them.
-        match Rc::get_mut(&mut self.tokens) {
-            Some(tokens) => std::mem::swap(tokens, &mut self.spare_tokens),
-            None => self.tokens = Rc::new(std::mem::take(&mut self.spare_tokens)),
-        }
-        self.problems.look_changed();
-        for lacking in styling.lacking {
-            let cause = Cause::Lacking(lacking.token.name);
-            self.problems.tell(cause, false, || lacking.problem(themes));
-        }
-        self.make_bases();
-        self.style_all_again();
-        // The frame's tokens give the windows' shapes.
-        self.reshape_frames();
-        Ok(())
-    }
-
-    /// Declares the tokens of `tokens`, a crate's list, which [`Ui::set_style`] then reads in their
-    /// kinds from the themes that it takes, from its next call
-    /// (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`): a program declares
-    /// each list once, before it gives its themes; until then, its tokens take their fallbacks. The
-    /// core's roles are always declared. A token declared again, of the same name, kind and
-    /// fallback, is the same token, and declared once. A token that an own style names and that no
-    /// list declared takes its fallback, the themes unread, with one warning: its list was not
-    /// declared.
-    ///
-    /// # Errors
-    ///
-    /// [`TokenError::DeclaredTwice`] if the list declares a name that a token of another kind or
-    /// another fallback already holds, the core's roles among them, or holds such a name twice;
-    /// [`TokenError::FallbackCycle`] if a token's fallbacks come back to it, which tokens written as
-    /// `static` allow: none of its tokens is declared.
-    pub fn declare_tokens(&mut self, tokens: &Tokens) -> Result<(), TokenError> {
-        let mut added: Vec<Erased> = Vec::new();
-        for token in tokens.each() {
-            match self
-                .declared
-                .iter()
-                .chain(&added)
-                .find(|declared| declared.name == token.name)
-            {
-                Some(declared) if declared.same(&token) => {}
-                Some(_) => return Err(TokenError::DeclaredTwice { name: token.name }),
-                None if token.falls_back_in_a_cycle() => {
-                    return Err(TokenError::FallbackCycle { name: token.name });
-                }
-                None => added.push(token),
-            }
-        }
-        self.declared.extend(added);
-        Ok(())
-    }
-
-    /// Applies what the user chose over every look.
-    ///
-    /// - The size of text scales every text's size, whether a rule or the element's own style gave
-    ///   it, after the own states, the fourth step of the mask order ([`Ui::set_style`]). A text
-    ///   whose first font is its style's font of icons (`icons.font`) keeps its size, so that icons
-    ///   stay in their boxes; a control's marks take its control's size. A list's rows grow by
-    ///   the curve's ratio at the list's own size of text, each whole in pixels of the screen.
-    ///   Other lengths stay: a box of fixed size that holds a text should take a least size instead.
-    ///   A change of it styles every element again at the next [`Ui::frame`].
-    /// - Less motion ends every transition at once, those under way too, as `prefers-reduced-motion`.
-    /// - Less transparency makes every window's frame solid, without margins, shadow or rounded
-    ///   corners ([`Ui::window_shape`]), as `prefers-reduced-transparency` asks of a web page.
-    pub fn set_preferences(&mut self, preferences: Preferences) {
-        // Text at 100 % is drawn as where nothing is said.
-        let unsaid = TextSize::factor(1.0).ok();
-        let drawn = |given: &Preferences| given.text_size.clone().or(unsaid.clone());
-        let text_changed = drawn(&preferences) != drawn(&self.preferences);
-        let transparency_changed =
-            preferences.reduced_transparency != self.preferences.reduced_transparency;
-        let less_motion = |given: &Preferences| given.reduced_motion == Some(true);
-        let motion_changed = less_motion(&preferences) != less_motion(&self.preferences);
-        self.preferences = preferences;
-        if transparency_changed {
-            self.reshape_frames();
-        }
-        if motion_changed {
-            self.behaviours_motion_changed();
-        }
-        if self.preferences.reduced_motion == Some(true) {
-            for id in std::mem::take(&mut self.moving) {
-                self.finish_motion(id);
-            }
-        }
-        if text_changed {
-            // No text of the size before is asked for again, and those kept would leave no room for the next.
-            self.texts = TextCache::new(TEXT_CACHE_BUDGET);
-            self.style_all_again();
-        }
-    }
-
-    /// What the user chose over every look ([`Ui::set_preferences`]).
-    pub fn preferences(&self) -> &Preferences {
-        &self.preferences
     }
 
     /// Sets the state of `id`, which rules select elements by: its style is made again. What the interface alone

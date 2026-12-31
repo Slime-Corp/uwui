@@ -28,6 +28,13 @@ How a [style sheet](styles.md) reaches [a widget](behaviour.md) of any crate as 
   `a_widget_measured_with_a_property_that_is_not_marked_fails_its_test`.
 - **One set in code on an element that lacks it is a [problem](errors.md),** and so is a token that a kind names and no list declares: the first sets nothing, the second takes its fallback whatever the themes give, and no call tells it.
 
+## What else it lists
+
+- **Its states beside the core's,** `KindSpec::states`, as `held` or `open`: the widget says when each holds (`set_state`, of the contexts that write), as it does whether it is checked, and a rule selects by them as by `Hovered`. A rule that names
+  one that the kind lacks is refused at its line, and a widget that sets one is stopped. Checked by `a_rule_selects_by_the_states_that_a_widget_says`.
+- **Its [parts](parts.md) and its slots,** what a sheet and a look reach of its drawing.
+- **A list on the kind, not a call at the start:** a sheet is read, and refused, before any widget shows.
+
 ## See also
 
 - [A widget written on the contract](behaviour.md)

@@ -75,6 +75,11 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   last rule that set a field names no state, then the own states that hold. A hover or a press set
   in code offers no field that lays out
   (`docs/adr/0231-an-elements-own-style-written-in-code.md`).
+- `theme::Look` dresses a whole interface, as one value: fonts, kinds, tokens, themes for light, for dark and for more contrast, sheets, and
+  the pieces that draw a kind of widget in place of its crate's (`behaviour::Parts`). `Ui::in_look` makes an interface in it, `Ui::set_look`
+  replaces it, and `Ui::set_style` lays a program's own style over it. The rules:
+  [`docs/rules/themes.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/themes.md) and
+  [`docs/rules/parts.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/parts.md).
 - `theme::Token` names a theme's value in code, of one of four kinds, `Color`, `Length`,
   `Duration` and `Number`, with a fallback: `s.padding(SPACE).background(FACE)`. A crate lists its
   tokens (`theme::Tokens`) and a program declares each list once, `Ui::declare_tokens`;
@@ -86,8 +91,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
 - `preferences::Preferences` is what the user chose over every look, which a host gives with
   `Ui::set_preferences`: the user's choice in the application first, then the system's: the size of text, a curve (`preferences::TextSize`), scales every text's
   size but icons', whoever wrote it, and a list's rows, whole in pixels of the screen; less motion
-  ends transitions at once. It holds light or dark and contrast too, which only a program reads yet:
-  with density, they choose the look's themes, which reach what code writes by the themes' names only, so that a length or a color that
+  ends transitions at once. It holds light or dark and contrast too, which choose among
+  the look's themes; these reach what code writes by the themes' names only, so that a length or a color that
   code writes as a number stays the author's
   (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`).
 - A style's `transition` moves a change of it over time: every color that the style holds, as

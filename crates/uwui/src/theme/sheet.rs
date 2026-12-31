@@ -8,6 +8,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use crate::behaviour::{Parts, own_piece_takes};
 use crate::color::Color;
 use uwui_kdl::{Entry, Node, Value as Kdl};
 
@@ -38,6 +39,8 @@ pub(crate) struct Reading<'a> {
     pub(crate) values: &'a Values,
     /// The kinds that a selector names.
     kinds: &'a [(&'a str, KindRef)],
+    /// What a look draws kinds with, whose pieces a selector names too.
+    parts: &'a [&'static Parts],
     /// The kind that the rule being read selects.
     pub(crate) selected: Selected,
     name: &'a str,
@@ -136,13 +139,14 @@ pub(crate) trait Field: Sized {
 }
 
 /// Reads the rules of the style sheet `text`, named `name` in its errors, the themes' values that
-/// they name from `values`, the kinds that its selectors name among `kinds`, each error kept in `errors`; none from a sheet of a later version than
+/// they name from `values`, the kinds that its selectors name among `kinds`, and their pieces among those of a
+/// look's `parts` too, each error kept in `errors`; none from a sheet of a later version than
 /// [`StyleSheet::VERSION`].
 pub(crate) fn read(
     name: &str,
     text: &str,
     values: &Values,
-    kinds: &[(&str, KindRef)],
+    (kinds, parts): (&[(&str, KindRef)], &[&'static Parts]),
     errors: &mut DocumentErrors,
 ) -> Vec<Rule> {
     let document = match uwui_kdl::read(text) {
@@ -158,6 +162,7 @@ pub(crate) fn read(
     let mut reading = Reading {
         values,
         kinds,
+        parts,
         selected: Selected::Any,
         name,
         text,
@@ -221,14 +226,19 @@ fn refuse_unread(
         .find(|part| selector.part == Some(part.name));
     for (declaration, &at) in declarations.iter().zip(places) {
         let path = declaration.path();
-        let (what, fix) = match part {
-            Some(part) if part.takes(&path) => continue,
-            Some(part) => (
+        let (what, fix) = match (part, selector.part) {
+            (Some(part), _) if part.takes(&path) => continue,
+            (Some(part), _) => (
                 format!("the part `{}` of a `{kind:?}`", part.name),
                 "leave it out, or set it for the element itself, without `part`",
             ),
-            None if reads(kind, declaration) => continue,
-            None => (
+            (None, Some(_)) if own_piece_takes(&path) => continue,
+            (None, Some(piece)) => (
+                format!("the piece `{piece}` that the look gives a `{kind:?}`"),
+                "leave it out: a box of the look's own has a paint, a transition, a size and margins",
+            ),
+            (None, None) if reads(kind, declaration) => continue,
+            (None, None) => (
                 format!("a `{kind:?}`"),
                 "leave it out, or select a kind that reads it",
             ),
@@ -250,6 +260,12 @@ fn refuse_moving(
     let Some(state) = selector.states.iter().find(|state| pointer.contains(state)) else {
         return;
     };
+    if let (Some(kind), Some(part)) = (selector.kind, selector.part)
+        && kind.parts().iter().all(|each| each.name != part)
+    {
+        // A box of the look's own, whose size changes nothing of the widget's.
+        return;
+    }
     let mut told = None;
     for (declaration, &at) in declarations.iter().zip(places) {
         // Once for an array, which declares each of its elements.

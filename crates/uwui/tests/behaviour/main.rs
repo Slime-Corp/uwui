@@ -16,6 +16,7 @@ mod given;
 mod input;
 mod kinds;
 mod parts;
+mod pieces;
 mod random;
 mod reads;
 mod states;

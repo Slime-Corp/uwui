@@ -1,85 +1,70 @@
-# What draws a component, and who may replace it
+# What draws a widget, and who may replace it
 
-Concerns: `crates/uwui`
+Concerns: `crates/uwui/src/behaviour/parts.rs`, `crates/uwui/src/behaviour/pieces.rs`, `crates/uwui/src/tree/behaviour/values.rs`, `crates/uwui/src/tree/look.rs`, `crates/uwui-testing/tests/parts`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
+A [widget written on the contract](behaviour.md) is drawn by named *parts*, a slider's rail and its knob, which its [kind](kinds.md) lists. This page says what stays the widget's, and what a [look](themes.md) or a program may
+change, from its own crate. How to write each is in the rustdoc of `Parts` and `Piece`.
 
-A *component* is a widget with a behaviour: a button, a switch, a list to choose from. Its *parts* are the named pieces
-that draw it: a slider's track and its thumb. This page says what stays the component's, and what a [look](themes.md) or
-a program may change. The crate is `uwui`.
+## What stays the widget's
 
-Nothing of this page is built. Today uwui's code fixes each component's pieces, and a [style sheet](styles.md) changes
-their colours, sizes, corners and icons alone.
+- **What it does.** Its behaviour, its state, its focus, its keys, what a screen reader says and the area that the pointer hits are the same under every look (owner). Refused: a look that owns the whole widget, as Slint's
+  styles do, each of which writes the role and the behaviour again; and values and rules as all that a look may hold, which cannot change a shape.
+- **Its parts are drawn alone:** they take no input and mean nothing. What does is a widget of its own, which it holds as a child, as a list to choose from its options, and which has its own parts.
+- **The box of each part, a moving one's too:** only the widget knows where its knob is. What it gives is read as it is drawn, so that a value that moves runs no code of the program's.
+- **Its own box, which neither a hover nor a press changes,** or one that shrank under the pointer would leave it and come back without end. A rule that would do so of a part is refused at its line; one for a look's own piece is not,
+  since the widget is not measured with it.
+
+## What a sheet says of a part
+
+- **A rule names the part and the states in which it holds,** `select kind=mixer.fader part=knob { states held; }`: those of every element, and those that the kind lists. It replaces, field by field, what the widget draws there, and adds
+  no box beside it. Checked by `a_sheet_replaces_a_part_and_never_adds_to_it`.
+- **What a kind, a part or a state has not is refused at the rule's line,** as is a field that the part does not read. Checked by `what_a_sheet_writes_wrongly_of_a_part_is_refused_at_its_line`.
+- **A widget that draws a part of a name that its kind lacks is stopped,** with its place: the sheets could never reach it.
+- **A part drawn several times, as a scale's marks, is known by its order** among those of its name: each goes over its own transition.
+
+## What a look draws in its place
+
+- **A look gives a kind its *pieces*, whole:** the parts of the kind, those left out not drawn, what lies in its slots, and boxes of the look's own under them or on them. Those that a look gives last for a kind take the
+  place of those before, never merged: half of one drawing in half of another suits neither (owner). A kind for which it gives none is drawn as its crate does.
+- **They are data, checked as the look's crate is compiled:** a piece that names what the kind has not, or a name taken twice, stops the build. So nothing is left to fall back from as the program runs. No code of the look's runs
+  when a widget draws or changes state. Refused: a function of the look's that draws, which could read anything, and which neither a sheet nor the live inspector would reach.
+- **What a widget draws in no part stays, under the pieces:** what it means to be replaced, it names.
+- **A piece of the look's own is placed and sized by the look alone,** in the box of what holds it, and never moves its widget. It takes a background, a border, a shadow, an opacity, a size, margins and a transition; no backdrop, which
+  only a layer has. Checked by `what_a_sheet_writes_wrongly_of_a_piece_is_refused_at_its_line`.
+- **Pieces are mirrored with the widget** from right to left. Checked by `pieces_are_mirrored_from_right_to_left`.
+
+## Slots
+
+- **What the program puts in a widget enters by a *slot* that its kind lists,** a child whose key is the slot's name. The widget says where it lies by its own style, and draws around it what it wants; a look too. It is an element like any
+  other: it may hold others, take input and have a meaning.
+- **It is drawn over every piece, whatever the look names,** so that no look loses what the program shows.
+- **A child of another key, in a kind that lists slots, is a [problem](errors.md):** nothing would place it.
+
+## Who may count on it
+
+- **The parts, the states and the slots of a kind are its crate's API,** under its versioning: a look written for one version names them. So each crate makes public the `KindSpec` of each widget that a look may draw, as
+  `uwui_components::CHECK_BOX`.
+- **uwui's own look is written the same way** as any other, once it exists.
+
+## What it costs
+
+- **What parts cost in a list, a frame of the benchmark `ui.parts.list`:** a list scrolled by 7 pixels a frame, whose 46 rows that show hold a check box each, takes 4 to 6 % longer once a sheet styles its parts. Once a look adds
+  three pieces to each besides, 138 boxes more to draw, the median frame takes 45 % longer, 11 µs, and that which shows another row 16 %, 17 µs (a machine of GitHub's, three runs in turns, 2026-12-31). All stay under half of
+  [the budget](../quality-bar.md#budgets) of a list's frame there. A widget whose kind no look and no rule names a part of pays nothing for them.
+- **What a look's pieces draw is made again with the widget alone,** and kept from one frame to the next as [what it draws itself](behaviour.md#which-call-is-made-again).
 
 ## Not built yet
 
-All of it comes with [uwui's Stage 1](stages.md), but parts in files.
-
-### What stays the component's
-
-- **What it does.** Its behaviour, its state, its focus, its keys, its meaning to screen readers and the area that the
-  pointer hits stay on its root element. The application's code, and what a screen reader says, are the same under every
-  look. Refused: a look that owns the whole widget, as Slint's styles do, each of which writes the role and the behaviour again; and values and rules as all that a look may hold, which cannot change a shape. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
-- **Its parts are drawn alone:** they take no input and carry no meaning. One exception: a part that is itself a
-  component, and that the component names, as a box that scrolls names its scroll bars. It keeps its own input and
-  meaning, and its own parts come from the look too. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
-- **Its box does not depend on being hovered or pressed,** so that a part that shrinks under the pointer cannot make it
-  leave and come back without end. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
-- **uwui draws the ring of the focus,** around the part named `focus`, or else around the root. No look can lose it. How
-  a game shows the focus its own way is still to design; the ring stays wherever nothing else shows it.
-  ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md),
-  [ADR-0356](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md))
-
-### Parts
-
-- **They are a tree of named pieces, built in Rust;** in [files](screens.md#later) once the engine's mods ask for it,
-  before the engine's Stage 8.
-  ([ADR-0357](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md))
-- **States reach them through rules.** A rule names a part, and the states of the component in which it applies; no code
-  of the look's runs when a state changes. A sheet that styles a part draws a box there, in place of the component's own
-  drawing. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md),
-  [ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md))
-- **The component gives each part its box,** a moving part's too: only it knows where its needle points. A value that
-  moves, a slider's or a bar's progress, is read as the part is drawn: no code that builds the interface runs again for
-  it, at any frame. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md),
-  [ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md))
-- **The application's content enters through *slots*,** which the parts place where they like: a button's label, a
-  switch's icon. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
-- **Any crate declares its components' parts,** as uwui does its own. A sheet that names what no crate declares is
-  refused at its line.
-  ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md))
-- **What uwui opens itself becomes parts too:** the tooltip, the palette of commands, the notifications, the colour
-  picker. Until then they are containers that a look styles by their classes, and without a look they draw no box.
-  ([ADR-0230](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md))
-- **A component's parts, states and slots are uwui's API,** under its versioning: a look written for one version names
-  them. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
-
-### Who may replace them
-
-- **A game or a program replaces a component's parts from its own crate.** uwui's own look is written the same way.
-  ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md),
-  [ADR-0357](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0357-screens-written-in-rust-in-files-for-games-interfaces-from-uwuis-second-stage.md))
-- **They are replaced whole, never merged:** the parts that a higher [layer of the stack](themes.md) gives for a
-  component take the place of the lower one's. Rules still reach parts by their names across layers: a look's rule
-  styles a part of the same name among the application's parts, and the higher layer wins field by field.
-  ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
-- **A component for which a look gives no parts takes uwui's,** styled by the look's values and rules: a look may be
-  values alone. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md),
-  [ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md))
-- **A part that the component needs** for its geometry, as a slider's track to read the pointer's value, is named in the
-  component's contract. When the parts lack it, the component uses its own box.
-  ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
-- **Parts that break the contract fall back to uwui's:** a slot left out, or parts that do not read. The development
-  tools note it; nothing panics, as Qt's and WPF's controls bear a part left out. ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
-
-### Cost
-
-- **What parts cost in a list is measured as they are built,** against the budget of a list's frame: the benchmarks
-  `ui.tree.list.100k` and `editor.hierarchy.100k`, whose rows hold buttons.
-  ([ADR-0222](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0222-what-a-theme-is.md))
+- **The ring of the focus around the part named `focus`,** or else around the root, where no look can lose it (owner). Until then a widget or a look draws its own, by the state `FocusVisible`. How a game shows the focus its own way is
+  still to design.
+- **What uwui opens itself:** the tooltip, the palette of commands, the notifications, with [1.24](../plan/1.24-palette-notices-prompt.md). Until then they are containers that a look styles by their classes, and
+  without a look they draw no box.
+- **The kinds of the core have no parts:** each has some as it moves onto the contract. Until then a sheet changes their colours, sizes, corners and icons alone.
+- **Pieces in files,** once the engine's mods ask for it, before the engine's Stage 8 ([screens](screens.md#later)).
 
 ## See also
 
 - [Themes, tokens and looks](themes.md)
-- [Screens in Rust; in files for games](screens.md)
+- [Kinds](kinds.md): their names, their states, and what each has of its own
+- [Styles](styles.md): which source wins
 - [Motion and effects](motion.md)

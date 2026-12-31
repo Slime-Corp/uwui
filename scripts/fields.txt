@@ -15,7 +15,7 @@ Ui.interaction
 Ui.clipboard
 Ui.declared
 Ui.tokens
-Ui.spare_tokens
+Ui.look: what the interface is dressed in, read for each scheme that its look gives, so that a change of what the person prefers reads nothing and is refused nothing
 Ui.bases
 Ui.base_of
 Ui.problems: what is wrong in the program, told to tests, agents and the log in one form, in place of three lists of what was warned of
