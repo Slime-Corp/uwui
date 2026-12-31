@@ -314,7 +314,7 @@ impl TextLayout {
     /// alignment and a text written from right to left move across the box it is laid out in,
     /// without moving the box ([`TextLayout::width`]), as far as their glyphs' advances reach,
     /// without the spaces that end a line. Empty for a text of no glyph but spaces.
-    pub(crate) fn drawn_box(&self) -> Rect {
+    pub fn drawn_box(&self) -> Rect {
         let layout = self.shown_layout();
         let right_to_left = layout.is_rtl();
         // A line reaches from the first glyph of its runs to the advance of the last, less the

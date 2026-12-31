@@ -109,12 +109,20 @@ impl Ui {
             if let Some([x, y]) = self.interaction.of_mut(t).take_mouse_at() {
                 let _ = self.pointer_moved_input(t, x, y);
             }
+            self.settle_behaviours_press(t);
             return Answer::NotTaken;
         }
         if matches!(event.input, Input::Key(_) | Input::PointerButton { .. }) {
             self.interaction.activate(t);
         }
-        let taken = match event.input {
+        let answer = self.take_input(t, event.input);
+        self.settle_behaviours_press(t);
+        answer
+    }
+
+    /// What `input`, of `t`, does, as [`Ui::event`] says.
+    fn take_input(&mut self, t: TargetId, input: Input<'_>) -> Answer {
+        let taken = match input {
             Input::PointerMoved { x, y, .. } => self.pointer_moved_input(t, x, y),
             Input::PointerLeft { .. } => {
                 self.pointer_left_input(t);

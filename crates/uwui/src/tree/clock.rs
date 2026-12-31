@@ -29,6 +29,8 @@ pub(super) struct TargetFrame {
     pub(super) agents: Vec<(ElementId, By)>,
     /// The same of what holds the focus, labels apart: the field that goes or is disabled is left because of it.
     pub(super) focus_agents: Option<By>,
+    /// The least trusted agent that had a root go from there since: what lay under it is uncovered because of it.
+    pub(super) uncovered_by: Option<By>,
     /// The size that its host last gave; none until it gives one.
     pub(super) given: Option<TargetSize>,
     /// The size that its roots were last laid out at, which the given one becomes at its next
@@ -115,6 +117,7 @@ impl Ui {
                     changed: false,
                     agents: Vec::new(),
                     focus_agents: None,
+                    uncovered_by: None,
                     given: None,
                     laid_out: TargetSize::UNGIVEN,
                     round: 0,
@@ -162,11 +165,18 @@ impl Ui {
     pub(crate) fn drew(&mut self, target: TargetId) {
         self.lives.graph.drew(target);
         self.showed(target);
+        let waiting = self.behaviours_waiting(target);
         if let Some(record) = self.frames.iter_mut().find(|each| each.target == target) {
             record.changed = false;
-            record.agents.clear();
+            // What a behaviour changed as it was told its box, the next frame does because of the same agent.
+            record.agents.retain(|(root, _)| waiting.contains(root));
             record.focus_agents = None;
+            record.uncovered_by = None;
         }
+        if !waiting.is_empty() {
+            self.changed_on(target);
+        }
+        self.behaviours_drawn(target);
     }
 
     /// Gives `root` its clock at the next frame: the time of the root's clock that the frame shows,

@@ -13,7 +13,7 @@ use uwui_kdl::{Entry, Node, Value as Kdl};
 
 pub(crate) use super::values::Refusal;
 use super::values::{self, Group, ThemeValue, Values, number, shown, theme_name};
-use super::{Ancestor, KindName, Rule, Selector, StateName, StyleSheet, reads};
+use super::{Ancestor, KindRef, Rule, Selector, StateName, StyleSheet, reads};
 use crate::document::{DocumentError, DocumentErrors, Fault, one_of};
 use crate::style::{Dimension, Shadow, Style, Track};
 
@@ -33,6 +33,8 @@ pub(crate) enum Measure {
 /// its text.
 pub(crate) struct Reading<'a> {
     pub(crate) values: &'a Values,
+    /// The kinds that a selector names.
+    kinds: &'a [(&'a str, KindRef)],
     name: &'a str,
     text: &'a str,
     errors: &'a mut DocumentErrors,
@@ -119,12 +121,13 @@ pub(crate) trait Field: Sized {
 }
 
 /// Reads the rules of the style sheet `text`, named `name` in its errors, the themes' values that
-/// they name from `values`, each error kept in `errors`; none from a sheet of a later version than
+/// they name from `values`, the kinds that its selectors name among `kinds`, each error kept in `errors`; none from a sheet of a later version than
 /// [`StyleSheet::VERSION`].
 pub(crate) fn read(
     name: &str,
     text: &str,
     values: &Values,
+    kinds: &[(&str, KindRef)],
     errors: &mut DocumentErrors,
 ) -> Vec<Rule> {
     let document = match uwui_kdl::read(text) {
@@ -139,6 +142,7 @@ pub(crate) fn read(
     };
     let mut reading = Reading {
         values,
+        kinds,
         name,
         text,
         errors,
@@ -834,12 +838,10 @@ fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Selector {
         FIELDS,
         &[],
         &mut |index, item, reading| match (index, item) {
-            (0, Item::Property(entry)) => {
-                match KindName::from_entry(&entry, Measure::Length, reading) {
-                    Ok(kind) => selector.kind = Some(kind),
-                    Err(fault) => reading.fail(fault),
-                }
-            }
+            (0, Item::Property(entry)) => match identifier(&entry, reading.kinds) {
+                Ok(kind) => selector.kind = Some(kind),
+                Err(fault) => reading.fail(fault),
+            },
             (1, Item::Node(node)) => {
                 let mut classes = Vec::new();
                 if let Some(entries) = selector_arguments(&node, reading) {
@@ -939,8 +941,7 @@ fn read_ancestor(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Ancestor {
             return;
         };
         let read = if index == 0 {
-            KindName::from_entry(&entry, Measure::Length, reading)
-                .map(|kind| ancestor.kind = Some(kind))
+            identifier(&entry, reading.kinds).map(|kind| ancestor.kind = Some(kind))
         } else {
             selector_text(&entry).map(|class| ancestor.class = Some(class))
         };

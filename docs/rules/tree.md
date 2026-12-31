@@ -42,6 +42,7 @@ does again. The code is `uwui::tree`.
 
 - **Each element marks what changed in it:** its style, its layout, its drawing, its meaning for screen readers and agents. A frame redoes that alone. A change of layout also marks the elements above, up to the root, or
   to the list for what a row holds, and draws again what moved. Meaning is marked apart from drawing: GPUI makes it as it draws, and a view drawn from its cache lost it. Where nothing changed, the frame only gathers what each element drew before.
+- **A [behaviour](behaviour.md)'s calls are made again by what each read,** which the tree writes down.
 
 ## Not built yet
 
@@ -49,8 +50,6 @@ All of it comes with uwui's Stage 1, but for what [its roadmap](../ROADMAP.md#4-
 
 - **`Ui::build` closes to programs** in Stage 1, before Pluto begins. A root's children are then its view's alone. The engine's editor keeps its uwui until
   [its port](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/rules/engine/following.md), then moves panel by panel, each old one a `live` child that reads one signal, a count of its changes.
-- **The tree writes down what each call of a [widget](widgets.md) read:** its state, its style, a signal. When that changed, the call is made again, and no other. A check, on in tests, makes every call again and compares
-  the results; it does not count the calls.
 - **A frame visits what changed, and nothing else** (owner): in every walk, of layout, of places, of drawing, of what is sent to the GPU. Beside what changed, only the elements above it, and the children of a box laid out
   again. A fade or a scroll changes one value, not all that it holds. CI counts the elements visited, the same with 124,880 elements as with 12,488; the time is measured on the modest laptop. So
   [the canvas](canvas.md) keeps its items before Pluto begins, not after Stage 4 as first decided. Refused: to visit what shows as well, though it takes some 13 µs in a window of 249 elements; and a

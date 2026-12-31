@@ -42,6 +42,7 @@ impl Small {
         let base = include_str!("../../uwui/tests/look/base.theme.kdl");
         let dark = include_str!("../../uwui/tests/look/dark.theme.kdl");
         let themes = [("base", base), ("dark", dark)];
+        ui.declare_kinds(uwui_components::KINDS);
         ui.set_style(
             &[StyleSheet::from_text("tests.style", sheet)],
             &themes.map(|(name, text)| Theme::from_text(name, text)),
@@ -82,7 +83,7 @@ impl Small {
             if let Some(later) = later {
                 children.add("later", Element::button("Later").runs(later), |_| {});
             }
-            children.add("done", Element::check_box("Done", checked), |_| {});
+            children.add("done", uwui_components::check_box("Done", checked), |_| {});
             children.add("given", Element::label(given), |_| {});
             let below = Element::scroll().style(|s| {
                 s.direction(FlexDirection::Column)

@@ -167,16 +167,17 @@ fn each_call_keeps_its_place() {
 
 #[test]
 fn a_controls_size_set_in_a_state_lays_the_element_out_again() {
-    let check = Element::check_box("Snap", false).style(|s| s.checked(|s| s.control_size(24.0)));
-    let (mut ui, check) = holding(check);
-    let before = ui.rect(check).expect("laid out");
-    let state = ui.state(check).expect("an element").checked(true);
-    ui.set_state(check, state);
+    let slider =
+        Element::slider(0.5, 0.0, 1.0, 0.1).style(|s| s.disabled(|s| s.control_size(24.0)));
+    let (mut ui, slider) = holding(slider);
+    let before = ui.rect(slider).expect("laid out");
+    let state = ui.state(slider).expect("an element").disabled(true);
+    ui.set_state(slider, state);
     ui.frame(TargetId::MAIN);
-    let after = ui.rect(check).expect("laid out");
+    let after = ui.rect(slider).expect("laid out");
     assert!(
         after.width > before.width,
-        "the box of 24 pixels widens the check box: {before:?} then {after:?}"
+        "the thumb of 24 pixels widens the slider: {before:?} then {after:?}"
     );
 }
 

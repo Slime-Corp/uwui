@@ -269,6 +269,18 @@ impl Graph {
         place: Option<ElementId>,
         run: impl FnOnce() -> R,
     ) -> R {
+        self.runs.set(self.runs.get() + 1);
+        self.observe_uncounted(observer, place, run)
+    }
+
+    /// The same, for a call that is made for other reasons than what it follows too, and that a frame counts
+    /// for itself.
+    pub(crate) fn observe_uncounted<R>(
+        self: &Rc<Self>,
+        observer: Id,
+        place: Option<ElementId>,
+        run: impl FnOnce() -> R,
+    ) -> R {
         let owned = {
             let mut slots = self.slots.borrow_mut();
             let node = node_mut(&mut slots, observer).expect("an observer that is there");
@@ -280,7 +292,6 @@ impl Graph {
         };
         self.leave_all(owned);
         self.unfollow(observer);
-        self.runs.set(self.runs.get() + 1);
         let _entered = self.enter(Within {
             scope: observer,
             reader: Reader::Node(observer),
@@ -288,6 +299,15 @@ impl Graph {
             place,
         });
         run()
+    }
+
+    /// Whether what `observer` last ran read a source, or made something.
+    pub(crate) fn follows_or_owns(&self, observer: Id) -> bool {
+        let slots = self.slots.borrow();
+        match node(&slots, observer).map(|node| &node.kind) {
+            Some(Kind::Observer(held)) => !held.sources.is_empty() || !held.owned.is_empty(),
+            _ => false,
+        }
     }
 
     // What is made.

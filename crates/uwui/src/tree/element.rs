@@ -178,18 +178,6 @@ impl Element {
         Self::of(kind).with_value(value, put_number)
     }
 
-    /// A check box with its label, checked or not.
-    #[track_caller]
-    pub fn check_box<L, C>(label: impl Given<String, L>, checked: impl Given<bool, C>) -> Self {
-        let kind = Kind::CheckBox {
-            label: String::new(),
-            checked: false,
-        };
-        Self::of(kind)
-            .with_value(label, put_text)
-            .with_value(checked, put_on)
-    }
-
     /// A bar of tabs, the tab at `chosen` among those that its builder adds chosen.
     #[track_caller]
     pub fn tab_bar<M>(chosen: impl Given<usize, M>) -> Self {
@@ -474,7 +462,7 @@ impl Element {
     /// # use uwui::signals::Signal;
     /// # use uwui::tree::Element;
     /// # fn loops(looped: Signal<bool>) -> Element {
-    /// Element::check_box("Loop", move || looped.get()).on_action(move |_, action| {
+    /// Element::toggle_button("Loop", move || looped.get()).on_action(move |_, action| {
     ///     if let ActionKind::Changed(FieldValue::Checked(on)) = action.kind {
     ///         looped.set(on);
     ///     }
@@ -702,7 +690,6 @@ fn put_text(kind: &mut Kind, text: String) {
     match kind {
         Kind::Label(held)
         | Kind::Button { label: held }
-        | Kind::CheckBox { label: held, .. }
         | Kind::ToggleButton { label: held, .. }
         | Kind::MenuItem { label: held, .. }
         | Kind::TextField { text: held, .. }
@@ -723,8 +710,7 @@ fn put_number(kind: &mut Kind, number: f64) {
 
 /// Puts `on` in `kind`, checked, on or open.
 fn put_on(kind: &mut Kind, on: bool) {
-    if let Kind::CheckBox { checked: held, .. }
-    | Kind::ToggleButton { on: held, .. }
+    if let Kind::ToggleButton { on: held, .. }
     | Kind::Section { open: held, .. }
     | Kind::FloatingPanel { open: held, .. } = kind
     {

@@ -230,9 +230,10 @@ impl<'a> Children<'a> {
     /// removed.
     fn kept(&mut self, key: &Key, kind: &Kind) -> Option<ElementId> {
         let before = self.before.remove(key)?;
-        let same = self.ui.node(before).is_some_and(|node| {
-            std::mem::discriminant(&node.element.kind) == std::mem::discriminant(kind)
-        });
+        let same = self
+            .ui
+            .node(before)
+            .is_some_and(|node| node.element.kind.keeps_for(kind));
         if !same {
             self.ui.free_subtree(before);
             self.ui.forget(before);
@@ -331,7 +332,7 @@ impl Ui {
             return;
         }
         let changes = Changes::between(before, &element);
-        let meant = self.means(id);
+        let meant = self.means_by_description(id);
         let asked = self.asked_by(before);
         let asks = self.asked_by(&element);
         self.node_mut(id).expect("kept").element = element;
@@ -341,8 +342,12 @@ impl Ui {
         self.described(id, changes, meant);
     }
 
-    /// Gives the field, the check box or the slider `id` the value of `kind`, which the program gave.
+    /// Gives the field, the control or the behaviour `id` the value of `kind`, which the program gave.
     pub(super) fn give_value(&mut self, id: ElementId, kind: &Kind) {
+        if let Kind::Behaviour(given) = kind {
+            self.give_behaviour(id, given);
+            return;
+        }
         let node = self.node_mut(id).expect("kept");
         // A field takes the program's text when it differs from the later of what the program gave
         // before and what the field last committed, and keeps the user's otherwise. It is read at
@@ -366,7 +371,7 @@ impl Ui {
                 self.leave_composition(id);
             }
         }
-        // A check box's or a slider's value, under the same rule.
+        // A control's value, under the same rule.
         let node = self.node_mut(id).expect("kept");
         if let Some(control) = node.control.as_mut()
             && control.give(kind, &mut node.state)
@@ -377,17 +382,28 @@ impl Ui {
         }
     }
 
-    /// Marks what `changes`, made to the description of `id`, have the next frame do again; `meant` says
-    /// whether it meant something before.
-    pub(super) fn described(&mut self, id: ElementId, changes: Changes, meant: bool) {
+    /// Whether `id` means something, as its description says; none for a behaviour that the program gives no
+    /// role, which is asked as a frame begins ([`Ui::settle_behaviours`]).
+    pub(super) fn means_by_description(&self, id: ElementId) -> Option<bool> {
+        let element = &self.node(id)?.element;
+        let asked = element.role.is_none() && element.kind.behaviour().is_some();
+        (!asked).then(|| self.means(id))
+    }
+
+    /// Marks what `changes`, made to the description of `id`, have the next frame do again; `meant` is what
+    /// [`Ui::means_by_description`] gave before.
+    pub(super) fn described(&mut self, id: ElementId, changes: Changes, meant: Option<bool>) {
         if changes.runs {
             self.grey_as_its_action(id);
+        }
+        if changes.described {
+            self.description_changed(id);
         }
         if changes.meaning {
             self.mark_meaning(id);
             // Made to mean something, or nothing, it changes what the element above it that means
             // something holds.
-            if self.means(id) != meant {
+            if self.means_by_description(id) != meant {
                 self.mark_meaning_above(id);
             }
         }
@@ -425,6 +441,8 @@ pub(super) struct Changes {
     meaning: bool,
     /// The action that its press runs.
     runs: bool,
+    /// The description of its behaviour.
+    described: bool,
 }
 
 impl Changes {
@@ -446,6 +464,7 @@ impl Changes {
                 || before.tooltip != after.tooltip
                 || placeholder,
             runs: before.runs != after.runs,
+            described: kind.described,
         }
     }
 
@@ -475,6 +494,13 @@ impl Changes {
 
     pub(super) fn of_kind(before: &Kind, after: &Kind) -> Self {
         let changed = before != after;
+        if matches!(after, Kind::Behaviour(_)) {
+            // Each of its calls says for itself what that changes.
+            return Self {
+                described: changed,
+                ..Self::default()
+            };
+        }
         Self {
             layout: lays_out_again(before, after),
             rows: changed && matches!(after, Kind::List { .. }),
@@ -508,8 +534,7 @@ fn lays_out_again(before: &Kind, after: &Kind) -> bool {
     match (before, after) {
         (Kind::Label(before), Kind::Label(after)) => before != after,
         (Kind::Button { label: before }, Kind::Button { label: after }) => before != after,
-        (Kind::CheckBox { label: before, .. }, Kind::CheckBox { label: after, .. })
-        | (Kind::Section { title: before, .. }, Kind::Section { title: after, .. })
+        (Kind::Section { title: before, .. }, Kind::Section { title: after, .. })
         | (Kind::FloatingPanel { title: before, .. }, Kind::FloatingPanel { title: after, .. })
         | (Kind::Segment { title: before }, Kind::Segment { title: after })
         | (Kind::ToggleButton { label: before, .. }, Kind::ToggleButton { label: after, .. }) => {

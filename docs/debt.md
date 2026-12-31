@@ -387,6 +387,11 @@ names again first, since one of them may have settled it. Once answered, it goes
   A press of a row reads Ctrl and Shift as the frame finds them held (`Ui::held_modifiers`), not as the press found them.
   A drag shows where it drops, not what it carries, and does not scroll the list as it nears its edges; the wheel does meanwhile.
   Found on SlimeEngine's hierarchy, whose debt holds the rest.
+  A field or a widget in a root of the person's, removed while it holds a value not committed, tells it to the program and not to the host: the root is no longer known as theirs by then. Read for the field.
+  What an agent has the program check by `Ui::set_state`, or has a widget write in `laid_out`, does not count as the agent's in what that [widget](rules/behaviour.md) tells at its end: it is told as the program's, or as the person's
+  where they had begun a value. Nor does a value that an agent has the program describe, once the person uses the widget and leaves it as it is.
+  A slider that the person holds while an agent moves its root to another window commits as the agent's, or, guarded, commits nothing. Followed at [1.21](plan/1.21-simple-controls.md).
+  A draggable button that is disabled, or that a dialog covers, while it is pressed can still be dragged; a [widget](rules/behaviour.md) cannot. Read in the code, not tried. Followed at [1.21](plan/1.21-simple-controls.md).
 - **What signals do not reach yet** ([`state.md`](rules/state.md)).
   An element's own style takes no closure for one of its values: a class that a closure turns on does it, by the look. A choice's options and an element's shortcuts take none either: a child made again gives them.
   An element is disabled by an effect that calls `Ui::set_state`.
@@ -477,7 +482,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   uwui's own host runs the interface's tasks without a frame; the engine's gives neither its clock (`Ui::set_clock`) nor the time of day, and does not wait for `Ui::next_wake`: a timer there ends at the next frame.
   Mended in the engine's repository, with its move onto uwui.
 - **A live value keeps its last number or the highest, not a short history,** which the drawing of a sound needs, and `Element::progress` alone shows one.
-  Followed at [1.8](plan/1.08-contract.md) and [1.9](plan/1.09-kinds-of-any-crate.md), by which a program writes the element that draws one.
+  A program may write the [behaviour](rules/behaviour.md) that draws one, and keeps its history itself: `Values::give` reads a live value as the element is drawn, its last number alone.
 - **A root's clock that slows ends a task's timer a little late** where its host gives that clock at each frame, for frames that show later: 35 ms at most as it slows to a tenth,
   each shown 33 ms ahead, and never early (`a_clock_that_slows_ends_a_timer_35_ms_late_at_most`). Each clock given is counted back from its frame, not along those still to show.
   To take up with the first game's root on uwui: keep the clocks of the frames to come.
@@ -660,13 +665,13 @@ How SlimeEngine follows uwui is [ADR-0276](https://github.com/Slime-Corp/SlimeEn
   uwui's public enumerations are `#[non_exhaustive]`: `uwui-render`, `uwui-accesskit` and SlimeEngine match them with a behaviour for the cases they do not know, nothing drawn, a plain container read.
   A case added is followed through them by hand and by their tests; nightly's `non_exhaustive_omitted_patterns` would name the cases that a wildcard hides, and is not stable.
 - **A field added to a case of an enumeration still breaks the programs that write or read that case.**
-  The core's structures may gain fields, which clippy holds; it has no such lint for the 55 cases with named fields, 22 of them `Kind`'s, the others in `Input`, `ActionKind`, `WindowRequest` and `Place` most of all.
+  The core's structures may gain fields, which clippy holds; it has no such lint for the 54 cases with named fields, 21 of them `Kind`'s, the others in `Input`, `ActionKind`, `WindowRequest` and `Place` most of all.
   `Kind` loses its own by [1.25](plan/1.25-the-old-way-closes.md), which decides for the others that remain: `#[non_exhaustive]` on the case with a constructor, or a structure in its place.
-- **An element of a new kind can be made only inside uwui** ([ADR-0283](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0283-uwuis-widgets-and-a-programs-on-one-public-path.md)).
-  `Kind` lists 29 kinds, their behaviour is private (`tree/control.rs`), and uwui's public traits are sealed.
+- **A widget written outside uwui cannot do all that uwui's own can** ([ADR-0283](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0283-uwuis-widgets-and-a-programs-on-one-public-path.md)).
+  A program writes a [behaviour](rules/behaviour.md) since 1.8; its kind has no prefix nor properties of its own yet, and what uwui's other kinds do, `Kind`'s 28, stays private (`tree/control.rs`).
   A surface declares its role and name, but not its actions: a screen reader or an agent cannot use what a program draws in it (`tree/meaning.rs`).
-  An application forks uwui to add a widget; each widget built before the public path has to move onto it.
-  The path is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built at [1.9](plan/1.09-kinds-of-any-crate.md); the surface's actions come at [1.21](plan/1.21-simple-controls.md).
+  A widget that types, scrolls, holds rows or opens a layer still needs a kind of the core.
+  The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built from [1.9](plan/1.09-kinds-of-any-crate.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
 - **The interface's text has no identity for translation** ([ADR-0284](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md)).
   A label is a `String`; uwui has no catalogue of messages, no plurals and no formatting by locale ([`uwui-needs.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md) asks for Fluent).
   Every label written before them is to be found and keyed again.

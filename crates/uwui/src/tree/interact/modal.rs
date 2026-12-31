@@ -86,6 +86,7 @@ impl Ui {
         modal.before = self.focused(t);
         self.focus_on(t, None);
         self.interaction.of_mut(t).modals.push(modal);
+        self.settle_behaviours_press(t);
         // What every element of the roots below takes changed.
         self.meaning_whole_on(t);
     }
@@ -145,17 +146,7 @@ impl Ui {
         };
         let graph = Rc::clone(&self.lives.graph);
         let by = graph.acts_now();
-        let least = |before: Option<By>| before.map_or(by, |before| before.least(by));
-        let mut agents = std::mem::take(&mut self.frame_record(t).agents);
-        match agents.iter_mut().find(|(each, _)| *each == root) {
-            Some((_, before)) => *before = least(Some(*before)),
-            None => {
-                // A window that draws nothing would keep those gone.
-                agents.retain(|&(each, _)| alive(&self.slots, each));
-                agents.push((root, by));
-            }
-        }
-        self.frame_record(t).agents = agents;
+        self.keep_agent(t, root, by);
         if !matters {
             return;
         }
@@ -179,20 +170,76 @@ impl Ui {
         }
         if focus.is_some_and(|focus| self.within(focus, id)) {
             let record = self.frame_record(t);
-            record.focus_agents = Some(least(record.focus_agents));
+            let before = record.focus_agents;
+            record.focus_agents = Some(before.map_or(by, |before| before.least(by)));
         }
     }
 
-    /// Asks for the rows that `lists`, which a frame of `t` laid out, now show: because of the agent that changed
-    /// something in the same root, or else for the program itself, not in answer to whom the host heard.
+    /// Notes that `by`, an agent, changed something in `root`, which `t`'s next frame shows.
+    fn keep_agent(&mut self, t: TargetId, root: ElementId, by: By) {
+        let least = |before: Option<By>| before.map_or(by, |before| before.least(by));
+        let mut agents = std::mem::take(&mut self.frame_record(t).agents);
+        match agents.iter_mut().find(|(each, _)| *each == root) {
+            Some((_, before)) => *before = least(Some(*before)),
+            None => {
+                // A window that draws nothing would keep those gone.
+                agents.retain(|&(each, _)| alive(&self.slots, each));
+                agents.push((root, by));
+            }
+        }
+        self.frame_record(t).agents = agents;
+    }
+
+    /// `to` draws `root` from now on, and no more `from`: what agents changed there shows in its frame.
+    pub(super) fn draw_on_other(&mut self, root: ElementId, from: TargetId, to: TargetId) {
+        self.draw_on(root, to);
+        let agents = &mut self.frame_record(from).agents;
+        let noted = agents.iter().position(|&(each, _)| each == root);
+        if let Some((_, by)) = noted.map(|at| agents.swap_remove(at)) {
+            self.keep_agent(to, root, by);
+            // An agent may have had it follow what it stands over, or go of itself.
+            self.uncovers(from, by);
+        }
+        self.note_agents_change(root);
+    }
+
+    /// Asks for the rows that `lists`, which a frame of `t` laid out, now show ([`Ui::changed_because_of`]).
     pub(in crate::tree) fn update_lists(&mut self, t: TargetId, lists: Vec<ElementId>) {
         for list in lists {
-            let root = self.root_of(list);
-            let mut agents = self.frame_record(t).agents.iter();
-            let by = agents.find(|(each, _)| Some(*each) == root);
-            let by = by.map_or(By::PROGRAM, |&(_, by)| by);
+            let by = self.changed_because_of(t, list);
             self.as_caused_by(by, |ui| ui.update_rows(list));
         }
+    }
+
+    /// Because of whom a frame of `t` has `id` do something: the agent that changed something in the same
+    /// root, or else the program itself, not whom the host heard last.
+    pub(in crate::tree) fn changed_because_of(&mut self, t: TargetId, id: ElementId) -> By {
+        let root = self.root_of(id);
+        let mut agents = self.frame_record(t).agents.iter();
+        let by = agents.find(|(each, _)| Some(*each) == root);
+        by.map_or(By::PROGRAM, |&(_, by)| by)
+    }
+
+    /// The same, where the change may be in any root, or one gone: the least trusted agent of them all.
+    pub(super) fn changed_because_of_any(&mut self, t: TargetId) -> By {
+        let record = self.frame_record(t);
+        let agents = record.agents.iter().map(|&(_, by)| by);
+        let all = agents.chain(record.uncovered_by);
+        all.fold(By::PROGRAM, By::least)
+    }
+
+    /// A root of `t` goes, because of who acts now: its next frame shows what lay under.
+    pub(in crate::tree) fn root_goes(&mut self, t: TargetId) {
+        self.changed_on(t);
+        if self.lives.graph.an_agent_acts() {
+            self.uncovers(t, self.lives.graph.acts_now());
+        }
+    }
+
+    /// Notes that `by`, an agent, had a root go from `t`.
+    fn uncovers(&mut self, t: TargetId, by: By) {
+        let before = &mut self.frame_record(t).uncovered_by;
+        *before = Some(before.map_or(by, |before| before.least(by)));
     }
 
     /// Drops the focus of `t` that its element can no longer hold. What the person had typed there is theirs,

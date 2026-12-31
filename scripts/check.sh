@@ -348,6 +348,13 @@ if runs lint || [ "$part" = --fast ]; then
     # fontique, which finds the system's fonts, takes Windows' bindings; the core itself, none.
     refuse "uwui's core speaks to a system through the crates above" 'windows|windows-sys|windows-core|rustix|libc|objc2[a-z-]*' \
         -p uwui --depth 1 "${whole[@]}"
+    # A component is written as any crate's widget would be, on the core alone, which names none.
+    components=$(tree -p uwui-components --depth 1 "${whole[@]}")
+    if grep -v -E '^uwui(-components)? ' <<< "$components" | grep -E '^[a-z]'; then
+        echo "uwui-components depends on the crates above"
+        exit 1
+    fi
+    refuse "uwui's core depends on uwui-components" 'uwui-components' -p uwui "${whole[@]}"
     # The types that the core shares depend on nothing.
     types=$(tree -p uwui-types "${whole[@]}")
     if grep -v '^uwui-types ' <<< "$types" | grep -E '^[a-z]'; then

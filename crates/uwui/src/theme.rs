@@ -46,7 +46,7 @@
 //! (`docs/adr/0229-styles-typed-as-declarations.md`). A rule that names a kind
 //! sets only what that kind reads of a style: its layout, its paint and its transition, which every
 //! kind reads but for a layer's backdrop, which a container alone reads, as a layer's root; and the
-//! parts of a style that it draws, a check box its control's colors and its tick, a label its text.
+//! parts of a style that it draws, a slider its control's size and colors, a label its text.
 //! A rule that sets more is refused.
 //!
 //! Code names a theme's value by a *token* of its kind, a color, a length, a duration or a number,
@@ -125,10 +125,12 @@
 //! ```
 
 use std::collections::HashMap;
+use std::fmt;
 
 use crate::color::{Color, Oklch};
 use uwui_macros::Identifiers;
 
+use crate::behaviour::KindSpec;
 use crate::document::{DocumentError, DocumentErrors, Fault, Format};
 use crate::problem::Problem;
 use crate::style::{Style, StyleDeclaration};
@@ -210,7 +212,7 @@ impl Theme {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Selector {
     /// The kind of element.
-    pub(crate) kind: Option<KindName>,
+    pub(crate) kind: Option<KindRef>,
     /// Classes that the element holds, all of them.
     pub(crate) classes: Vec<String>,
     /// The element's key among its siblings, a name, or a number written `#3`.
@@ -232,7 +234,6 @@ pub(crate) enum KindName {
     List,
     TextField,
     NumberField,
-    CheckBox,
     Slider,
     Section,
     TabBar,
@@ -257,7 +258,7 @@ pub(crate) enum KindName {
 
 impl KindName {
     /// Every kind, in the order of the enum, by which [`KindName::index`] numbers them.
-    pub(crate) const ALL: [Self; 29] = [
+    pub(crate) const ALL: [Self; 28] = [
         Self::Container,
         Self::Label,
         Self::Image,
@@ -266,7 +267,6 @@ impl KindName {
         Self::List,
         Self::TextField,
         Self::NumberField,
-        Self::CheckBox,
         Self::Slider,
         Self::Section,
         Self::TabBar,
@@ -292,6 +292,54 @@ impl KindName {
     /// Its place in [`KindName::ALL`].
     pub(crate) fn index(self) -> usize {
         self as usize
+    }
+}
+
+/// The kind of an element, as a rule names it: one of the core's, or one that a crate wrote as a
+/// [behaviour](crate::behaviour).
+#[derive(Clone, Copy)]
+pub(crate) enum KindRef {
+    Own(KindName),
+    Declared(&'static KindSpec),
+}
+
+impl From<KindName> for KindRef {
+    fn from(kind: KindName) -> Self {
+        Self::Own(kind)
+    }
+}
+
+/// A rule names a kind by its name alone.
+impl PartialEq for KindRef {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Own(kind), Self::Own(other)) => kind == other,
+            (Self::Declared(kind), Self::Declared(other)) => kind.name == other.name,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for KindRef {}
+
+impl fmt::Debug for KindRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Own(kind) => kind.fmt(f),
+            Self::Declared(kind) => kind.fmt(f),
+        }
+    }
+}
+
+impl KindRef {
+    /// The fields of a style that it reads, each color with the role that it takes ([`read_by`]).
+    fn leaves(self) -> impl Iterator<Item = (&'static str, Option<Token<Color>>)> {
+        let (own, declared) = match self {
+            Self::Own(kind) => (read_by(kind), &[][..]),
+            Self::Declared(kind) => (&[][..], kind.leaves),
+        };
+        let declared = declared.iter().map(|leaf| (leaf.path, leaf.color));
+        own.iter().copied().chain(declared)
     }
 }
 
@@ -423,10 +471,11 @@ impl TokenValues {
 
 /// Whether an element of `kind` reads the field that `declaration` sets, as [`read_by`] lists it
 /// (`docs/adr/0229-styles-typed-as-declarations.md`).
-pub(crate) fn reads(kind: KindName, declaration: &StyleDeclaration) -> bool {
+pub(crate) fn reads(kind: impl Into<KindRef>, declaration: &StyleDeclaration) -> bool {
+    let kind = kind.into();
     let path = declaration.path();
     if path == "paint.backdrop" {
-        return kind == KindName::Container;
+        return kind == KindName::Container.into();
     }
     if ["layout.", "paint.", "transition."]
         .iter()
@@ -440,15 +489,15 @@ pub(crate) fn reads(kind: KindName, declaration: &StyleDeclaration) -> bool {
     } else {
         path.as_str()
     };
-    read_by(kind).iter().any(|(read, _)| *read == leaf)
+    kind.leaves().any(|(read, _)| read == leaf)
 }
 
 /// The style that an element of `kind` starts from, under every rule: its colors from the roles'
 /// values in `tokens`, as [`read_by`] gives them, and [`Style::default`]'s for everything else
 /// (`docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md`).
-pub(crate) fn base(kind: KindName, tokens: &TokenValues) -> Style {
+pub(crate) fn base(kind: impl Into<KindRef>, tokens: &TokenValues) -> Style {
     let mut style = Style::default();
-    for &(leaf, role) in read_by(kind) {
+    for (leaf, role) in kind.into().leaves() {
         let Some(role) = role else {
             continue;
         };
@@ -530,16 +579,6 @@ pub(crate) fn read_by(kind: KindName) -> &'static [(&'static str, Option<Token<C
             ("control.track", Some(GRAY_TEXT)),
             ("control.mark", Some(CANVAS_TEXT)),
         ],
-        KindName::CheckBox => &[
-            ("text", Some(CANVAS_TEXT)),
-            ("control.size", None),
-            ("control.radius", None),
-            ("control.track", Some(BUTTON_FACE)),
-            ("control.fill", Some(ACCENT)),
-            ("control.mark", Some(HIGHLIGHT_TEXT)),
-            ("icons.font", None),
-            ("icons.tick", None),
-        ],
         KindName::Slider => &[
             ("control.size", None),
             ("control.radius", None),
@@ -589,8 +628,8 @@ pub(crate) fn read_by(kind: KindName) -> &'static [(&'static str, Option<Token<C
 
 /// Whether an element of `kind` draws a text of its own in its text's fonts. A button of the window's bar
 /// draws a glyph of the icons' font instead.
-pub(crate) fn writes_text(kind: KindName) -> bool {
-    kind != KindName::WindowButton && read_by(kind).iter().any(|(leaf, _)| *leaf == "text")
+pub(crate) fn writes_text(kind: KindRef) -> bool {
+    kind != KindName::WindowButton.into() && kind.leaves().any(|(leaf, _)| leaf == "text")
 }
 
 /// The states of an element, as a rule names them.
@@ -610,7 +649,7 @@ pub(crate) enum StateName {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Ancestor {
     /// Its kind.
-    pub(crate) kind: Option<KindName>,
+    pub(crate) kind: Option<KindRef>,
     /// A class that it holds.
     pub(crate) class: Option<String>,
 }
@@ -684,7 +723,7 @@ impl Lacking {
 
 /// What is wrong with a style that an element writes for `state`, the pointer's, its kind one that the
 /// pointer never reaches.
-pub(crate) fn vain_state(kind: KindName, state: StateName) -> Fault {
+pub(crate) fn vain_state(kind: KindRef, state: StateName) -> Fault {
     Fault::new(
         format!(
             "a style for the state `{state:?}` of a `{kind:?}`, which the pointer never reaches"
@@ -702,12 +741,15 @@ pub(crate) fn vain_state(kind: KindName, state: StateName) -> Fault {
 /// declared, else its own fallback. The colors of the prompt and the mark are given together or
 /// not at all: where the themes lack one, each takes its fallback.
 ///
+/// A rule names the core's kinds and those of `declared_kinds`.
+///
 /// The themes are read first, by [`values`], then the sheets, by [`sheet`], each error gathered
 /// (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
 pub(crate) fn read(
     sheets: &[StyleSheet],
     themes: &[Theme],
     declared: &[Erased],
+    declared_kinds: impl IntoIterator<Item = &'static KindSpec>,
     tokens: &mut TokenValues,
 ) -> Result<Styling, DocumentErrors> {
     let texts: Vec<(&str, &str)> = themes
@@ -763,12 +805,22 @@ pub(crate) fn read(
         let value = token.fallback_value(&|name, kind| tokens.get(name, kind));
         tokens.0.insert(name, value);
     }
+    let own = KindName::IDENTIFIERS.iter();
+    let kinds: Vec<(&str, KindRef)> = own
+        .map(|&(name, kind)| (name, kind.into()))
+        .chain(
+            declared_kinds
+                .into_iter()
+                .map(|kind| (kind.name, KindRef::Declared(kind))),
+        )
+        .collect();
     let mut rules = Vec::new();
     for style_sheet in sheets {
         rules.extend(sheet::read(
             &style_sheet.name,
             &style_sheet.text,
             &values,
+            &kinds,
             &mut errors,
         ));
     }

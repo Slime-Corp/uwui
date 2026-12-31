@@ -312,9 +312,9 @@ fn an_interface_given_no_theme_takes_the_fallbacks_and_is_warned_of_nothing() {
     for (role, color) in want {
         assert_eq!(roles.color(&role), color, "`{}`'s fallback", role.name());
     }
-    let check_box = theme::base(KindName::CheckBox, &roles);
-    assert_eq!(check_box.control.fill, blue);
-    assert_eq!(check_box.control.mark, Color::WHITE);
+    let slider = theme::base(KindName::Slider, &roles);
+    assert_eq!(slider.control.fill, blue);
+    assert_eq!(slider.control.mark, Color::WHITE);
     let field = theme::base(KindName::TextField, &roles);
     assert_eq!(
         field.text.selection,

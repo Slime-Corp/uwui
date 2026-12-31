@@ -11,14 +11,14 @@ ui.kdl.read	bytes taken reading the most nodes document	150994752
 ui.kdl.read	bytes that the large document holds	24117248
 ui.kdl.read	bytes that the look document holds	188416
 ui.kdl.read	bytes that the most nodes document holds	50331648
-ui.signals	allocations of the frame after one label changed	160
+ui.signals	allocations of the frame after one label changed	133
 ui.signals	allocations of the frame that closes the screen	140
-ui.signals	allocations of the frame that opens it given values that nothing follows	12310
-ui.signals	allocations of the frame that opens the screen	13310
+ui.signals	allocations of the frame that opens it given values that nothing follows	7153
+ui.signals	allocations of the frame that opens the screen	8153
 ui.signals	builders run by the frame after one label changed	0
-ui.signals	bytes allocated by the frame after one label changed	79421
-ui.signals	bytes allocated by the frame that opens it given values that nothing follows	815696
-ui.signals	bytes allocated by the frame that opens the screen	895896
+ui.signals	bytes allocated by the frame after one label changed	78899
+ui.signals	bytes allocated by the frame that opens it given values that nothing follows	529412
+ui.signals	bytes allocated by the frame that opens the screen	609612
 ui.signals	bytes held by a memo that reads one signal	401
 ui.signals	bytes held by a signal of 8 bytes	149
 ui.signals	bytes held by an effect that reads one signal	376
@@ -33,9 +33,9 @@ ui.tasks	allocations of the frame after a live value changed	8
 ui.tasks	bytes held by a task that waits	251
 ui.tasks	bytes still held once 10,000 tasks ended	0
 ui.tasks	elements drawn by the frame after a live value changed	1
-ui.tree.editor	allocations of a frame after one value of the inspector changed	31993
+ui.tree.editor	allocations of a frame after one value of the inspector changed	31962
 ui.tree.editor	allocations of a frame standing still	23
-ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2454812
+ui.tree.editor	bytes allocated by a frame after one value of the inspector changed	2452676
 ui.tree.editor	bytes allocated by a frame standing still	248328
 ui.tree.editor	elements	12487
 ui.tree.editor	elements visited by drawing, a frame after one value of the inspector changed	12487
@@ -74,17 +74,21 @@ ui.tree.list.100k	elements visited by the search of what takes the focus, a fram
 ui.tree.list.100k	elements visited by the search under the pointer, a frame scrolled by 7 pixels	0
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
-ui.tree.look	allocations of a frame of the transition	90137
-ui.tree.look	allocations of the first frame at twice the size of text	678137
-ui.tree.look	allocations of the frame after the size of text changed	678049
-ui.tree.look	allocations of the frame of the change	102680
-ui.tree.look	allocations of the frame of the change, own styles naming tokens	103657
-ui.tree.look	bytes allocated by a frame of the transition	17892621
-ui.tree.look	bytes allocated by the frame after the size of text changed	66082951
-ui.tree.look	bytes allocated by the frame of the change	20311139
+ui.tree.look	allocations of a frame of the transition	13571
+ui.tree.look	allocations of the first frame at twice the size of text	486720
+ui.tree.look	allocations of the frame after the size of text changed	486649
+ui.tree.look	allocations of the frame of the change	26114
+ui.tree.look	allocations of the frame of the change, own styles naming tokens	26118
+ui.tree.look	bytes allocated by a frame of the transition	6315706
+ui.tree.look	bytes allocated by the frame after the size of text changed	58983692
+ui.tree.look	bytes allocated by the frame of the change	8734224
 ui.tree.look	elements drawn by a frame of the transition	12487
 ui.tree.look	elements styled by the first frame at twice the size of text	12487
 ui.tree.look	elements styled by the frame after the size of text changed	12487
 ui.tree.look	elements styled by the frame of the change	12487
 ui.tree.look	elements styled by the frame of the change, own styles naming tokens	12487
 ui.tree.look	frames of 240 Hz of the transition	29
+ui.widgets	allocations, 1000 check boxes given again, each changed	9482
+ui.widgets	allocations, 1000 check boxes given again, each the same	6464
+ui.widgets	elements drawn, 1000 check boxes given again, each changed	1000
+ui.widgets	elements drawn, 1000 check boxes given again, each the same	0

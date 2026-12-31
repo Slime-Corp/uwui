@@ -30,6 +30,11 @@ impl Rect {
         }
     }
 
+    /// It `along` and down from where it is.
+    pub(crate) fn moved(self, [along, down]: [f32; 2]) -> Self {
+        Self::new(self.x + along, self.y + down, self.width, self.height)
+    }
+
     /// It in pixels of the screen at `scale` pixels a logical pixel, from logical pixels.
     pub(crate) fn scaled(self, scale: f32) -> Self {
         Self::new(

@@ -522,8 +522,7 @@ impl Ui {
     /// which the field's undo takes back, then the field commits, the program reading
     /// [`ActionKind::Changed`] then [`ActionKind::Committed`], the same text given again included;
     /// an empty text given to an empty field changes nothing, and is read as nothing. A field of
-    /// one line takes a line
-    /// break as a space, as a paste does. Gives whether the field took it: not an element that is
+    /// one line takes a line break as a space, as a paste does. Gives whether the field took it: not an element that is
     /// no field, nor a field that cannot hold the focus now, disabled, hidden or below a modal
     /// root, nor a field of numbers given a text that reads as no expression of a finite number in
     /// its family of units, `2.5`, `sqrt(2)/2`, `10cm`, which keeps what it holds. A slider takes a text that reads as a finite number, kept within its bounds and on
@@ -533,9 +532,9 @@ impl Ui {
     /// size, the program reading the change, if any, then the commit; a list to choose from, one of
     /// its options, or else the place of one, from 0, the program reading the change and the commit
     /// when the choice changed; a color well, a hexadecimal code, `#ff8000`, the program reading the
-    /// change, if any, then the commit. The focus stays where it is. Nothing takes a value while it
-    /// waits for the person, nor from an agent what is the person's alone
-    /// ([`Element::guarded`](super::Element::guarded)).
+    /// change, if any, then the commit; a [behaviour](crate::behaviour), what it makes of it. The focus stays
+    /// where it is. Nothing takes a value while it waits for the person, nor from an agent what is the
+    /// person's alone ([`Element::guarded`](super::Element::guarded)).
     pub fn set_value(&mut self, id: ElementId, text: &str) -> bool {
         if !self.focusable(id) || !self.reached_by_focus(id) || !self.may_change(id) {
             return false;
@@ -577,6 +576,7 @@ impl Ui {
                 return super::color::parse_hex(text)
                     .is_some_and(|color| self.commit_color(id, color));
             }
+            Kind::Behaviour(_) => return self.give_behaviours_value(id, text),
             _ => {}
         }
         let kind = &node.element.kind;

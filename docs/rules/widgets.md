@@ -7,9 +7,9 @@ that uwui lacks.
 
 ## What a widget is
 
-- **A widget is an element of a closed set of kinds** (`Kind`), whose layout, drawing, input and meaning are uwui's private code. A
-  program puts kinds together, and adds none until [a public path](#not-built-yet) opens. For what no kind does, it draws an image of its
-  own in a surface.
+- **A widget is composed, or it is a [behaviour](behaviour.md):** a function that puts elements together, or, for one that measures, draws or takes input itself, the public trait
+  that uwui's own components are written on, the check box first. The other widgets of uwui's are still kinds of the core (`Kind`), closed, and
+  [move one at a time](#not-built-yet). A program may also draw an image of its own in a surface.
 - **Its actions come from its kind,** and from being draggable: the program declares none for [screen readers](accessibility.md) and
   [agents](agent-interface.md). It may give a name, and a role except to a field for [a secret](fields.md).
 
@@ -63,19 +63,16 @@ that uwui lacks.
 
 ## Not built yet
 
-uwui's [Stage 1](stages.md) opens one public path, tried on a prototype. Until then every rule above holds. The calls, and what the
-prototype did not try, are in
+uwui's [Stage 1](stages.md) moves every widget onto the public path. Until then every rule above holds. The decision is
 [ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md);
 what the other frameworks do, read on 2026-12-26, is [in Git](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/survey-writing-an-application.md#11-what-an-element-is-a-programs-widget-an-items-identity-what-is-drawn-again).
 
 - **What a widget of uwui's can do, a program's can** (owner). A faster path inside uwui must be measured, and give uwui's widgets nothing
-  that a program's lack. On the prototype, a check box and a list to choose from written outside took 1.6 to 1.8 µs more each time that they changed, 0.2 to 0.3 where they did not, on a Ryzen 7 7800X3D.
-- **Most widgets are composed:** a function puts elements together. An element may then declare its role, name, value and actions, the
-  keys that it claims, and a layer that it opens. `Children::once` makes a signal or a task one time for each place that shows the widget.
-- **One that measures, draws or takes input is a *behaviour*,** the public trait `Behaviour`. The program gives its *description* at each
-  build, the tree keeps its *state*. A call reaches the world through its context alone, never another element. Refused: one large trait
+  that a program's lack.
+- **A composed widget says all that a behaviour does:** an element may declare its role, name, value and actions, the
+  keys that it claims, and a layer that it opens. `Children::once` makes a signal or a task one time for each place that shows the widget. Refused: one large trait
   for every widget, composition alone, and a trait for programs while uwui's kinds stay as they are.
-- **The contract is placed beside `Kind`, and the kinds move one at a time** (owner). A kind that moves leaves the old way in the same
+- **The kinds move onto the contract one at a time** (owner). A kind that moves leaves the old way in the same
   milestone, but where another part of the core is still made of it, as the palette is of a field: its old form then stays for that part alone (owner), closed to
   programs, until its last user leaves, at 1.24 at the latest. CI holds the list of these forms, which only shortens. Refused: what is made of others moved first, on the old kinds,
   then written again, some two milestones more. `Kind` ends with a box, a text, an image and a behaviour. Refused: a new core beside the old one; and `Ui` cut first, since layers, seats and the field would be cut twice.

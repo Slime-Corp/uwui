@@ -19,6 +19,7 @@ mod signals;
 mod tasks;
 mod text;
 mod tree;
+mod widgets;
 
 use std::process::ExitCode;
 
@@ -81,6 +82,12 @@ const BENCHMARKS: &[Benchmark] = &[
         about: "a list of 100 000 rows, of which only those that show are built: scrolled, still",
         counts: true,
         run: tree::list,
+    },
+    Benchmark {
+        name: "ui.widgets",
+        about: "a widget written on the contract: 1 000 check boxes given again, each changed, each the same",
+        counts: true,
+        run: widgets::measure,
     },
     Benchmark {
         name: "ui.signals",

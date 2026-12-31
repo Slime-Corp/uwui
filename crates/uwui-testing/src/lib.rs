@@ -16,6 +16,9 @@
 //! that no list declares, a text whose style names no font that is there, a shortcut that runs nothing. Each
 //! is told where it is written, then what to write instead; there is no other way to silence one.
 //!
+//! And on a [widget](uwui::behaviour) whose drawing, size or meaning changes by what tells of no change, a
+//! clock, a cell, a static: each frame of a test makes these calls again, and compares.
+//!
 //! What a test does passes where a person's own input does: a press moves the pointer to the middle of
 //! what shows of the element and clicks there, and fails where something covers it, where it is out of
 //! sight or disabled. Time is simulated: a test never waits for an animation, and gives the same result on
@@ -140,6 +143,7 @@ impl<P: Program> Tested<P> {
     #[track_caller]
     pub fn new(program: P, now: Instant) -> Self {
         let mut tested = Self { program, now };
+        tested.program.ui_mut().check_behaviours(true);
         tested.settle();
         tested
     }

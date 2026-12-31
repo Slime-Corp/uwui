@@ -48,6 +48,9 @@ pub(super) struct Follow {
     pub(super) value: Followed,
 }
 
+/// What puts a live value's number in a kind.
+type PutLive = Rc<dyn Fn(&mut Kind, f32)>;
+
 /// The value that a closure gives, in what of the element it goes.
 #[derive(Clone)]
 pub(super) enum Followed {
@@ -66,7 +69,7 @@ pub(super) enum Followed {
     /// One that follows no signal: it is read as the element is drawn.
     Live {
         value: LiveValue,
-        put: fn(&mut Kind, f32),
+        put: PutLive,
     },
 }
 
@@ -373,7 +376,7 @@ impl Ui {
 
     /// What gives the element `id`: a live builder, or the scope of a view; `Id::NONE` for one that
     /// nothing may run again, or that is gone.
-    fn giver(&self, id: ElementId) -> Id {
+    pub(super) fn giver(&self, id: ElementId) -> Id {
         let mut element = self.node(id).and_then(|node| node.owner);
         while let Some(id) = element {
             if let Some(held) = self.held(id) {
@@ -488,9 +491,22 @@ impl Ui {
         (held.values, held.handlers) = (values, handlers);
     }
 
-    /// Runs again, for the element `id`, what `observer` watches: its builder, or a closure that gives one
-    /// of its values.
+    /// The scope of what lasts as long as the element `id`, once something made one.
+    pub(super) fn scope_of(&self, id: ElementId) -> Option<Id> {
+        self.held(id)?.scope
+    }
+
+    /// `scope`, which a call of `id`'s behaviour made as it made the first thing, lasts as long as `id`.
+    pub(super) fn keep_scope(&mut self, id: ElementId, scope: Id) {
+        self.hold(id).scope = Some(scope);
+    }
+
+    /// Runs again, for the element `id`, what `observer` watches: its builder, a closure that gives one of
+    /// its values, or a call of its behaviour, which its frame makes.
     fn run_again(&mut self, id: ElementId, observer: Id) {
+        if self.behaviours_signal_changed(id, observer) {
+            return;
+        }
         let Some(held) = self.held(id) else {
             return;
         };
@@ -538,7 +554,7 @@ impl Ui {
         let Some((changes, given)) = changes else {
             return;
         };
-        let meant = self.means(id);
+        let meant = self.means_by_description(id);
         let element = &mut self.node_mut(id).expect("held above").element;
         match given {
             Given::Name(name) => element.name = name,
@@ -558,7 +574,7 @@ impl Ui {
         let before = &node.element.kind;
         if *before != kind {
             let changes = Changes::of_kind(before, &kind);
-            let meant = self.means(id);
+            let meant = self.means_by_description(id);
             self.node_mut(id).expect("an element there").element.kind = kind;
             self.described(id, changes, meant);
         }
@@ -585,7 +601,7 @@ impl Ui {
         if held.is_none_or(|held| held == holds) {
             return;
         }
-        let meant = self.means(id);
+        let meant = self.means_by_description(id);
         let classes = &mut self.node_mut(id).expect("held above").element.classes;
         if holds {
             classes.push(name.to_owned());
@@ -943,14 +959,21 @@ impl Element {
                 let give = move |kind: &mut Kind| put(kind, value());
                 self.follow(Followed::Kind(Rc::new(give)));
             }
-            crate::signals::Value::Live(value, put) => self.follow(Followed::Live { value, put }),
+            crate::signals::Value::Live(value, of) => self.follow(Followed::Live {
+                value,
+                put: Rc::new(move |kind, given| put(kind, of(given))),
+            }),
         }
         self
     }
 
     #[track_caller]
     pub(super) fn follow(&mut self, value: Followed) {
-        let made = Location::caller();
+        self.follow_at(Location::caller(), value);
+    }
+
+    /// The same, for a value given at `made`.
+    pub(super) fn follow_at(&mut self, made: At, value: Followed) {
         let bound = self.bound.get_or_insert_default();
         bound.values.push(Follow { made, value });
     }

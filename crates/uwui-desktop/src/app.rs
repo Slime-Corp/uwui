@@ -4,6 +4,7 @@
 
 use std::error::Error;
 
+use uwui::behaviour::KindSpec;
 use uwui::host::TargetId;
 use uwui::preferences::Preferences;
 use uwui::text::Fonts;
@@ -12,12 +13,15 @@ use uwui::tree::Ui;
 use uwui_windowing::Activation;
 
 /// What an application draws in (`docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md`):
-/// its fonts, then its style sheets and its themes, in their order, which the host gives the
-/// interface before [`App::start`]. An application that declares tokens of its own declares them
+/// its fonts, the kinds of its widgets, then its style sheets and its themes, in their order, which the
+/// host gives the interface before [`App::start`]. An application that declares tokens of its own declares them
 /// in `start` and sets its style again ([`Ui::set_style`]).
 pub struct Look {
     /// The fonts that the interface lays its text out with.
     pub fonts: Fonts,
+    /// The kinds that the style sheets may name beside the core's: those of each crate of widgets that the
+    /// application draws on, `uwui_components::KINDS` among them.
+    pub kinds: Vec<&'static KindSpec>,
     /// The style sheets, the last one's rules winning.
     pub sheets: Vec<StyleSheet>,
     /// The themes, stacked in their order.

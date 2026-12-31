@@ -11,6 +11,7 @@ use crate::color::{Color, ColorDescription};
 
 use crate::DocumentErrors;
 use crate::Rect;
+use crate::behaviour::AnyBehaviour;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
@@ -18,8 +19,8 @@ use crate::paint;
 use crate::preferences::{Preferences, TextSize};
 use crate::problem::{Cause, Problems};
 use crate::style::{
-    Display, OWN_STATES, OwnStyle, Same, Style, StyleBuilder, StyleDeclaration,
-    TextLookDeclaration, state_bit,
+    Display, OWN_STATES, OwnStyle, Style, StyleBuilder, StyleDeclaration, TextLookDeclaration,
+    state_bit,
 };
 use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache, TextStyleDeclaration};
 use crate::theme::{
@@ -27,6 +28,8 @@ use crate::theme::{
 };
 use crate::time::{FrameShown, Instant, RootClock};
 
+mod bases;
+mod behaviour;
 #[cfg(test)]
 mod cascade_tests;
 mod children;
@@ -74,6 +77,8 @@ mod tell;
 mod tooltip;
 mod visits;
 
+use bases::kind_name;
+pub use behaviour::Values;
 pub use children::Children;
 pub use choice::ChoiceOption;
 pub use element::Element;
@@ -268,17 +273,6 @@ pub enum Kind {
         /// (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
         single_precision: bool,
     },
-    /// A check box: its box, checked or not, then its label, in the middle of its box from top to
-    /// bottom. A press, or Enter or Space while it holds the focus, toggles it, which the program
-    /// reads as actions ([`FieldValue::Checked`](crate::action::FieldValue::Checked)). It keeps
-    /// what the user toggled; the program's state replaces it when it differs from the state that
-    /// the program gave before. Rules select it checked by the state `Checked`.
-    CheckBox {
-        /// Its label.
-        label: String,
-        /// Whether it is checked, as the program gives it.
-        checked: bool,
-    },
     /// A slider: a track from its least value to its most, or from its most to its least, linear or
     /// logarithmic, the part from its least value to its value filled, and a thumb at its value,
     /// which the pointer drags, or presses elsewhere on the track, and the arrows, Home, End, Page
@@ -286,8 +280,8 @@ pub enum Kind {
     /// value. It keeps the user's value, as a field of numbers does, which the
     /// program reads as actions, a number.
     Slider {
-        /// Its value, as the program gives it, under the same rule as a check box's state; kept
-        /// within its least and most values.
+        /// Its value, as the program gives it, which replaces the user's when it differs from the one that the
+        /// program gave before; kept within its least and most values.
         value: f64,
         /// Its least value.
         min: f64,
@@ -307,8 +301,8 @@ pub enum Kind {
     /// A section that folds: a header, its title after a mark that shows whether it is open,
     /// then, while it is open, its children, laid out as a container's below the header. A press
     /// on the header, or Enter or Space while it holds the focus, opens or folds it; what it holds
-    /// is then not laid out, drawn nor reached. It keeps whether the user opened it, as a check box
-    /// keeps its state, and rules select it open by the state `Expanded`.
+    /// is then not laid out, drawn nor reached. It keeps whether the user opened it, as a slider
+    /// keeps its value, and rules select it open by the state `Expanded`.
     Section {
         /// Its title.
         title: String,
@@ -317,7 +311,7 @@ pub enum Kind {
     },
     /// A bar of tabs, laid out as a container, whose children are its tabs
     /// ([`Kind::Tab`]): one is chosen, which a press on another, or the arrows, Home and End while
-    /// a tab holds the focus, changes. It keeps the user's choice, as a check box keeps its state;
+    /// a tab holds the focus, changes. It keeps the user's choice, as a slider keeps its value;
     /// a new choice runs again the builder that made the bar, which shows the chosen tab's panel
     /// ([`Children::chosen`]).
     TabBar {
@@ -419,7 +413,7 @@ pub enum Kind {
     /// its box, as a button's. A press, or Enter or Space while it holds the focus, turns it on or
     /// off, which the program reads as actions
     /// ([`FieldValue::Checked`](crate::action::FieldValue::Checked)); it keeps what the user
-    /// turned under a check box's rule, and rules select it on by the state `Checked`.
+    /// turned under a slider's rule, and rules select it on by the state `Checked`.
     ToggleButton {
         /// Its label.
         label: String,
@@ -430,7 +424,7 @@ pub enum Kind {
     /// ([`Kind::Segment`]), of which one is chosen (`docs/adr/0151-rich-widgets.md`): a press on
     /// another, or the arrows, Home and End while a segment holds the focus, chooses it, as a bar
     /// of tabs does, and the program reads the place of the chosen segment as actions
-    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a check box's rule.
+    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a slider's rule.
     Segments {
         /// The place of the chosen segment among its segments, as the program gives it.
         chosen: usize,
@@ -466,7 +460,7 @@ pub enum Kind {
     /// Closed, the arrows up and down choose the option before or after it, Home and End the first
     /// and the last, each passing over the options that are disabled. It keeps the user's choice,
     /// which the program reads as actions
-    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a check box's rule; rules
+    /// ([`FieldValue::Chosen`](crate::action::FieldValue::Chosen)), under a slider's rule; rules
     /// select it open by the state `Expanded`.
     Choice {
         /// Its options.
@@ -489,7 +483,7 @@ pub enum Kind {
     /// from 0, past 1 too, an alpha up to 1, and gives back another, as the field of the code gives
     /// back a text that names no color. It keeps the user's color, which the program reads as
     /// actions ([`FieldValue::Color`](crate::action::FieldValue::Color)), changed while the pointer
-    /// drags and committed once it lets go or a field commits, under a check box's rule; the open
+    /// drags and committed once it lets go or a field commits, under a slider's rule; the open
     /// picker shows the program's color as it gives another. Rules select it open by the state
     /// `Expanded`.
     ColorWell {
@@ -514,6 +508,9 @@ pub enum Kind {
         /// What the numbers of that image mean ([`Element::described`]).
         description: ColorDescription,
     },
+    /// A widget that a crate wrote, which measures, draws and takes input by its own code
+    /// ([`Element::behaviour`]).
+    Behaviour(AnyBehaviour),
 }
 
 /// A part of a color well's picker ([`Kind::ColorPart`]).
@@ -560,8 +557,8 @@ pub enum ItemMark {
 }
 
 impl Kind {
-    /// Whether a press of the pointer reaches it, and the focus: a button, a field, a check box, a
-    /// slider, a section, a tab, two panels and their handle, a splitter, an item of a menu, a list to choose
+    /// Whether a press of the pointer reaches it, and the focus: a button, a field, a slider,
+    /// a section, a tab, two panels and their handle, a splitter, an item of a menu, a list to choose
     /// from, a floating panel, a button that toggles, a segment, a color well or a part of its
     /// picker.
     pub(crate) fn takes_pointer(&self) -> bool {
@@ -570,7 +567,6 @@ impl Kind {
             Self::Button { .. }
                 | Self::TextField { .. }
                 | Self::NumberField { .. }
-                | Self::CheckBox { .. }
                 | Self::Slider { .. }
                 | Self::Section { .. }
                 | Self::Tab { .. }
@@ -584,7 +580,9 @@ impl Kind {
                 | Self::WindowButton { .. }
                 | Self::ColorWell { .. }
                 | Self::ColorPart(_)
-        )
+        ) || self
+            .behaviour()
+            .is_some_and(|behaviour| behaviour.kind().focus)
     }
 }
 
@@ -680,9 +678,10 @@ pub(crate) struct Node {
     pub(crate) primitives: Vec<(Primitive, Option<Rect>)>,
     /// What a field keeps: the text that the user types, its selection and its undo.
     pub(crate) field: Option<Box<field::Field>>,
-    /// What a check box or a slider keeps: the value that the program last gave, and a slider's
-    /// own.
+    /// What a slider, a section or another control keeps: the value that the program last gave, and its own.
     pub(crate) control: Option<control::Control>,
+    /// What the tree keeps of its behaviour, for an element that has one.
+    pub(crate) living: Option<Box<behaviour::Living>>,
     /// Whether it was styled once: a new element shows its style at once, without a transition.
     pub(crate) styled: bool,
     /// The states that answer a person, `Hovered`, `Pressed` and `FocusVisible`, that held when it
@@ -800,6 +799,8 @@ pub struct Ui {
     bases: Vec<Style>,
     /// The place in `bases` of each kind's, by [`KindName::index`].
     base_of: [u8; KindName::ALL.len()],
+    /// What it keeps of its behaviours.
+    behaviours: behaviour::Behaviours,
     /// What is wrong in the program, which runs on with it.
     problems: Problems,
     /// The styles made, by the rules that select their elements, then the base that they start
@@ -876,6 +877,7 @@ impl Ui {
             spare_tokens: TokenValues::default(),
             bases: Vec::new(),
             base_of: [0; KindName::ALL.len()],
+            behaviours: behaviour::Behaviours::default(),
             problems: Problems::default(),
             styles: HashMap::new(),
             selected: Vec::new(),
@@ -1038,6 +1040,9 @@ impl Ui {
         } else if before != settings {
             self.mark_layout(root);
         }
+        if before != settings {
+            self.note_agents_change(root);
+        }
     }
 
     /// Removes `id`, a root or an element, with its children; their ids name nothing from then
@@ -1080,7 +1085,7 @@ impl Ui {
         }
         if self.roots.contains(&id) {
             let drawn_on = self.root_target(id);
-            self.changed_on(drawn_on);
+            self.root_goes(drawn_on);
         }
         self.roots.retain(|&root| root != id);
         self.person_root_removed(id);
@@ -1189,7 +1194,13 @@ impl Ui {
         sheets: &[StyleSheet],
         themes: &[Theme],
     ) -> Result<(), DocumentErrors> {
-        let styling = theme::read(sheets, themes, &self.declared, &mut self.spare_tokens)?;
+        let styling = theme::read(
+            sheets,
+            themes,
+            &self.declared,
+            self.behaviours.kinds.iter().map(|&(kind, _)| kind),
+            &mut self.spare_tokens,
+        )?;
         self.rules = styling.rules;
         std::mem::swap(&mut self.tokens, &mut self.spare_tokens);
         self.problems.look_changed();
@@ -1269,6 +1280,8 @@ impl Ui {
             }
         }
         if text_changed {
+            // No text of the size before is asked for again, and those kept would leave no room for the next.
+            self.texts = TextCache::new(TEXT_CACHE_BUDGET);
             self.style_all_again();
         }
     }
@@ -1527,8 +1540,8 @@ impl Ui {
         stats.styled += self.restyle_marked(t);
         self.settle_input(t);
         stats.styled += self.restyle_marked(t);
-        let mut laid_out = Vec::new();
-        let mut lists = Vec::new();
+        self.settle_behaviours(t);
+        let (mut laid_out, mut lists) = (Vec::new(), Vec::new());
         for root in self.roots.clone() {
             if self
                 .node(root)
@@ -1747,6 +1760,7 @@ impl Ui {
             }
         };
         self.guard_given(id, guard);
+        self.mount(id);
         self.grey_as_its_action(id);
         self.mark_meaning(id);
         id
@@ -1783,6 +1797,7 @@ impl Ui {
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
         self.note_anchor_gone(id);
+        self.unmount(id, &mut node);
         if let Some(held) = node.held.take() {
             self.let_go(id, *held);
         }
@@ -1856,8 +1871,7 @@ impl Ui {
                 .map(|rule| rule as u32),
         );
         let node = self.node(id).expect("styled above");
-        let kind = kind_name(&node.element.kind);
-        let base = self.base_of[kind.index()];
+        let base = self.base_place(kind_name(&node.element.kind));
         let held = own_states_held(node);
         self.tell_vain_states(id, persons);
         let own = &self.node(id).expect("styled above").element.style;
@@ -1951,6 +1965,7 @@ impl Ui {
                 node.style = style;
             }
         }
+        self.touch(id);
         true
     }
 
@@ -2037,23 +2052,6 @@ impl Ui {
         }
     }
 
-    /// Makes each kind's base from the roles, those of kinds whose defaults are the same shared
-    /// (`docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md`).
-    fn make_bases(&mut self) {
-        self.bases.clear();
-        for kind in KindName::ALL {
-            let base = theme::base(kind, &self.tokens);
-            let place = match self.bases.iter().position(|made| made.same(&base)) {
-                Some(place) => place,
-                None => {
-                    self.bases.push(base);
-                    self.bases.len() - 1
-                }
-            };
-            self.base_of[kind.index()] = u8::try_from(place).expect("fewer bases than kinds");
-        }
-    }
-
     /// Whether `rule` selects `id`.
     fn selects(&self, rule: &Rule, id: ElementId) -> bool {
         let Some(node) = self.node(id) else {
@@ -2122,22 +2120,6 @@ impl Ui {
                 return;
             }
             at = parent;
-        }
-    }
-
-    /// Marks `id` and every element below it laid out and drawn again.
-    fn mark_all(&mut self, id: ElementId) {
-        let Some(node) = self.node_mut(id) else {
-            return;
-        };
-        let drawn_on = node.drawn_on;
-        self.changed_on(drawn_on);
-        let node = self.node_mut(id).expect("marked above");
-        node.changed.layout = true;
-        node.changed.paint = true;
-        node.cache.clear();
-        for child in node.children.clone() {
-            self.mark_all(child);
         }
     }
 
@@ -2274,6 +2256,7 @@ impl Node {
             primitives: Vec::new(),
             field,
             control,
+            living: None,
             styled: false,
             person_states: 0,
             text_ratio: 1.0,
@@ -2312,41 +2295,6 @@ fn named(key: &Key, text: &str) -> bool {
                 .and_then(|digits| digits.parse::<u64>().ok())
                 == Some(*index)
         }
-    }
-}
-
-/// The kind of an element, as a rule names it.
-fn kind_name(kind: &Kind) -> KindName {
-    match kind {
-        Kind::Container => KindName::Container,
-        Kind::Label(_) => KindName::Label,
-        Kind::Image { .. } => KindName::Image,
-        Kind::Button { .. } => KindName::Button,
-        Kind::Scroll => KindName::Scroll,
-        Kind::List { .. } => KindName::List,
-        Kind::TextField { .. } => KindName::TextField,
-        Kind::NumberField { .. } => KindName::NumberField,
-        Kind::CheckBox { .. } => KindName::CheckBox,
-        Kind::Slider { .. } => KindName::Slider,
-        Kind::Section { .. } => KindName::Section,
-        Kind::TabBar { .. } => KindName::TabBar,
-        Kind::Tab { .. } => KindName::Tab,
-        Kind::Split { .. } => KindName::Split,
-        Kind::Splitter { .. } => KindName::Splitter,
-        Kind::Menu => KindName::Menu,
-        Kind::MenuBar => KindName::MenuBar,
-        Kind::MenuItem { .. } => KindName::MenuItem,
-        Kind::Choice { .. } => KindName::Choice,
-        Kind::FloatingPanel { .. } => KindName::FloatingPanel,
-        Kind::SectionHeader => KindName::SectionHeader,
-        Kind::ToggleButton { .. } => KindName::ToggleButton,
-        Kind::Segments { .. } => KindName::Segments,
-        Kind::Segment { .. } => KindName::Segment,
-        Kind::WindowButton { .. } => KindName::WindowButton,
-        Kind::Progress { .. } => KindName::Progress,
-        Kind::ColorWell { .. } => KindName::ColorWell,
-        Kind::ColorPart(_) => KindName::ColorPart,
-        Kind::Surface { .. } => KindName::Surface,
     }
 }
 

@@ -23,6 +23,7 @@ pub fn look() -> Look {
     let sheet = include_str!("../../../uwui/tests/look/tests.style.kdl");
     Look {
         fonts,
+        kinds: uwui_components::KINDS.to_vec(),
         sheets: vec![StyleSheet::from_text("tests.style", sheet)],
         themes: vec![
             Theme::from_text("base.theme", base),

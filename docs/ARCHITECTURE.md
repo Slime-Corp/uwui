@@ -16,6 +16,7 @@ another. From the bottom up:
   program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
   shows, and draws nothing. With its feature `unstable-agents`, it answers an agent about the interface.
+- **The widgets:** `uwui-components`, each written on the core's public contract, `uwui::behaviour`, as a program's own would be. Only its check box is there yet; the others are still in the core.
 - **Heavy work:** `uwui-work`, by which a task of the interface awaits what another thread computes. It depends on nothing, and nothing on it: a program asks it.
 - **Testing:** `uwui-testing`, which drives a program without a window, as a person would, and reads it. A host opens its programs for it.
 - **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the
@@ -38,6 +39,7 @@ A part depends on those above it in that list, never on those below, and there i
 
 - No crate depends on SlimeEngine, nor on wgpu.
 - The core depends on neither the libraries of windows nor those of the GPU, its tests included.
+- `uwui-components` knows `uwui` alone, and the core knows no component.
 - `uwui-system-preferences` knows of uwui's crates `uwui-types` and `uwui-dbus` alone, so that SlimeEngine's host reads it too.
 - `uwui-system` and `uwui-file-dialogs` know neither uwui's interface, nor its windows, nor its GPU.
 - `uwui-hosting` knows `uwui-types` alone: neither uwui nor a binding to Vulkan.

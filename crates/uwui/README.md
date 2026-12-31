@@ -254,9 +254,13 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   gives the program the pointer over it as actions (`action::SurfaceInput`): a button pressed over
   it holds the pointer until it is let go, and the keys without Control, Alt or Super reach the
   program meanwhile ([ADR-0158](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0158-the-viewport.md)).
-- Widgets, each an element kind that keeps its state in the tree: check boxes
-  (`Element::check_box`) and sliders (`Element::slider`), whose values the program reads as
-  actions, changed and committed (`action::FieldValue`), the program's value replacing the user's
+- `behaviour`, the contract that a widget of any crate is written on: `Behaviour`, a description that the
+  program gives and a state that the tree keeps, and the calls that measure it, draw it, say what it means
+  and take its input, each made again only once something that it read changed
+  ([its rules](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/behaviour.md)). uwui's own widgets move onto it,
+  into [`uwui-components`](../uwui-components/README.md), the check box first.
+- Widgets, each an element kind that keeps its state in the tree: sliders (`Element::slider`),
+  whose values the program reads as actions, changed and committed (`action::FieldValue`), the program's value replacing the user's
   only when it changes; sections that fold what they hold (`Element::section`, `Ui::set_open`); bars
   of tabs (`Element::tab_bar`, `Element::tab`), whose choice runs again the builder that shows its
   panel (`Children::chosen`); two panels and the handle between them (`Element::split`); a

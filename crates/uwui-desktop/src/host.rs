@@ -1744,6 +1744,7 @@ mod tests {
     fn started_with<A: App>(app: A) -> Host<A> {
         let look = Look {
             fonts: Fonts::new(),
+            kinds: Vec::new(),
             sheets: Vec::new(),
             themes: Vec::new(),
         };

@@ -100,6 +100,7 @@ impl<A: App> Session<A> {
         let app = Unwound::new(app);
         let Look {
             fonts,
+            kinds,
             sheets,
             themes,
         } = look;
@@ -107,6 +108,7 @@ impl<A: App> Session<A> {
         // The frame that uwui draws where the platform draws no bar reads its tokens from the look.
         ui.declare_tokens(&uwui::host::WINDOW_TOKENS)
             .expect("the frame's tokens are named apart from the core's roles");
+        ui.declare_kinds(&kinds);
         ui.set_style(&sheets, &themes).map_err(StartError::Look)?;
         ui.set_waker(waker);
         // What the application adds as it starts, a notification, waits from the host's time,
@@ -373,6 +375,7 @@ mod tests {
     fn look() -> Look {
         Look {
             fonts: Fonts::new(),
+            kinds: Vec::new(),
             sheets: Vec::new(),
             themes: Vec::new(),
         }

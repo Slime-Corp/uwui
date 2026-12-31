@@ -864,7 +864,8 @@ fn widgets_used_change_what_they_mean_and_keep_the_tree_whole() {
             let page = Element::container()
                 .style(|s| sized(s, 400.0, 300.0).direction(FlexDirection::Column));
             children.add("page", page, |children| {
-                let check = Element::check_box("shadows", false).style(|s| sized(s, 200.0, 24.0));
+                let check =
+                    Element::toggle_button("shadows", false).style(|s| sized(s, 200.0, 24.0));
                 children.add("check", check, |_| {});
                 let slider = Element::slider(0.5, 0.0, 1.0, 0.1).style(|s| sized(s, 200.0, 24.0));
                 children.add("slider", slider, |_| {});

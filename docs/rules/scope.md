@@ -76,8 +76,8 @@ to them.
 ### The parts beside the core
 
 - **The library of components becomes a crate apart from the core,** which an application has by default. Until then, uwui's
-  components are in the crate `uwui`; they leave it one kind at a time, from [1.8](../plan/1.08-contract.md) to
-  [1.25](../plan/1.25-the-old-way-closes.md), for `uwui-components`.
+  components are in the crate `uwui`; they leave it one kind at a time, from 1.8, whose check box
+  is there, to [1.25](../plan/1.25-the-old-way-closes.md), for `uwui-components`.
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **What the core keeps, so what the 1.0 freezes** (owner): the box, the text, the image and the [behaviour](widgets.md); scrolling and rows; layers; styles, state, tasks, motion,
   clocks, input, actions and shortcuts, meaning; what caused an act, and a person's root with its half-second delay, which keep an agent from answering in the

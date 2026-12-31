@@ -12,7 +12,7 @@
 //! How it checks, for each kind:
 //!
 //! 1. The kind is shown in one or more *configurations*: a state, a content or a place in which it
-//!    draws something different, such as a check box checked and unchecked, a section open and
+//!    draws something different, such as a button that toggles on and off, a section open and
 //!    folded, a menu item with a submenu or a shortcut, a field that holds text, nothing under a
 //!    placeholder, or a selection. Each is drawn in a root laid out from left to right and one
 //!    from right to left.
@@ -51,6 +51,7 @@ use super::{
     Children, Element, ElementId, ElementState, ItemMark, Kind, Layer, LayoutDirection, Place,
     RootSettings, Ui, Units, kind_name,
 };
+use crate::behaviour::StyleLeaf;
 use crate::display::{DisplayList, ImageKey, Primitive};
 use crate::host::TargetId;
 use crate::host::TargetSize;
@@ -593,32 +594,6 @@ pub(super) fn configurations(kind: KindName) -> Vec<Configuration> {
                 );
                 select_start(ui, id, 2);
                 id
-            }),
-        ],
-        KindName::CheckBox => vec![
-            configuration("a check box unchecked", |ui, root, leaves| {
-                alone(
-                    ui,
-                    root,
-                    Element::check_box("Casts shadows", false)
-                        .style(|s| s.with_style(&sized(leaves, 200.0, 32.0))),
-                )
-            }),
-            configuration("a check box checked", |ui, root, leaves| {
-                alone(
-                    ui,
-                    root,
-                    Element::check_box("Casts shadows", true)
-                        .style(|s| s.with_style(&sized(leaves, 200.0, 32.0))),
-                )
-            }),
-            bare("a check box checked, without icons", |ui, root, leaves| {
-                let style = sized(leaves, 200.0, 32.0);
-                alone(
-                    ui,
-                    root,
-                    Element::check_box("Casts shadows", true).style(|s| s.with_style(&style)),
-                )
             }),
         ],
         KindName::Slider => vec![configuration("a slider at half", |ui, root, leaves| {
@@ -1333,7 +1308,7 @@ fn draw(
     let shown = ui.element(subject).map(|element| kind_name(&element.kind));
     assert_eq!(
         shown,
-        Some(kind),
+        Some(kind.into()),
         "{kind:?}, {}: the subject is of another kind",
         configuration.name
     );
@@ -1467,6 +1442,13 @@ fn observe(kind: KindName, base: &Style) -> (Vec<Tried>, Vec<Observation>) {
     let paths: BTreeSet<&str> = observations.iter().map(|seen| seen.path).collect();
     println!("{kind:?} reads {paths:?} over {} drawings", tried.len());
     (tried, observations)
+}
+
+#[test]
+fn a_behaviour_may_read_every_leaf_that_varies_by_kind() {
+    let leaves: BTreeSet<&str> = LEAVES.iter().map(|leaf| leaf.group).collect();
+    let known = StyleLeaf::COLORS.iter().chain(StyleLeaf::OTHERS).copied();
+    assert_eq!(known.collect::<BTreeSet<_>>(), leaves);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! What each element draws, kept until it changes, and the display list gathered from it.
 
-use std::sync::Arc;
+use std::borrow::Cow;
 
 use crate::Rect;
 use crate::display::{
@@ -25,10 +25,15 @@ pub(crate) fn paint(ui: &mut Ui, root: ElementId) -> (usize, usize) {
         };
         visited += 1;
         stack.extend(node.children.iter().copied());
-        if !node.changed.paint {
+        let paint = node.changed.paint;
+        if !paint && !node.living.as_ref().is_some_and(|living| living.redraw) {
             continue;
         }
-        painted += 1;
+        let drew = ui.draw_behaviour(id);
+        painted += usize::from(paint || drew);
+        if !paint {
+            continue;
+        }
         // A field places its caret and scrolls its text from the box that it was laid out in.
         if ui.node(id).is_some_and(|node| node.field.is_some()) {
             ui.settle_field(id);
@@ -72,13 +77,13 @@ fn primitives(
         | Kind::ToggleButton { label: text, .. }
         | Kind::Segment { title: text } => {
             let centred = !matches!(element.kind, Kind::Label(_));
-            let layout = Arc::clone(texts.get(
+            let layout = texts.get(
                 fonts,
                 text,
                 &node.style.text.style,
                 scale,
                 TextBounds::width(content.width / scale),
-            ));
+            );
             // A button's label in the middle of its box, as browsers place it; a label's at its
             // top, as CSS does.
             let y = if centred {
@@ -109,8 +114,7 @@ fn primitives(
                     fonts: vec![icons.font.clone()],
                     ..node.style.text.style.clone()
                 };
-                let layout =
-                    Arc::clone(texts.get(fonts, glyph, &style, scale, TextBounds::default()));
+                let layout = texts.get(fonts, glyph, &style, scale, TextBounds::default());
                 let drawn = layout.drawn_box();
                 primitives.push((
                     Primitive::Text(TextPrimitive {
@@ -165,8 +169,7 @@ fn primitives(
                 primitives.push((primitive, None));
             }
         }
-        Kind::CheckBox { .. }
-        | Kind::Slider { .. }
+        Kind::Slider { .. }
         | Kind::Split { .. }
         | Kind::MenuItem { .. }
         | Kind::Choice { .. }
@@ -193,7 +196,8 @@ fn primitives(
         | Kind::Menu
         | Kind::MenuBar
         | Kind::Segments { .. }
-        | Kind::SectionHeader => {}
+        | Kind::SectionHeader
+        | Kind::Behaviour(_) => {}
     }
     primitives
 }
@@ -275,10 +279,10 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
     // An element entered, its own then its children's, or left, what it draws over them; with the
     // opacity of its ancestors and its own.
     let mut visited = 0;
-    let mut push = |primitive: &Primitive, opacity: f32, clip: Option<Rect>| {
+    let mut push = |primitive: Cow<'_, Primitive>, opacity: f32, clip: Option<Rect>| {
         // Asked before the whole pixels that it is placed on, which its edges rounded outward hold.
         if !clip.is_some_and(|clip| primitive.hidden_by(clip)) {
-            list.push(primitive.clone().snapped().faded(opacity), clip);
+            list.push(primitive.into_owned().snapped().faded(opacity), clip);
         }
     };
     let mut stack = vec![(root, true, 1.0_f32)];
@@ -289,7 +293,7 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
         let clip = node.clip.map(snap);
         if !entered {
             for primitive in ui.bar_primitives(id) {
-                push(&primitive, opacity, clip);
+                push(Cow::Owned(primitive), opacity, clip);
             }
             continue;
         }
@@ -298,9 +302,9 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
             continue;
         }
         let opacity = opacity * node.style.paint.opacity.clamp(0.0, 1.0);
-        for (primitive, own) in &node.primitives {
+        for (primitive, own) in node.drawn() {
             let clip = match own {
-                Some(own) => Some(snap(crate::layout::intersect(node.clip, *own))),
+                Some(own) => Some(snap(crate::layout::intersect(node.clip, own))),
                 None => clip,
             };
             push(primitive, opacity, clip);

@@ -8,6 +8,20 @@
 use std::path::Path;
 
 use super::{Erased, Fallback, Length, StyleSheet, Theme, Token, TokenValues, Tokens};
+use crate::behaviour::{KindSpec, StyleLeaf};
+
+/// The check box, as the crate that draws it declares it, which the core does not know and the documents
+/// name.
+pub(crate) static CHECK_BOX: KindSpec = KindSpec::new("CheckBox").reads(&[
+    StyleLeaf::color("text", super::CANVAS_TEXT),
+    StyleLeaf::new("control.size"),
+    StyleLeaf::new("control.radius"),
+    StyleLeaf::color("control.track", super::BUTTON_FACE),
+    StyleLeaf::color("control.fill", super::ACCENT),
+    StyleLeaf::color("control.mark", super::HIGHLIGHT_TEXT),
+    StyleLeaf::new("icons.font"),
+    StyleLeaf::new("icons.tick"),
+]);
 
 /// The sheet of the tests' look, and one that a program wrote, the `interface` example's of the
 /// engine that uwui was made for.
@@ -75,7 +89,7 @@ fn lines() -> String {
             .map(|(name, text)| Theme::from_text(*name, *text))
             .collect();
         let mut tokens = TokenValues::default();
-        let styling = super::read(&sheets, &themes, &declared, &mut tokens)
+        let styling = super::read(&sheets, &themes, &declared, [&CHECK_BOX], &mut tokens)
             .unwrap_or_else(|error| panic!("{sheet_name} over {names:?}:\n{error}"));
         for token in &declared {
             let value = tokens.value(token);

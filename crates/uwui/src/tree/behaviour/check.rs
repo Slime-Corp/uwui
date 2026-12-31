@@ -1,0 +1,84 @@
+//! A check for tests: what each frame kept of its behaviours is what they would give now.
+
+use super::Read;
+use crate::host::TargetId;
+use crate::tree::{ElementId, Ui};
+
+impl Ui {
+    /// Whether each frame makes again, beside itself, every measure, drawing and meaning of a
+    /// [behaviour](crate::behaviour) that it kept, and panics where one differs: a call that reads what
+    /// changes without its context nor a signal, a clock, a cell, a static, or that does not give the same
+    /// twice. For tests, which `uwui-testing` turns it on in; it costs every call at every frame.
+    pub fn check_behaviours(&mut self, check: bool) {
+        self.behaviours.check = check;
+    }
+
+    pub(super) fn check_target(&mut self, t: TargetId) {
+        let living: Vec<ElementId> = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| {
+                let node = slot.node.as_ref();
+                node.is_some_and(|node| node.living.is_some() && node.drawn_on == t)
+            })
+            .map(|(index, slot)| ElementId {
+                index: index as u32,
+                generation: slot.generation,
+            })
+            .collect();
+        for id in living {
+            if let Some(fault) = self.kept_what_changed(id) {
+                let path = self.path_text(id).unwrap_or_default();
+                let kind = &self.node(id).expect("lives").element.kind;
+                let made = kind.behaviour().expect("lives").kind().made;
+                panic!(
+                    "`{path}`, of the kind made at {made}, {fault} once asked again, though nothing that it \
+                     read changed\n  fix: read what changes by the call's context, or from a signal, and \
+                     give the same for the same things read"
+                );
+            }
+        }
+    }
+
+    /// What `id` gives otherwise than what is kept, where what is kept still holds.
+    fn kept_what_changed(&mut self, id: ElementId) -> Option<&'static str> {
+        let facts = self.facts(id)?;
+        let holds = |read: &Read| read.holds(&facts);
+        let living = self.node(id)?.living.as_ref()?;
+        let drawn = living.drawn.as_ref().is_some_and(holds);
+        // A drawing holds texts laid out, compared by what they say of themselves.
+        let kept = drawn.then(|| format!("{:?}", living.primitives));
+        let rooms: Vec<_> = living
+            .measured
+            .iter()
+            .filter(|(_, _, read)| holds(read))
+            .map(|&(room, measured, _)| (room, measured))
+            .collect();
+        if let Some(kept) = kept {
+            let (again, read) = self.draw(id, facts.clone(), None)?;
+            self.let_go_of(read);
+            if format!("{again:?}") != kept {
+                return Some("draws something else");
+            }
+        }
+        for (room, kept) in rooms {
+            let (again, read) = self.measure(id, room, facts.clone(), None)?;
+            self.let_go_of(read);
+            if again != kept {
+                return Some("measures otherwise");
+            }
+        }
+        let kept = self.meant(id)?;
+        let (again, read) = self.mean(id, None)?;
+        self.let_go_of(read);
+        (again != *kept).then_some("means something else")
+    }
+
+    /// What followed the signals of a call made for the check follows them no more.
+    fn let_go_of(&self, read: Read) {
+        if let Some(observer) = read.observer {
+            self.lives.graph.leave(observer);
+        }
+    }
+}

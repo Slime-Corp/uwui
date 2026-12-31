@@ -6,6 +6,7 @@
 pub mod action;
 #[cfg(feature = "unstable-agents")]
 pub mod agents;
+pub mod behaviour;
 pub mod clock;
 pub mod declaration;
 pub mod display;

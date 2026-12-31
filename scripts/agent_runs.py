@@ -467,6 +467,7 @@ class Bench:
         (base / "Cargo.toml").write_text(
             '[package]\nname = "program"\nversion = "0.0.0"\nedition = "2024"\npublish = false\n\n'
             '[dependencies]\nuwui = { path = "../uwui/crates/uwui" }\n'
+            'uwui-components = { path = "../uwui/crates/uwui-components" }\n'
             'uwui-desktop = { path = "../uwui/crates/uwui-desktop" }\n\n'
             '[dev-dependencies]\nuwui-desktop = { path = "../uwui/crates/uwui-desktop", features = ["testing"] }\n\n'
             f"[workspace]\n\n{profiles}"

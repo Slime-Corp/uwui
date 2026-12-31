@@ -1,0 +1,31 @@
+# uwui-components
+
+uwui's widgets, each written on [the contract](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/widgets.md) that any
+crate's are, `uwui::behaviour`: whoever writes a widget reads one of these first.
+
+## Role
+
+It holds the widgets that uwui offers beside its core, one module each: a function that gives an `Element`, its values each a value or a
+closure that follows signals. The core's own kinds come here one after the other during uwui's
+[Stage 1](https://github.com/Slime-Corp/uwui/blob/main/docs/PLAN.md#stage-1).
+
+- `check_box`: a box that is checked or not, with its label.
+
+## Entry points
+
+A function for each widget, and `KINDS`, the kinds that style sheets name: a program gives them to its interface by `Ui::declare_kinds`, or
+to its host with its look, before its sheets.
+
+## Tests
+
+`tests/check_box.rs`: what it shows, means and tells the program, against a picture kept as text, `tests/reference/`. What every widget is
+given and when it is called again is the contract's, tested in `uwui`.
+
+## Dependencies
+
+`uwui` alone.
+
+## Must not
+
+- Use what a program's widget lacks: `scripts/check.sh` refuses any other crate of uwui's, and the core names no component.
+- Hold a widget that nothing asks for yet.

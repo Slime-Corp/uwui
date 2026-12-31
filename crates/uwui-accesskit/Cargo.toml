@@ -33,3 +33,5 @@ accesskit_windows.workspace = true
 # Builds AccessKit's tree from the updates, as the adapters do, and panics on an update that is
 # not one: the tests check the translation against it.
 accesskit_consumer.workspace = true
+# A check box, among the widgets that a screen reader reads.
+uwui-components.workspace = true
