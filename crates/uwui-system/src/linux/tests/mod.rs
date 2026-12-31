@@ -425,6 +425,8 @@ fn a_question_given_up_while_the_bus_is_busy_ends_at_once() {
     later.read();
     assert_eq!(*fates.borrow(), [], "it waits");
     given_up.set(true);
+    // Its next try is due, and would find the bus as busy.
+    std::thread::sleep(later.due().expect("a try"));
     later.read();
     assert_eq!(*fates.borrow(), [Fate::Lost]);
     assert!(later.due().is_none(), "nothing is to be tried for");

@@ -27,7 +27,8 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 - **uwui's desktop host turns all of this:** a program on it writes no line for one system. It reads what the system answered before the program's step, and nothing wakes it while a window of the system's
   waits for the person. Counted, on Linux, by `the_window_that_chooses_a_file_stands_on_the_programs_and_closes_with_it`.
-- **A window of the system's stands on the program's that asked for it,** and closes with it, as the program ends too: the program then hears that nothing was chosen, as nobody is left to choose for. Where the system cannot
+- **A window of the system's stands on the program's that asked for it,** and closes with it, as the program ends too: the program then hears that nothing was chosen, as nobody is left to choose for. A program that
+  panics or is killed tells nothing: the portal closes the window as it sees the program leave the bus, as GTK's was seen to do. Where the system cannot
   say on which it stands, as a Wayland compositor without `xdg_foreign`, it stands alone, and closes with it still.
 - **A window has a name for other programs once one is asked,** not as it opens: any program that knows it may put a window over it.
 - **A window comes to the front for a reason from outside with the token that came with it,** which the program hands over and never reads: the log leaves it out, since who holds it comes to the front. The

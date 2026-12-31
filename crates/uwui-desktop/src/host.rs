@@ -1680,8 +1680,6 @@ mod tests {
 
     use super::*;
 
-    /// What an application asks of a window in the step that opens it is asked of the system: what
-    /// the opening itself does once, the rest after it.
     /// Who reads it could come to the front in the program's place.
     #[test]
     fn a_window_written_in_a_log_leaves_out_the_token_that_brings_it_to_the_front() {
@@ -1693,6 +1691,8 @@ mod tests {
         assert!(!written.contains("secret"), "{written}");
     }
 
+    /// What an application asks of a window in the step that opens it is asked of the system: what
+    /// the opening itself does once, the rest after it.
     #[test]
     fn what_is_asked_of_a_window_as_it_opens_is_kept() {
         let settings = WindowSettings::new("a window", "org.example.Test");

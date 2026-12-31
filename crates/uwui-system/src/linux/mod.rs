@@ -210,15 +210,23 @@ impl Session {
     }
 
     fn read(&mut self) -> Over {
+        let mut over = Over::new();
+        if let State::Busy { waiting, .. } = &mut self.state {
+            // Whether or not the next try is due, which may find the bus as busy.
+            over.extend(waiting.extract_if(.., |each| each.is_given_up(None)));
+            if waiting.is_empty() {
+                self.state = State::Apart;
+            }
+        }
+        over.extend(self.exchange());
+        over
+    }
+
+    /// Reads what came, or tries the bus again where that is due: the conversations that ended.
+    fn exchange(&mut self) -> Over {
         match &mut self.state {
             State::Apart => Over::new(),
-            State::Busy { at, waiting, .. } if *at > Instant::now() => {
-                let over = (waiting.extract_if(.., |each| each.is_given_up(None))).collect();
-                if waiting.is_empty() {
-                    self.state = State::Apart;
-                }
-                over
-            }
+            State::Busy { at, .. } if *at > Instant::now() => Over::new(),
             State::Busy { .. } => {
                 let State::Busy {
                     address,
