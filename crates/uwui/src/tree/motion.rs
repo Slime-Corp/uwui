@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::color::Color;
+use crate::signals::graph::By;
 
 use super::clock::{Clock, Moment};
 use super::{ElementId, Kind, Ui};
@@ -168,6 +169,8 @@ pub(crate) struct Reveal {
     /// When it started, on its clock: at the first frame after what opened or folded it, so that
     /// its first step shows; none until that frame.
     started: Option<Moment>,
+    /// The agents' cause that opened or folded it, which its steps come of; none where no agent did.
+    by: Option<By>,
 }
 
 impl Reveal {
@@ -244,6 +247,8 @@ impl Ui {
     pub(crate) fn reveal(&mut self, id: ElementId, opening: bool) {
         let reduced = self.preferences.reduced_motion == Some(true);
         let clock = self.root_clock_of(id);
+        let graph = &self.lives.graph;
+        let by = graph.an_agent_acts().then(|| graph.acts_now());
         let Some(node) = self.node_mut(id) else {
             return;
         };
@@ -270,6 +275,7 @@ impl Ui {
             opening,
             clock,
             started: None,
+            by,
         });
         self.mark_layout(id);
         if !self.moving.contains(&id) {
@@ -338,7 +344,7 @@ impl Ui {
                 } else if ended {
                     self.end_reveal(id);
                 } else {
-                    self.mark_layout(id);
+                    self.because_of(reveal.by, |ui| ui.mark_layout(id));
                     going = true;
                 }
             }
@@ -368,14 +374,18 @@ impl Ui {
         let Some(node) = self.node_mut(id) else {
             return;
         };
-        let opening = node.reveal.take().is_some_and(|reveal| reveal.opening);
         let children = node.children.clone();
-        self.mark_layout(id);
-        if !opening {
-            for child in children {
-                self.mark_style(child);
+        let Some(reveal) = node.reveal.take() else {
+            return;
+        };
+        self.because_of(reveal.by, |ui| {
+            ui.mark_layout(id);
+            if !reveal.opening {
+                for child in children {
+                    ui.mark_style(child);
+                }
             }
-        }
+        });
     }
 
     /// The height that `id`, a section that grows or shrinks, is laid out at now, in pixels of the

@@ -663,13 +663,13 @@ impl Graph {
         })
     }
 
-    /// What runs now handles the message that `stamp` caused: under its cause where that is less trusted, or
-    /// where a loop of the program's does what the person asked.
+    /// What runs now handles the message that `stamp` caused: as the person's where they asked for it, whoever
+    /// started what handles it, or else under its cause where that is less trusted.
     pub(crate) fn handles(self: &Rc<Self>, stamp: Stamp) -> Acts {
         let running = self.causes.running.get();
         let mut running = running.unwrap_or(self.running(self.writer()));
         let by = self.stamped(stamp);
-        if running.by.is_program() && by.cause == Cause::PERSON {
+        if by.cause == Cause::PERSON {
             running = self.running(by);
         } else {
             running.lower(by);

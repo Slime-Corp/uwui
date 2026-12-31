@@ -122,47 +122,64 @@ impl Ui {
     /// it.
     pub(in crate::tree) fn note_agents_change(&mut self, id: ElementId) {
         let label = |node: &Node| matches!(node.element.kind, Kind::Label(_));
-        if self.lives.graph.an_agent_acts() && !self.node(id).is_some_and(label) {
-            self.note_agents_children(id);
+        if self.lives.graph.an_agent_acts() {
+            self.note_agent(id, !self.node(id).is_some_and(label));
         }
     }
 
     /// The same for the children of `id`, a label or not.
     pub(in crate::tree) fn note_agents_children(&mut self, id: ElementId) {
-        if !self.lives.graph.an_agent_acts() {
-            return;
+        if self.lives.graph.an_agent_acts() {
+            self.note_agent(id, true);
         }
+    }
+
+    /// The agent that acts changed `id`: other rows may show in a list of the same root, and, where the change
+    /// `matters` to the focus, neither it nor who leaves it is the person's to answer for.
+    fn note_agent(&mut self, id: ElementId, matters: bool) {
         let Some(root) = self.root_of(id) else {
             return;
         };
+        let Some(t) = self.target_of(root) else {
+            return;
+        };
         let graph = Rc::clone(&self.lives.graph);
+        let by = graph.acts_now();
+        let least = |before: Option<By>| before.map_or(by, |before| before.least(by));
+        let mut agents = std::mem::take(&mut self.frame_record(t).agents);
+        match agents.iter_mut().find(|(each, _)| *each == root) {
+            Some((_, before)) => *before = least(Some(*before)),
+            None => {
+                // A window that draws nothing would keep those gone.
+                agents.retain(|&(each, _)| alive(&self.slots, each));
+                agents.push((root, by));
+            }
+        }
+        self.frame_record(t).agents = agents;
+        if !matters {
+            return;
+        }
         if let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut())
             && held.opened.is_changed_by_an_agent(&graph)
         {
             held.takes_no_focus();
         }
-        let Some(t) = self.target_of(root) else {
+        if !self.interaction.knows(t) {
             return;
-        };
-        let known = self.interaction.knows(t);
-        let focus = known.then(|| self.interaction.of(t).focus).flatten();
-        let holds_focus = focus.is_some_and(|focus| self.within(focus, id));
-        let (by, record) = (graph.acts_now(), self.frame_record(t));
-        let least = |before: Option<By>| before.map_or(by, |before| before.least(by));
-        if holds_focus {
+        }
+        let input = self.interaction.of_mut(t);
+        let (focus, modal) = (
+            input.focus,
+            input.modals.iter_mut().find(|modal| modal.root == root),
+        );
+        if let Some(modal) = modal
+            && modal.opened.is_changed_by_an_agent(&graph)
+        {
+            modal.changed = true;
+        }
+        if focus.is_some_and(|focus| self.within(focus, id)) {
+            let record = self.frame_record(t);
             record.focus_agents = Some(least(record.focus_agents));
-        }
-        match record.agents.iter_mut().find(|(each, _)| *each == root) {
-            Some((_, before)) => *before = least(Some(*before)),
-            None => record.agents.push((root, by)),
-        }
-        if known {
-            let modals = &mut self.interaction.of_mut(t).modals;
-            if let Some(modal) = modals.iter_mut().find(|modal| modal.root == root)
-                && modal.opened.is_changed_by_an_agent(&graph)
-            {
-                modal.changed = true;
-            }
         }
     }
 
@@ -215,5 +232,28 @@ impl Ui {
         if !inside && !modal.changed && !self.is_persons(modal.root) {
             self.focus_first_of(t, modal.root, modal.by);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text::Fonts;
+    use crate::tree::RootSettings;
+
+    #[test]
+    fn a_window_that_draws_nothing_keeps_none_of_the_dialogs_that_an_agent_closed() {
+        let mut ui = Ui::new(Fonts::new());
+        ui.as_origin(Origin::Agent(7), |ui| {
+            for _ in 0..100 {
+                let settings = RootSettings::on(TargetId::MAIN).modal();
+                let dialog = ui.add_root("dialog", settings, |s| s);
+                ui.view(dialog, |children| {
+                    children.add("send", crate::tree::Element::button("Send"), |_| {});
+                });
+                ui.remove(dialog);
+            }
+        });
+        assert_eq!(ui.frame_record(TargetId::MAIN).agents.len(), 1);
     }
 }

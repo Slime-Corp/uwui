@@ -242,6 +242,12 @@ impl Ui {
         act(self)
     }
 
+    /// Does `act` because of the agent that `by` tells, or of who acts now where it tells none.
+    pub(super) fn because_of<R>(&mut self, by: Option<By>, act: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = by.map(|by| Rc::clone(&self.lives.graph).acts_by(by));
+        act(self)
+    }
+
     /// Of the actions that wait, those after the first `before` come of what `by` caused too, but where it
     /// is the program, which answers the person.
     pub(super) fn come_of(&mut self, before: usize, by: By) {

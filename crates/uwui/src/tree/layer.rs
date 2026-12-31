@@ -405,10 +405,8 @@ impl Ui {
                 .filter(|&base| base != root)
                 .and_then(|base| self.node(base)?.root);
             let Some(base) = base else {
-                match held.gone_by {
-                    Some(by) => self.as_caused_by(by, |ui| ui.close_layer(root, true)),
-                    None => self.close_layer(root, true),
-                }
+                let by = held.gone_by;
+                self.because_of(by, |ui| ui.close_layer(root, true));
                 continue;
             };
             let Some(settings) = self.node(root).and_then(|node| node.root) else {

@@ -24,10 +24,10 @@ pub(super) struct TargetFrame {
     at: Instant,
     /// Whether it holds a change that its next frame would draw.
     pub(super) changed: bool,
-    /// The roots that changed since its last frame by an agent's act or older value, labels apart, each with the
+    /// The roots that changed since its last frame by an agent's act or older value, each with the
     /// cause: the rows that a list there then shows come of it.
     pub(super) agents: Vec<(ElementId, By)>,
-    /// The same of what holds the focus: the field that goes or is disabled is left because of it.
+    /// The same of what holds the focus, labels apart: the field that goes or is disabled is left because of it.
     pub(super) focus_agents: Option<By>,
     /// The size that its host last gave; none until it gives one.
     pub(super) given: Option<TargetSize>,

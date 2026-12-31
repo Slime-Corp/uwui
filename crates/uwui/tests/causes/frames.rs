@@ -3,11 +3,12 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use uwui::action::ActionKind;
 use uwui::host::TargetId;
 use uwui::signals::{Memo, Signal, effect};
-use uwui::style::Dimension;
+use uwui::style::{Dimension, FlexDirection, StyleBuilder};
 use uwui::tasks::{channel, next_frame, sleep, spawn};
 use uwui::tree::{Along, Children, Element, ElementState, Layer, Place, RootSettings, Side, Ui};
 
@@ -414,6 +415,127 @@ fn rows_that_an_agent_s_act_shows_are_the_agent_s() {
         app.after(FRAME);
         app.after(FRAME);
         assert_eq!(app.next_key(), expected, "shown by {by:?}");
+    }
+}
+
+/// What stands above a list gets lower, a text or a section that folds over a transition: the list's last row shows,
+/// and what it loads opens a dialog.
+#[test]
+fn what_an_agent_shortens_above_a_list_shows_its_rows_as_the_agent_s() {
+    for section in [false, true] {
+        for (by, expected) in [(PERSON, THEIRS), (AGENT, NOTHING)] {
+            let kept = Rc::new(Cell::new(None));
+            let given = Rc::clone(&kept);
+            let mut app = App::new(|children| {
+                let (open, tall) = (Signal::new(false), Signal::new(true));
+                given.set(Some(tall));
+                dialog(open);
+                let column = Element::container().style(|s| {
+                    s.width(Dimension::Pixels(300.0))
+                        .height(Dimension::Pixels(440.0))
+                        .shrink(0.0)
+                        .direction(FlexDirection::Column)
+                });
+                children.add("column", column, move |column| {
+                    if section {
+                        let above = column.add("above", moving_section(), |inner| {
+                            let high = |s: StyleBuilder| s.height(Dimension::Pixels(300.0));
+                            inner.add("box", Element::container().style(high), |_| {});
+                        });
+                        effect(move |ui| ui.set_open(above, tall.get()));
+                    } else {
+                        let text = move || "line\n".repeat(if tall.get() { 18 } else { 1 });
+                        let fonts = |s: StyleBuilder| s.fonts(vec!["Noto Sans".to_owned()]);
+                        let label = Element::label(text).style(move |s| fonts(s).shrink(0.0));
+                        column.add("above", label, |_| {});
+                    }
+                    let rest = Element::list(10, 40.0).style(|s| {
+                        s.width(Dimension::Pixels(200.0))
+                            .height(Dimension::Pixels(0.0))
+                            .grow(1.0)
+                    });
+                    column.live("list", rest, move |list| {
+                        for row in list.rows() {
+                            list.add(row, button("Row"), |_| {
+                                if row == 9 {
+                                    spawn(async move {
+                                        sleep(SECOND).await;
+                                        open.set(true);
+                                    });
+                                }
+                            });
+                        }
+                    });
+                });
+            });
+            let tall = kept.take().expect("made");
+            // A text without a font takes no room.
+            let font = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fonts/NotoSans.ttf");
+            let font = std::fs::read(font).expect("the test font");
+            app.ui.fonts_mut().register(font).expect("a font");
+            for _ in 0..30 {
+                app.after(FRAME);
+            }
+            let rows = |app: &App| app.ui.children(app.id("main/column/list")).len();
+            assert!(rows(&app) < 10);
+            app.caused_by(by, || tall.set(false));
+            for _ in 0..30 {
+                app.after(FRAME);
+                app.ui.take_actions();
+            }
+            assert_eq!(rows(&app), 10);
+            for _ in 0..3 {
+                app.after(SECOND);
+            }
+            assert_eq!(app.next_key(), expected, "by {by:?}, section: {section}");
+        }
+    }
+}
+
+/// An open section that folds over 200 ms.
+fn moving_section() -> Element {
+    Element::section("Details", true).style(|s| {
+        s.fonts(vec!["Noto Sans".to_owned()])
+            .shrink(0.0)
+            .transition_duration(Duration::from_millis(200))
+    })
+}
+
+/// A section folds, by a task that an agent started, over the field that the person types in: the field is left
+/// at its last step.
+#[test]
+fn a_section_that_an_agent_folds_leaves_its_field_because_of_it() {
+    for (by, expected) in [(PROGRAM, THEIRS), (AGENT, NOTHING)] {
+        let kept = Rc::new(Cell::new(None));
+        let given = Rc::clone(&kept);
+        let mut app = App::new(|children| {
+            let (open, shown) = (Signal::new(false), Signal::new(true));
+            given.set(Some(shown));
+            dialog(open);
+            let part = children.add("part", moving_section(), |part| {
+                let field = Element::text_field("").style(sized);
+                let field = field.on_action(move |_, action| {
+                    if matches!(action.kind, ActionKind::Committed(_)) {
+                        open.set(true);
+                    }
+                });
+                part.add("field", field, |_| {});
+            });
+            effect(move |ui| ui.set_open(part, shown.get()));
+        });
+        let shown = kept.take().expect("made");
+        starts(&mut app, by, async move {
+            sleep(MINUTE).await;
+            shown.set(false);
+        });
+        app.after(SECOND);
+        app.ui.set_focus(Some(app.id("main/part/field")));
+        typed(&mut app.ui, "a");
+        app.after(MINUTE);
+        for _ in 0..30 {
+            app.after(FRAME);
+        }
+        assert_eq!(app.next_key(), expected, "folded by {by:?}");
     }
 }
 

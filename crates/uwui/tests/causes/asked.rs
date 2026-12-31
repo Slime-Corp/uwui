@@ -277,25 +277,28 @@ fn a_paste_answered_as_the_person_types_takes_no_focus() {
     assert_eq!(app.ui.focus(), Some(app.id("main/field")));
 }
 
-/// The loop of the program's reads itself the name that an agent gave, to ask the person who pressed. One that
-/// receives by `recv` met the agent's value, and stays the agent's.
+/// A loop, the program's or one that the person started, reads itself the name that an agent gave since, to ask the
+/// person who pressed. One that receives by `recv` met the agent's value, and stays the agent's.
 #[test]
 fn a_loop_answers_the_person_on_an_agent_s_old_value_as_theirs_by_each() {
-    for by_each in [true, false] {
+    for (by_each, started_by) in [
+        (true, PROGRAM),
+        (true, PERSON),
+        (false, PROGRAM),
+        (false, PERSON),
+    ] {
         for by in [PROGRAM, AGENT] {
             let (mut app, open) = with_dialog();
             let named = app.signal(false);
             let (sender, receiver) = channel::<()>(4);
-            app.ui.in_scope(|| {
-                spawn(async move {
-                    if by_each {
-                        receiver.each(|()| open.set(named.get())).await;
-                    } else {
-                        while receiver.recv().await.is_some() {
-                            open.set(named.get());
-                        }
+            starts(&mut app, started_by, async move {
+                if by_each {
+                    receiver.each(|()| open.set(named.get())).await;
+                } else {
+                    while receiver.recv().await.is_some() {
+                        open.set(named.get());
                     }
-                });
+                }
             });
             app.after(FRAME);
             app.caused_by(by, || named.set(true));
@@ -308,7 +311,44 @@ fn a_loop_answers_the_person_on_an_agent_s_old_value_as_theirs_by_each() {
             assert_eq!(
                 app.next_key(),
                 expected,
-                "named by {by:?}, by each: {by_each}"
+                "started by {started_by:?}, named by {by:?}, by each: {by_each}"
+            );
+        }
+    }
+}
+
+/// The loop of a page's own answers the person, on a name that an agent gave once the page was open, or as an
+/// agent opened the page.
+#[test]
+fn the_loop_of_a_page_answers_the_person_as_theirs_whoever_opened_it() {
+    for opened_by in [PERSON, AGENT] {
+        for (pressed_by, expected) in [(PERSON, THEIRS), (AGENT, NOTHING)] {
+            let mut app = App::new(|_| {});
+            let (page, open) = (app.signal(false), app.signal(false));
+            let named = app.signal(false);
+            let main = app.id("main");
+            app.ui.in_scope(|| dialog(open));
+            app.ui.view(main, |children| {
+                children.live("page", Element::container(), move |inner| {
+                    if page.get() {
+                        let (sender, receiver) = channel::<()>(4);
+                        spawn(async move { receiver.each(|()| open.set(named.get())).await });
+                        let press = move |_: &mut _| sender.try_send(()).expect("room");
+                        inner.add("delete", button("Delete").on_press(press), |_| {});
+                    }
+                });
+            });
+            app.caused_by(opened_by, || page.set(true));
+            app.after(FRAME);
+            app.caused_by(AGENT, || named.set(true));
+            long_after(&mut app);
+            app.press(pressed_by, "main/page/delete");
+            app.after(FRAME);
+            app.after(FRAME);
+            assert_eq!(
+                app.next_key(),
+                expected,
+                "opened by {opened_by:?}, pressed by {pressed_by:?}"
             );
         }
     }
