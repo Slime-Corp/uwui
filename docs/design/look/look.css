@@ -1,0 +1,89 @@
+/* How each control of uwui's look uses the values. One light, from above: what can be pressed
+   catches it on its upper edge, what takes a text or a value is sunk, what is on is bright. */
+.look, .look * { box-sizing: border-box; margin: 0; }
+.look { font: 400 var(--fs)/1.4 Geist, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); -webkit-font-smoothing: antialiased; --ease: cubic-bezier(.2,0,0,1); }
+:where(.look) :where(button, input) { font: inherit; color: inherit; background: none; border: 0; padding: 0; outline: 0; text-align: start; }
+.look svg { width: calc(16px * var(--text-scale)); height: calc(16px * var(--text-scale)); flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.look :is(.btn,.field,.seg,.item,.copy,.box,.rail,.choice,.option,.ib) { transition: background-color 110ms var(--ease), box-shadow 110ms var(--ease), color 110ms var(--ease); }
+/* What is off answers nothing. */
+.look :disabled, .look .slide:has(input:disabled) { pointer-events: none; }
+/* Less motion: what moves or changes its size does so at once; a colour keeps its short fade. */
+.look.less-motion .knob { transition: none; }
+@media (prefers-reduced-motion: reduce) { .look .knob { transition: none; } }
+
+.btn, .choice { min-height: var(--control); border-radius: var(--r); background: var(--raise); box-shadow: var(--up); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; font-weight: 500; }
+.btn { padding: 3px calc(var(--control) * .42); } .choice { padding: 3px 9px 3px 11px; justify-content: space-between; }
+.choice svg:last-child { width: calc(13px * var(--text-scale)); height: calc(13px * var(--text-scale)); color: var(--faint); }
+:is(.btn,.choice):is(:hover,.is-hover) { background: var(--raise-2); } :is(.btn,.choice):is(:active,.is-press,[aria-expanded=true]) { background: var(--raise-3); box-shadow: var(--pressed); }
+.btn.chief { background: var(--main); color: var(--main-ink); box-shadow: inset 0 1px 0 var(--main-lit), var(--cast); }
+.btn.chief:is(:hover,.is-hover) { background: var(--main-2); } .btn.chief:is(:active,.is-press) { background: var(--main-3); box-shadow: var(--pressed); }
+.look :is(.btn,.choice):disabled { background: var(--off-fill); color: var(--off); box-shadow: inset 0 0 0 1px var(--off-edge); } .choice:disabled svg:last-child { color: var(--off); }
+.ib { width: max(var(--control), calc(16px * var(--text-scale) + 8px)); height: max(var(--control), calc(16px * var(--text-scale) + 8px)); border-radius: var(--r); display: grid; place-items: center; flex: none; color: var(--muted); } .ib:is(:hover,.is-hover) { background: var(--press); color: var(--text); box-shadow: inset 0 0 0 1px var(--rim); }
+
+.field { width: 100%; min-height: var(--control); padding: 3px 11px; border-radius: var(--r); background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
+.field::placeholder { color: var(--faint); opacity: 1; }
+.field:is(:hover,.is-hover) { box-shadow: inset 0 0 0 1px var(--edge-2); } .field:is(:focus,.is-ring) { box-shadow: inset 0 0 0 2px var(--focus); }
+.field.is-fail { box-shadow: inset 0 0 0 1px var(--bad); } .field.is-fail:is(:focus,:focus-within,.is-ring) { box-shadow: inset 0 0 0 2px var(--focus); } .field:disabled { background: var(--off-fill); box-shadow: inset 0 0 0 1px var(--off-edge); color: var(--off); }
+.find { position: relative; } .find svg { position: absolute; inset-inline-start: 10px; top: calc(50% - 7px * var(--text-scale)); width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); color: var(--faint); } .find .field { padding-inline-start: calc(18px + 14px * var(--text-scale)); }
+.why { color: var(--bad); font-size: var(--fs-s); display: flex; gap: 6px; align-items: center; } .look .why svg { width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); }
+
+.pick { position: relative; } .pick:not(.open) .menu { display: none; }
+.menu { position: absolute; z-index: 5; top: calc(100% + 6px); inset-inline-end: -6px; width: max-content; min-width: calc(100% + 12px); padding: 6px; border-radius: var(--r-menu); background: var(--float); box-shadow: var(--shadow); }
+.option { width: 100%; min-height: var(--item); padding: 0 11px; border-radius: calc(var(--r-menu) - 6px); display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.option span { flex: 1; } .option small { font-size: var(--fs-s); color: var(--faint); padding-inline-start: 8px; } .option svg { color: var(--muted); }
+.look .option .tick { color: var(--text); width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); stroke-width: 2.4; } .option .gap { width: calc(14px * var(--text-scale)); }
+.option:is(:hover,.is-hover) { background: var(--press); box-shadow: inset 0 0 0 1px var(--rim); } .option:is(:active,.is-press) { background: var(--raise-3); box-shadow: var(--pressed); } .look .option:disabled { color: var(--off); background: none; box-shadow: none; } .option:disabled :is(svg,small) { color: var(--off); } .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 10px; }
+
+.segs { display: flex; flex-wrap: wrap; padding: 3px; border-radius: var(--r); background: var(--press); box-shadow: inset 0 0 0 1px var(--rim); }
+.seg { flex: 1 1 auto; text-align: center; min-height: calc(var(--control) - 6px); padding: 0 calc(var(--control) * .36); border-radius: var(--r-in); color: var(--muted); font-weight: 500; white-space: nowrap; }
+.seg:is(:hover,.is-hover) { color: var(--text); background: var(--hover); box-shadow: inset 0 0 0 1px var(--rim); } .seg:is(:active,.is-press) { background: var(--press); color: var(--text); box-shadow: inset 0 0 0 1px var(--rim); } .look .seg:disabled { color: var(--off); } .look .seg[aria-checked=true]:disabled { background: var(--off-fill); box-shadow: inset 0 0 0 1px var(--off-edge); color: var(--off); } .seg[aria-checked=true] { background: var(--raise); color: var(--text); box-shadow: inset 0 0 0 1px var(--chosen-edge), var(--cast); } .look .seg[aria-checked=true]:is(:hover,.is-hover) { background: var(--raise-2); } .look .seg[aria-checked=true]:is(:active,.is-press) { background: var(--raise-3); }
+
+.check { display: inline-flex; align-items: center; gap: 9px; min-height: 28px; white-space: nowrap; }
+.box { width: var(--box); height: var(--box); border-radius: var(--r-box); background: var(--well); box-shadow: inset 0 0 0 1.5px var(--edge); display: grid; place-items: center; color: transparent; flex: none; }
+.look .box svg { width: calc(var(--box) - 6px); height: calc(var(--box) - 6px); stroke-width: 3.4; }
+.check:is(:hover,.is-hover) .box { box-shadow: inset 0 0 0 1.5px var(--edge-2); } .check:is(:active,.is-press) .box { background: var(--raise-2); }
+.look .check[aria-checked=true] .box { background: var(--main); box-shadow: none; color: var(--main-ink); }
+.look .check[aria-checked=true]:is(:hover,.is-hover) .box { background: var(--main-2); } .look .check[aria-checked=true]:is(:active,.is-press) .box { background: var(--main-3); }
+.check:disabled { color: var(--off); } .check:disabled .box { background: var(--off-fill); box-shadow: inset 0 0 0 1.5px var(--off-edge); } .look .check[aria-checked=true]:disabled .box { background: var(--off-edge); color: var(--off); }
+
+/* Off is a hollow, on is full and bright: they differ by their shape, not by a shade. */
+.switch { --h: calc((var(--control) * .5 + 6px) * var(--text-scale)); display: inline-flex; flex: none; vertical-align: middle; }
+.rail { width: calc(var(--h) * 1.7); height: var(--h); border-radius: 99px; background: var(--well); box-shadow: inset 0 0 0 1.5px var(--edge); position: relative; display: block; }
+.knob { position: absolute; top: 5px; inset-inline-start: 5px; width: calc(var(--h) - 10px); height: calc(var(--h) - 10px); border-radius: 99px; background: var(--edge-2); transition: inset 160ms var(--ease), width 160ms var(--ease), height 160ms var(--ease); }
+.switch:is(:hover,.is-hover) .rail { box-shadow: inset 0 0 0 1.5px var(--edge-2); } .switch:is(:hover,.is-hover) .knob { background: var(--text); } .switch:is(:active,.is-press) .rail { background: var(--raise-2); }
+.look .switch[aria-checked=true] .rail { background: var(--main); box-shadow: none; } .look .switch[aria-checked=true] .knob { top: 3px; width: calc(var(--h) - 6px); height: calc(var(--h) - 6px); inset-inline-start: calc(100% - var(--h) + 3px); background: var(--main-ink); }
+.look .switch[aria-checked=true]:is(:hover,.is-hover) .rail { background: var(--main-2); } .look .switch[aria-checked=true]:is(:active,.is-press) .rail { background: var(--main-3); }
+.look .switch:disabled .rail { background: var(--off-fill); box-shadow: inset 0 0 0 1.5px var(--off-edge); } .look .switch:disabled .knob { background: var(--off-edge); }
+
+/* The thick slider of Pluto's choice of effort, for every value: a well, what is filled, a round knob. */
+.slide { position: relative; height: var(--slide); border-radius: 99px; background: var(--press); box-shadow: inset 0 0 0 1px var(--rim); --x: calc((100% - var(--slide)) * var(--at)); }
+.slide i { position: absolute; inset: 0 auto 0 0; width: calc(var(--slide) + var(--x)); border-radius: 99px; background: var(--filled); }
+.slide b { position: absolute; top: 3px; left: calc(3px + var(--x)); width: calc(var(--slide) - 6px); height: calc(var(--slide) - 6px); border-radius: 99px; background: var(--knob); box-shadow: var(--cast); }
+.slide:is(:hover,.is-hover) b { box-shadow: 0 0 0 1.5px var(--edge-2); } .slide:is(:active,.is-press) b { box-shadow: 0 0 0 3px var(--knob); } .slide:has(input:disabled) { background: var(--off-fill); } .slide:has(input:disabled) i { background: var(--off-edge); } .slide:has(input:disabled) b { background: var(--off); box-shadow: none; } .slide input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; } .slide:is(.is-ring,:has(input:focus-visible)) { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.meter { height: 4px; border-radius: 99px; background: var(--press); box-shadow: 0 0 0 1px var(--rim); overflow: hidden; } .meter i { display: block; height: 100%; width: 20.5%; border-radius: 99px; background: var(--main); }
+.glyph-work { color: var(--work); } .glyph-bad { color: var(--bad); } .look .disc { fill: var(--wait); stroke: var(--wait-ink); }
+
+.item { width: 100%; min-height: var(--control); padding: 3px 10px; border-radius: var(--r); display: flex; align-items: center; gap: 10px; color: var(--muted); position: relative; }
+.item:is(:hover,.is-hover) { background: var(--hover); color: var(--text); box-shadow: inset 0 0 0 1px var(--rim); } .item:is(:active,.is-press) { background: var(--press); color: var(--text); box-shadow: inset 0 0 0 1px var(--rim); }
+.item[aria-current=true] { background: var(--raise); box-shadow: var(--up); color: var(--text); font-weight: 500; } .item[aria-current=true]:is(:hover,.is-hover) { background: var(--raise-2); } .item[aria-current=true]:is(:active,.is-press) { background: var(--raise-3); }
+.item .name { flex: 1; } .item small { display: block; font-size: var(--fs-s); line-height: 1.3; color: var(--wait-text); } .item.two { padding-block: 7px; align-items: flex-start; } .item.two svg { margin-top: 2px; }
+
+/* A list of rows: the pointer lights one, the person chooses one, which then shows what can be done with it. */
+.list { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(72px, max-content); column-gap: 24px; row-gap: 1px; }
+.copy { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: var(--row); padding: 2px 14px; border-radius: var(--r); color: var(--muted); position: relative; }
+.copy b { font-weight: 500; color: var(--text); } .copy .what { display: flex; align-items: center; gap: 7px; min-width: 0; } .copy .what span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .copy .size { text-align: end; white-space: nowrap; } .copy .tint { color: var(--bad); } .look .copy svg { width: calc(14px * var(--text-scale)); height: calc(14px * var(--text-scale)); }
+/* Where a row lacks the room, for its width or for the size of the text, its second text goes below the first: nothing is cut. */
+@container (max-width: 38em) { .list { grid-template-columns: minmax(0, 1fr) max-content; } .copy { padding-block: 6px; } .copy .what { grid-row: 2; } .copy .what span { white-space: normal; } .copy .size { grid-row: 1; grid-column: 2; } .copy .btn { grid-row: 2; grid-column: 2; } .copy > i { display: none; } }
+@container (max-width: 20em) { .copy .what { grid-column: 1 / -1; } .copy .btn { grid-row: 3; justify-self: start; margin-block: 4px; } }
+/* A button in a row is pressed alone: the row stays as it is under the pointer. */
+.copy:is(:hover,.is-hover) { background: var(--hover); box-shadow: inset 0 0 0 1px var(--rim); } .copy:is(:active,.is-press):not(:where(:has(.btn:active))) { background: var(--press); box-shadow: inset 0 0 0 1px var(--rim); }
+.copy[aria-selected=true] { background: var(--raise); box-shadow: var(--up); color: var(--text); } .copy[aria-selected=true]:is(:hover,.is-hover) { background: var(--raise-2); } .copy[aria-selected=true]:is(:active,.is-press):not(:where(:has(.btn:active))) { background: var(--raise-3); } .copy .btn { color: var(--text); --control: var(--small); justify-self: end; background: var(--raise-2); font-size: var(--fs-s); } .copy .btn:hover { box-shadow: inset 0 0 0 1px var(--chosen-edge); } .copy .btn:active { background: var(--raise-3); box-shadow: var(--pressed); }
+:is(.item[aria-current=true],.copy[aria-selected=true])::before { content: ""; position: absolute; inset-inline-start: 4px; top: calc(50% - .5em); height: 1em; width: 3px; border-radius: 9px; background: var(--main); }
+
+.look :is(.btn,.choice,.ib):is(:focus-visible,.is-ring) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.look :is(.item,.seg,.copy,.option,.names button,.fold > .head > button:first-child):is(:focus-visible,.is-ring) { outline: 2px solid var(--focus); outline-offset: -2px; }
+.look .check:is(:focus-visible,.is-ring) .box, .look .switch:is(:focus-visible,.is-ring) .rail { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* An area that holds more than its height scrolls; its bar keeps its place, thin. */
+.scroll { overflow: auto; min-height: 0; scrollbar-width: none; }

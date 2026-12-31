@@ -22,21 +22,32 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 ## What fails
 
 - **`release` drops the GPU half without waiting.** The host calls it once the guest's last number is reached, or the device is lost: on a lost device, the door says every number reached.
+- **Two failures in a row close the interface (owner),** no frame of it shown between: the GPU refuses it something, or is lost on its drawing. The person opens it again. Refused: trying again without
+  end, where Yuna works for an interface that shows nothing, or whose drawing stops the whole screen each time.
+- **What counts:** any fault, a frame said drawn that was not submitted among them, but not what a call answers once the host has closed the door that it lent. One in `lend` counts for every interface
+  open. After any fault, the interface is drawn once unasked, so that a failure long after is a first one.
+- **A lost device counts for the interface whose work the GPU was on,** the oldest not finished, since the others only waited behind it. The host keeps what was finished before the loss: after it,
+  the door says every number reached. The interface whose call told the loss counts it by half, or wholly with no such work: a driver that refuses its submissions so would else be asked without end. Lost
+  at rest, it counts for none.
+- **What this does not stop:** a drawing whose second frame always hangs the GPU, since a frame shows between; the interfaces told of its losses may even close before it. Nor work that loses the device after it was
+  taken, while the GPU is still on another's: that one is counted, and its next frame clears it.
+- **The cases give an interface 100 ms to be back,** on the host's clock, from the fault or the loss.
 - **Each fault has its answer (owner):**
 
 | What fails | What happens |
 |---|---|
 | A panic in uwui or an interface | Caught around the call alone, inline too. That interface closes, the GPU half is made again, the others keep their state |
 | A panic as an interface is dropped | uwui [still drops the rest](crashes.md#not-built-yet), and tells how many panicked |
-| The device lost or replaced, a submission refused, memory lacking | `release`, then lent again; states kept. A second lack of memory in a row, no frame drawn between, closes the interface |
+| The GPU refuses memory, an object or a submission | `release`, then lent again; states kept. The second failure in a row closes the interface |
+| The device lost or replaced | `release`, then lent again; states kept. It counts as a failure as said above |
 | A call past its limit, which the host sets | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
 | The guest stuck inside the driver; a second panic while the first unwinds, an abort, a stack overflow, undefined behaviour | *Not contained:* Yuna's keeper, which comes with its Stage 2b, restarts it |
 | GPU work without end | *Not contained:* the screen stops until the driver resets; then the device is lost, as above |
 
 ## Not built yet
 
+- **A device lost on work of Yuna's own** is no interface's failure: the stand-in host does not tell it apart, Yuna's side will.
 - **A limit longer for `prepare` and on a software device** comes with Yuna's side: the stand-in host has one for every call.
-- **What a GPU that refuses again and again brings, memory aside,** [is not decided](../debt.md#decisions-left-open). Until then the host lends again each time, some time after the last: the stand-in, every 10 ms at most.
 - **Yuna's own panic hook lets a call of uwui's unwind inline:** Yuna marks its thread for that call alone. It comes with Yuna's side.
 - **A test holds `GRANT_DELAY` equal to `PERSON_ROOT_DELAY`,** with uwui's side, the first crate that sees both.
 

@@ -27,7 +27,7 @@ pub(super) struct Interface {
     pub(super) set: ImageSet,
     /// Whether its images are to be made, or made again.
     pub(super) stale: bool,
-    /// Whether its last draw was a fault: it is drawn again, asked or not.
+    /// Whether there was a fault since its last frame: it is drawn again, asked or not.
     pub(super) owed: bool,
     pub(super) free: Vec<Image>,
     /// Drawn, in order, and not shown yet.
@@ -39,8 +39,8 @@ pub(super) struct Interface {
     pub(super) last: Submission,
     /// The image of the screen's for which it was last drawn.
     pub(super) drawn_for: Option<Instant>,
-    /// How many times in a row memory lacked.
-    pub(super) lacked: u32,
+    /// Its failures in a row, no frame shown between, each of the weight that the host gives it.
+    pub(super) failed: u32,
     pub(super) pace: Pace,
     pub(super) measured: Option<Duration>,
     pub(super) standing: Standing,
@@ -100,7 +100,7 @@ impl Interface {
             leaving: Vec::new(),
             last: Submission::default(),
             drawn_for: None,
-            lacked: 0,
+            failed: 0,
             pace: Pace::new(budget),
             measured: None,
             standing: Standing::default(),

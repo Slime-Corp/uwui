@@ -25,7 +25,7 @@ owes, a stand-in for each side, and the cases that try them. Neither real side i
 - **The guest is passive (owner):** the host calls, it answers. It has no thread and no clock, never waits, and reads no file but in the call `prepare`. So the same calls run on a task of
   the host's, or inline under a clock moved by hand.
 - **`next` says when to draw,** now, at a time, or never, and is asked again after each call: at rest, nothing calls, submits nor wakes. Times are on the host's clock, the time
-  asleep counted. After a draw that was a fault, the host draws again unasked: the guest may not know that its frame was lost.
+  asleep counted. After a fault, the host draws again unasked: the guest may not know that its frame was lost.
 - **Before a first interface opens,** there is neither task nor GPU half, and nothing calls the guest.
 - **`draw` answers *drawn*, *unchanged* or a fault.** The host believes the door, not the answer: if its number did not move, a frame said drawn is a fault (`check_answer`).
 - **What drops something waits for the GPU first.** `release`, `close`, and the first draw into a new set of images come once the guest's work on what they drop is done. The guest

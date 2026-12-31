@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>uwui's look</title>
+<link rel="stylesheet" href="values.css"><link rel="stylesheet" href="look.css"><link rel="stylesheet" href="surfaces.css"><link rel="stylesheet" href="window.css"><link rel="stylesheet" href="sheet.css">
+<style>
+  body { margin: 0; background: #2b2c2e; min-width: max-content; }
+  #choices { position: sticky; top: 0; inset-inline-start: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px; width: 100vw; padding: 10px 24px; background: var(--side); border-bottom: 1px solid var(--line); }
+  #choices .segs { flex-wrap: nowrap; }
+  #shown { padding: 24px; display: grid; gap: 24px; width: max-content; }
+</style>
+<div id="choices" class="look t-dark d-compact"></div>
+<div id="shown"></div>
+<script src="parts.js"></script><script src="backups.js"></script><script src="garden.js"></script><script src="gallery.js"></script>
+<script>
+  // What is shown, and in which of the look's sets of values. The address keeps it: index.html#1,0,2,0,3
+  const CHOICES = [
+    ['Page', [['Small program', windowOf], ['Dense tool', gardenOf], ['Pressed and filled', controlsOf], ['Holds', holdersOf], ['Floats', floatsOf]]],
+    ['Theme', [['Dark', 't-dark'], ['Light', 't-light']]],
+    ['Contrast', [['Usual', ''], ['More contrast', 'more-contrast']]],
+    ['Density', [['Comfortable', 'd-comfortable'], ['Compact', 'd-compact']]],
+    ['Text', [['100 %', 1], ['150 %', 1.5], ['200 %', 2]]],
+    ['Motion', [['Full', ''], ['Less', 'less-motion']]],
+  ];
+  const at = CHOICES.map(([, all], i) => { const n = Number(location.hash.slice(1).split(',')[i]); return all[n] ? n : 0; });
+  const choices = document.getElementById('choices');
+  const shown = document.getElementById('shown');
+  const draw = () => {
+    const [page, theme, contrast, density, text, motion] = CHOICES.map(([, all], i) => all[at[i]][1]);
+    choices.innerHTML = CHOICES.map(([name, all], i) => segs(name, all.map(([label]) => label), at[i])).join('');
+    shown.innerHTML = page([theme, contrast, density, motion].join(' '));
+    shown.querySelector('.look').style.setProperty('--text-scale', text);
+    fitTabs(shown);
+    showBars(shown);
+    history.replaceState(null, '', `#${at.join(',')}`);
+  };
+  choices.addEventListener('click', (event) => {
+    const segment = event.target.closest('.seg');
+    if (!segment) return;
+    const group = segment.closest('.segs');
+    at[[...choices.children].indexOf(group)] = [...group.children].indexOf(segment);
+    draw();
+  });
+  draw();
+</script>
+</html>

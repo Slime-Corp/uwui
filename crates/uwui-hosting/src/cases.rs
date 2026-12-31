@@ -79,12 +79,15 @@ macro_rules! contract_cases {
                 a_fault_on_the_first_image_leaves_the_next_whole
                 a_frame_said_drawn_that_was_not_submitted_is_a_fault
                 a_submission_refused_makes_the_gpu_half_again
-                a_gpu_that_always_refuses_leaves_the_host_running
+                a_gpu_that_always_refuses_closes_the_interface
                 a_device_lost_at_rest_is_replaced
                 a_device_lost_in_a_draw_is_replaced
                 a_device_lost_with_an_image_in_flight_is_replaced
+                a_drawing_that_hangs_the_gpu_twice_closes_its_interface
+                a_loss_told_while_the_gpu_works_for_another_counts_too
                 memory_refused_once_anywhere_closes_nothing
-                memory_refused_twice_in_a_row_closes_the_interface
+                a_second_refusal_in_a_row_closes_the_interface
+                a_lending_refused_twice_in_a_row_closes_every_interface
                 an_interface_closes_with_an_image_in_flight
                 a_press_begun_too_early_grants_nothing
                 a_press_grants_the_item_that_was_chosen_though_the_list_moves
@@ -93,6 +96,7 @@ macro_rules! contract_cases {
             on_a_task {
                 a_call_past_its_limit_that_returns_lets_interfaces_open_again
                 a_call_that_never_returns_leaves_the_host_running
+                a_device_lost_as_an_interface_prepares_is_no_refusal
             }
         }
     };
@@ -269,6 +273,9 @@ pub trait HostInCase<G: Guest>: Sized {
     fn gpu_takes(&mut self, takes: Duration);
     /// Holds the guest's work back on the queue, or lets it go on.
     fn hold_gpu(&mut self, held: bool);
+    /// Has the GPU never finish the next frame of `target`, on this device and on the `devices - 1` that
+    /// follow: nothing after it is done either, until the device is [lost](Self::lose_device).
+    fn hang_gpu(&mut self, target: Target, devices: u32);
     /// Has the driver refuse the guest's next submissions, `times` of them.
     fn refuse_submissions(&mut self, refusal: Refusal, times: u32);
     /// The device is lost, and another takes its place.
@@ -304,8 +311,9 @@ pub trait GuestInCase: Guest + 'static {
     fn act(&mut self, target: Target, act: Act);
     /// The item that is chosen, and the interface's layout.
     fn chosen(&self, target: Target) -> Choice;
-    /// Has the device lack memory, `skipped` allocations later, for that one alone.
-    fn refuse_memory(&mut self, skipped: u32);
+    /// Has the device lack memory, `skipped` allocations later, for `times` of them. The first allocation
+    /// of a lending is made in [`Guest::lend`].
+    fn refuse_memory(&mut self, skipped: u32, times: u32);
 }
 
 /// What a press chose.
@@ -367,6 +375,8 @@ pub enum Failure {
 pub enum Moment {
     /// In the event that says so.
     AtOnce,
+    /// In its next preparation, before it submits.
+    AsItPrepares,
     /// In its next draw, before it submits.
     BeforeSubmission,
     /// In its next draw, once it submitted.
