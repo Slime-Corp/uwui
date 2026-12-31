@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use super::{ElementId, Kind, Ui};
 use crate::action::ActionKind;
 use crate::host::{ReadId, TargetId};
+use crate::signals::graph::By;
 
 /// How many reads of the clipboard wait for their answers at most: a host that answers none keeps
 /// no more, the oldest dropped first, a program's answered with no text.
@@ -37,8 +38,14 @@ pub(super) struct Clipboard {
 enum Asker {
     /// A field, by its key of paste: the answer is pasted in it.
     Field(ElementId),
-    /// The program ([`Ui::read_clipboard`]): the answer is its action.
-    Program,
+    /// The program ([`Ui::read_clipboard`]): the answer is its action, caused as the read was.
+    Program(By),
+}
+
+impl Asker {
+    fn is_program(self) -> bool {
+        matches!(self, Self::Program(_))
+    }
 }
 
 impl Clipboard {
@@ -65,9 +72,9 @@ impl Clipboard {
     pub(super) fn forget(&mut self, target: TargetId, to: TargetId) {
         self.write.retain(|(each, _)| *each != target);
         self.awaited
-            .retain(|&(_, asker, each)| asker == Asker::Program || each != target);
+            .retain(|&(_, asker, each)| asker.is_program() || each != target);
         for (_, asker, each) in &mut self.awaited {
-            if *each == target && *asker == Asker::Program {
+            if *each == target && asker.is_program() {
                 *each = to;
             }
         }
@@ -131,7 +138,8 @@ impl Ui {
     /// A read dropped past the 16 that wait at most reaches the program with no text; one that the
     /// host never answers waits until newer reads push it out.
     pub fn read_clipboard(&mut self) -> ReadId {
-        self.ask_read(Asker::Program, self.interaction.active())
+        let asker = Asker::Program(self.as_host(|ui| ui.lives.graph.asks_now()));
+        self.ask_read(asker, self.interaction.active())
     }
 
     /// Asks a read for `asker` in `target`'s outputs; past [`AWAITED_READS`], the oldest is
@@ -144,14 +152,11 @@ impl Ui {
             && let Some((dropped, asker, _)) = clipboard.awaited.pop_front()
         {
             clipboard.asked.retain(|&(asked, _)| asked != dropped);
-            if asker == Asker::Program {
-                self.queue(
-                    None,
-                    ActionKind::ClipboardText {
-                        read: dropped,
-                        text: None,
-                    },
-                );
+            if let Asker::Program(by) = asker {
+                let (read, text) = (dropped, None);
+                self.as_caused_by(by, |ui| {
+                    ui.queue(None, ActionKind::ClipboardText { read, text });
+                });
             }
         }
         let clipboard = &mut self.clipboard;
@@ -166,7 +171,7 @@ impl Ui {
         let clipboard = &mut self.clipboard;
         clipboard
             .awaited
-            .retain(|&(_, asker, target)| asker == Asker::Program || target != t);
+            .retain(|&(_, asker, target)| asker.is_program() || target != t);
         let awaited = &clipboard.awaited;
         clipboard
             .asked
@@ -236,11 +241,9 @@ impl Ui {
         else {
             return false;
         };
-        let (_, asker, target) =
-            clipboard
-                .awaited
-                .remove(at)
-                .unwrap_or((read, Asker::Program, TargetId::MAIN));
+        let Some((_, asker, target)) = clipboard.awaited.remove(at) else {
+            return false;
+        };
         clipboard.asked.retain(|&(asked, _)| asked != read);
         match asker {
             // The reads of a field whose focus left were dropped; one taken out of the tree took
@@ -252,13 +255,12 @@ impl Ui {
                     self.paste_into(id, text);
                 }
             }
-            Asker::Program => self.queue(
-                None,
-                ActionKind::ClipboardText {
-                    read,
-                    text: text.map(str::to_owned),
-                },
-            ),
+            Asker::Program(by) => {
+                let (by, text) = (self.lives.graph.goes_on(by), text.map(str::to_owned));
+                self.as_caused_by(by, |ui| {
+                    ui.queue(None, ActionKind::ClipboardText { read, text });
+                });
+            }
         }
         true
     }

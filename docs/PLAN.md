@@ -5,7 +5,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 
 ## In progress
 
-- [1.7](plan/1.07-who-caused-it.md), who caused it: branch `1.7-who-caused-it`, since 2026-12-31.
+- [1.8](plan/1.08-contract.md), the contract, and the first kind on it: branch `1.8-contract`, since 2026-12-31.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 
@@ -15,12 +15,11 @@ A session that takes a milestone writes it here, with its branch; one that stops
 [Pluto](ROADMAP.md#stage-4-pluto-on-the-desktop). It waited for
 [the audit that closed SlimeEngine's Stage 6d](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/audits/2026-12-29-stage-6d.md), which examined this repository too and ended on 2026-12-29.
 Done: 1.1, the core's public types may grow; 1.2, the display list closed, and every walk counted; 1.3, a program tested without a window, and one form for the errors; 1.4,
-[the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); 1.6, [tasks, timers, channels, live values](rules/tasks.md); beside,
+[the bench of agents](../benches/agents/README.md), which DeepSeek alone runs from now on; 1.5, [signals](rules/state.md); 1.6, [tasks, timers, channels, live values](rules/tasks.md); 1.7, [who caused each change](rules/causes.md); beside,
 [uwui's own interface over screen readers](rules/accessibility.md), [its client of D-Bus](rules/dbus.md),
 [the system's preferences](rules/preferences.md), [the mock-up of uwui's look](design/look/DESIGN.md), validated by the owner on 2026-12-31, and [the quality bar](quality-bar.md) in a file of its own; and, for Yuna first, [X11's wire](../crates/uwui-x11/README.md) and
 [the contract by which it will host uwui](rules/yuna.md). Beside it may start what needs nothing below.
 
-- *State.* [1.7](plan/1.07-who-caused-it.md) who caused it.
 - *The contract.* [1.8](plan/1.08-contract.md) the contract, and the first kind on it; [1.9](plan/1.09-kinds-of-any-crate.md) kinds, properties and parts of any crate; [1.10](plan/1.10-kit-of-tests.md) the kit of tests, and what fails; [1.11](plan/1.11-parts-and-looks.md) parts and looks.
 - *Text and input.* [1.12](plan/1.12-texts.md) texts: messages, a locale, and uwui's own interface; [1.13](plan/1.13-long-texts.md) long texts laid out by paragraph; [1.14](plan/1.14-pointers.md) pointers; [1.15](plan/1.15-field-moves.md) the fields move; [1.16](plan/1.16-field-rules.md) the field's new rules.
 - *Lists and layers.* [1.17](plan/1.17-one-list.md) one list; [1.18](plan/1.18-held-rows.md) rows held, and what is chosen; [1.19](plan/1.19-layers.md) layers, menus, tooltips, choices; [1.20](plan/1.20-trial-of-pluto.md) Pluto tried on Linux, then thrown away.
@@ -44,7 +43,6 @@ The names of these milestones are SlimeEngine's, where uwui was written until 20
 
 Each in a session of its own.
 
-- **L. The modest laptop measured,** by the owner alone, before 1.8: [the command](quality-bar.md#on-the-lowest-machine), a few minutes on battery. *Done when* its figures stand beside the high tier's.
 - **G. The GPU reached directly, on real hardware.** All is written: Vulkan, Direct3D 12 and Metal draw uwui's windows, WebGPU its canvas; GitHub's machines have no GPU of their own but virtual ones. It
   waits for the owner, who plugs in the phone and starts the machines. *Done when* are known the canvas's times on the Pixel beside those of [the trial](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/measurements.md#wgpu-beside-vulkan-alone-2026-12-27); on Windows, FXC's code beside DXC's on a graphics card, and FXC kept or
   not; uwui's windows on a Mac with an AMD GPU, and on NVIDIA's and Intel's cards. A fault that they show is mended here.
@@ -61,5 +59,5 @@ Each in a session of its own.
 
 ## Waiting for the owner
 
-- [L](#beside-it); the trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
+- The trial of Pluto at 1.20; the canvas timed on the Pixel before 1.29.
 - The [decisions left open](debt.md#decisions-left-open), each put when a milestone needs it.

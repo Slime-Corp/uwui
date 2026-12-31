@@ -20,6 +20,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use crate::tasks::turns::Tasks;
 use crate::tree::{ElementId, Ui};
 
+mod cause;
+mod handle;
 mod nodes;
 mod queue;
 mod tasks;
@@ -28,12 +30,15 @@ mod tests;
 mod thread;
 mod within;
 
+use cause::Causes;
+pub(crate) use cause::{Acts, By, Stamp, Written, cause, ends, stamp};
+pub(crate) use handle::Handle;
 pub(crate) use nodes::Id;
 use nodes::{Kind, Link, Memo, Node, Observer, Scope, Slot, State, dirty, node, node_mut};
 use queue::Queue;
 pub(crate) use queue::Rank;
-pub(crate) use thread::{current, has_interface};
-use thread::{numbered, register, unregister};
+pub(crate) use thread::{acting, current, has_interface};
+use thread::{register, unregister};
 use within::{Made, Within};
 
 /// A place in a program's code.
@@ -134,63 +139,7 @@ pub(crate) struct Graph {
     runs: Cell<usize>,
     /// When its tasks run, and what they wait for.
     pub(crate) tasks: Tasks,
-}
-
-/// A signal, a memo or a list of signals, as its handle names it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Handle {
-    graph: u32,
-    id: Id,
-    /// Where it was made, which outlives it.
-    made: At,
-}
-
-impl PartialEq for Handle {
-    fn eq(&self, other: &Self) -> bool {
-        (self.graph, self.id) == (other.graph, other.id)
-    }
-}
-
-impl Eq for Handle {}
-
-impl Handle {
-    pub(crate) fn made(&self) -> At {
-        self.made
-    }
-
-    /// Its graph, while the source is there.
-    pub(crate) fn graph(&self) -> Option<Rc<Graph>> {
-        numbered(self.graph).filter(|graph| graph.is_there(self.id))
-    }
-
-    /// Its graph, for the read at `at`.
-    pub(crate) fn graph_read(&self, at: At) -> Rc<Graph> {
-        self.graph().unwrap_or_else(|| {
-            panic!(
-                "a signal made at {} is read at {at} once what made it is gone\n  fix: make it where it \
-                 lasts, in `Children::once` for as long as its element, or in `Ui::in_scope` for as \
-                 long as the interface; or read it by `try_get`, which then gives none",
-                self.made
-            )
-        })
-    }
-
-    /// Its value, up to date, which what runs now follows where `follows` asks it.
-    pub(crate) fn value(&self, at: At, follows: bool) -> Value {
-        let graph = self.graph_read(at);
-        graph.refresh(self.id);
-        if follows {
-            graph.followed(self.id, self.made, at);
-        }
-        graph.held(self.id)
-    }
-
-    /// Tells what read it that it changed.
-    pub(crate) fn changed(&self) {
-        if let Some(graph) = self.graph() {
-            graph.changed(self.id);
-        }
-    }
+    causes: Causes,
 }
 
 impl Graph {
@@ -232,6 +181,7 @@ impl Graph {
             replay: RefCell::default(),
             runs: Cell::new(0),
             tasks: Tasks::new(),
+            causes: Causes::default(),
         });
         register(number, Rc::downgrade(&graph));
         graph
@@ -296,11 +246,16 @@ impl Graph {
     }
 
     /// The element that holds `id`, an observer or a scope, is given again, by what runs now: `id` lies
-    /// within it from now on.
+    /// within it from now on. Given again by the person, it is theirs, whoever made it.
     pub(crate) fn given_again(&self, id: Id) {
-        let around = self.around();
+        let (around, by) = (self.around(), self.writer().cause);
         match node_mut(&mut self.slots.borrow_mut(), id).map(|node| &mut node.kind) {
-            Some(Kind::Observer(observer)) => observer.around = around,
+            Some(Kind::Observer(observer)) => {
+                observer.around = around;
+                if by == cause::Cause::PERSON {
+                    observer.by = by;
+                }
+            }
             Some(Kind::Scope(scope)) => scope.around[0] = around,
             _ => {}
         }
@@ -397,19 +352,25 @@ impl Graph {
 
     /// A signal that holds `value`, made at `made`; the one that a builder tried again made there at its
     /// last run.
-    pub(crate) fn signal(&self, value: Value, made: At) -> Handle {
+    pub(crate) fn signal(self: &Rc<Self>, value: Value, made: At) -> Handle {
         if let Some(before) = self.replayed(made, &value) {
             return before;
         }
         let kind = Kind::Signal {
             value,
             readers: Vec::new(),
+            written: self.written_now(),
         };
         self.handle(self.own(Node { made, kind }), made)
     }
 
     /// A memo that `work` works out into `value`, made at `made`.
-    pub(crate) fn memo(&self, value: Value, work: Rc<dyn Fn() -> bool>, made: At) -> Handle {
+    pub(crate) fn memo(
+        self: &Rc<Self>,
+        value: Value,
+        work: Rc<dyn Fn() -> bool>,
+        made: At,
+    ) -> Handle {
         let kind = Kind::Memo(Box::new(Memo {
             value,
             work,
@@ -418,6 +379,8 @@ impl Graph {
             readers: Vec::new(),
             sources: Vec::new(),
             owned: Vec::new(),
+            written: self.written_now(),
+            again: false,
             place: self.within.get().place,
         }));
         self.handle(self.own(Node { made, kind }), made)
@@ -433,6 +396,7 @@ impl Graph {
         {
             node.made = made;
             observer.around = self.around();
+            observer.by = self.writer().cause;
             return before;
         }
         self.insert(self.new_observer(None, rank, made))
@@ -448,6 +412,7 @@ impl Graph {
             owned: Vec::new(),
             runs: 0,
             settling: 0,
+            by: self.writer().cause,
         }));
         Node { made, kind }
     }
@@ -463,7 +428,7 @@ impl Graph {
 
     /// An effect of what runs now, which runs `work` once all is built, then again; none while a builder
     /// is tried.
-    pub(crate) fn effect(&self, run: Rc<dyn Fn(&mut Ui)>, made: At) {
+    pub(crate) fn effect(self: &Rc<Self>, run: Rc<dyn Fn(&mut Ui)>, made: At) {
         if self.tries() {
             return;
         }
@@ -473,6 +438,7 @@ impl Graph {
             made,
         );
         self.mark(self.own(observer));
+        self.note();
     }
 
     /// The source of one entry of a list of signals made at `made`, `source`, was read at `at`: what runs
@@ -616,8 +582,9 @@ impl Graph {
 
     // What changes.
 
-    /// The source `id` changed: what read it is marked.
-    pub(crate) fn changed(&self, id: Id) {
+    /// The source `id` changed because of what runs now: what read it is marked.
+    pub(crate) fn changed(self: &Rc<Self>, id: Id) {
+        self.note();
         let marks = match node(&self.slots.borrow(), id).and_then(Node::readers) {
             Some(readers) => dirty(readers),
             None => return,
@@ -680,7 +647,7 @@ impl Graph {
     ///
     /// If the memo reads itself, or writes what it reads.
     fn refresh(self: &Rc<Self>, id: Id) {
-        let work = {
+        let (work, again) = {
             let mut slots = self.slots.borrow_mut();
             let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
@@ -693,12 +660,12 @@ impl Graph {
                     self.made(id)
                 );
             }
-            if memo.state == State::Clean {
+            if memo.state == State::Clean && !memo.again {
                 return;
             }
-            Rc::clone(&memo.work)
+            (Rc::clone(&memo.work), memo.again)
         };
-        if !self.must_run(id) {
+        if !self.must_run(id) && !again {
             return;
         }
         self.unfollow(id);
@@ -707,11 +674,13 @@ impl Graph {
             let Some(Kind::Memo(memo)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
             };
-            (memo.running, memo.state) = (true, State::Clean);
+            (memo.running, memo.state, memo.again) = (true, State::Clean, false);
             (std::mem::take(&mut memo.owned), memo.place)
         };
         self.leave_all(owned);
         self.runs.set(self.runs.get() + 1);
+        // Before what follows, which would take the host's own code to run.
+        let acts = self.acts_in_memo();
         let entered = self.enter(Within {
             scope: id,
             reader: Reader::Node(id),
@@ -735,8 +704,16 @@ impl Graph {
             );
         }
         memo.running = false;
+        Self::worked_out(memo, &acts);
         std::mem::forget(running);
         if !changed {
+            return;
+        }
+        if again {
+            // It read something that it does not follow, and its readers were not marked.
+            let readers = dirty(&memo.readers);
+            drop(slots);
+            self.mark_all(readers);
             return;
         }
         // Its readers wait already, marked as it was: they know now that it changed.
@@ -873,6 +850,7 @@ impl Graph {
                 };
                 leaving.extend(owned);
                 self.left.borrow_mut().push(id);
+                self.note_leaving();
                 continue;
             }
             self.unfollow(id);
@@ -891,8 +869,10 @@ impl Graph {
     }
 
     /// Drops what [left](Self::leave): what stays and read it is marked, as for a change.
-    pub(crate) fn clear_left(&self) {
+    pub(crate) fn clear_left(self: &Rc<Self>) {
         self.leave_all(self.strays.take());
+        let acts = self.acts_in_leaving();
+        self.left_is_gone();
         self.went.borrow_mut().clear();
         let mut widowed = Vec::new();
         loop {
@@ -916,6 +896,11 @@ impl Graph {
                 }
             }
         }
+        if acts.is_some() && !widowed.is_empty() {
+            self.note();
+        }
+        // What went with it, a memo's, left because of it too.
+        self.left_is_gone();
         self.mark_all(widowed);
     }
 

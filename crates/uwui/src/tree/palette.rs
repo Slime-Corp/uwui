@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::input::{Key, KeyEvent, NamedKey};
 
+use super::person::Queued;
 use super::{ElementId, ItemMark, Kind, Layer, Place, Role, Ui};
 use crate::action::{ActionKind, Origin};
 use crate::declaration::Call;
@@ -77,7 +78,7 @@ impl Ui {
     pub fn open_palette_of(&mut self, hint: &str, commands: Vec<(String, Call)>) {
         let t = self.interaction.active();
         let the_persons = self.palette.as_ref().is_some_and(|open| !open.by_an_agent);
-        if self.interaction.origin.is_agent() && (the_persons || self.typing_in(t)) {
+        if self.acting().is_agent() && (the_persons || self.typing_in(t)) {
             return;
         }
         self.close_palette();
@@ -115,7 +116,7 @@ impl Ui {
             found: (0..commands.len()).collect(),
             commands,
             chosen: 0,
-            by_an_agent: self.interaction.origin.is_agent(),
+            by_an_agent: self.acting().is_agent(),
             revision: 0,
             query: String::new(),
         });
@@ -134,7 +135,7 @@ impl Ui {
         if let Some(palette) = self.palette.take() {
             self.close_layer(palette.root, false);
         }
-        self.interaction.actions.retain(|action| {
+        self.interaction.actions.retain(|Queued { action, .. }| {
             action.element != Some(field)
                 || !matches!(
                     action.kind,
@@ -406,7 +407,7 @@ impl Ui {
     /// palette's alone; a shortcut's command given while it holds the focus stays.
     pub(super) fn drop_palette_actions(&mut self) {
         if let Some(field) = self.palette.as_ref().map(|palette| palette.field) {
-            self.interaction.actions.retain(|action| {
+            self.interaction.actions.retain(|Queued { action, .. }| {
                 action.element != Some(field)
                     || !matches!(
                         action.kind,

@@ -16,6 +16,7 @@ use std::task::Waker;
 
 use self::silent::Trial;
 use super::children::Changes;
+use super::person::Queued;
 use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
 use crate::action::{Action, ActionKind};
 use crate::host::TargetId;
@@ -214,6 +215,10 @@ pub(super) struct Lives {
     shown: Vec<values::Shown>,
     /// What the program wakes the host by ([`Ui::waker`]).
     pub(super) waker: Waker,
+    /// How many times a handler let what waited run first, since the interface was last still.
+    turns: usize,
+    /// Whether one does now.
+    turning: bool,
 }
 
 impl Lives {
@@ -227,6 +232,8 @@ impl Lives {
             later: Vec::new(),
             trial: Trial::default(),
             shown: Vec::new(),
+            turns: 0,
+            turning: false,
         }
     }
 }
@@ -298,22 +305,32 @@ impl Ui {
     }
 
     /// Runs the handlers of the actions that came and what follows the signals that changed, until all is
-    /// still.
+    /// still: what the one did, before what another does.
     fn run_closures(&mut self, graph: &Rc<Graph>) {
         graph.settle();
         loop {
             self.run_handlers();
             self.mark_asked();
             if let Some((observer, work)) = graph.next() {
+                let _acts = graph.acts_in_turn(observer);
                 match work {
                     Work::Effect(run, place) => graph.observe(observer, place, || run(self)),
                     Work::Element(id) => self.run_again(id, observer),
                 }
-            } else if !self.awaits_handler() {
-                self.lives.departed.clear();
+            } else {
+                graph.turn_ends();
+                if self.awaits_handler() {
+                    continue;
+                }
+                {
+                    // What their handlers held ends for who had them go.
+                    let _acts = graph.acts_in_leaving();
+                    self.lives.departed.clear();
+                }
                 graph.clear_left();
                 // What stays and read what went follows it: it runs again, once more.
                 if !graph.waits() {
+                    self.lives.turns = 0;
                     break;
                 }
             }
@@ -763,6 +780,7 @@ impl Ui {
         }
         self.hide_live(id, &held.values);
         if !held.handlers.is_empty() {
+            self.lives.graph.note_leaving();
             self.lives.departed.push((id, held.handlers));
         }
         self.lives.later.retain(|(later, _, _)| *later != id);
@@ -775,16 +793,18 @@ impl Ui {
     /// handler of their element takes ([`Element::on_press`](Element::on_press),
     /// [`Element::on_action`](Element::on_action)), which runs then.
     pub fn take_actions(&mut self) -> Vec<Action> {
-        if !self.lives.graph.runs_now() {
-            self.run_handlers();
+        let graph = Rc::clone(&self.lives.graph);
+        if !graph.runs_now() && !self.run_handlers() {
+            self.run_closures(&graph);
         }
         // One that a handler takes stays, for a program that asks within another handler.
         let actions = std::mem::take(&mut self.interaction.actions);
         let (handled, others) = actions
             .into_iter()
-            .partition(|action| self.is_handled(action));
+            .partition(|queued| self.is_handled(&queued.action));
         self.interaction.actions = handled;
-        others
+        graph.hears(others.iter().map(|queued: &Queued| queued.by));
+        others.into_iter().map(|queued| queued.action).collect()
     }
 
     /// The handlers that take `action`, in the order that its element was given them.
@@ -805,43 +825,53 @@ impl Ui {
     }
 
     fn awaits_handler(&self) -> bool {
-        (self.interaction.actions.iter()).any(|action| self.is_handled(action))
+        (self.interaction.actions.iter()).any(|queued| self.is_handled(&queued.action))
     }
 
     /// Gives each action that waits to the handlers that take it, in the order that they came; the others
-    /// wait for the program.
+    /// wait for the program. It stops, and gives so, before a handler that would answer for another: what
+    /// someone else wrote waits to run first.
     ///
     /// # Panics
     ///
     /// Where the handlers do such actions themselves, each time, without an end.
-    pub(super) fn run_handlers(&mut self) {
+    pub(super) fn run_handlers(&mut self) -> bool {
+        if self.lives.turning && !self.lives.graph.waits() {
+            // What follows another's act is counted anew: it goes round nothing.
+            self.lives.graph.settle();
+        }
         // What the interface's own fields and parts did is its own, or their well's.
         self.drop_palette_actions();
         self.settle_picker_actions();
         // A round for those that wait, then one for those that their handlers did, and so on.
-        let (mut round, mut answers) = (0, 0);
-        while self.awaits_handler() {
+        let (mut round, mut answers, mut stopped) = (0, self.lives.turns, false);
+        while !stopped && self.awaits_handler() {
             let actions = std::mem::take(&mut self.interaction.actions);
             // Each with how many of the program's own came before it.
             let mut handled = Vec::new();
-            for action in actions {
-                if self.is_handled(&action) {
-                    handled.push((self.interaction.actions.len(), action));
+            for queued in actions {
+                if self.is_handled(&queued.action) {
+                    handled.push((self.interaction.actions.len(), queued));
                 } else {
-                    self.interaction.actions.push(action);
+                    self.interaction.actions.push(queued);
                 }
             }
             let mut given_back = 0;
-            for (before, action) in handled {
-                let handlers: Vec<Handler> = self.handlers_of(&action).cloned().collect();
-                let Some(id) = action.element.filter(|_| !handlers.is_empty()) else {
-                    // A handler before it had the element described again, without this one.
+            for (before, queued) in handled {
+                let Queued { action, by } = &queued;
+                let handlers: Vec<Handler> = self.handlers_of(action).cloned().collect();
+                self.mark_asked();
+                stopped = stopped || self.lives.graph.turns_for(*by);
+                let given = action.element.filter(|_| !stopped && !handlers.is_empty());
+                let Some(id) = given else {
+                    // Or a handler before it had the element described again, without this one.
                     let waiting = &mut self.interaction.actions;
-                    waiting.insert((before + given_back).min(waiting.len()), action);
+                    waiting.insert((before + given_back).min(waiting.len()), queued);
                     given_back += 1;
                     continue;
                 };
-                // The person, or one handler, may do any number of actions at once.
+                // The person, or one handler, may do any number of actions at once; and each let another's
+                // act have its effect first.
                 answers += usize::from(round > 1);
                 if round > MOST_ROUNDS || answers > MOST_ANSWERS {
                     let made: Vec<_> = handlers
@@ -857,17 +887,20 @@ impl Ui {
                         made.join(" or ")
                     );
                 }
-                self.as_origin(action.origin, |ui| {
+                self.as_caused_by(*by, |ui| {
                     for handler in handlers {
                         ui.within_lasting(id, Reader::None, |ui| match handler {
                             Handler::Press { run, .. } => run(ui),
-                            Handler::Action { run, .. } => run(ui, &action),
+                            Handler::Action { run, .. } => run(ui, action),
                         });
                     }
                 });
             }
             round += 1;
         }
+        self.lives.turns += usize::from(stopped);
+        self.lives.turning = stopped;
+        !stopped
     }
 
     /// Commits the field that holds the focus of each target, which keeps it: for a host whose run ends,

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use super::nodes::{Kind, Node, Scope, node};
 use super::queue::Rank;
 use super::thread::replace_current;
-use super::{Graph, Id, Reader};
+use super::{Acts, Graph, Id, Reader};
 use crate::tree::ElementId;
 
 /// What runs within the graph, and what it makes belongs to.
@@ -27,6 +27,8 @@ pub(super) struct Entered {
     before: Within,
     outer: Option<Rc<Graph>>,
     pub(super) made: Made,
+    /// The host's own code, where nothing else has it run.
+    _acts: Option<Acts>,
 }
 
 /// Whose a scope made during a call is, as the call ends.
@@ -64,6 +66,7 @@ impl Graph {
             before: self.within.replace(within),
             outer,
             made: Made::Caller,
+            _acts: self.acts_for_host(),
         }
     }
 

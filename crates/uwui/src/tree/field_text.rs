@@ -67,3 +67,22 @@ pub struct RunCharacter {
     /// How far it advances, in pixels.
     pub width: f32,
 }
+
+/// The place of the byte `byte` of a field's text among its runs `runs`: the run whose text holds
+/// it and the character that it starts, or falls in; at the text's end, the last run's end.
+pub(super) fn place_in(runs: &[TextRun], byte: usize) -> (usize, usize) {
+    for (index, run) in runs.iter().enumerate() {
+        let mut at = run.start;
+        for (place, character) in run.characters.iter().enumerate() {
+            if byte < at + character.length {
+                if byte >= run.start {
+                    return (index, place);
+                }
+                break;
+            }
+            at += character.length;
+        }
+    }
+    let last = runs.len().saturating_sub(1);
+    (last, runs.last().map_or(0, |run| run.characters.len()))
+}

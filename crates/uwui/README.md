@@ -43,8 +43,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   part of that element alone. `Memo` keeps a value worked out from others, `effect` acts outside the
   elements, `SignalList` feeds a list by its changes, `Children::live` makes a child again, and an element's
   handlers, `Element::on_press` and `Element::on_action`, take its actions. The tree holds the graph, and
-  runs what waits before each frame (`Ui::settle`). The rules:
-  [`docs/rules/state.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/state.md).
+  runs what waits before each frame (`Ui::settle`). Each change carries who caused it, the person, the program or an agent (`cause`), through signals, tasks and
+  channels. The rules:
+  [`docs/rules/state.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/state.md) and
+  [`docs/rules/causes.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/causes.md).
 - `tasks` runs what a program does over time on the interface's thread, between two frames: `spawn`, `sleep`, `next_frame`, and
   the channels by which other threads send, `channel` and `latest`; `live` holds the values that move at each frame, which any
   thread writes and an element reads as it is drawn; `clock` gives the present time and the time of day. The rules:
@@ -175,7 +177,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   and benchmarks turn on, `host::Person` gives a person's input at no time of its own. `Ui` turns
   the input into `action::Action`s: a button pressed, an intent of navigation, an
   action of the program's to run. The program reads them from a queue (`Ui::take_actions`); an agent sends
-  them (`Ui::act`). Each carries its origin (`action::Origin`): the person, or an agent by the
+  them (`Ui::act`). Each carries its origin (`action::Origin`): the person, the program of itself, or an agent by the
   number of its session, which what follows from an action keeps, a field's commit after an
   agent's `Accept` an agent's. While the person types in a field (`Ui::typing_in`), no agent acts on
   its window but to scroll it, nor takes its focus. The interface moves the focus itself, by Tab in the order of the tree and by the

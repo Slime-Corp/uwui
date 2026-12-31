@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::task::{Context, Waker};
 
+use super::cause::By;
 use super::nodes::{Kind, Node, node, node_mut};
 use super::within::Within;
 use super::{At, Graph, Handle, Id, Reader, Work};
@@ -24,6 +25,9 @@ pub(super) struct Task {
     place: Option<ElementId>,
     /// The round that last polled it.
     polled: u32,
+    /// The least trusted of the cause that started it and of those that it met since: what follows an
+    /// `await` is the work of who caused what precedes it.
+    by: By,
 }
 
 /// Puts the future of a task back as its poll ends, by a panic too: nothing of the program's is dropped
@@ -57,6 +61,7 @@ impl Graph {
             owner: self.owner(),
             place: self.within.get().place,
             polled: self.tasks.round_of_a_new_one(),
+            by: self.begins(),
         };
         let kind = Kind::Task(Box::new(task));
         let id = self.own(Node { made, kind });
@@ -87,9 +92,18 @@ impl Graph {
         }
     }
 
+    /// Whether what waits has to run before the task `id` goes on: else each would answer for the other.
+    pub(crate) fn turns_for_task(&self, id: Id) -> bool {
+        let slots = self.slots.borrow();
+        let Some(Kind::Task(task)) = node(&slots, id).map(|node| &node.kind) else {
+            return false;
+        };
+        self.turns_for(self.goes_on(task.by))
+    }
+
     /// Polls the task `id`, which follows the clock of `root`; the host's for none.
     pub(crate) fn poll_task(self: &Rc<Self>, id: Id, root: Option<ElementId>) {
-        let (future, waker, within) = {
+        let (future, waker, within, acts) = {
             let mut slots = self.slots.borrow_mut();
             let Some(Kind::Task(task)) = node_mut(&mut slots, id).map(|node| &mut node.kind) else {
                 return;
@@ -103,7 +117,8 @@ impl Graph {
                 around: task.owner,
                 place: task.place,
             };
-            (task.future.take(), waker.clone(), within)
+            let acts = self.acts_by(self.goes_on(task.by));
+            (task.future.take(), waker.clone(), within, acts)
         };
         let mut polled = Polled {
             graph: self,
@@ -116,6 +131,11 @@ impl Graph {
             future.as_mut().poll(&mut Context::from_waker(&waker))
         });
         drop(entered);
+        if let Some(Kind::Task(task)) =
+            node_mut(&mut self.slots.borrow_mut(), id).map(|node| &mut node.kind)
+        {
+            task.by = acts.by();
+        }
         if ended.is_ready() {
             self.end_task(id, within.scope);
         }

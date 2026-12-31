@@ -235,7 +235,7 @@ fn an_agent_chooses_by_an_options_text_or_its_place() {
     assert!(!choice.ui.set_value(choice.choice, "Ultra"));
     assert!(!choice.ui.set_value(choice.choice, "3"));
     assert!(choice.actions().is_empty());
-    // A press opens its list, as a person's.
+    // A press opens its list, as a person's, but leaves the focus where the person has it.
     choice.ui.act(Action::new(
         Some(choice.choice),
         ActionKind::Press,
@@ -243,7 +243,13 @@ fn an_agent_chooses_by_an_options_text_or_its_place() {
     ));
     choice.ui.frame(TargetId::MAIN);
     let (_, options) = choice.list().expect("open");
-    assert_eq!(choice.ui.focus(), Some(options[1]));
+    assert_eq!(choice.ui.focus(), None);
+    choice.ui.act(Action::new(
+        Some(options[2]),
+        ActionKind::Press,
+        Origin::Agent(1),
+    ));
+    assert_eq!(choice.ui.chosen(choice.choice), Some(2));
 }
 
 #[test]

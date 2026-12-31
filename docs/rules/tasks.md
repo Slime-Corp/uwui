@@ -20,6 +20,8 @@ What an application does over time, and how other threads take part, beside [sig
 - **No task holds the interface.** They take turns in *rounds*, each polled once a round at most: a frame begins one, and without frames one begins 4 ms after the last at the soonest. Woken again, or started by a task, it waits for the next. A round lasts 2 ms, half a frame at 240 Hz,
   shared among the tasks that wait; those left go first in the next. A sender faster than the interface slows the frames, never stops them. A share is of time, not a number of messages: heavy ones would overrun a frame. Checked by
   `a_sender_without_end_slows_the_frames_and_never_stops_them` and `tasks_share_the_time_of_a_frame_and_those_left_go_first_in_the_next`.
+- **A task and a message carry who caused them,** an agent or another, [as signals do](causes.md). A task that receives messages for several handles each apart by
+  `Receiver::each`, or it stays an agent's after the first of an agent's. Checked by `a_message_handled_apart_leaves_its_task_as_trusted_as_before`, in `crates/uwui/tests/causes`.
 - **One poll is the program's:** uwui cannot cut it short. A long computation goes to another thread.
 - **What a task waits of the time,** and the time of day, are on [a page of their own](clock.md).
 - **The program's own waker, `Ui::waker`, is told from those of the tasks:** alone it may have a hidden window [drawn](frames.md), as for an agent's request. Checked by `a_wake_of_the_programs_own_is_told_from_those_of_the_tasks`.
@@ -41,7 +43,7 @@ What an application does over time, and how other threads take part, beside [sig
 
 ## What they cost
 
-On a busy Ryzen 7 7800X3D (2026-12-31), medians: a wake beside 1,000 tasks that wait, 0.1 µs; the wake that reads 10,000 messages, 421 µs; a number sent by another thread, in the display list 62 µs later; the frame after a live value changed, 1 µs, 8 allocations. A task that waits holds 221
+On a busy Ryzen 7 7800X3D (2026-12-31), medians: a wake beside 1,000 tasks that wait, 0.1 µs; the wake that reads 10,000 messages, 0.80 ms; a number sent by another thread, in the display list 62 µs later; the frame after a live value changed, 1 µs, 8 allocations. A task that waits holds 251
 bytes; one that sleeps once, then ends, takes 3 allocations. CI counts them, by the benchmark [`ui.tasks`](../../benches/README.md).
 
 ## Not built yet
