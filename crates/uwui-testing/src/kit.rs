@@ -217,13 +217,18 @@ impl<'a> Kit<'a> {
             let before = stage.says();
             let told = stage.act(way, &self.value);
             let may = waited >= PERSON_ROOT_DELAY && !way.is_agents();
-            if !may && (!told.is_empty() || (!types && stage.shows_an_act(&before, start))) {
+            if !may && (!told.is_empty() || (!types && stage.shows_an_act(way, &before, start))) {
                 faults.push(fault(
                     &format!("guarded, it takes {way:?} {when}: it tells {told:?}"),
                     INTERFACES,
                 ));
             }
-            if may && kinds(&told) != kinds(&free.told) {
+            // One that tells a number of its own tells another each time that it is made.
+            let as_free = || {
+                let again = kinds(&self.free(way, &mut Vec::new()).told);
+                again != kinds(&free.told) && again.len() == told.len()
+            };
+            if may && kinds(&told) != kinds(&free.told) && !as_free() {
                 let free = &free.told;
                 faults.push(fault(
                     &format!(
@@ -253,7 +258,7 @@ impl<'a> Kit<'a> {
         let mut stage = start();
         let before = stage.says();
         let told = stage.act(way, &self.value);
-        if !told.is_empty() || stage.shows_an_act(&before, start) {
+        if !told.is_empty() || stage.shows_an_act(way, &before, start) {
             faults.push(fault(
                 &format!("disabled, it takes {way:?}: it tells {told:?}"),
                 INTERFACES,
@@ -268,7 +273,9 @@ impl<'a> Kit<'a> {
         stage.wait(BEFORE_A_PRESS);
         stage.hold();
         take(&mut stage, self, by);
-        let told = stage.told();
+        let mut told = stage.told();
+        // What they moved may settle only as they let go.
+        told.extend(stage.let_go());
         if let Some(other) = told.iter().find(|action| action.origin != Origin::Person) {
             faults.push(fault(
                 &format!(
@@ -354,8 +361,12 @@ fn kinds(told: &[Action]) -> Vec<String> {
         .collect()
 }
 
-/// What a widget says of itself: its name, its value, its range, whether it is checked.
-type Said = Option<(String, Option<String>, Option<ValueRange>, bool)>;
+/// What a widget says of itself: its name, its value, its range, whether it is checked, whether it is open.
+type Said = Option<(String, Option<String>, Option<ValueRange>, [bool; 2])>;
+
+/// How long a widget is given to show what an act did to it: one that counts the seconds shows only at the next
+/// that a press stopped it.
+const TO_SHOW: Duration = Duration::from_millis(1100);
 
 /// An interface of one window that holds the widget and, before it, a button that holds the person's focus.
 struct Stage {
@@ -483,6 +494,14 @@ impl Stage {
         // What it told until then is the person's, held or not.
     }
 
+    /// The person lets go where they [hold](Self::hold) it; gives what it told.
+    fn let_go(&mut self) -> Vec<Action> {
+        self.ui
+            .pointer_button(MouseButton::Left, ButtonState::Released);
+        self.frame();
+        self.told()
+    }
+
     /// Somebody acts on the widget by `way`; gives what it told.
     #[track_caller]
     fn act(&mut self, way: Way, value: &str) -> Vec<Action> {
@@ -506,34 +525,48 @@ impl Stage {
     /// What it says of itself to who does not see it, but what the pointer and the focus change.
     fn says(&self) -> Said {
         let meaning = self.ui.meaning_of(self.widget)?;
-        let checked = meaning.state.checked;
-        Some((meaning.name, meaning.value, meaning.range, checked))
+        let state = [meaning.state.checked, meaning.state.expanded];
+        Some((meaning.name, meaning.value, meaning.range, state))
     }
 
-    /// Whether what the widget says, once somebody acted on it, comes of that act: it said `before`, and `start`
-    /// gives another stage like this one, where nobody acts. A widget may show the time, whether it holds the
-    /// focus, or a number of its own.
-    fn shows_an_act(&self, before: &Said, start: impl Fn() -> Self) -> bool {
-        let now = self.says();
+    /// Whether what the widget says, once somebody acted on it by `way`, comes of that act: it said `before`, and
+    /// `start` gives another stage like this one, where nobody acts. A widget may show the time, whether it
+    /// holds the focus or lost it, or a number of its own.
+    fn shows_an_act(&mut self, way: Way, before: &Said, start: impl Fn() -> Self) -> bool {
+        let now = self.says_then();
         let alone = || {
             let mut stage = start();
             let before = stage.says();
-            if self.ui.focus() == Some(self.widget) {
-                let widget = stage.widget;
-                stage
-                    .ui
-                    .as_origin(Origin::Person, |ui| ui.set_focus(Some(widget)));
-            }
+            let widget = Some(stage.widget);
+            let holds = self.ui.focus() == Some(self.widget);
+            stage.ui.as_origin(Origin::Person, |ui| {
+                let had = ui.focus();
+                if holds || way.gives_focus() {
+                    ui.set_focus(widget);
+                }
+                if !holds {
+                    ui.set_focus(had);
+                }
+            });
             stage.frame();
-            stage.ui.settle();
-            (before, stage.says())
+            (before, stage.says_then())
         };
         let (began, ended) = alone();
         if now == ended {
             return false;
         }
         // Two left alone that differ tell nothing of a third: what it said itself does, unless time moves it.
-        alone().1 == ended || (began == ended && now != *before)
+        let still = ended.iter().all(|said| *said == began);
+        alone().1 == ended || (still && now.iter().any(|said| said != before))
+    }
+
+    /// What it says now, then once time passed.
+    fn says_then(&mut self) -> [Said; 2] {
+        self.ui.settle();
+        let now = self.says();
+        self.wait(TO_SHOW);
+        self.ui.settle();
+        [now, self.says()]
     }
 
     /// Whether the person types a text in it.

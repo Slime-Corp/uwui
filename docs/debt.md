@@ -30,7 +30,7 @@ names again first, since one of them may have settled it. Once answered, it goes
 
 ## What is missing or wrong
 
-- **The kit of tests does not try a widget that stands only within another:** a tab, a segment, a splitter, a floating panel, a window's own buttons. `uwui_testing::Kit` gives a widget alone, and presses its middle. Their own tests hold
+- **The kit of tests does not try a widget that stands only within another:** a tab, a segment, a splitter, the header of a section, a floating panel, a window's own buttons. `uwui_testing::Kit` gives a widget alone, and presses its middle. Their own tests hold
   what an agent may not do to them, but no list of ways is gone through. To add once a program writes such a pair.
 - **No case of `uwui-hosting` makes a guest panic in `lend` or `release`, nor `lend` find the device lacking:** the stand-in host then closes every interface and tells the person, which nothing
   checks; nor that a device found lacking once the host closed its door closes none. A case needs a moment more to fail at, in `lend`, which each guest in a case must know, and a `Watched` that takes

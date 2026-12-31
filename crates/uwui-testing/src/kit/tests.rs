@@ -2,6 +2,7 @@
 
 use std::panic::catch_unwind;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
@@ -404,18 +405,21 @@ fn what_the_person_held_told_as_an_agent_s_is_refused() {
 /// A widget that a press stops, without a word to the program, and that says more than what is done to it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Watch {
-    /// It counts the frames until it is stopped.
-    ticks: bool,
+    /// It counts the time by this much, until it is stopped.
+    ticks: Option<Duration>,
     /// Each one made bears a number of its own.
     numbered: bool,
-    /// It shows its value otherwise while it holds the focus.
+    /// It shows its value otherwise while it holds the focus, and once it lost it.
     by_focus: bool,
+    /// A press has it tell its number.
+    tells: bool,
 }
 
 struct Watched {
     number: u32,
-    frames: Signal<u32>,
+    ticks: Signal<u32>,
     stopped: Signal<bool>,
+    left: bool,
 }
 
 static WATCH: KindSpec = KindSpec::new("kit.watch").press();
@@ -426,21 +430,22 @@ impl Behaviour for Watch {
 
     fn mount(&self, _: &mut MountCx<'_>) -> Watched {
         static MADE: AtomicU32 = AtomicU32::new(0);
-        let (frames, stopped) = (Signal::new(0), Signal::new(false));
-        if self.ticks {
+        let (ticks, stopped) = (Signal::new(0), Signal::new(false));
+        if let Some(every) = self.ticks {
             tasks::spawn(async move {
                 loop {
-                    tasks::sleep(crate::FRAME).await;
+                    tasks::sleep(every).await;
                     if !stopped.get_untracked() {
-                        frames.update(|frames| *frames += 1);
+                        ticks.update(|ticks| *ticks += 1);
                     }
                 }
             });
         }
         Watched {
             number: MADE.fetch_add(1, Ordering::Relaxed),
-            frames,
+            ticks,
             stopped,
+            left: false,
         }
     }
 
@@ -450,18 +455,33 @@ impl Behaviour for Watch {
         cx.role(Role::Button);
         let number = if self.numbered { state.number } else { 0 };
         cx.name(format!("Watch {number}"));
-        let edited = self.by_focus && cx.focused();
+        let focus = [cx.focused(), state.left].map(|it| self.by_focus && it);
         // One that ticks says that it stopped by standing still.
-        let stopped = !self.ticks && state.stopped.get();
-        cx.value(format!("{} {stopped} {edited}", state.frames.get()));
+        let stopped = self.ticks.is_none() && state.stopped.get();
+        cx.value(format!("{} {stopped} {focus:?}", state.ticks.get()));
+    }
+
+    fn input(
+        &self,
+        state: &mut Lent<'_, Watched>,
+        event: &Event<'_>,
+        _: &mut InputCx<'_>,
+    ) -> Handled {
+        if self.by_focus && matches!(event, Event::FocusLost) {
+            state.left = true;
+        }
+        Handled::No
     }
 
     fn act(
         &self,
         state: &mut Lent<'_, Watched>,
         _: &Act<'_>,
-        _: &mut ActCx<'_>,
+        cx: &mut ActCx<'_>,
     ) -> Result<(), Refused> {
+        if self.tells {
+            cx.committed(FieldValue::Number(f64::from(state.number)));
+        }
         state.stopped.set(true);
         Ok(())
     }
@@ -473,7 +493,15 @@ fn what_a_widget_shows_otherwise_than_for_an_act_is_not_taken_for_one() {
     let watches = [
         still,
         Watch {
-            ticks: true,
+            ticks: Some(crate::FRAME),
+            ..still
+        },
+        Watch {
+            ticks: Some(Duration::from_secs(1)),
+            ..still
+        },
+        Watch {
+            tells: true,
             ..still
         },
         Watch {
@@ -492,19 +520,30 @@ fn what_a_widget_shows_otherwise_than_for_an_act_is_not_taken_for_one() {
         let mut holds = Holds::ALL;
         holds.disable = |_, _| {};
         let told = faults(holds, made);
-        let pressed = ways(&told, "disabled, it takes ", "it tells []");
+        let pressed = ways(&told, "disabled, it takes ", "it tells [");
         for way in [Way::Click, Way::Enter, Way::ReaderPress, Way::AgentPress] {
             assert!(pressed.contains(&way), "{watch:?}, {way:?}: {told:#?}");
         }
     }
     // Both at once: nothing tells what it does by itself from what is done to it, and it is let be.
     let both = Watch {
-        ticks: true,
+        ticks: Some(crate::FRAME),
         numbered: true,
         ..still
     };
     let made = || sized(Element::behaviour(both, |values| values));
     assert_eq!(faults(Holds::ALL, made), [""; 0]);
+}
+
+/// It tells nothing as it opens.
+#[test]
+fn a_list_to_choose_from_that_an_agent_opens_is_seen() {
+    let choice = || sized(Element::choice(["a", "b"], 0));
+    let mut holds = Holds::ALL;
+    holds.guard = |element| element;
+    let told = faults(holds, choice);
+    let opened = ways(&told, "guarded, it takes ", "later: it tells []");
+    assert!(opened.contains(&Way::AgentPress), "{told:#?}");
 }
 
 /// The program's own handler, which runs for who acts, takes the focus from the person.

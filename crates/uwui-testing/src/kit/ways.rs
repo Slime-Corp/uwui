@@ -94,6 +94,20 @@ impl Way {
         )
     }
 
+    /// Whether it gives the widget the person's focus first, which may then go on.
+    pub(super) fn gives_focus(self) -> bool {
+        matches!(
+            self,
+            Self::Enter
+                | Self::Accept
+                | Self::Space
+                | Self::Arrows
+                | Self::Escape
+                | Self::Letter
+                | Self::FocusLost
+        )
+    }
+
     /// Does it to `widget`, which holds the middle point `at`, `value` being what a value given is; `other` is
     /// another element that takes the focus.
     pub(super) fn act(
