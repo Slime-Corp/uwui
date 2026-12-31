@@ -3,6 +3,7 @@
 #![warn(clippy::exhaustive_enums, clippy::exhaustive_structs)]
 
 mod activation;
+mod answer;
 mod identity;
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -13,6 +14,7 @@ pub mod windows;
 use std::rc::Rc;
 
 pub use activation::ActivationToken;
+pub use answer::{Answer, Promise, promise};
 pub use identity::{Identity, IdentityError};
 pub use parent::{Parent, ParentWindow, WindowName};
 
