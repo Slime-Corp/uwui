@@ -3,14 +3,26 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "linux", windows))]
+use std::time::Duration;
 
 use uwui_system::ActivationToken;
 
 /// The most bytes that one start gives another, its arguments and its folder together.
-const LONGEST: usize = 1 << 20;
+pub(crate) const LONGEST: usize = 1 << 20;
 
 /// The most arguments, each of which costs more than its bytes once read.
-const MOST: usize = 4096;
+pub(crate) const MOST: usize = 4096;
+
+/// How long before a start stops waiting the first one stops taking it: far above what the rest of the program's step takes, after
+/// which the answer goes, and what it takes to come back.
+#[cfg(any(target_os = "linux", windows))]
+pub(crate) const MARGIN: Duration = Duration::from_secs(1);
+
+/// The most that the starts that wait for the program to take them cost, as [`Start::cost`] counts; one more is refused. A person
+/// who opens a thousand files at once stays far below.
+#[cfg(any(target_os = "linux", windows))]
+pub(crate) const WAITING: usize = 8 << 20;
 
 /// What a start of the program was given: its arguments, and the folder that they are read from.
 ///
@@ -53,7 +65,7 @@ impl Start {
     }
 
     /// The most bytes that it holds once read, about.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     pub(crate) fn cost(&self) -> usize {
         const ARGUMENT: usize = 64;
         // With the call to answer.
@@ -120,7 +132,7 @@ mod tests {
         assert!(!start(vec!["a".repeat(LONGEST - 1).into()], 2).is_bounded());
         assert!(start(vec![OsString::new(); MOST], 0).is_bounded());
         assert!(!start(vec![OsString::new(); MOST + 1], 0).is_bounded());
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         {
             let one = std::mem::size_of::<OsString>();
             assert!(start(vec![OsString::new(); MOST], 0).cost() > MOST * one);

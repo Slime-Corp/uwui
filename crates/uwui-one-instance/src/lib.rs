@@ -2,7 +2,7 @@
 // A public enumeration may gain cases, and a public structure fields, without breaking a program.
 #![warn(clippy::exhaustive_enums, clippy::exhaustive_structs)]
 #![cfg_attr(
-    not(target_os = "linux"),
+    not(any(target_os = "linux", windows)),
     allow(
         dead_code,
         reason = "nothing is given where two starts do not meet yet"
@@ -11,17 +11,21 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 mod none;
 mod start;
+#[cfg(windows)]
+mod windows;
 
 use std::time::Duration;
 
 #[cfg(target_os = "linux")]
 use linux as platform;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 use none as platform;
 use uwui_system::System;
+#[cfg(windows)]
+use windows as platform;
 
 pub use start::Start;
 
@@ -79,6 +83,7 @@ pub fn claim(system: &System) -> Claim {
 #[derive(Clone, Copy, Debug)]
 struct Patience {
     /// For what the system says of who runs.
+    #[cfg_attr(windows, expect(dead_code, reason = "Windows says it at once"))]
     system: Duration,
     /// For the first to take what it is given, from the beginning: longer than a program takes to start on a slow machine or to
     /// keep its work as it ends, and short enough for a person who sees nothing come.

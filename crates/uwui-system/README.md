@@ -13,11 +13,13 @@ and [`uwui-one-instance`](../uwui-one-instance/README.md): the program's name fo
 - On Linux, `linux::Bus` is the bus of the person's session, joined at the first need, and `linux::Conversation` what one of these
   crates asks there, until it is answered. The bus alone is believed about who holds a service's name, and that holder alone about
   what the service says.
+- On Windows, `windows::Speaker` is what one of these crates says to other programs once the program's loop goes on.
 
 ## Who turns it
 
 On Linux, the program's loop: it watches the socket that `System::watched` gives, and calls `System::read` when it is ready, or once
-`System::due` has passed, or one of its windows closes; then `System::speak`, once the turn's work is done and the program goes on. On Windows, nothing is to be turned. uwui's desktop host does so for an
+`System::due` has passed, or one of its windows closes; then `System::speak`, once the turn's work is done and the program goes on. On Windows, nothing is to be read: it calls
+`System::speak` alone, and turns again where `System::due` says at once. uwui's desktop host does so for an
 application, which gets its `System` by `Windows::system`; for another program, the example
 [`choose`](../uwui-file-dialogs/examples/choose.rs) shows how.
 
