@@ -10,26 +10,26 @@ const plan = `<svg class="plan" viewBox="0 0 680 400" preserveAspectRatio="xMidY
     <text x="${x + 8}" y="${y + 14}" fill="var(--text)" style="font:500 10px Geist">${name}</text></g>`).join('')}
   ${[[460, 60], [636, 60], [460, 142], [636, 142]].map(([x, y]) => `<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" rx="2" fill="var(--main)" stroke="var(--ground)"/>`).join('')}
 </svg>`;
-const beds = `<div class="rows" role="tree" aria-label="Beds">
+const beds = `<div class="rows scroll" role="tree" aria-label="Beds">
   ${row('North side', { turn: 'open', more: '3' })}${row('Tomatoes', { deep: 1, turn: 'open', glyph: 'sprout' })}${row('Black Krim', { deep: 2, more: '14' })}${row('Marmande', { deep: 2, more: '13' })}
   ${row('Beans', { deep: 1, glyph: 'sprout', more: '24' })}${row('Squash', { deep: 1, glyph: 'sprout', more: '6' })}${row('South side', { turn: 'open', more: '3' })}${row('Lettuces', { deep: 1, glyph: 'sprout', more: '30' })}
   ${row('Carrots', { deep: 1, glyph: 'sprout', more: '42', on: true })}${row('Herbs', { deep: 1, turn: 'shut', glyph: 'sprout', cls: 'is-hover' })}${row('Greenhouse', { turn: 'shut', more: '5' })}</div>`;
-const tasks = `<div class="rows" role="listbox" aria-label="To do">${[['Sow the second row of carrots', 'Today', true], ['Thin the lettuces', 'Today'], ['Stake the tomatoes', 'Saturday 2'], ['Order bean seeds', 'Monday 4']].map(([what, when, done]) => `<div class="row ${done ? 'is-done' : ''}">${check('', !!done).replace('Hidden files', what)}<span class="name">${what}</span><span class="more">${when}</span></div>`).join('')}</div>`;
+const tasks = `<div class="rows scroll" role="listbox" aria-label="To do">${[['Sow the second row of carrots', 'Today', true], ['Thin the lettuces', 'Today'], ['Stake the tomatoes', 'Saturday 2'], ['Order bean seeds', 'Monday 4']].map(([what, when, done]) => `<div class="row ${done ? 'is-done' : ''}">${check('', !!done).replace('Hidden files', what)}<span class="name">${what}</span><span class="more">${when}</span></div>`).join('')}</div>`;
 const gardenOf = (is) => `<div class="look garden ${is}">
   ${barOf(['File', 'Edit', 'View', 'Arrange', 'Help'].map((name) => `<button aria-haspopup="menu" aria-expanded="${name === 'Arrange'}">${name}</button>`).join(''), 'Kitchen garden', '', 'Spring 2027')}
   <div class="docks">
     <aside class="dock">${tabs(tab('Beds', true) + tab('Plants', false), false, ib('plus', 'Add a bed'))}<div class="seek">${frame(`${icon('search')}<input placeholder="Find a bed" aria-label="Find a bed">`)}</div>${beds}</aside>
     <main class="dock mid">${tabs(tab('Kitchen garden', true, { shut: true }) + tab('Orchard', false, { dot: true }) + tab('Front yard', false), true, held('pointer', 'Choose', true) + held('grid', 'Draw a bed', false) + held('path', 'Draw a path', false) + held('ruler', 'Measure', false))}
       <div class="canvas">${plan}
-        ${panel('Rows', `<div class="in">${sideBy('Count', number('3', '', 'Count'))}${sideBy('Apart', number('25', 'cm', 'Apart'))}${sideBy('Hold', segs('Hold', ['Start', 'Middle', 'End'], 1))}</div>`, '', 'position:absolute;inset-inline-end:14px;bottom:14px;width:280px')}
+        ${panel('Rows', `<div class="in">${sideBy('Count', number('3', '', 'Count'))}${sideBy('Apart', number('25', 'cm', 'Apart'))}${sideBy('Hold', segs('Hold', ['Start', 'Middle', 'End'], 1))}</div>`, '', 'position:absolute;inset-inline-end:14px;bottom:14px;width:310px')}
       </div>
       <div class="low">${tabs(tab('To do', true, { count: '3' }) + tab('Harvest', false))}${tasks}</div></main>
-    <aside class="dock end">${tabs(tab('Bed', true) + tab('Garden', false))}
+    <aside class="dock end">${tabs(tab('Bed', true) + tab('Garden', false))}<div class="scroll">
       ${fold('Crop', `${sideBy('Plant', `<div class="pick">${choice('Carrots')}</div>`)}${sideBy('Variety', field('Nantes'))}`, true)}
       ${fold('Place', `<div class="two">${number('4.60', 'm', 'From the left')}${number('0.60', 'm', 'From the top')}${number('1.76', 'm', 'Width')}${number('0.82', 'm', 'Depth')}</div>`, true, ib('reset', 'Put back'))}
       ${fold('Water', `${set('Each day<output>8 l</output>', slider)}${sideBy('When', segs('When', ['Morning', 'Evening'], 0))}`, true, toggle(true))}
-      ${fold('Soil', '', false)}${fold('Notes', '', false)}</aside>
+      ${fold('Soil', '', false)}${fold('Notes', '', false)}</div></aside>
   </div>
-  <div class="menus">${menuOf(line3('Group', { keys: 'Ctrl G' }) + line3('Ungroup', { keys: 'Ctrl Shift G', off: 'disabled' }) + '<hr>' + line3('Align', { into: true, open: true }) + line3('Turn', { into: true }) + '<hr>' + line3('Hold to the grid', { mark: true, keys: 'Ctrl Shift ;' }) + line3('Lock', { keys: 'Ctrl L' }))}
+  <div class="menus">${menuOf(line3('Group', { keys: 'Ctrl+G' }) + line3('Ungroup', { keys: 'Ctrl+Shift+G', off: 'disabled' }) + '<hr>' + line3('Align', { into: true, open: true }) + line3('Turn', { into: true }) + '<hr>' + line3('Hold to the grid', { mark: true, keys: 'Ctrl+Shift+;' }) + line3('Lock', { keys: 'Ctrl+L' }))}
           ${menuOf(line3('To the left', { cls: 'is-hover' }) + line3('To the middle') + line3('To the right'), 'position:absolute;inset-inline-start:calc(100% + 2px);top:67px')}</div>
   <div class="notices">${notice('info', 'Bed “Radishes” deleted', { acts: button('Undo') })}</div></div>`;

@@ -16,14 +16,17 @@ PAIRS = [
     *[(TEXT, ink, [wash, ground]) for ink in ("text", "muted", "faint") for wash in ("hover", "press") for ground in GROUNDS[:3]],
     *[(TEXT, ink, [wash, ground]) for ink in ("wait-text", "bad") for wash in ("hover", "press") for ground in GROUNDS[:3]],
     *[(TEXT, ink, [ground]) for ink in ("text", "muted", "faint", "bad") for ground in ("raise", "raise-2")],
-    (TEXT, "text", ["raise-3"]), (TEXT, "wait-text", ["raise"]), (TEXT, "text", ["picked", "well"]),
+    *[(TEXT, ink, ["raise-3"]) for ink in ("text", "bad")], (TEXT, "wait-text", ["raise"]), (TEXT, "text", ["picked", "well"]),
     *[(TEXT, "main-ink", [main]) for main in ("main", "main-2", "main-3")],
     *[(TEXT, "danger-ink", [danger]) for danger in ("danger", "danger-2", "danger-3")],
     (TEXT, "wait-ink", ["wait"]),
-    *[(MARK, mark, [ground]) for mark in ("edge", "edge-2", "focus", "main", "work", "good") for ground in GROUNDS],
+    *[(MARK, mark, [ground]) for mark in ("edge", "edge-2", "focus", "main", "work") for ground in GROUNDS],
     *[(MARK, "chosen-edge", ["press", ground]) for ground in GROUNDS[:3]],
-    *[(MARK, "focus", [ground]) for ground in ("raise", "raise-2")],
-    *[(MARK, "thumb", [ground]) for ground in ("ground", "side", "float")],
+    *[(MARK, mark, [ground]) for mark in ("focus", "edge-2", "chosen-edge", "main") for ground in ("raise", "raise-2")],
+    *[(MARK, "main", ["press", ground]) for ground in GROUNDS[:3]],
+    # A slider's knob tells its value, not the end of its filled part, which is not asked to stand out from the track.
+    (MARK, "knob", ["filled"]), *[(MARK, "good", [ground]) for ground in GROUNDS],
+    *[(MARK, thumb, [ground]) for thumb in ("thumb", "thumb-2") for ground in ("ground", "side", "float")],
 ]
 
 

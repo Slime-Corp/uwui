@@ -5,6 +5,7 @@ const told3 = (...all) => `<div class="told">${all.map(([name, inside]) => told(
 const across = (heads, lines) => `<div class="across" style="--n:${heads.length}"><i></i>${heads.map((h) => `<em>${h}</em>`).join('')}${lines.map(([name, all]) => `<em>${name}</em>${all.map((one) => `<div>${one}</div>`).join('')}`).join('')}</div>`;
 const FORCED = [['', ''], ['is-hover', ''], ['is-press', ''], ['is-ring', ''], ['', 'disabled']];
 const forced = (make) => FORCED.map(([cls, off]) => make(cls, off));
+const four = (make) => FORCED.slice(0, 4).map(([cls]) => make(cls));
 const STATES = ['At rest', 'Pointer over', 'Pressed', 'Keyboard', 'Off'];
 
 const controlsOf = (is) => board(is, 'What is pressed and filled', [
@@ -16,6 +17,7 @@ const controlsOf = (is) => board(is, 'What is pressed and filled', [
     ['Destroys, main', forced((c, o) => button('Delete', `chief bad ${c}`, o))],
     ['With an icon', forced((c, o) => button(`${icon('plus')}Add`, c, o))],
     ['Icon alone', forced((c, o) => ib('trash', 'Delete', c, o))],
+    ['Stays pressed, a label', forced((c, o) => `<button class="btn quiet ${c}" aria-pressed="true" ${o}>Grid</button>`)],
     ['Stays pressed, on', forced((c, o) => held('grid', 'Grid', true, c, o))],
     ['Stays pressed, off', forced((c, o) => held('grid', 'Grid', false, c, o))],
   ]), 'wide'],
@@ -37,7 +39,7 @@ const controlsOf = (is) => board(is, 'What is pressed and filled', [
     ['Secret', frame(`<input type="password" value="correct horse" aria-label="Password">${ib('eye', 'Show')}`)],
     ['Number', number('25', 'cm', 'Apart')],
     ['Being checked', frame(`<input value="photos-2026" aria-label="Name"><span class="glyph-work">${icon('work')}</span>`)],
-    ['Refused', `<div class="refused">${field('Photos/2026', 'is-fail')}<span class="why">${icon('warn')}A name cannot hold a /</span></div>`],
+    ['Refused', `<div class="refused">${field('Photos/2026', 'is-fail')}<span class="why">${icon('fail')}A name cannot hold a /</span></div>`],
     ['Several lines', '<div class="field lines">Taken on the way to the lake, with the old camera. Two rolls, one of them half burnt.</div>'],
   ), 'wide'],
   ['Progress', told3(
@@ -45,9 +47,21 @@ const controlsOf = (is) => board(is, 'What is pressed and filled', [
   ), 'wide'],
 ]);
 
+const press = (name, cls, off, open = false) => `<div class="names"><button class="${cls}" aria-expanded="${open}" ${off}>${name}</button></div>`;
 const LONG = 'Photos of the summer at the lake, all of them, before sorting';
 const holdersOf = (is) => board(is, 'What holds', [
-  ['Window bar', told3(['In use', barOf('', 'Backups')], ['Another window is in use', barOf('', 'Backups', 'is-away')]), 'wide pair'],
+  ['Window bar', told3(['In use', barOf('', 'Backups')], ['Another window is in use', barOf('', 'Backups', 'is-away')], ['It fills the screen: the button puts it back', barOf('', 'Backups', '', '', true)], ['With a bar of menus, one open', barOf(['File', 'Edit', 'View'].map((n) => `<button aria-expanded="${n === 'Edit'}">${n}</button>`).join(''), 'Kitchen garden')]), 'wide pair'],
+  ['Rows, tabs and lines', across(STATES.slice(0, 4), [
+    ['Tab', four((c) => tab('Plants', false, { cls: c }))],
+    ['Tab, shown', four((c) => tab('Beds', true, { cls: c }))],
+    ['Row', four((c) => row('Lettuces', { cls: c }))],
+    ['Row, chosen', four((c) => row('Carrots', { on: true, cls: c }))],
+    ['Row of a side panel', four((c) => item('image', 'Photos').replace('class="item ', `class="item ${c} `))],
+    ['The same, chosen', four((c) => item('image', 'Photos', true).replace('class="item ', `class="item ${c} `))],
+    ['Line of a menu', four((c) => line3('Lock', { keys: 'Ctrl+L', cls: c }))],
+    ['Name in a bar of menus', four((c) => press('Edit', c, ''))],
+    ['Header of a section', four((c) => fold('Soil', '', false, '', c))],
+  ]), 'wide states'],
   ['Tabs', told3(
     ['The keyboard is in this stack', `<div class="edge">${tabs(tab('Beds', true) + tab('Plants', false, { cls: 'is-hover' }) + tab('Tools', false, { count: '3' }), true, ib('plus', 'Add'))}</div>`],
     ['It is in another', `<div class="edge">${tabs(tab('Beds', true) + tab('Plants', false) + tab('Tools', false, { count: '3' }))}</div>`],
@@ -64,14 +78,16 @@ const holdersOf = (is) => board(is, 'What holds', [
 ]);
 
 const floatsOf = (is) => `<section class="look board ${is}"><h1>What floats</h1><div class="columns">${[[
-  ['Menu and submenu', `<div class="menus">${menuOf(line3('Group', { keys: 'Ctrl G' }) + line3('Ungroup', { keys: 'Ctrl Shift G', off: 'disabled' }) + '<hr>' + line3('Align', { into: true, open: true }) + '<hr>' + line3('Hold to the grid', { mark: true }))}${menuOf(line3('To the left', { cls: 'is-hover' }) + line3('To the right'), 'position:absolute;inset-inline-start:calc(100% + 2px);top:67px')}</div>`],
-  ['Notices', `<div class="stack">${notice('info', 'Bed “Radishes” deleted', { acts: button('Undo') })}${notice('good', 'The garden is on your phone')}${notice('wait', 'Frost is forecast for tonight', { acts: button('See the beds to cover') })}${notice('fail', 'The plan was not sent: the printer does not answer. It is kept here.', { acts: button('Try again') })}${notice('work', 'Sending the plan, 3 of 8 pages', { under: '<div class="meter"><i style="width:37%"></i></div>' })}</div>`],
+  ['Menu and submenu', `<div class="menus">${menuOf(line3('Group', { keys: 'Ctrl+G' }) + line3('Ungroup', { keys: 'Ctrl+Shift+G', off: 'disabled' }) + '<hr>' + line3('Align', { into: true, open: true }) + '<hr>' + line3('Hold to the grid', { mark: true }))}${menuOf(line3('To the left', { cls: 'is-hover' }) + line3('To the right'), 'position:absolute;inset-inline-start:calc(100% + 2px);top:67px')}</div>`],
+  ['List to choose from, open', `<div class="pick open listed">${choice('External drive')}<div class="menu" role="listbox">${option('drive', 'External drive', '412 GB free', true)}${option('server', 'Home server', '1.8 TB free', false, 'is-hover')}${option('server', 'Office', 'not reached').replace('<button ', '<button disabled ')}</div></div>`],
+  ['Notices', `<div class="stack">${notice('info', 'Bed “Radishes” deleted', { acts: button('Undo') })}${notice('good', 'The garden is on your phone')}${notice('wait', 'Frost is forecast for tonight', { acts: button('See the beds to cover') })}${notice('fail', 'The plan was not sent: the printer does not answer. It is kept here.', { acts: button('Try again') })}${notice('work', 'Sending the plan, 3 of 8 pages', { under: '<div class="meter"><i style="width:37%"></i></div>' })}${notice('work', 'Looking for the printer', { under: '<div class="meter some"><i></i></div>' })}</div>`],
   ['Tooltip', `<div class="under">${held('ruler', 'Measure', false, 'is-hover')}${tip('Measure', 'Drag from one point to another. Hold Shift for a straight line.')}</div><div class="under">${ib('plus', 'Add', 'is-hover')}${tip('', 'Add a bed')}</div>`],
   ['Floating panel', `<div class="stack">${panel('Rows', `<div class="in">${sideBy('Count', number('3', '', 'Count'))}${sideBy('Apart', number('25', 'cm', 'Apart'))}</div>`, '', 'position:relative;width:252px')}${panel('Rows', '', 'is-folded', 'position:relative;width:252px')}</div>`],
 ], [
-  ['Palette of commands', `<div class="float palette"><div class="ask">${icon('search')}<input value="ro" aria-label="Find a command"></div><div class="found">${[['Rows of the bed…', 'Ctrl R', 1], ['Rotate a quarter turn', 'Ctrl ]'], ['Show the rulers', ''], ['Copy the crop', 'Ctrl Shift C']].map(([name, keys, on]) => `<button class="option" role="option" aria-selected="${!!on}"><span>${name}</span>${keys ? `<i class="keys" style="font-style:normal">${keys}</i>` : ''}</button>`).join('')}</div></div>`],
+  ['Palette of commands', `<div class="float palette"><div class="ask">${icon('search')}<input value="ro" aria-label="Find a command"></div><div class="found">${[['Rows of the bed…', 'Ctrl+R', 1], ['Rotate a quarter turn', 'Ctrl+]'], ['Show the rulers', ''], ['Copy the crop', 'Ctrl+Shift+C']].map(([name, keys, on]) => `<button class="option" role="option" aria-selected="${!!on}"><span>${name}</span>${keys ? `<i class="keys" style="font-style:normal">${keys}</i>` : ''}</button>`).join('')}</div></div>`],
+  ['It finds nothing', `<div class="float palette"><div class="ask">${icon('search')}<input value="rotte" aria-label="Find a command"></div><p class="nothing">No command has these letters in this order</p></div>`],
   ['Dialog', `<div class="veil"><div class="float dialog" role="dialog"><h2>Delete these 14 photos for good?</h2><p>They are in no other copy. This cannot be undone.</p><div class="acts">${button('Keep them')}${button('Delete for good', 'chief bad')}</div></div></div>`],
   ['An agent asks', `<div class="float dialog agent" role="dialog"><h2>An agent asks to drive Kitchen garden</h2><dl><dt>Agent</dt><dd>“helper”</dd><dt>Through</dt><dd>“Terminal 2.1”</dd><dt>Program that connected</dt><dd><code>/usr/bin/helper</code></dd></dl><p class="note">The agent names itself: only the program that connected is the system’s.</p><div class="may" style="margin-top:14px">${segs('What the agent may do', ['Look', 'Act'], 0)}<p><b>Look</b> reads all that the program shows, and changes nothing. <b>Act</b> does what you could do in this window.</p></div><div class="acts">${button('Refuse')}${button('Allow this time')}${button('Always allow this agent')}</div></div>`],
   ['Agents attached', `<div class="float agents" role="status"><div><span class="who">Agent attached: <b>helper</b></span>${segs('What helper may do', ['Look', 'Act'], 1)}${button('Detach')}${button('Forget this agent')}</div><div><span class="who">Agent attached: <b>scribe</b></span><span class="asked">${icon('disc', 'disc')}asked to act</span>${segs('What scribe may do', ['Look', 'Act'], 0)}${button('Detach')}</div></div>`],
-  ['Sheet of shortcuts', `<div class="float sheet"><h2>Shortcuts</h2><h3>Everywhere</h3>${[['Ctrl K', 'Find a command'], ['Ctrl Z', 'Undo'], ['F6', 'Go to the next panel']].map(([k, n]) => `<div class="line">${chord(k)}<span>${n}</span></div>`).join('')}<h3>On the plan</h3>${[['Ctrl G', 'Group'], ['Shift Drag', 'Move straight']].map(([k, n]) => `<div class="line">${chord(k)}<span>${n}</span></div>`).join('')}</div>`],
+  ['Sheet of shortcuts', `<div class="float sheet"><h2>Shortcuts</h2><h3>Everywhere</h3>${[['Ctrl+K', 'Find a command'], ['Ctrl+Z', 'Undo'], ['F6', 'Go to the next panel']].map(([k, n]) => `<div class="line">${chord(k)}<span>${n}</span></div>`).join('')}<h3>On the plan</h3>${[['Ctrl+G', 'Group'], ['Shift+Drag', 'Move straight']].map(([k, n]) => `<div class="line">${chord(k)}<span>${n}</span></div>`).join('')}</div>`],
 ]].map((column) => `<div>${column.map(([name, inside]) => `<div class="group"><h2>${name}</h2>${inside}</div>`).join('')}</div>`).join('')}</div></section>`;

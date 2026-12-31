@@ -30,6 +30,8 @@
     choices.innerHTML = CHOICES.map(([name, all], i) => segs(name, all.map(([label]) => label), at[i])).join('');
     shown.innerHTML = page([theme, contrast, density, motion].join(' '));
     shown.querySelector('.look').style.setProperty('--text-scale', text);
+    fitTabs(shown);
+    showBars(shown);
     history.replaceState(null, '', `#${at.join(',')}`);
   };
   choices.addEventListener('click', (event) => {

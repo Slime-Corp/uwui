@@ -13,55 +13,70 @@ values, `look.css` the controls, `surfaces.css` what is larger; the rest is what
 - **One light, from above.** What can be pressed catches it on its upper edge; what takes a text or a value is sunk; what is on is bright.
 - **Panels are docked** (owner): areas of the window, told apart by their shade and one line. Only what comes over the rest has a shadow: a menu, a dialog, a notice, a
   panel that the person took out.
-- **A state is never said by a colour alone:** a disc with a mark waits for the person, a ring is at work, a cross failed, a tick is done.
+- **A state is never said by a colour alone:** a disc with a mark waits for the person, a ring is at work, a cross in a circle failed, a tick is done.
 - **Nothing moves at rest, nor while something works.** Colours fade in 110 ms, a switch slides in 160 ms.
 
 ## Parts and states
 
 Every control has these states: at rest, under the pointer, pressed, with the keyboard's focus, off. The focus is a line of 2 px, around what is raised, inside what
-touches its neighbours. The table says what comes beside them.
+touches its neighbours. What is on or chosen answers the pointer and a press too. The table says what comes beside them.
+
+A control has two sizes: the usual one, and a small one inside a row, a notice, a header or a bar. The small buttons in a tab or a field are drawn smaller still, and the
+pointer finds 24 px of them.
 
 | Component | Parts | States of its own |
 |---|---|---|
-| Button | ground, icon, label | main, ordinary, quiet, one that destroys, icon alone; one that stays pressed is on or off |
+| Button | ground, icon, label | main, ordinary, quiet, one that destroys, icon alone; one that stays pressed, with a label or an icon, is on or off |
 | Check box | box, tick, label | on, off |
 | Switch | rail, knob | on is full and bright, off is hollow with a smaller knob |
 | Segments | well, segment | chosen is raised, with an edge that is seen |
 | Slider | well, filled part, knob; name and figure above | |
-| List to choose from | label, chevron; then its menu, whose lines stand under the label | open; an option is chosen, or under the pointer |
+| List to choose from | label, chevron; then its menu, whose lines stand under the label, so that the tick is at their end | open; an option is chosen, off |
 | Field | frame, text, placeholder, caret, chosen part; before it an icon, after it a unit, steps, a mark or a button | empty, being composed, being checked, refused with why below |
 | Fields for a search, a secret, a number, several lines | the same frame | the search has something to clear; the secret is hidden or shown |
 | Progress | track, filled part | with a share; without one, dim and still |
 | Section | header, chevron, title, a control of its own, content | open, folded |
-| Tabs | bar, tab, icon, title, count, bar of light, button that closes | shown, in the stack that holds the keyboard or in another; not kept yet; too many, the last ones in a menu |
-| Row of a list or a tree | lines of the levels, chevron, icon, name, figure, bar of light | open, folded, chosen, chosen with its neighbour, taken away by a drag, about to receive |
+| Tabs | bar, tab, icon, title, count, bar of light, button that closes | shown, with a bar of light in the stack that holds the keyboard, a dot in another; not kept yet; too many, the last ones in a menu |
+| Row of a list or a tree | lines of the levels, chevron, icon, name, figure, bar of light | open, folded, chosen, chosen with its neighbour, taken away by a drag, about to receive, which an arrow says |
 | A list without rows | title, text, button | nothing yet, on their way, not to be had |
 | Scroll bar, line between two areas | thumb; line | thin at rest, wide under the pointer, bright when held |
-| Window bar | menus or nothing, title, buttons | in use, or another window is |
+| Window bar | menus or nothing, title, buttons, at the end or at the start as the system has them | in use, or another window is; it fills the screen |
+| Bar of menus | names | open |
 | Menu | ground, line, tick, label, shortcut, chevron, separator | ticked, submenu open, off |
 | Tooltip | title, text | without a title |
 | Floating panel | bar, chevron, title, button that closes, content, corner | open, folded |
-| Notice | mark, text, button that closes, buttons, progress | tells, went well, warns, failed, at work |
-| Palette of commands | field, line, name, shortcut | the chosen line |
+| Notice | mark, text, button that closes, buttons, progress | tells, went well, warns, failed, at work with a share or without |
+| Palette of commands | field, line, name, shortcut | the chosen line; it finds nothing |
 | Dialog | veil, title, text, buttons | |
 | Sheet of shortcuts | title, scope, keys, name | |
-| An agent asks | title, what it says of itself, the program that connected, level, buttons | every button is alike: none is the main one, and none holds the focus; all off for the first half second |
-| Agents attached | name, *asked to act*, level, *Detach*, *Forget this agent* | asked to act, or not |
+| An agent asks | title, what it says of itself, the program that connected, level, buttons | every button is alike: none is the main one, and none holds the focus; all off for the first half second; no *Always allow* where the system does not name the program |
+| Agents attached | name, *asked to act*, level, *Detach*, and *Forget this agent* for one always allowed | asked to act, or not |
 
 ## What a preference changes
 
-- **More contrast:** black or white, texts at 7 to 1, an edge around every part, no shadow. The usual themes hold 4.5 to 1 for a text and 3 to 1 for an edge or a mark.
-- **Density:** the compact one has a text of 13 and controls of 28 in place of 15 and 32.
+- **More contrast:** black or white, texts at 7 to 1, an edge around every part, no shadow. The usual themes hold 4.5 to 1 for a text and 3 to 1 for an edge or a mark; a slider's filled part
+  is below, since its knob and its figure tell the value.
+- **Density:** the compact one has a text of 13 and controls of 26, small 24, in place of 15 and 32, small 28.
 - **Size of the text:** icons, check boxes, switches and the buttons that hold an icon alone grow with it (owner): kept at their size, they are lost beside a text at
   200 %, for the very person who enlarged it. Every height is a least height and gives way. What stood on one line takes two where the room is short. The name of a tab or
-  a row ends with dots, and its tooltip says it whole. The window's bar keeps its height, and its buttons their size.
+  a row ends with dots, and its tooltip says it whole. The window's bar keeps its height, and its buttons their size: its text
+  grows to 20 at most, which that height holds.
 - **Less motion:** what moves or changes its size does so at once; a colour keeps its short fade.
 - **Less transparency:** nothing changes but the frame of the window, solid. The look has no glass; its veil and its washes are there to be read through.
 
+## What it asks of uwui
+
+- **To draw:** a light on the upper edge alone, along the corners, which a second box can make; an edge and a shadow on one box; a focus outside the box that holds
+  it; icons of two colours or two opacities, the amber disc and the ring at work.
+- **To have:** a switch; a tab's dot, its button that closes and the menu of those that lack the room; a number's steps; the button that shows a secret; the arrow of a row
+  about to receive. None is there today.
+
 ## Not settled
 
+- **Not drawn, as they leave uwui for a time:** the colour well and its picker, and a number's letter that one drags. Not drawn yet: the zones that show where a panel docks,
+  and the mark of a text that waits in a field.
 - **A progress without a share is still here,** and moves in uwui.
-- **Menus in the window's bar** wait for a program's own content there, [not built yet](../../rules/frame-bar.md).
+- **What the two windows put in the window's bar,** menus or the program's own areas, waits for a program's own content there, [not built yet](../../rules/frame-bar.md).
 
 ## Refused
 

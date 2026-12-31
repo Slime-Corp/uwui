@@ -5,13 +5,14 @@
   --ground: #161616; --side: #111111; --float: #212122; --well: #0c0c0c;
   --raise: #2a2a2c; --raise-2: #363639; --raise-3: #1d1d1e; --lit: rgba(255,255,255,.10);
   --hover: rgba(242,244,248,.045); --press: rgba(242,244,248,.09); --line: rgba(242,244,248,.075);
-  --edge: #6c6d71; --edge-2: #9a9ca0; --chosen-edge: #7c7e82; --filled: #56575b;
+  --edge: #76777b; --edge-2: #9a9ca0; --chosen-edge: #85878b; --filled: #5c5d62;
   --text: #f2f4f8; --muted: #b9bbbf; --faint: #a0a2a6; --off: #66686c; --off-fill: #1c1c1d; --off-edge: #343436;
   --main: #ececee; --main-2: #ffffff; --main-3: #c4c4c7; --main-ink: #141414; --main-lit: transparent; --knob: #f4f5f8;
   --focus: #ececee; --wait: #f0b440; --wait-ink: #1c1300; --wait-text: #f0b440; --work: #78a9ff; --bad: #f77fa9;
-  --good: #46c880; --danger: #f77fa9; --danger-2: #ff9dbe; --danger-3: #d9658d; --danger-ink: #2a0714; --picked: #3d4f73; --thumb: #6c6d71; --veil: rgba(0,0,0,.55); --land: rgba(236,236,238,.10);
+  --good: #46c880; --danger: #f77fa9; --danger-2: #ff9dbe; --danger-3: #d9658d; --danger-ink: #2a0714; --picked: #3d4f73; --thumb: #76777b; --veil: rgba(0,0,0,.55); --land: rgba(236,236,238,.10);
+  --thumb-2: #9a9ca0; --rim: transparent; --pressed: inset 0 0 0 1px var(--line); --cast: 0 1px 3px rgba(0,0,0,.3);
   --up: inset 0 1px 0 var(--lit), 0 1px 2px rgba(0,0,0,.4);
-  --shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 0 0 1px #39393c, 0 4px 12px rgba(0,0,0,.35), 0 24px 56px rgba(0,0,0,.6);
+  --shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 0 0 1px #39393c, 0 14px 44px rgba(0,0,0,.6);
 }
 .t-light {
   --ground: #f5f5f6; --side: #ececee; --float: #ffffff; --well: #ffffff;
@@ -22,8 +23,9 @@
   --main: #1f2022; --main-2: #000000; --main-3: #46484c; --main-ink: #ffffff; --main-lit: rgba(255,255,255,.18); --knob: #ffffff;
   --focus: #1f2022; --wait: #f0b440; --wait-ink: #1c1300; --wait-text: #7a5000; --work: #2f62b8; --bad: #a81f58;
   --good: #0f6537; --danger: #a81f58; --danger-2: #8e1749; --danger-3: #74103a; --danger-ink: #ffffff; --picked: #c3d6f6; --thumb: #84868b; --veil: rgba(22,22,24,.32); --land: rgba(31,32,34,.08);
+  --thumb-2: #55575c; --rim: transparent; --pressed: inset 0 0 0 1px var(--line); --cast: 0 1px 3px rgba(20,20,24,.22);
   --up: 0 0 0 1px rgba(20,20,24,.10), 0 1px 2px rgba(20,20,24,.10);
-  --shadow: 0 0 0 1px rgba(20,20,24,.08), 0 4px 12px rgba(20,20,24,.08), 0 24px 56px rgba(20,20,24,.20);
+  --shadow: 0 0 0 1px rgba(20,20,24,.10), 0 14px 44px rgba(20,20,24,.20);
 }
 /* More contrast: black or white, every text at 7 to 1, an edge around whatever is a part, no shadow. */
 .t-dark.more-contrast {
@@ -34,22 +36,24 @@
   --text: #ffffff; --muted: #f0f0f0; --faint: #dcdcdc; --off: #9a9a9a; --off-fill: #000000; --off-edge: #6e6e6e;
   --main: #ffffff; --main-2: #e2e2e2; --main-3: #bdbdbd; --main-ink: #000000; --main-lit: transparent; --knob: #ffffff;
   --focus: #ffffff; --wait: #ffc95c; --wait-ink: #000000; --wait-text: #ffc95c; --work: #a9c8ff; --bad: #ffb8cf;
-  --good: #7ce6a9; --danger: #ffb8cf; --danger-2: #ffd3e1; --danger-3: #ff9dbe; --danger-ink: #000000; --picked: #2c4a86; --thumb: #d0d0d0; --veil: rgba(0,0,0,.75); --land: rgba(255,255,255,.2);
+  --good: #7ce6a9; --danger: #ffb8cf; --danger-2: #ffd3e1; --danger-3: #ff9dbe; --danger-ink: #000000; --picked: #2c4a86; --thumb: #909090; --veil: rgba(0,0,0,.75); --land: rgba(255,255,255,.2);
+  --thumb-2: #d0d0d0; --rim: var(--edge); --pressed: inset 0 0 0 2px var(--edge-2); --cast: 0 0 transparent;
   --up: inset 0 0 0 1px #d0d0d0; --shadow: 0 0 0 1px #ffffff;
 }
 .t-light.more-contrast {
   --ground: #ffffff; --side: #ffffff; --float: #ffffff; --well: #ffffff;
-  --raise: #ffffff; --raise-2: #e2e2e2; --raise-3: #cccccc;
+  --raise: #ffffff; --raise-2: #e2e2e2; --raise-3: #d8d8d8;
   --hover: #ececec; --press: #dedede; --line: #6e6e6e;
   --edge: #333333; --edge-2: #000000; --chosen-edge: #000000; --filled: #6e6e6e;
   --text: #000000; --muted: #1c1c1c; --faint: #333333; --off: #6e6e6e; --off-fill: #ffffff; --off-edge: #a0a0a0;
   --main: #000000; --main-2: #333333; --main-3: #555555; --main-ink: #ffffff; --main-lit: transparent; --knob: #ffffff;
   --focus: #000000; --wait: #ffc95c; --wait-ink: #000000; --wait-text: #5c3c00; --work: #123f86; --bad: #7d0d3b;
-  --good: #0a4a27; --danger: #7d0d3b; --danger-2: #5f082c; --danger-3: #470520; --danger-ink: #ffffff; --picked: #b5cdf5; --thumb: #333333; --veil: rgba(0,0,0,.6); --land: rgba(0,0,0,.14);
+  --good: #0a4a27; --danger: #7d0d3b; --danger-2: #5f082c; --danger-3: #470520; --danger-ink: #ffffff; --picked: #b5cdf5; --thumb: #6e6e6e; --veil: rgba(0,0,0,.6); --land: rgba(0,0,0,.14);
+  --thumb-2: #333333; --rim: var(--edge); --pressed: inset 0 0 0 2px var(--edge-2); --cast: 0 0 transparent;
   --up: inset 0 0 0 1px #333333; --shadow: 0 0 0 1px #000000;
 }
-/* Two densities. A height is a least height: it gives way to a larger text, --text-scale, which the person chooses.
+/* Two densities, each with two sizes of control: --control, and --small for one inside a row, a notice or a header. A height is a least height: it gives way to a larger text, --text-scale, which the person chooses.
    --r is a control's corner, --r-in what lies 3 px within it, --r-menu a menu's, 6 px around its lines. */
 .look { --text-scale: 1; --fs: calc(var(--fs-0) * var(--text-scale)); --fs-s: calc(var(--fs-s0) * var(--text-scale)); --fs-l: calc(var(--fs-l0) * var(--text-scale)); --fs-xl: calc(var(--fs-xl0) * var(--text-scale)); }
-.d-comfortable { --fs-0: 15px; --fs-s0: 13px; --fs-l0: 17px; --fs-xl0: 26px; --control: 32px; --small: 26px; --row: 44px; --r: 10px; --r-in: 7px; --r-menu: 16px; --item: 36px; --box: calc(18px * var(--text-scale)); --r-box: 6px; --slide: 24px; --pad: 18px; --gap: 17px; --wide: 32px; --top: 44px; }
-.d-compact     { --fs-0: 13px; --fs-s0: 12px; --fs-l0: 15px; --fs-xl0: 20px; --control: 28px; --small: 22px; --row: 32px; --r: 8px;  --r-in: 5px; --r-menu: 13px; --item: 28px; --box: calc(16px * var(--text-scale)); --r-box: 5px; --slide: 20px; --pad: 14px; --gap: 12px; --wide: 20px; --top: 36px; }
+.d-comfortable { --fs-0: 15px; --fs-s0: 13px; --fs-l0: 17px; --fs-xl0: 26px; --control: 32px; --small: 28px; --row: 44px; --r: 10px; --r-in: 7px; --r-menu: 16px; --item: 36px; --box: calc(18px * var(--text-scale)); --r-box: 6px; --slide: calc(24px * var(--text-scale)); --pad: 18px; --gap: 17px; --wide: 32px; --top: 44px; }
+.d-compact     { --fs-0: 13px; --fs-s0: 12px; --fs-l0: 15px; --fs-xl0: 20px; --control: 26px; --small: 24px; --row: 32px; --r: 8px;  --r-in: 5px; --r-menu: 13px; --item: 28px; --box: calc(16px * var(--text-scale)); --r-box: 5px; --slide: calc(20px * var(--text-scale)); --pad: 14px; --gap: 12px; --wide: 20px; --top: 36px; }

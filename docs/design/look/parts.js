@@ -8,6 +8,7 @@ const LUCIDE = { // Lucide's icons, ISC licence, https://lucide.dev
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   drive: '<path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01"/><path d="M10 16h.01"/>',
   server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/>',
+  restore: '<path d="M8 4h10a2 2 0 0 1 2 2v10"/><rect width="12" height="12" x="4" y="8" rx="2"/>', lands: '<path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   disc: '<circle cx="12" cy="12" r="10.5" stroke="none"/><path d="M12 6.6v6.2" stroke-width="2.7"/><path d="M12 17.2h.01" stroke-width="3.1"/>',
   work: '<circle cx="12" cy="12" r="9" opacity=".25"/><path d="M12 3a9 9 0 1 1-9 9"/>',
@@ -50,18 +51,18 @@ const number = (value, unit, name) => frame(`<input value="${value}" aria-label=
 const tab = (name, on, { glyph = '', count = '', shut = false, dot = false, cls = '' } = {}) => `<div class="tab ${cls}" role="tab" tabindex="0" aria-selected="${on}">${glyph ? icon(glyph) : ''}<span>${name}</span>${count ? `<i class="count" style="font-style:normal">${count}</i>` : ''}${dot ? '<i class="dot"></i>' : ''}${shut ? `<i class="shut">${icon('close')}</i>` : ''}</div>`;
 const tabs = (all, here = false, after = '') => `<div class="tabs ${here ? 'is-here' : ''}" role="tablist">${all}<span class="rest"></span>${after}</div>`;
 // `turn`: 'open', 'shut', or nothing for a row that holds no other.
-const row = (name, { deep = 0, turn = '', glyph = '', more = '', on = false, cls = '' } = {}) => `<div class="row ${cls}" role="treeitem" tabindex="0" aria-selected="${on}">${'<i class="deep"></i>'.repeat(deep)}${turn ? `<span class="turn">${icon(turn === 'open' ? 'down' : 'right')}</span>` : '<span class="turn none"></span>'}${glyph ? icon(glyph) : ''}<span class="name">${name}</span>${more ? `<span class="more">${more}</span>` : ''}</div>`;
+const row = (name, { deep = 0, turn = '', glyph = '', more = '', on = false, cls = '', off = false } = {}) => `<div class="row ${cls}" role="treeitem" tabindex="0" aria-selected="${on}">${'<i class="deep"></i>'.repeat(deep)}${turn ? `<span class="turn">${icon(turn === 'open' ? 'down' : 'right')}</span>` : '<span class="turn none"></span>'}${glyph ? icon(glyph) : ''}<span class="name">${name}</span>${more ? `<span class="more">${more}</span>` : ''}${cls.includes('is-into') ? icon('lands') : ''}</div>`;
 const fold = (title, inside, open = true, after = '', cls = '') => `<section class="fold" data-open="${open}"><div class="head"><button class="${cls}" aria-expanded="${open}">${icon('down')}${title}</button>${after}</div><div class="in">${inside}</div></section>`;
 const sideBy = (name, control) => `<div class="side-by"><span>${name}</span>${control}</div>`;
 // `mark`: true or false for an item that turns something on, nothing for another.
 const line3 = (name, { mark, keys = '', into = false, cls = '', off = '', open = false } = {}) => `<button class="option ${cls}" role="menuitem" ${into ? `aria-expanded="${open}"` : ''} ${off}>${mark ? icon('check', 'tick') : '<i class="gap"></i>'}<span>${name}</span>${keys ? `<i class="keys" style="font-style:normal">${keys}</i>` : ''}${into ? icon('right', 'into') : ''}</button>`;
 const menuOf = (lines, style = '') => `<div class="menu plain" role="menu" style="${style}">${lines}</div>`;
-const chord = (keys) => `<span class="chord">${keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join('')}</span>`;
+const chord = (keys) => `<kbd>${keys}</kbd>`;
 const NOTICE = { info: ['info', 'glyph-info'], good: ['good', 'glyph-good'], wait: ['disc', 'disc'], fail: ['fail', 'glyph-bad'], work: ['work', 'glyph-work'] };
 const notice = (kind, text, { acts = '', under = '' } = {}) => `<div class="float notice" role="status">${icon(...NOTICE[kind])}<p>${text}</p>${ib('close', 'Close')}${under}${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
 const tip = (title, text) => `<div class="float tip" role="tooltip">${title ? `<b>${title}</b>` : ''}${text}</div>`;
-const noneYet = (title, text, act = '', bad = false) => `<div class="none-yet"><b class="${bad ? 'bad' : ''}">${title}</b><p>${text}</p>${act}</div>`;
-const barOf = (menus, title, cls = '', more = '') => `<header class="bar ${cls}"><div class="names">${menus}</div><div class="called">${title}${more ? `<small>${more}</small>` : ''}</div><div class="ends">${ib('minus', 'Minimize')}${ib('square', 'Maximize')}${ib('close', 'Close')}</div></header>`;
+const noneYet = (title, text, act = '', bad = false) => `<div class="none-yet"><b class="${bad ? 'bad' : ''}">${bad ? icon('fail') : ''}${title}</b><p>${text}</p>${act}</div>`;
+const barOf = (menus, title, cls = '', more = '', whole = false) => `<header class="bar ${cls}"><div class="names">${menus}</div><div class="called">${title}${more ? `<small>${more}</small>` : ''}</div><div class="ends">${ib('minus', 'Minimize')}${whole ? ib('restore', 'Restore') : ib('square', 'Maximize')}${ib('close', 'Close')}</div></header>`;
 const panel = (title, inside, cls = '', style = '') => `<div class="float panel ${cls}" style="${style}"><div class="head">${ib('down', 'Fold')}<b>${title}</b>${ib('close', 'Close')}</div>${cls.includes('is-folded') ? '' : `${inside}<span class="corner">${icon('corner')}</span>`}</div>`;
 
 // The parts answer the pointer and the keys, so that their states are seen as they are used.
@@ -81,4 +82,37 @@ document.addEventListener('input', (event) => {
   const slide = event.target.parentElement;
   slide.style.setProperty('--at', event.target.value / 50);
   slide.closest('.set').querySelector('output').textContent = `${(event.target.value / 10).toFixed(1)} GB`;
+});
+
+// Tabs that lack the room go to a menu at the end of their bar, the last ones first, never the one shown.
+const fitTabs = (within) => within.querySelectorAll('.tabs').forEach((bar) => {
+  const all = [...bar.querySelectorAll('.tab')];
+  let away = 0;
+  const more = document.createElement('button');
+  more.className = 'btn quiet small';
+  for (const last of all.reverse()) {
+    if (bar.scrollWidth <= bar.clientWidth) break;
+    if (last.getAttribute('aria-selected') === 'true') continue;
+    last.hidden = true;
+    away += 1;
+    more.innerHTML = `${away} more${icon('down')}`;
+    if (away === 1) bar.querySelector('.rest').before(more);
+  }
+});
+
+// The bar of each area that scrolls, over its end: the look's own, in the browser's place.
+const showBars = (within) => within.querySelectorAll('.scroll').forEach((area) => {
+  if (area.scrollHeight <= area.clientHeight + 1) return;
+  const thumb = document.createElement('i');
+  thumb.className = 'thumb';
+  const holder = area.parentElement;
+  holder.style.position = 'relative';
+  holder.append(thumb);
+  const place = () => {
+    const share = area.clientHeight / area.scrollHeight;
+    thumb.style.height = `${Math.max(24, area.clientHeight * share - 6)}px`;
+    thumb.style.top = `${area.offsetTop + 3 + area.scrollTop * share}px`;
+  };
+  area.addEventListener('scroll', place);
+  place();
 });
