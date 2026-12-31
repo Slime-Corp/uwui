@@ -229,6 +229,15 @@ impl Problems {
         });
     }
 
+    /// Whether the class `name` is told, which costs nothing to ask for each element that holds it.
+    pub(crate) fn tells_class(&self, name: &str, persons: bool) -> bool {
+        self.told.iter().any(|told| {
+            told.stands
+                && told.persons == persons
+                && matches!(&told.cause, Cause::Class(class) if class == name)
+        })
+    }
+
     /// The program gave its interface another look: what is still wrong with it is told again as the
     /// elements are styled.
     pub(crate) fn look_changed(&mut self) {

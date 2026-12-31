@@ -79,7 +79,8 @@ impl Ui {
         let unnamed = node.element.classes.iter().filter_map(|class| {
             let made = class.made?;
             let named = class.name.starts_with('$')
-                || self.classes_named().any(|named| named == class.name);
+                || self.classes_named().any(|named| named == class.name)
+                || self.problems.tells_class(&class.name, persons);
             (!named).then(|| (class.name.clone(), made))
         });
         // None for nearly every element: nothing is allocated then.
