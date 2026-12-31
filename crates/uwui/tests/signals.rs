@@ -6,9 +6,11 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 
-use uwui::action::{Action, ActionKind, FieldValue, Origin};
+use uwui::action::{Action, ActionKind, FieldValue, Intent, Origin};
+use uwui::declaration::{Actions, Declaration};
 use uwui::host::{Event, Input, TargetId, TargetSize};
-use uwui::input::{ButtonState, Key as Pressed, KeyCode, KeyEvent};
+use uwui::input::{ButtonState, Key as Pressed, KeyCode, KeyEvent, NamedKey};
+use uwui::shortcuts::Shortcuts;
 use uwui::signals::{Memo, Signal, SignalList, effect, untracked};
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::Fonts;
@@ -3003,4 +3005,40 @@ fn a_live_list_that_scrolled_and_becomes_a_slot_asks_for_no_more_frames() {
     app.ui.scroll_to(app.id("page/list"), [0.0, 400.0]);
     live.set(false);
     at_rest(&mut app);
+}
+
+#[test]
+fn a_shortcut_and_escape_reach_the_program_from_a_field_that_has_a_handler() {
+    let mut app = App::empty();
+    let fill = [Declaration::new("fullscreen", "Fill the screen", "window")];
+    let actions = Actions::new(fill).expect("a set of actions");
+    app.ui.set_actions(actions);
+    let table = Shortcuts::from_text("keys", "scope global {\n    F11 fullscreen\n}\n");
+    app.ui.set_shortcuts(&[table]).expect("a right table");
+    let handled = Rc::new(RefCell::new(Vec::new()));
+    let given = Rc::clone(&handled);
+    app.ui.view(app.root, |children| {
+        let field = Element::text_field("")
+            .style(small)
+            .on_action(move |_, action| given.borrow_mut().push(action.kind.clone()));
+        children.add("field", field, |_| {});
+    });
+    app.frame();
+    app.ui.set_focus(Some(app.id("field")));
+    for (code, key) in [
+        (KeyCode::F11, NamedKey::F11),
+        (KeyCode::Escape, NamedKey::Escape),
+    ] {
+        let event = KeyEvent::new(code, Pressed::Named(key), ButtonState::Pressed);
+        let time = EventTime::simulated(Instant::ZERO);
+        let _ = app.ui.event(Event::new(MAIN, time, Input::Key(&event)));
+    }
+    app.frame();
+    assert_eq!(*handled.borrow(), []);
+    let left = app.ui.take_actions();
+    let [filled, left] = &left[..] else {
+        panic!("{left:?}")
+    };
+    assert!(matches!(&filled.kind, ActionKind::Run(call) if call.name() == "fullscreen"));
+    assert_eq!(left.kind, ActionKind::Intent(Intent::Cancel));
 }

@@ -13,7 +13,7 @@ use std::rc::Rc;
 use self::silent::Trial;
 use super::children::Changes;
 use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
-use crate::action::{Action, ActionKind};
+use crate::action::{Action, ActionKind, Intent};
 use crate::host::TargetId;
 use crate::signals::graph::{At, Graph, Id, Rank, Reader, Work};
 
@@ -80,7 +80,12 @@ impl Followed {
 
 impl Handler {
     fn takes(&self, action: &Action) -> bool {
-        matches!(self, Self::Action { .. }) || action.kind == ActionKind::Press
+        match (self, &action.kind) {
+            // The program's own, whatever holds the focus as the person types its shortcut, or Escape.
+            (_, ActionKind::Run(_) | ActionKind::Intent(Intent::Cancel)) => false,
+            (Self::Action { .. }, _) => true,
+            (Self::Press { .. }, kind) => *kind == ActionKind::Press,
+        }
     }
 
     fn made(&self) -> At {
@@ -754,12 +759,6 @@ impl Ui {
             }
             let mut given_back = 0;
             for (before, action) in handled {
-                if let ActionKind::Run(call) = &action.kind
-                    && !self.may_run(call, action.origin)
-                {
-                    // A handler before it declared other actions.
-                    continue;
-                }
                 let handlers: Vec<Handler> = self.handlers_of(&action).cloned().collect();
                 let Some(id) = action.element.filter(|_| !handlers.is_empty()) else {
                     // A handler before it had the element described again, without this one.
