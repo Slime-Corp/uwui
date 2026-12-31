@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuses a type of another crate in what a crate shows to programs, but the standard library's and those of the crates named.
+"""Refuses a type of another crate in what a crate shows to programs, but the standard library's and those of the crates named; uwui's own derives pass.
 
     RUSTC_BOOTSTRAP=1 cargo rustdoc -p uwui --lib -- -Zunstable-options --output-format json
     scripts/shown.py target/doc/uwui.json uwui_types
@@ -14,6 +14,10 @@ import sys
 from pathlib import Path
 
 STANDARD = {"alloc", "core", "std"}
+
+# The crate of uwui's own derives. Rust has them written in a crate apart; what they are named and how they are written is the
+# contract of the crate that gives them again, whose own items alone their code names. Its derives pass, and nothing else of it.
+DERIVES = "uwui_macros"
 
 
 def named(part):
@@ -50,7 +54,10 @@ def foreign(shown, allowed):
                 found.add((place or item["name"] or "an item", crate))
         for number in named(item["inner"]):
             path = shown["paths"].get(str(number))
-            if path and path["crate_id"] != 0 and crates[path["crate_id"]] not in allowed:
+            if not path or path["crate_id"] == 0:
+                continue
+            crate = crates[path["crate_id"]]
+            if crate not in allowed and not (crate == DERIVES and path["kind"] == "proc_derive"):
                 found.add((place or item["name"] or "an item", "::".join(path["path"])))
     return sorted(found)
 
