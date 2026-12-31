@@ -869,3 +869,50 @@ where
     assert_eq!(bed.host.counts().told, 0, "nothing was refused");
     bed.end();
 }
+
+/// The device lost with no question open, one asked while the guest releases it, and then the lending
+/// refused: that is what refuses the question, and the person is told.
+pub fn a_question_refused_by_a_lending_is_told<H, G>()
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let gate = Gate::default();
+    gate.open_after(Duration::from_secs(60));
+    let setup = Setup {
+        real_clock: true,
+        limit: FAR,
+        ..setup::<G>(Way::OnATask)
+    };
+    let mut bed = Bed::<H, G>::with(setup, |_| {});
+    let target = bed.open_on(SCREEN);
+    run_until(&mut bed, "the first image", |bed| {
+        bed.host.shown(target).is_some()
+    });
+    let stall = Failure::Stall(gate.clone());
+    bed.host.tell(target, move |guest| {
+        guest.api(target, |guest| {
+            guest.act(target, Act::Fail(stall, Moment::AsItReleases));
+            guest.refuse_memory(0, 1);
+        });
+    });
+    run_until(&mut bed, "the call that tells it", |bed| {
+        let events = bed.record.events();
+        events.iter().any(|event| matches!(event, Event::Told(_)))
+    });
+    bed.host.lose_device();
+    run_until(&mut bed, "the release", |_| gate.is_reached());
+    assert_eq!(bed.host.counts().told, 0, "no question was open");
+    bed.host.ask(target);
+    let drawn = bed.drawn(target);
+    gate.open();
+    run_until(&mut bed, "a frame", |bed| bed.drawn(target) > drawn);
+    let events = bed.record.events();
+    let refused = |event: &Event| matches!(event, Event::Lent(_, Err(Fault::OutOfMemory)));
+    assert!(events.iter().any(refused), "no lending was refused");
+    assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
+    run_until(&mut bed, "a word to the person", |bed| {
+        bed.host.counts().told > 0
+    });
+    bed.end();
+}

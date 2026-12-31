@@ -100,6 +100,7 @@ macro_rules! contract_cases {
                 a_call_that_never_returns_leaves_the_host_running
                 a_device_lost_as_an_interface_prepares_is_no_refusal
                 a_question_asked_after_a_loss_stays_open
+                a_question_refused_by_a_lending_is_told
                 a_fault_of_an_interface_closed_meanwhile_is_answered
             }
         }
