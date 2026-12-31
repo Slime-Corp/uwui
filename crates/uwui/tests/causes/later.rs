@@ -506,7 +506,7 @@ fn what_an_agent_changes_in_the_person_s_dialog_takes_no_focus() {
             app.after(FRAME);
             let second = app.id("dialog/part/second");
             assert_eq!(app.ui.focus() == Some(second), takes, "changed by {by:?}");
-            // The person goes there by a key of theirs, and what they do then is theirs again.
+            // The person goes there by a key of theirs; what the agent left first, no change gives them.
             app.ui.key(&key(Key::Named(NamedKey::Tab), None));
             app.after(FRAME);
             assert_eq!(app.ui.focus(), Some(second));
@@ -514,7 +514,8 @@ fn what_an_agent_changes_in_the_person_s_dialog_takes_no_focus() {
             app.after(FRAME);
             app.caused_by(PERSON, || changed.set(true));
             app.after(FRAME);
-            assert_eq!(app.ui.focus(), Some(app.id("dialog/part/second")));
+            let second = app.id("dialog/part/second");
+            assert_eq!(app.ui.focus() == Some(second), takes, "since {by:?}");
         }
     }
 }

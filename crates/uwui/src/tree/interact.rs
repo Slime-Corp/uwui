@@ -2222,7 +2222,7 @@ impl Ui {
             self.stand_below_modal(group, to);
         }
         for modal in modals {
-            self.opened_modal(modal.root, modal.by, modal.changed);
+            self.stands_modal(modal);
         }
     }
 

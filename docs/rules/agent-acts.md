@@ -3,9 +3,9 @@
 Concerns: `crates/uwui/src/agents.rs`, `crates/uwui/src/agents`, `crates/uwui/src/tree/person.rs`
 
 What the interface refuses an *agent*, an AI that works through tools and that the person [let in](agent-rights.md), so that it never
-answers in their place nor takes away what they are doing. In doubt, it may do less. The interface refuses, not each program, since one
-would forget. A screen reader acts for the person: nothing refused to an agent is refused to it, and what holds for a person's press holds
-for its own.
+answers in their place nor takes away what they are doing. In doubt, it may do less. The interface refuses, not each program: one
+would forget. A screen reader acts for the person: only what holds for
+a person's press holds for its own.
 
 ## Who did it
 
@@ -13,9 +13,9 @@ for its own.
 - **What an agent caused takes no focus:** a dialog, a menu, a list to choose from, whatever stands between its act and them. An agent moves the focus only by asking it of an element, and so does a
   program that names one in `Ui::set_focus` in answer to an agent, in the agent's name. Checked by `nothing_that_an_agent_opens_takes_the_focus` and
   `a_dialog_that_an_agent_opened_takes_no_focus_whatever_woke_it`.
-- **Nor does what an agent changed in the person's dialog, or in a menu that has just opened:** a dialog gives its first element the focus whenever nothing in it holds it, but not once an agent
-  changed it; the person goes there by a key. A focused button whose text alone an agent changes is for `Element::guarded`. Checked by
-  `what_an_agent_changes_in_the_person_s_dialog_takes_no_focus`.
+- **Nor does what an agent changed in the person's dialog, or in a menu that has just opened:** a dialog gives its first element the focus whenever nothing in it holds it, but never again once an
+  agent changed it, or its elements changed on an agent's older value; the person goes there by a key. A focused button whose text alone an agent changes is for `Element::guarded`. Checked by
+  `what_an_agent_changes_in_the_person_s_dialog_takes_no_focus` and `what_an_agent_s_older_value_brings_takes_the_focus_only_as_the_dialog_opens`.
 - **A field that an agent has go commits what the person had typed as theirs,** but what the program does of it comes of the agent's act. Checked by
   `what_a_field_commits_as_an_agent_has_it_go_opens_nothing_under_the_person_s_key`.
 
@@ -26,7 +26,7 @@ for its own.
   person's focus away. It still reads them. Checked by `no_agent_answers_it` and `crates/uwui/src/tree/guarded_layer_tests.rs`.
 - **The person's own press waits a moment there** (`PERSON_ROOT_DELAY`), each time that the element shows, moves, is uncovered or asks
   something else, and as its window takes the focus: a click or a key meant for something else answers nothing. Nor does a press begun too
-  early, or a key held. What led to a layer that they close, the menu of a submenu, does not wait: they go on there. Checked by `it_waits_again_once_it_asks_another_answer_moves_or_shows_again` and
+  early, or a key held. What led to a layer that they close, the menu of a submenu, does not wait. Checked by `it_waits_again_once_it_asks_another_answer_moves_or_shows_again` and
   `a_press_begun_too_early_answers_nothing_when_let_go`.
 - **The program gives another `answer` number whenever a press would mean something else.** uwui cannot see it: a proposal replaced by
   another would be kept unread.
@@ -35,7 +35,7 @@ for its own.
   `an_agent_presses_no_button_whose_action_asks_the_person`.
 - **Nor does an agent go round a guard by an action's name.** While a guarded element that runs it shows, the action is refused to agents.
   Better, declare it the person's. Checked by `an_action_that_a_guarded_element_runs_is_not_run_by_its_name`.
-- **While the person is asked whether an agent may enter,** none acts on that window (`Ui::asks_person`); a host may refuse it on all. The
+- **While the person is asked whether an agent may enter,** none acts on that window (`Ui::asks_person`), nor on any if the host says so. The
   prompt itself, [no agent sees](agent-rights.md); a [secret](fields.md), none reads nor sets.
 
 ## The person's next key

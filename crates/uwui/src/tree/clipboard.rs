@@ -6,8 +6,9 @@
 use std::collections::VecDeque;
 
 use super::{ElementId, Kind, Ui};
-use crate::action::{ActionKind, Origin};
+use crate::action::ActionKind;
 use crate::host::{ReadId, TargetId};
+use crate::signals::graph::By;
 
 /// How many reads of the clipboard wait for their answers at most: a host that answers none keeps
 /// no more, the oldest dropped first, a program's answered with no text.
@@ -38,7 +39,7 @@ enum Asker {
     /// A field, by its key of paste: the answer is pasted in it.
     Field(ElementId),
     /// The program ([`Ui::read_clipboard`]): the answer is its action, caused as the read was.
-    Program(Origin),
+    Program(By),
 }
 
 impl Asker {
@@ -137,7 +138,7 @@ impl Ui {
     /// A read dropped past the 16 that wait at most reaches the program with no text; one that the
     /// host never answers waits until newer reads push it out.
     pub fn read_clipboard(&mut self) -> ReadId {
-        let asker = Asker::Program(self.as_host(|ui| ui.acting()));
+        let asker = Asker::Program(self.as_host(|ui| ui.lives.graph.acts_now()));
         self.ask_read(asker, self.interaction.active())
     }
 
@@ -153,7 +154,7 @@ impl Ui {
             clipboard.asked.retain(|&(asked, _)| asked != dropped);
             if let Asker::Program(by) = asker {
                 let (read, text) = (dropped, None);
-                self.as_given_by(by, |ui| {
+                self.as_caused_by(by, |ui| {
                     ui.queue(None, ActionKind::ClipboardText { read, text });
                 });
             }
@@ -256,7 +257,7 @@ impl Ui {
             }
             Asker::Program(by) => {
                 let text = text.map(str::to_owned);
-                self.as_given_by(by, |ui| {
+                self.as_caused_by(by, |ui| {
                     ui.queue(None, ActionKind::ClipboardText { read, text });
                 });
             }

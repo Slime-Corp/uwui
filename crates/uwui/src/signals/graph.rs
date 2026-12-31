@@ -31,7 +31,7 @@ mod thread;
 mod within;
 
 use cause::Causes;
-pub(crate) use cause::{Acts, By, Stamp, Written, cause, stamp};
+pub(crate) use cause::{Acts, By, Stamp, Written, cause, ends, stamp};
 pub(crate) use handle::Handle;
 pub(crate) use nodes::Id;
 use nodes::{Kind, Link, Memo, Node, Observer, Scope, Slot, State, dirty, node, node_mut};
@@ -246,11 +246,16 @@ impl Graph {
     }
 
     /// The element that holds `id`, an observer or a scope, is given again, by what runs now: `id` lies
-    /// within it from now on.
+    /// within it from now on. One that an agent made is then who gives it again's, never the reverse.
     pub(crate) fn given_again(&self, id: Id) {
-        let around = self.around();
+        let (around, by) = (self.around(), self.writer().cause);
         match node_mut(&mut self.slots.borrow_mut(), id).map(|node| &mut node.kind) {
-            Some(Kind::Observer(observer)) => observer.around = around,
+            Some(Kind::Observer(observer)) => {
+                observer.around = around;
+                if observer.by.is_agent() {
+                    observer.by = by;
+                }
+            }
             Some(Kind::Scope(scope)) => scope.around[0] = around,
             _ => {}
         }
@@ -867,6 +872,7 @@ impl Graph {
     pub(crate) fn clear_left(self: &Rc<Self>) {
         self.leave_all(self.strays.take());
         let acts = self.acts_in_leaving();
+        self.left_is_gone();
         self.went.borrow_mut().clear();
         let mut widowed = Vec::new();
         loop {

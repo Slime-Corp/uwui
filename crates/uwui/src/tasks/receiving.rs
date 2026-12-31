@@ -61,7 +61,7 @@ impl Receiving {
     pub(super) fn remove_sender(&self, by: Stamp) {
         if self.senders.fetch_sub(1, Ordering::AcqRel) == 1 {
             // Set once: no sender is left to clone another.
-            let _ = self.ended.set(sent_by(by));
+            let _ = self.ended.set(graph::ends(by));
             self.notified.store(false, Ordering::SeqCst);
             self.notify();
         }
@@ -75,7 +75,7 @@ impl Receiving {
     /// The receiver goes.
     pub(super) fn close(&self) {
         // Set once: there is one receiver.
-        let _ = self.closed.set(sent_by(Stamp::PROGRAM));
+        let _ = self.closed.set(graph::ends(Stamp::PROGRAM));
     }
 
     /// Whether the receiver is gone, which the sender that asks learns, with who had it go.

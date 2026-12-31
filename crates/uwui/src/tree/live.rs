@@ -322,7 +322,11 @@ impl Ui {
                 if self.awaits_handler() {
                     continue;
                 }
-                self.lives.departed.clear();
+                {
+                    // What their handlers held ends for who had them go.
+                    let _acts = graph.acts_in_leaving();
+                    self.lives.departed.clear();
+                }
                 graph.clear_left();
                 // What stays and read what went follows it: it runs again, once more.
                 if !graph.waits() {
@@ -776,6 +780,7 @@ impl Ui {
         }
         self.hide_live(id, &held.values);
         if !held.handlers.is_empty() {
+            self.lives.graph.note_leaving();
             self.lives.departed.push((id, held.handlers));
         }
         self.lives.later.retain(|(later, _, _)| *later != id);

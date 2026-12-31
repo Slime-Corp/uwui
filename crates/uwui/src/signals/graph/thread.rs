@@ -39,17 +39,39 @@ pub(crate) fn has_interface() -> bool {
         .unwrap_or(false)
 }
 
-/// The graphs of this thread's interfaces.
+/// Whether the interface of the graph numbered `number` is the only one of this thread.
 #[inline(never)]
-pub(super) fn of_this_thread() -> Vec<Rc<Graph>> {
-    let upgraded = |graphs: &RefCell<Vec<(u32, Weak<Graph>)>>| {
+pub(super) fn is_alone(number: u32) -> bool {
+    let alone = |graphs: &RefCell<Vec<(u32, Weak<Graph>)>>| matches!(graphs.borrow()[..], [(only, _)] if only == number);
+    GRAPHS.try_with(alone).unwrap_or(false)
+}
+
+/// What `fold`, which makes no interface nor lets one go, gives of each graph of this thread's interfaces and
+/// of what it gave before, from `first` on.
+pub(super) fn fold_graphs<T>(first: T, mut fold: impl FnMut(T, Rc<Graph>) -> T) -> T {
+    let mut given = first;
+    let mut place = 0;
+    while let Some(graph) = at_place(&mut place) {
+        given = fold(given, graph);
+    }
+    given
+}
+
+/// The first graph of this thread's from `place` on, which then names the one after it.
+#[inline(never)]
+fn at_place(place: &mut usize) -> Option<Rc<Graph>> {
+    let next = GRAPHS.try_with(|graphs| {
         let graphs = graphs.borrow();
         graphs
             .iter()
-            .filter_map(|(_, each)| each.upgrade())
-            .collect()
-    };
-    GRAPHS.try_with(upgraded).unwrap_or_default()
+            .enumerate()
+            .skip(*place)
+            .find_map(|(at, (_, each))| {
+                *place = at + 1;
+                each.upgrade()
+            })
+    });
+    next.ok().flatten()
 }
 
 #[inline(never)]

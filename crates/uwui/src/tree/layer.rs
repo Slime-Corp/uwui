@@ -135,6 +135,8 @@ pub(crate) struct Held {
     /// Whether its first element that takes the focus takes it once built: it opened by the
     /// keyboard, an agent or the program.
     focus_first: bool,
+    /// The moment that it opened at.
+    opened: u32,
     /// Whether the interface opened it for itself: a tooltip, the palette of commands, the sheet of
     /// shortcuts or the notifications, whose closing tells no one.
     pub(crate) quiet: bool,
@@ -143,8 +145,13 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// Its first element does not take the focus once built.
-    pub(super) fn keeps_the_focus(&mut self) {
+    /// Since when its first element waits to take the focus, once built.
+    pub(super) fn waits_since(&self) -> Option<u32> {
+        self.focus_first.then_some(self.opened)
+    }
+
+    /// Its first element does not take the focus.
+    pub(super) fn takes_no_focus(&mut self) {
         self.focus_first = false;
     }
 }
@@ -203,7 +210,7 @@ impl Ui {
             .unwrap_or(RootSettings::on(self.interaction.active()));
         let t = settings.target;
         let before = self.focused(t);
-        let by = self.acting();
+        let (by, opened) = (self.acting(), self.lives.graph.opens());
         // A floating panel stands beside the work rather than over it: F6 reaches it.
         let focus_first =
             !self.interaction.of(t).by_pointer && !matches!(layer.place, Place::Floating { .. });
@@ -228,6 +235,7 @@ impl Ui {
                 by,
                 before,
                 focus_first,
+                opened,
                 quiet: false,
                 passed_through: false,
             }));

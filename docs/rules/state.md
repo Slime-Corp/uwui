@@ -30,7 +30,7 @@ How an application's state changes its interface. The code is `uwui::signals`.
   processor, the others 5.0 to 5.6; one line out of sight that changes, 4 µs against 29 to 45, since the others run more of the program again. Each model has silent mistakes of its own; those of signals are the problems above. Signals pay as a screen opens, 12,100
   allocations against some 1,200 for Slatty's library, and in memory, 38 MB against 12 for a document of 100,000 lines, a signal each.
 - **They cost little at rest and by change:** a signal of 8 bytes holds 149, a memo 401, an effect 376, and nothing once its screen is closed. One label changed among 162 elements runs one closure and draws one element, in 34 µs on a busy
-  Ryzen 7 7800X3D (2026-12-30). Of these, 13 to 21 bytes and, on 2026-12-31, 1.3 % of a frame that changes 1,000 labels tell who caused each change; 5 % was allowed. CI counts it, by the benchmark [`ui.signals`](../../benches/README.md).
+  Ryzen 7 7800X3D (2026-12-30). Of these, 13 to 21 bytes and, on 2026-12-31, 2.0 % of a frame that changes 1,000 labels tell who caused each change; 5 % was allowed. CI counts it, by the benchmark [`ui.signals`](../../benches/README.md).
 - **uwui builds its own signals,** one of [the parts that it writes](independence.md).
 
 ## Not built yet

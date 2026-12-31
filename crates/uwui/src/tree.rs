@@ -934,8 +934,7 @@ impl Ui {
             !self.interaction.is_removed(settings.target),
             "a root added on a target removed"
         );
-        let key = self.free_root_key(key);
-        let mut node = Node::new(key, element, settings.target);
+        let mut node = Node::new(self.free_root_key(key), element, settings.target);
         node.root = Some(settings);
         let id = self.insert(node);
         self.roots.push(id);
@@ -947,7 +946,7 @@ impl Ui {
         self.changed_on(settings.target);
         self.top_changed_on(settings.target);
         if settings.modal {
-            self.opened_modal(id, self.acting(), false);
+            self.opened_modal(id, self.acting());
         }
         id
     }
@@ -2149,6 +2148,7 @@ impl Ui {
     /// and the elements that mean something nearest below the one above it that does.
     fn children_changed(&mut self, parent: ElementId) {
         self.mark_meaning_up(parent);
+        self.note_agents_children(parent);
         if self.row_pixels(parent).is_some() {
             self.relay(parent);
         } else {

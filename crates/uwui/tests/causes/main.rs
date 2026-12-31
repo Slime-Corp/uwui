@@ -17,6 +17,7 @@ use uwui::text::Fonts;
 use uwui::time::{EventTime, FrameShown, Instant};
 use uwui::tree::{Along, Children, Element, ElementId, Layer, Place, RootSettings, Side, Ui};
 
+mod beside;
 mod later;
 mod outside;
 mod random;
@@ -315,6 +316,34 @@ fn what_an_agent_took_away_wakes_its_readers_in_its_name() {
         app.after(FRAME);
         assert_eq!(app.next_key(), expected, "removed by {by:?}");
     }
+}
+
+/// What an agent took away before is no part of what the person takes away since.
+#[test]
+fn what_the_person_takes_away_after_an_agent_wakes_its_readers_in_their_name() {
+    let mut app = App::new(|_| {});
+    let parts = ["first", "second"].map(|name| {
+        let part = (app.ui).add_root(name, RootSettings::on(TargetId::MAIN), |s| s);
+        let there = Rc::new(Cell::new(None));
+        let given = Rc::clone(&there);
+        app.ui.view(part, move |_| given.set(Some(Signal::new(0))));
+        (part, there.get().expect("viewed"))
+    });
+    let there = parts[1].1;
+    app.ui.in_scope(|| {
+        effect(move |ui| {
+            if there.try_get().is_none() {
+                open_dialog(ui);
+            }
+        });
+    });
+    for (by, (part, _)) in [AGENT, PERSON].into_iter().zip(parts) {
+        app.after(MINUTE);
+        app.ui.as_origin(by, |ui| ui.remove(part));
+        app.after(FRAME);
+    }
+    app.after(FRAME);
+    assert_eq!(app.next_key(), THEIRS);
 }
 
 #[test]

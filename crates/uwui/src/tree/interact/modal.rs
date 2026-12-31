@@ -1,5 +1,7 @@
 //! The modal roots of a target: the focus that each takes as it opens, and gives back as it closes.
 
+use std::rc::Rc;
+
 use super::{Focused, alive};
 use crate::action::Origin;
 use crate::host::TargetId;
@@ -10,19 +12,35 @@ use crate::tree::{ElementId, Ui};
 pub(super) struct Modal {
     pub(super) root: ElementId,
     /// Who opened it, in whose name its first element takes the focus.
-    pub(super) by: Origin,
+    by: Origin,
     /// The focus that it took, given back when it closes.
     before: Option<Focused>,
-    /// Whether an agent changed what it holds since the focus last lay there: what it brought, or left
-    /// first, takes no focus of itself.
-    pub(super) changed: bool,
+    /// The moment that it opened at.
+    opened: u32,
+    /// Whether a frame showed it.
+    shown: bool,
+    /// Whether an agent changed what it holds since it opened: what it brought, or left first, takes no focus
+    /// of itself.
+    changed: bool,
 }
 
 impl Ui {
     /// Takes the focus from the roots below when `root`, a modal one, opens: on its own target,
-    /// whose roots below it take no input while it is there. `changed` says whether an agent changed it
-    /// since the focus last lay there.
-    pub(in crate::tree) fn opened_modal(&mut self, root: ElementId, by: Origin, changed: bool) {
+    /// whose roots below it take no input while it is there.
+    pub(in crate::tree) fn opened_modal(&mut self, root: ElementId, by: Origin) {
+        self.stands_modal(Modal {
+            root,
+            by,
+            before: None,
+            opened: self.lives.graph.opens(),
+            shown: false,
+            changed: false,
+        });
+    }
+
+    /// The same for `modal`, open before on another target or not: it takes the focus of its own.
+    pub(super) fn stands_modal(&mut self, mut modal: Modal) {
+        let root = modal.root;
         let Some(t) = self.target_of(root) else {
             return;
         };
@@ -37,26 +55,14 @@ impl Ui {
                 .position(|modal| self.is_persons(modal.root));
             if let Some(at) = persons {
                 let modals = &mut self.interaction.of_mut(t).modals;
-                let before = modals[at].before.take();
-                let modal = Modal {
-                    root,
-                    by,
-                    before,
-                    changed,
-                };
+                modal.before = modals[at].before.take();
                 modals.insert(at, modal);
                 self.meaning_whole_on(t);
                 return;
             }
         }
-        let before = self.focused(t);
+        modal.before = self.focused(t);
         self.focus_on(t, None);
-        let modal = Modal {
-            root,
-            by,
-            before,
-            changed,
-        };
         self.interaction.of_mut(t).modals.push(modal);
         // What every element of the roots below takes changed.
         self.meaning_whole_on(t);
@@ -88,25 +94,40 @@ impl Ui {
         Some(modal)
     }
 
-    /// What `id` holds, or how it looks, changed. By an agent: where the root that holds it, a layer that has
-    /// just opened or a modal one, was to give its first element the focus, it no longer does so of itself,
-    /// or what the agent brought there would fall under the person's next key.
+    /// What `id` holds, or how it looks, changed. By what an agent did since: where the root that holds it, a
+    /// layer that has just opened or a modal one, was to give its first element the focus, it no longer does
+    /// so of itself, or what the agent brought there would fall under the person's next key.
     pub(in crate::tree) fn note_agents_change(&mut self, id: ElementId) {
+        self.note_agents(id, false);
+    }
+
+    /// The same for the children of `id`: of what the program brings in a dialog that shows already, by what
+    /// an agent wrote before it opened, too.
+    pub(in crate::tree) fn note_agents_children(&mut self, id: ElementId) {
+        self.note_agents(id, true);
+    }
+
+    fn note_agents(&mut self, id: ElementId, children: bool) {
         if !self.lives.graph.an_agent_acts() {
             return;
         }
         let Some(root) = self.root_of(id) else {
             return;
         };
-        if let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut()) {
-            held.keeps_the_focus();
+        let graph = Rc::clone(&self.lives.graph);
+        if let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut())
+            && (held.waits_since()).is_some_and(|opened| graph.an_agent_acts_since(opened))
+        {
+            held.takes_no_focus();
         }
         let Some(t) = self.target_of(root) else {
             return;
         };
         if self.interaction.knows(t) {
             let modals = &mut self.interaction.of_mut(t).modals;
-            if let Some(modal) = modals.iter_mut().find(|modal| modal.root == root) {
+            if let Some(modal) = modals.iter_mut().find(|modal| modal.root == root)
+                && ((children && modal.shown) || graph.an_agent_acts_since(modal.opened))
+            {
                 modal.changed = true;
             }
         }
@@ -114,28 +135,18 @@ impl Ui {
 
     /// Has the top modal root of `t` take the focus when nothing of its own holds it.
     pub(super) fn settle_modal(&mut self, t: TargetId) {
+        let Some(&modal) = self.interaction.of(t).modals.last() else {
+            return;
+        };
+        let focus = self.interaction.of(t).focus;
+        let inside = focus.is_some_and(|focus| self.root_of(focus) == Some(modal.root));
         // A person's modal root, a prompt, gives none of its buttons the focus by itself: a key
         // pressed as it shows answers nothing.
-        if let Some(&Modal {
-            root: modal,
-            by,
-            changed,
-            ..
-        }) = self.interaction.of(t).modals.last()
-            && !self.is_persons(modal)
-        {
-            let inside = self
-                .interaction
-                .of(t)
-                .focus
-                .is_some_and(|focus| self.root_of(focus) == Some(modal));
-            if inside {
-                if let Some(modal) = self.interaction.of_mut(t).modals.last_mut() {
-                    modal.changed = false;
-                }
-            } else if !changed {
-                self.focus_first_of(t, modal, by);
-            }
+        if !inside && !modal.changed && !self.is_persons(modal.root) {
+            self.focus_first_of(t, modal.root, modal.by);
+        }
+        for modal in &mut self.interaction.of_mut(t).modals {
+            modal.shown = true;
         }
     }
 }
