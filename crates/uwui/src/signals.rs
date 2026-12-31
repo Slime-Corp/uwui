@@ -47,6 +47,23 @@
 //! - **A signal stays on its interface's thread.** Another thread sends what it has by a
 //!   [channel](crate::tasks::channel()), which a [task](crate::tasks) reads, and writes the signal.
 //!
+//! # Who caused it
+//!
+//! An agent that presses a button must not answer in the person's place, though a signal stands between the
+//! press and the dialog that opens. So each change has a cause ([`Origin`]), which uwui carries by itself:
+//!
+//! - **What runs takes the cause of what it answers:** a handler, that of its action; an effect or a closure,
+//!   the least trusted of all that was written since anything last ran: the person, the program of itself, an
+//!   agent. What it writes, makes and starts has the same. [`cause`] tells it.
+//! - **A value stays an agent's until someone else writes it.** What the program does of itself on one, a
+//!   timer's end, however long after, is the agent's; what the person does with it is theirs. Changed in place,
+//!   by [`Signal::update`], it keeps the less trusted of the program and of who wrote it; in a
+//!   [`SignalList`], each entry has its own.
+//! - **What an agent caused takes no focus,** nor from what the person is typing in
+//!   ([`Ui::as_origin`]).
+//!
+//! What the program keeps in a store of its own, or sends by a thread of its own, loses it.
+//!
 //! What compiles and would stay silent is a [`Problem`](crate::problem::Problem), with its line and its
 //! fix: a signal read outside a closure where nothing runs again; in a debug build, a later builder of
 //! [`Children::live`] that captured another value than the first, which stays.
@@ -64,6 +81,7 @@ use std::marker::PhantomData;
 use std::panic::Location;
 use std::rc::Rc;
 
+use crate::action::Origin;
 use crate::tree::Ui;
 
 mod given;
@@ -274,13 +292,18 @@ impl<T: 'static> Signal<T> {
         T: PartialEq,
     {
         let at = Location::caller();
+        let mut same = false;
         self.write(at, |held| {
             if *held == value {
+                same = true;
                 return None;
             }
             // The value before goes once nothing is borrowed: it may be the program's to end.
             Some(std::mem::replace(held, value))
         });
+        if same {
+            self.handle.confirmed();
+        }
     }
 
     /// Changes its value in place by `change`. What reads it runs again before the next frame, whatever
@@ -291,6 +314,7 @@ impl<T: 'static> Signal<T> {
     /// Within a closure that reads the signal's value in place.
     #[track_caller]
     pub fn update<R>(&self, change: impl FnOnce(&mut T) -> R) {
+        self.handle.read_in_place();
         self.write(Location::caller(), |held| Some(change(held)));
     }
 
@@ -312,19 +336,19 @@ impl<T: 'static> Signal<T> {
 /// What the source `handle` holds, for the write at `at`; none, which the log says, once it is gone, nor while a
 /// builder is tried.
 fn to_write(handle: &Handle, at: At) -> Option<graph::Value> {
-    if handle.graph().is_none() {
+    let Some(graph) = handle.graph() else {
         tracing::warn!(
             made = %handle.made(),
             written = %at,
             "a signal is written once what made it is gone: nothing changes"
         );
         return None;
-    }
+    };
     // A builder tried for nothing changes nothing.
     if graph::current().is_some_and(|graph| graph.tries()) {
         return None;
     }
-    Some(handle.value(at, false))
+    Some(handle.held(&graph))
 }
 
 /// What a source holds, borrowed while the program writes it.
@@ -375,6 +399,23 @@ impl<T: PartialEq + 'static> Memo<T> {
             of: PhantomData,
         }
     }
+}
+
+/// Who causes what runs now: the person, by an act that this answers, an agent, or the program, of itself.
+/// The less trusted of several: what runs follows what they wrote. What it writes, makes and starts
+/// carries the same, [without a word from the program](self#who-caused-it). For what leaves the interface,
+/// a file's history, a message that comes back by a thread of the program's own, which then does it within
+/// [`Ui::as_origin`]. Outside an interface, [`Origin::Program`].
+///
+/// ```
+/// # use uwui::action::Origin;
+/// # use uwui::signals::{Signal, cause, effect};
+/// # fn view(title: Signal<String>, history: std::rc::Rc<std::cell::RefCell<Vec<(Origin, String)>>>) {
+/// effect(move |_| history.borrow_mut().push((cause(), title.get())));
+/// # }
+/// ```
+pub fn cause() -> Origin {
+    graph::current().map_or(Origin::Program, |graph| graph.cause())
 }
 
 /// Runs `read`, what it reads read as it is now, which nothing follows: for a [`SignalList`], or a function

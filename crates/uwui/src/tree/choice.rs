@@ -108,6 +108,7 @@ impl Ui {
         self.change_state(id, |state| state.expanded = true);
         // The keyboard finds the chosen option under the focus, or the first that is not disabled.
         if !by_pointer
+            && !self.acting().is_agent()
             && let Some(place) = nearest_enabled(&options, chosen)
             && let Some(&item) = items.get(place)
         {

@@ -160,7 +160,7 @@ impl Ui {
     /// ([`ActionKind::Dismissed`]). It takes the scale and the direction of the root that holds
     /// what it stands beside or over, and closes with it. A layer opened while the last input was
     /// not a press of the pointer gives its first element that takes the focus the focus, once
-    /// built, and gives it back to what held it as it closes, but a floating panel, which leaves
+    /// built, unless an agent caused it ([`Origin`]), and gives it back to what held it as it closes, but a floating panel, which leaves
     /// the focus where it is as it opens, and gives it to nothing as it closes: F6 gives it the
     /// focus (`docs/adr/0154-floating-panels-and-held-keys.md`).
     ///
@@ -175,7 +175,8 @@ impl Ui {
         layer: Layer,
         write: impl FnOnce(StyleBuilder) -> StyleBuilder,
     ) -> ElementId {
-        let root = self.add_layer(key.into(), layer, Element::container().style(write));
+        let element = Element::container().style(write);
+        let root = self.as_host(|ui| ui.add_layer(key.into(), layer, element));
         // A button or an item of a menu shows that what it opened is open.
         if let Place::Beside { element, .. } = layer.place
             && self.opens_layers(element)
@@ -195,7 +196,7 @@ impl Ui {
             .unwrap_or(RootSettings::on(self.interaction.active()));
         let t = settings.target;
         let before = self.focused(t);
-        let by = self.interaction.origin;
+        let by = self.acting();
         // A floating panel stands beside the work rather than over it: F6 reaches it.
         let focus_first =
             !self.interaction.of(t).by_pointer && !matches!(layer.place, Place::Floating { .. });
@@ -586,7 +587,7 @@ impl Ui {
         let left = dismissed || focused.is_some_and(|focused| closing.contains(&focused));
         // An agent that closes its own keeps no more waiting than what it covered: it would keep
         // the person from answering, again and again.
-        if left && !self.passed_through(root) && !self.interaction.origin.is_agent() {
+        if left && !self.passed_through(root) && !self.acting().is_agent() {
             self.guards_wait_again(t, &self.goes_on(root));
         } else {
             for layer in closing {

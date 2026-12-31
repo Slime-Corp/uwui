@@ -1,14 +1,17 @@
 //! The channel that keeps each message, up to a number.
 
 use std::fmt;
-use std::future::Future;
+use std::future::{Future, poll_fn};
 use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering, fence};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError, mpsc};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
-use super::receiving::{Closed, Receiving, share_is_spent};
+use super::receiving::{
+    Closed, Receiving, Sent, cloned_by, handled, received, sent_by, share_is_spent,
+};
+use crate::action::Origin;
 use crate::signals::graph;
 
 /// A channel from any thread to a task of the interface's, which keeps each message until it is read, up to
@@ -28,7 +31,7 @@ pub fn channel<T>(capacity: usize) -> (Sender<T>, Receiver<T>) {
         "a channel that keeps no message never takes one\n  fix: give the number of messages that may \
          wait, 1 at least"
     );
-    let (values, received) = mpsc::channel();
+    let (values, messages) = mpsc::channel();
     let shared = Arc::new(Shared {
         receiving: Receiving::new(),
         capacity,
@@ -39,8 +42,9 @@ pub fn channel<T>(capacity: usize) -> (Sender<T>, Receiver<T>) {
     let sender = Sender {
         values: Some(values),
         shared: Arc::clone(&shared),
+        by: sent_by(Origin::Program),
     };
-    let values = received;
+    let values = messages;
     (sender, Receiver { values, shared })
 }
 
@@ -151,10 +155,16 @@ impl Waiting {
 }
 
 /// Sends messages to the task that holds the [`Receiver`], from any thread. Its clones send to the same.
+///
+/// A message carries who [caused](crate::signals#who-caused-it) it: on the interface's thread, what sends it;
+/// elsewhere, what made or cloned the sender. So a handler that has a thread work clones it there, and sends
+/// the clone: what the thread sends back is that press's.
 pub struct Sender<T> {
     /// Taken as it is dropped, before the receiver is told.
-    values: Option<mpsc::Sender<T>>,
+    values: Option<mpsc::Sender<Sent<T>>>,
     shared: Arc<Shared>,
+    /// Who made it, or cloned it.
+    by: Origin,
 }
 
 impl<T> Clone for Sender<T> {
@@ -163,6 +173,7 @@ impl<T> Clone for Sender<T> {
         Self {
             values: self.values.clone(),
             shared: Arc::clone(&self.shared),
+            by: cloned_by(self.by),
         }
     }
 }
@@ -227,8 +238,8 @@ impl<T> Sender<T> {
             return Err(TrySendError::Full(message));
         }
         values
-            .send(message)
-            .map_err(|refused| TrySendError::Closed(refused.0))?;
+            .send((sent_by(self.by), message))
+            .map_err(|mpsc::SendError((_, message))| TrySendError::Closed(message))?;
         self.shared.receiving.notify();
         Ok(())
     }
@@ -344,7 +355,7 @@ impl<T> Drop for Sending<'_, T> {
 /// that it is moved into; one that must outlive the view is made before it, in an
 /// [`Rc`](std::rc::Rc) that the task holds.
 pub struct Receiver<T> {
-    values: mpsc::Receiver<T>,
+    values: mpsc::Receiver<Sent<T>>,
     shared: Arc<Shared>,
 }
 
@@ -361,12 +372,43 @@ impl<T> Receiver<T> {
     /// A task takes the messages that wait one after the other for a share of the frame's time, then waits
     /// for the next frame with the others. One taken and kept across another wait is lost where the task is
     /// cancelled there.
+    ///
+    /// The task takes the message's [cause](crate::signals#who-caused-it), and stays an agent's once it read
+    /// one of an agent's: one that receives for several has [`each`](Self::each).
     pub fn recv(&self) -> Recv<'_, T> {
         Recv { receiver: self }
     }
 
+    /// Has `handle` take each message as [`recv`](Self::recv) gives it, under the message's own
+    /// [cause](crate::signals#who-caused-it), which the task does not keep. It ends once every sender is gone
+    /// and all were read.
+    ///
+    /// ```
+    /// # use uwui::signals::Signal;
+    /// # use uwui::tasks::{Receiver, spawn};
+    /// # fn listen(messages: Receiver<String>, last: Signal<String>) {
+    /// spawn(async move { messages.each(|message| last.set(message)).await });
+    /// # }
+    /// ```
+    pub async fn each(&self, mut handle: impl FnMut(T)) {
+        while let Some(sent) = poll_fn(|context| self.poll(context)).await {
+            handled(sent, &mut handle);
+        }
+    }
+
+    fn poll(&self, context: &Context<'_>) -> Poll<Option<Sent<T>>> {
+        if share_is_spent(context.waker()) {
+            return Poll::Pending;
+        }
+        if let Some(read) = self.read() {
+            return Poll::Ready(read);
+        }
+        self.shared.receiving.wait(context.waker());
+        self.read().map_or(Poll::Pending, Poll::Ready)
+    }
+
     /// What waits: a message, or the end; none where a message may still come.
-    fn read(&self) -> Option<Option<T>> {
+    fn read(&self) -> Option<Option<Sent<T>>> {
         match self.values.try_recv() {
             Ok(message) => {
                 self.shared.read_one();
@@ -396,14 +438,6 @@ impl<T> Future for Recv<'_, T> {
     type Output = Option<T>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<T>> {
-        if share_is_spent(context.waker()) {
-            return Poll::Pending;
-        }
-        let receiver = self.receiver;
-        if let Some(read) = receiver.read() {
-            return Poll::Ready(read);
-        }
-        receiver.shared.receiving.wait(context.waker());
-        receiver.read().map_or(Poll::Pending, Poll::Ready)
+        self.receiver.poll(context).map(received)
     }
 }

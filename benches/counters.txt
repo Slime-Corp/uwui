@@ -19,9 +19,9 @@ ui.signals	builders run by the frame after one label changed	0
 ui.signals	bytes allocated by the frame after one label changed	79421
 ui.signals	bytes allocated by the frame that opens it given values that nothing follows	815696
 ui.signals	bytes allocated by the frame that opens the screen	895896
-ui.signals	bytes held by a memo that reads one signal	380
-ui.signals	bytes held by a signal of 8 bytes	136
-ui.signals	bytes held by an effect that reads one signal	363
+ui.signals	bytes held by a memo that reads one signal	401
+ui.signals	bytes held by a signal of 8 bytes	149
+ui.signals	bytes held by an effect that reads one signal	376
 ui.signals	bytes still held once the screen opened and closed	0
 ui.signals	closures run by the frame after one label changed	1
 ui.signals	elements drawn by the frame after one label changed	1
@@ -30,7 +30,7 @@ ui.signals	times that the view ran	1
 ui.tasks	allocations of a task that sleeps once, then ends	3
 ui.tasks	allocations of a wake while 1,000 tasks wait	0
 ui.tasks	allocations of the frame after a live value changed	8
-ui.tasks	bytes held by a task that waits	221
+ui.tasks	bytes held by a task that waits	243
 ui.tasks	bytes still held once 10,000 tasks ended	0
 ui.tasks	elements drawn by the frame after a live value changed	1
 ui.tree.editor	allocations of a frame after one value of the inspector changed	31993

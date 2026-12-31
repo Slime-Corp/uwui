@@ -77,7 +77,7 @@ impl Ui {
     pub fn open_palette_of(&mut self, hint: &str, commands: Vec<(String, Call)>) {
         let t = self.interaction.active();
         let the_persons = self.palette.as_ref().is_some_and(|open| !open.by_an_agent);
-        if self.interaction.origin.is_agent() && (the_persons || self.typing_in(t)) {
+        if self.acting().is_agent() && (the_persons || self.typing_in(t)) {
             return;
         }
         self.close_palette();
@@ -115,7 +115,7 @@ impl Ui {
             found: (0..commands.len()).collect(),
             commands,
             chosen: 0,
-            by_an_agent: self.interaction.origin.is_agent(),
+            by_an_agent: self.acting().is_agent(),
             revision: 0,
             query: String::new(),
         });

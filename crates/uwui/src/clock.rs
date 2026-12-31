@@ -27,6 +27,7 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::action::Origin;
 use crate::signals::graph::{self, Graph};
 use crate::signals::{Signal, making};
 use crate::time::{Instant, TimeOfDay};
@@ -175,6 +176,8 @@ impl Civil {
         };
         if let Some((time, due)) = self.read(now, every) {
             held.set(Some(Tick { due, ..tick }));
+            // The time's own, whatever the interface last heard.
+            let _acts = graph.acts(Origin::Program);
             graph.within_root(|| tick.time.set(time));
         }
     }

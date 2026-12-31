@@ -8,10 +8,12 @@ use crate::input::CursorShape;
 #[cfg(feature = "test-input")]
 use crate::input::{ButtonState, Ime, KeyEvent, Modifiers, MouseButton, Pointer, ScrollDelta};
 
+use std::rc::Rc;
+
 use super::interact::Follows;
 use super::{ElementId, Ui};
 use crate::Rect;
-use crate::action::ActionKind;
+use crate::action::{ActionKind, Origin};
 #[cfg(feature = "test-input")]
 use crate::host::Person;
 use crate::host::{Answer, Event, Input, InputMethod, Outputs, TargetId, TextInput};
@@ -76,6 +78,7 @@ impl Ui {
     /// (`docs/adr/0257-targets-known-from-their-first-root-a-moved-root-below-its-new-targets-modal-root.md`).
     pub fn event(&mut self, event: Event<'_>) -> Answer {
         self.reach(event.time.at);
+        let _acts = Rc::clone(&self.lives.graph).acts_within(Origin::Person);
         let t = event.target;
         if let Input::ClipboardText { read, text } = event.input {
             return Answer::of(self.clipboard_answer(read, text));

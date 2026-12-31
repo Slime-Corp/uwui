@@ -152,6 +152,7 @@ impl Ui {
 
     /// Notes that `target`'s frame drew what it held.
     pub(crate) fn drew(&mut self, target: TargetId) {
+        self.lives.graph.forgets(true);
         if let Some(record) = self.frames.iter_mut().find(|each| each.target == target) {
             record.changed = false;
         }

@@ -55,9 +55,6 @@ pub(super) struct Interaction {
     removed: Vec<TargetId>,
     /// The actions that the program has not taken yet.
     pub(super) actions: Vec<Action>,
-    /// Who does what the interface does now: the person, but while an agent's action or answer
-    /// runs ([`Ui::as_origin`]).
-    pub(super) origin: Origin,
     /// The actions that the program declares, which the shortcuts, the palette and what names an
     /// action run.
     pub(super) actions_declared: Arc<Actions>,
@@ -620,7 +617,7 @@ impl Ui {
                     self.perform(Action::new(
                         Some(captured),
                         ActionKind::Press,
-                        self.interaction.origin,
+                        self.acting(),
                     ));
                 }
                 true
@@ -951,11 +948,7 @@ impl Ui {
             let element = element
                 .filter(|&focus| modal || !(self.is_persons(focus) || self.is_guarded(focus)));
             match self.interaction.actions_declared.bare_call(&command) {
-                Ok(call) => self.act(Action::new(
-                    element,
-                    ActionKind::Run(call),
-                    self.interaction.origin,
-                )),
+                Ok(call) => self.act(Action::new(element, ActionKind::Run(call), self.acting())),
                 // A table read before the program declared other actions may name one that is gone.
                 Err(_) => self.tell_undeclared_action(&command, None),
             }
@@ -998,7 +991,7 @@ impl Ui {
             _ => self.act(Action::new(
                 focus,
                 ActionKind::Intent(intent),
-                self.interaction.origin,
+                self.acting(),
             )),
         }
         focus.is_some() || self.interaction.of(t).focus.is_some() || modal
@@ -1045,25 +1038,24 @@ impl Ui {
     /// what guards the element waits: the person's next key was meant for what the agent closed.
     pub(super) fn focus_back(&mut self, t: TargetId, back: Option<Focused>) {
         match back {
-            Some((id, by)) => self.as_origin(by, |ui| ui.focus_on(t, Some(id))),
+            Some((id, by)) => self.as_given_by(by, |ui| ui.focus_on(t, Some(id))),
             None => self.focus_on(t, None),
         }
-        if self.interaction.origin.is_agent()
+        if self.acting().is_agent()
             && let Some(focus) = self.interaction.of(t).focus
         {
             self.guards_wait_for_focus(focus);
         }
     }
 
-    /// Gives the first element below `root`, which `by` opened, that `by` may give the focus to, the
-    /// focus.
+    /// Gives the first element below `root`, which `by` opened, the focus: none where an agent caused it,
+    /// or what it opened would fall under the person's next key.
     pub(super) fn focus_first_of(&mut self, t: TargetId, root: ElementId, by: Origin) {
-        self.as_origin(by, |ui| {
-            let mut below = ui.focusables(root).into_iter();
-            if let Some(first) = below.find(|&id| ui.agent_reaches(id)) {
-                ui.focus_on(t, Some(first));
-            }
-        });
+        if !by.is_agent()
+            && let Some(&first) = self.focusables(root).first()
+        {
+            self.as_given_by(by, |ui| ui.focus_on(t, Some(first)));
+        }
     }
 
     /// Gives the focus to the first element of the place after the one that holds it, or before it
@@ -1209,7 +1201,7 @@ impl Ui {
         let t = self.action_target(&action);
         match action.kind {
             ActionKind::Press => {
-                let origin = self.interaction.origin;
+                let origin = self.acting();
                 let Some(id) = action.element.filter(|&id| {
                     self.pressable(id) && self.reached_by_focus(id) && self.takes_action(id, origin)
                 }) else {
@@ -1355,7 +1347,7 @@ impl Ui {
         }
         // Nor does it take the focus from a field that the person is typing in: what it holds would be
         // committed half typed, and the keys that follow would go elsewhere.
-        if self.interaction.origin.is_agent()
+        if self.acting() != Origin::Person
             && self.interaction.of(t).focus != id
             && self.typing_in(t)
         {
@@ -1389,7 +1381,7 @@ impl Ui {
             // The focus that the keyboard, an agent or the program gave shows; the pointer's does
             // not, as browsers show it.
             let visible = !self.interaction.of(t).by_pointer;
-            let by = self.interaction.origin;
+            let by = self.acting();
             let input = self.interaction.of_mut(t);
             input.focus = Some(id);
             input.focus_by = by;

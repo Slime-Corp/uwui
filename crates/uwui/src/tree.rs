@@ -11,6 +11,7 @@ use crate::color::{Color, ColorDescription};
 
 use crate::DocumentErrors;
 use crate::Rect;
+use crate::action::Origin;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
@@ -920,7 +921,7 @@ impl Ui {
         write: impl FnOnce(StyleBuilder) -> StyleBuilder,
     ) -> ElementId {
         let element = Element::container().style(write);
-        self.add_root_element(key.into(), settings, element)
+        self.as_host(|ui| ui.add_root_element(key.into(), settings, element))
     }
 
     /// Adds a root of `element`, as [`Ui::add_root`] says.
@@ -947,7 +948,7 @@ impl Ui {
         self.changed_on(settings.target);
         self.top_changed_on(settings.target);
         if settings.modal {
-            self.opened_modal(id, self.interaction.origin);
+            self.opened_modal(id, self.acting());
         }
         id
     }
@@ -1783,7 +1784,10 @@ impl Ui {
         if let Some(field) = node.field.as_mut()
             && let (Some(value), _) = field.commit(&node.element.kind)
         {
-            self.queue(Some(id), crate::action::ActionKind::Committed(value));
+            // The person's, who typed it, whatever has the field go.
+            self.as_given_by(Origin::Person, |ui| {
+                ui.queue(Some(id), crate::action::ActionKind::Committed(value));
+            });
         }
         self.free.push(id.index);
         self.removed_for_waits(id, &node);
@@ -2233,73 +2237,8 @@ impl Ui {
             if !self.asked.contains(&id) {
                 self.asked.push(id);
             }
+            self.lives.graph.note();
         }
-    }
-
-    /// The scale of the target that `id` draws on, as its roots were last laid out.
-    pub(crate) fn scale_of(&self, id: ElementId) -> f32 {
-        self.node(id)
-            .map_or(1.0, |node| self.laid_out_size(node.drawn_on).scale())
-    }
-
-    /// The settings of the root that `id` lies under: its direction and its target among them.
-    pub fn root_settings(&self, id: ElementId) -> Option<RootSettings> {
-        self.node(self.root_of(id)?)?.root
-    }
-
-    /// The root that `id` lies under.
-    pub(crate) fn root_of(&self, id: ElementId) -> Option<ElementId> {
-        let mut at = id;
-        loop {
-            match self.node(at)?.parent {
-                Some(parent) => at = parent,
-                None => return Some(at),
-            }
-        }
-    }
-
-    /// The target that `id` draws on, its root's; none for an id that names nothing.
-    pub(crate) fn target_of(&self, id: ElementId) -> Option<TargetId> {
-        self.node(id).map(|node| node.drawn_on)
-    }
-
-    /// Gives `root` and every element below it `to`, the target that they draw on now, their
-    /// transitions ended at once: they were placed on the old target's time, which the new
-    /// target's frames do not read
-    /// (`docs/adr/0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md`).
-    pub(crate) fn draw_on(&mut self, root: ElementId, to: TargetId) {
-        let mut stack = vec![root];
-        while let Some(id) = stack.pop() {
-            let Some(node) = self.node_mut(id) else {
-                continue;
-            };
-            node.drawn_on = to;
-            let moves = node.motion.is_some() || node.reveal.is_some();
-            stack.extend(node.children.iter().copied());
-            if moves {
-                self.finish_motion(id);
-            }
-        }
-    }
-
-    /// The target whose input `id` follows: its own, or the active target for an element that is
-    /// in no root, whose input changes nothing.
-    pub(crate) fn input_target(&self, id: ElementId) -> TargetId {
-        self.target_of(id).unwrap_or(self.interaction.active())
-    }
-
-    /// The target that the root `root` draws on; [`TargetId::MAIN`] for an id that names no root.
-    pub(crate) fn root_target(&self, root: ElementId) -> TargetId {
-        self.target_of(root).unwrap_or(TargetId::MAIN)
-    }
-
-    /// The roots that draw on `target`, from the bottom.
-    pub(crate) fn roots_on(&self, target: TargetId) -> Vec<ElementId> {
-        self.roots
-            .iter()
-            .copied()
-            .filter(|&root| self.root_target(root) == target)
-            .collect()
     }
 }
 

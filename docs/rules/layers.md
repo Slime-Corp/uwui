@@ -40,8 +40,7 @@ crate `uwui` (`Ui::open_layer`), whose documentation gives each call and each ke
 
 ## The focus
 
-- **As it opens,** by a key, the program or an agent (within [what an agent may do](agent-acts.md)), a layer gives its first
-  element the focus. Opened by the pointer, only a modal one does. As it closes, a focus that it held goes back to what
+- **As it opens,** by a key or the program, a layer gives its first element the focus; [never where an agent caused it](agent-acts.md#who-did-it). Opened by the pointer, only a modal one does. As it closes, a focus that it held goes back to what
   had it before. ([ADR-0142](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0142-input-and-focus.md), [ADR-0150](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0150-layers.md))
 - **A floating panel takes no focus** as it opens, whatever opened it, and gives it to nothing as it closes: it stands beside the
   work, not over it. The F6 key reaches it. ([ADR-0154](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0154-floating-panels-and-held-keys.md))

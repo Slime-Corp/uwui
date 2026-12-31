@@ -16,8 +16,8 @@ How an application's state changes its interface. The code is `uwui::signals`.
   to be cleaned by hand. A scope that goes stops its closures at once; its values can still be read by the handlers of what went with it, until all is still. What a handler makes lasts as long as its element:
   an effect made at each press piles up.
 - **An *effect* is a closure that runs again as its signals change,** for what is outside the elements. What it made goes when it runs again. A *memo* is a value worked out when it is asked for; an equal one stops the change there.
-- **A handler takes an element's actions,** `Element::on_press`, `Element::on_action`, in place of the program's queue, which keeps the others, a shortcut's action, Escape and an Enter that presses nothing among them, whatever holds the focus; each that takes one runs. It reads the values of the moment and follows none. It acts as who did the action, the person or an
-  agent, since a program would forget to say so. A field that goes still gives its handler what was typed, its window closed or the run ending too. A handler that does, without an end, an action that it takes itself panics, with its line
+- **A handler takes an element's actions,** `Element::on_press`, `Element::on_action`, in place of the program's queue, which keeps the others, a shortcut's action, Escape and an Enter that presses nothing among them, whatever holds the focus; each that takes one runs. It reads the values of the moment and follows none. It acts as who did the action, and [the cause goes on](causes.md) with all that it writes,
+  since a program would forget to say so. A field that goes still gives its handler what was typed, its window closed or the run ending too. A handler that does, without an end, an action that it takes itself panics, with its line
   and its fix: it writes the signal that the element follows.
 - **The tree holds the graph of its signals.** Another interface's signal read by a closure panics: each would wait for the other's frames.
 - **A signal whose scope is gone:** `get` panics, and names where the signal was made and where it was read. `try_get` gives none. A late write is dropped, with a message. Its going is a change for what stays and read it, which runs again: a stale value would
@@ -29,8 +29,8 @@ How an application's state changes its interface. The code is `uwui::signals`.
 - **Refused: a view that says it changed, messages, and a view built again by its keys,** each tried on the screens of reference (Ryzen 7 5800X, November 2026). Opium's songs scrolled from end to end took signals 3.6 s of
   processor, the others 5.0 to 5.6; one line out of sight that changes, 4 µs against 29 to 45, since the others run more of the program again. Each model has silent mistakes of its own; those of signals are the problems above. Signals pay as a screen opens, 12,100
   allocations against some 1,200 for Slatty's library, and in memory, 38 MB against 12 for a document of 100,000 lines, a signal each.
-- **They cost little at rest and by change:** a signal of 8 bytes holds 136, a memo 380, an effect 363, and nothing once its screen is closed. One label changed among 162 elements runs one closure and draws one element, in 34 µs on a busy
-  Ryzen 7 7800X3D (2026-12-30). CI counts it, by the benchmark [`ui.signals`](../../benches/README.md).
+- **They cost little at rest and by change:** a signal of 8 bytes holds 149, a memo 401, an effect 376, and nothing once its screen is closed. One label changed among 162 elements runs one closure and draws one element, in 34 µs on a busy
+  Ryzen 7 7800X3D (2026-12-30). Of these, 13 to 21 bytes and 0.3 % of a frame that changes 1,000 labels tell who caused each change; 5 % was allowed. CI counts it, by the benchmark [`ui.signals`](../../benches/README.md).
 - **uwui builds its own signals,** one of [the parts that it writes](independence.md).
 
 ## Not built yet

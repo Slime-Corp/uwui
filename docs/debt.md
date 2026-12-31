@@ -23,6 +23,8 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **One seat whose pointer and keys are in two windows,** before the 1.0 ([ADR-0256](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md), [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
 - **A GPU that refuses again and again in Yuna,** a submission or an object, memory aside: [the contract](rules/yuna-failures.md#what-fails) closes the interface at a second lack of memory in a row, and says nothing of the other
   faults, for which Yuna would lend again without end; nor whether the person is told why an interface closed, after a panic or for want of memory. Before Yuna's side is written.
+- **A level of right that holds the declared actions alone.** To run one action, an agent is let read all that the program shows and do all that a person could. Waiting for a program that asks for it is what is
+  recommended: a level more is one more question to the person.
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 ## What is missing or wrong
@@ -730,10 +732,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **What agents run by name has limits** ([ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
   An action of a program's is answered `given`: whether it failed shows in the window alone. Followed when a program needs to tell uwui how an action ended.
-  A program built with `uwui-desktop`'s feature `agents` listens when `UWUI_AGENTS=listen` is in its environment, a shipped one too: who can set it can already run what they want as the person.
-  To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
   SlimeEngine's debt holds its editor's own actions.
-  Followed at [1.7](plan/1.07-who-caused-it.md).
 - **A character that no font holds is told to nobody** (`crates/uwui/src/text/fonts.rs`). `Ui::problems` tells of a text whose style names no font that is there; one whose fonts are there but lack
   its characters, as `漢字` in Geist alone, draws empty boxes or nothing, and no test nor agent is told. The layout would have to say which glyphs it missed. A program with the system's fonts seldom
   meets it. Followed at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones), with its fonts.

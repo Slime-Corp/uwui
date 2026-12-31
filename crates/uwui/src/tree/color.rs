@@ -231,7 +231,10 @@ impl Ui {
         self.build_picker();
         self.change_state(id, |state| state.expanded = true);
         // The keyboard finds the square under the focus.
-        if !by_pointer && let Some(&square) = self.picker.as_ref().and_then(|p| p.parts.first()) {
+        if !by_pointer
+            && !self.acting().is_agent()
+            && let Some(&square) = self.picker.as_ref().and_then(|p| p.parts.first())
+        {
             self.focus_on(t, Some(square));
         }
     }

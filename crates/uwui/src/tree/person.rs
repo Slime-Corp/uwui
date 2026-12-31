@@ -12,6 +12,7 @@
 //! forward: it waits again only where it has just moved, as a row above it went
 //! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use super::{ElementId, RootSettings, Ui};
@@ -152,7 +153,7 @@ impl Ui {
     /// does not declare, or that asks the person and that an agent runs, by whatever way it came
     /// ([`Ui::may_run`]).
     pub(super) fn queue(&mut self, element: Option<ElementId>, kind: ActionKind) {
-        let origin = self.interaction.origin;
+        let origin = self.acting();
         if let ActionKind::Run(call) = &kind
             && !self.may_run(call, origin)
         {
@@ -208,18 +209,52 @@ impl Ui {
 
     /// Does `act` as `origin` did it: every action that it queues carries that origin, and an
     /// agent's moves no focus from what is the person's alone, nor chooses in the palette what the
-    /// person's next key would run. What it opens, a menu or a dialog, takes the focus in the same
-    /// name, frames later too.
+    /// person's next key would run. What it opens, a menu or a dialog, takes no focus, frames later
+    /// too: an agent gives it by asking it of an element ([`Ui::set_focus`]).
     ///
     /// A program that runs an action for an agent ([`Action::origin`]) does so within it whatever it
     /// does to its interface: opening the palette, a dialog, giving the focus. `act` is given the
     /// interface alone: a program whose methods hold it passes them the origin, for each to use here,
     /// and keeps it with what it does at a later frame.
     pub fn as_origin<R>(&mut self, origin: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
-        let before = std::mem::replace(&mut self.interaction.origin, origin);
-        let done = act(self);
-        self.interaction.origin = before;
-        done
+        let _acts = Rc::clone(&self.lives.graph).acts_within(origin);
+        act(self)
+    }
+
+    /// The same, whatever runs now: what the interface gives back, or runs, is that one's alone.
+    pub(super) fn as_given_by<R>(&mut self, by: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = Rc::clone(&self.lives.graph).acts(by);
+        act(self)
+    }
+
+    /// Runs `build`, where the host's own code adds a root or a layer: in answer to whoever it heard.
+    pub(super) fn as_host<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = Rc::clone(&self.lives.graph).acts_for_host();
+        build(self)
+    }
+
+    /// Who acts on the interface now: the person, but while what an agent or the program caused runs.
+    pub(super) fn acting(&self) -> Origin {
+        self.lives.graph.actor()
+    }
+
+    /// Queues that `id`, a field, commits `value`: the person's, who alone leaves one half typed, whatever
+    /// the program does then of itself.
+    pub(super) fn commits(&mut self, id: ElementId, value: FieldValue) {
+        let by = match self.acting() {
+            Origin::Program => Origin::Person,
+            by => by,
+        };
+        self.as_given_by(by, |ui| {
+            ui.queue(Some(id), ActionKind::Committed(value));
+        });
+    }
+
+    /// Someone types in a field: where it is the person, what they started before answers them no more.
+    pub(super) fn typed(&self) {
+        if self.acting() == Origin::Person {
+            self.lives.graph.person_typed();
+        }
     }
 
     /// Whether an action of `origin` reaches `id`: any element that is not the person's alone; one
@@ -250,7 +285,7 @@ impl Ui {
     /// Whether an agent may give `id` the focus: any element but those of a person's root, those
     /// guarded, and those of a layer about to close.
     pub(super) fn agent_reaches(&self, id: ElementId) -> bool {
-        !self.interaction.origin.is_agent() || !self.kept_from_agents(id)
+        !self.acting().is_agent() || !self.kept_from_agents(id)
     }
 
     /// Whether no agent acts on `id`: it lies in a person's root or is guarded, or in a layer that is
@@ -286,7 +321,7 @@ impl Ui {
     /// ([`Ui::takes_action`]): a control asks it before it writes what it holds, so that nothing
     /// shows what the program is never told.
     pub(super) fn may_change(&self, id: ElementId) -> bool {
-        self.takes_action(id, self.interaction.origin)
+        self.takes_action(id, self.acting())
     }
 
     /// Whether `id` is guarded, or lies under an element that is, in the layers that stand beside

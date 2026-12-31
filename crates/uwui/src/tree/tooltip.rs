@@ -153,7 +153,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
         } else {
             self.close_other_submenus(id);
