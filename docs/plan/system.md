@@ -3,7 +3,7 @@
 **The owner decided on 2026-12-31:** the five steps below, one function after the other; a crate for each function, on a common one, where this framing advised a single crate; `unsafe` in the Windows part
 alone of the crate that needs it, from S1. The rest was drafted, then attacked by a second reader. What a step settles goes to [the page of rules](../rules/system.md), and this file goes with the last step.
 
-**Where it stands:** S1 is done. S2 is taken on 2026-12-31, on the branch `system-host`: nothing of it is written.
+**Where it stands:** S1 and S2 are done. S3 is taken on 2026-12-31: nothing of it is written.
 
 - **Goal.** A program on uwui chooses files, runs once, notifies and sits in the tray, in the same way on Linux and Windows, without a line for one system.
 - **Out of scope.** The adapter for tokio, dragging between programs, links, a start with the session, settings kept, a badge on the program's icon.
@@ -27,18 +27,13 @@ S2, and what S3 to S5 ask of the host, touch `uwui-desktop` and `uwui-windowing`
 S3 comes before S4 and S5, which use its identity and its connection, and S5 its second way back. S5 changes [the rule](../rules/desktop.md#the-applications-windows) that ends a program with its last window.
 macOS waits for [the rest of macOS](../rules/platforms.md#after-the-10), Android for Stage 5, whose notifications are Kotlin's: there, each call answers at once that the system does not offer it.
 
-## What S2 begins with
+## What S3 begins with
 
-Read in the code on 2026-12-31; nothing of it was tried.
-
-- **The layer watches one socket for its host** (`Handler::watched`, `src/wait.rs` in `uwui-windowing`), the preferences'. `System::watched`, `due` and `read` of `uwui-system` ask for a second. The host tells
-  which of them is ready, or reads both. One connection for both, the preferences a conversation of `uwui-system`'s, is [debt](../debt.md) that S2 may pay: it would change what SlimeEngine's host reads.
-- **Bringing a window to the front asks for a token of uwui's own,** from the last press in it (`activate`, `src/wayland/mod.rs`): Niri refuses one made from an old press. A reason from outside comes with its token,
-  which `xdg_activation_v1` takes as it is, as the start's `XDG_ACTIVATION_TOKEN` is taken today. On X11, the start's identifier holds the time that `_NET_ACTIVE_WINDOW` wants. On Windows, who starts or presses lends its right.
-- **A window's name for the portal** is `wayland:` and the handle that `xdg_foreign` exports, or `x11:` and the window's number in hexadecimal. The export is asked at the first dialog, not at each window's opening.
-- **Left by S1's review:** a name to save under made of joining signs with a space between them, or beside `.` and `..`, still passes, and looks empty or like them (`file_name`, in `uwui-file-dialogs`): judge the name without
-  them. The blanks of hieroglyphs, U+13441 and U+13442, are to be taken out too.
-- `docs/platforms.md` gains its row, with the test that names it.
+- **uwui's host turns `uwui-system`** (`src/system.rs` in `uwui-desktop`): what a crate asks through `System::converse` is read in the program's loop, and a name on the bus is one more conversation.
+- **The way to the front is there:** `Window::bring_to_front_with` takes an `ActivationToken`. The second start has one in `XDG_ACTIVATION_TOKEN`, or `DESKTOP_STARTUP_ID` on X11, which it hands to the first without
+  using it. On Windows, the second start, which the person used last, lends its right by `AllowSetForegroundWindow`.
+- **The second start ends before `uwui_desktop::run` opens anything:** the question comes before the run, where the host's loop does not turn yet.
+- **Asked of the owner first:** the hidden window on Windows, below.
 
 ## What a program sees
 
@@ -91,7 +86,7 @@ question. No dialog opens for an agent's press. The log names what failed, never
 
 ## Read, not tried
 
-Everything above but S1. Sources, read on 2026-12-31: the interfaces of [xdg-desktop-portal](https://github.com/flatpak/xdg-desktop-portal/tree/main/data), the
+Everything above but S1 and S2. Sources, read on 2026-12-31: the interfaces of [xdg-desktop-portal](https://github.com/flatpak/xdg-desktop-portal/tree/main/data), the
 [notifications](https://specifications.freedesktop.org/notification/latest-single/), the [tray](https://www.freedesktop.org/wiki/Specifications/StatusNotifierItem/), the sources of
 [Niri](https://github.com/YaLTeR/niri/blob/main/src/handlers/mod.rs), which refuses a token made from an old press, and of KDE's, GNOME's and mako's servers, and Microsoft's pages of
 [toasts](https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastnotificationmanager.createtoastnotifier) and of each function named.

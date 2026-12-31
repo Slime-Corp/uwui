@@ -64,7 +64,7 @@ It becomes a crate that others use after uwui's 1.0, when the engine moves onto 
 - Holds Wayland's layer, on Linux (`wayland`): its loop on `rustix`, one `poll` on the compositor's
   socket, an eventfd that wakes it, a timerfd on `CLOCK_BOOTTIME`, the host's clock, and the
   kernel's notice of a resume, a timerfd that the kernel cancels as the system resumes or its clock
-  is set (`wait`, `clock`), which X11's layer shares; a resume told once in `Happened::resumed`,
+  is set, and up to two sockets of the host's (`wait`, `clock`), which X11's layer shares; a resume told once in `Happened::resumed`,
   with the time suspended, measured from the host's clock against one that stops in a suspend
   ([ADR-0315](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md));
   each window an xdg-shell toplevel, its bar through xdg-decoration where the compositor draws one,
@@ -85,7 +85,8 @@ It becomes a crate that others use after uwui's 1.0, when the engine moves onto 
   rounded corners, which go with the scale just before the present, so that the commit of the
   image drawn for them carries them
   ([ADR-0328](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0328-the-frames-shape-decided-by-uwui-four-rounded-corners-a-solid-frame-m6d7e2b-cut-in-two.md));
-  activation through `xdg_activation_v1`; the outputs followed as
+  activation through `xdg_activation_v1`, with a token of its own or one from outside; a window's name for the
+  portal, through `zxdg_exporter_v2`, asked at the first need; the outputs followed as
   they come and go, and one seat, the first that the compositor names, another taken as it goes.
 - Holds X11's layer, on Linux (`x11`): two connections of libxcb, its own, which makes the windows
   and reads every event, each given to the window that it names, and Vulkan's driver's, which the raw handle names and the loop never
@@ -124,7 +125,7 @@ It becomes a crate that others use after uwui's 1.0, when the engine moves onto 
   system's menu shown by the layer at a secondary click on the caption, a maximize, a restore and a minimize posted as the system menu's commands, its
   activation told, no title bar of Windows' given to a screen reader
   ([ADR-0334](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0334-windows-bar-in-uwuis-layout-dwms-frame-kept-windows-caption-the-point-asked-of-the-host-m6d7e2c-cut-in-two.md));
-  its closing told to the host, its state held by each call of its procedure, so
+  the process named by the first window's identity, its AppUserModelID; its closing told to the host, its state held by each call of its procedure, so
   that it is destroyed at once, from within its own drag too; the run's state apart from each
   window's; the loop on Win32's messages, where a wake, the deadline, a display's refresh and a
   window's cover each come as a message of the layer's own to a window of messages alone, which
@@ -358,7 +359,8 @@ The test `x11_clipboard`, run the same way on such a server, plays the other pro
 `uwui-types`, the words of the input, of the times and of a window's frame; `raw-window-handle`, the window's
 pointers given to the host; `ctrlc`, the termination signals; `thiserror`; `tracing`. On Linux,
 `wayland-client` on libwayland's display, loaded at run time, `wayland-protocols`' xdg-shell,
-xdg-decoration, the cursor's shapes, the fractional scale, the viewporter and activation;
+xdg-decoration, the cursor's shapes, the fractional scale, the viewporter, activation and
+xdg-foreign;
 `xkbcommon-dl`, libxkbcommon and libxkbcommon-x11 loaded at run time; `x11rb` on libxcb loaded
 at run time, with XInput2, RandR, Present, XKB, the X resources and its loader of themed cursors,
 which brings `xcursor`; and `rustix`, the loop's poll, eventfd and timerfd, the clocks, the

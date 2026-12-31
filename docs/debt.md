@@ -781,14 +781,21 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Its times on a graphics card are not measured, nor what a page of the atlas copied while frames are in flight costs there.
   Followed at [Stage 5b](ROADMAP.md#stage-5b-pluto-on-the-web).
 - **Two crates join the session's bus, each by its own code** (`crates/uwui-system/src/linux`, `crates/uwui-system-preferences/src/linux`).
-  Both try a busy bus again by the same steps, and both ask who holds the portal's name; a program that reads the preferences and chooses a file has two connections. The preferences could be a conversation of
-  `uwui-system`'s, once uwui's host turns it: followed by [S2](plan/system.md).
+  Both try a busy bus again by the same steps, and both ask who holds the portal's name; a program that reads the preferences and chooses a file has two connections, and uwui's host watches two sockets. The
+  preferences could be a conversation of `uwui-system`'s, which would change what SlimeEngine's host reads: to be settled as that host moves onto uwui's.
 - **A portal that starts between two questions may never learn which program asks** (`crates/uwui-system/src/linux/bus.rs`).
   The first found none, and the bus's word of it is not read yet when the second leaves for the portal that has just started: that one is asked without the identity, and refuses it later. Read, not
   seen: the moment lasts one turn of the program's loop, and files are chosen all the same. What it costs is to be known with S4, whose notifications may need the name.
 - **The system's windows that choose files are tried by a test on no desktop's real portal** (`crates/uwui-file-dialogs`).
-  GTK's was tried by hand, in Yuna, on 2026-12-31, through xdg-desktop-portal 1.22.1; GNOME's and KDE's were not. macOS, Android and the web show none: the answer is `Unavailable`. None stands over the
-  program's window yet, on Linux nor on Windows, so that one may end up behind it: followed by [S2](plan/system.md).
+  GTK's was tried by hand, in Yuna, on 2026-12-31, through xdg-desktop-portal 1.22.1; GNOME's and KDE's were not. macOS, Android and the web show none: the answer is `Unavailable`.
+  Over the example's window, GTK's was tried by hand in sway, the same day; the tests hold that the portal is told which window, not that its own stands there.
+- **A window of the system's that chooses files cannot be closed by the program, but with its own window** (`crates/uwui-file-dialogs`).
+  Nothing needs it yet. xdg-desktop-portal, up to 1.22.2, forgets a request closed before its window shows, and leaves that one open: a window of the program's closed so early leaves the system's alone on the
+  screen. Read in its source, not seen.
+- **A program's own test cannot choose a file in the person's place:** its system is absent, and the answer always `Unavailable` (`crates/uwui-desktop/src/testing.rs`). To be written with the first program
+  that needs it, Pluto most likely, as an answer given beforehand.
+- **On Windows, no test counts that the program rests while the system's window shows** (`crates/uwui-desktop/tests/windows/file_dialog.rs`).
+  That window has a thread of its own, and nothing of it reaches the host's loop before the choice.
 - **The system's preferences are not read on macOS, and on Linux from no desktop's real portal in a test** (`crates/uwui-system-preferences`).
   The tests answer in the portal's place, as the sources of GNOME's, KDE's and GTK's portals say that these do: none of the three was run.
   On macOS nothing is read, and a program shows what the person chose in it alone. What macOS, iOS, Android and the web give of each preference, read on 2026-11-09, is [in Git](https://github.com/Slime-Corp/uwui/blob/6b912a0f122f370edf2d955a98c3df08d888d647/docs/survey-writing-an-application.md#10-the-systems-preferences).

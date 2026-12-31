@@ -131,8 +131,8 @@ mod tests {
 
     impl Turn for Host {
         #[cfg(target_os = "linux")]
-        fn watched(&self) -> Option<crate::Watched<'_>> {
-            None
+        fn watched(&self) -> [Option<crate::Watched<'_>>; crate::SOCKETS] {
+            [None; crate::SOCKETS]
         }
         fn turn(&mut self, _: &mut dyn running::Platform, _: Happened) -> Control {
             Control::Exit

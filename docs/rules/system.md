@@ -1,6 +1,6 @@
 # What a program asks of its system
 
-Concerns: `crates/uwui-system`, `crates/uwui-file-dialogs`
+Concerns: `crates/uwui-system`, `crates/uwui-file-dialogs`, `crates/uwui-desktop/src/system.rs`
 
 The functions of the system that a program asks beside its interface: files chosen in the system's own window today; one instance, notifications and
 the tray [to come](../plan/system.md). What the system says of a person's preferences is on [another page](preferences.md).
@@ -10,8 +10,8 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 - **A crate for each function, on a common one, `uwui-system`** (owner): a program builds only what it asks. The common one holds what they share, the
   program's identity and its connection, and knows none of them.
 - **They know neither uwui's interface, nor its windows, nor its GPU,** so that an engine or a program without uwui uses them too. `scripts/check.sh` holds it.
-- **One identity, given once,** `org.example.Notes`: the desktop's portals, the desktop file and, later, the bus's name and Windows' AppUserModelID must agree, and a system that finds
-  them different says nothing. A program under trial takes another than the person's.
+- **One identity, given once,** `org.example.Notes`: the desktop's portals, the desktop file, Windows' AppUserModelID and, later, the bus's name must agree, and a system that finds
+  them different says nothing. In uwui's desktop host, it is the first window's. A program under trial takes another than the person's.
 - **`unsafe` stays in the Windows part of the crate that needs it** (owner), since COM has no safe form: each call says why it is sound, and is tried on Windows in CI. Refused: `rfd`,
   `notify-rust`, `ksni` and `tray-icon`, which bring a second client of D-Bus, GTK, or executors.
 
@@ -22,6 +22,17 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
   "cancelled", when the person presses Escape: both are `None`.
 - **A future dropped gives up the answer alone,** and leaves the window: one asked from a menu's item would go with the menu, and the portal, up to 1.22.2, may leave open a dialog closed too early.
 - **A system that has no such function says so at once,** by `Unavailable`, so that a program shows its own way or none. Nothing is imitated.
+
+## The program's windows
+
+- **uwui's desktop host turns all of this:** a program on it writes no line for one system. It reads what the system answered before the program's step, and nothing wakes it while a window of the system's
+  waits for the person. Counted, on Linux, by `the_window_that_chooses_a_file_stands_on_the_programs_and_closes_with_it`.
+- **A window of the system's stands on the program's that asked for it,** and closes with it: the program then hears that nothing was chosen, as nobody is left to choose for. Where the system cannot
+  say on which it stands, as a Wayland compositor without `xdg_foreign`, it stands alone, and closes with it still.
+- **A window has a name for other programs once one is asked,** not as it opens: any program that knows it may put a window over it.
+- **A window comes to the front for a reason from outside with the token that came with it,** which the program hands over and never reads: the log leaves it out, since who holds it comes to the front. The
+  compositor stays the judge: sway, as it is set at first, only marks the window. Without a token, a reason from outside counts for no more than the last press in the window.
+- **A program's own tests have no system:** each function answers there that it is unavailable. A test must reach nobody's desktop.
 
 ## On Linux
 
@@ -35,6 +46,8 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 ## On Windows
 
 - **A window that chooses files has a thread of its own,** which ends with it: such a window holds the thread that shows it, and would stop every window of the program.
+- **It listens for the end of the program's window that it stands on,** and closes then: Windows leaves a window on the screen when its owner goes from another thread, whatever its documentation of
+  owned windows lets one think. Checked by `a_window_over_the_programs_is_owned_by_it_and_goes_with_it`.
 - **It leaves the program's current folder alone,** which Windows' older dialogs change.
 - **A name proposed there names no variable:** the window puts a variable's value in the place of `%TEMP%`, which would lead to another folder.
 
@@ -48,4 +61,4 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 ## Not built yet
 
-- **uwui's desktop host turns them, and gives its window for the system's to stand on,** with [S2](../plan/system.md). Until then the program's own loop does, and the system places its window alone.
+- **One instance, notifications and the tray,** with [S3 to S5](../plan/system.md). Until then a program hands `Window::bring_to_front_with` a token that it got by its own means.

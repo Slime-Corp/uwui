@@ -87,6 +87,15 @@
 //! preferences and each change of them, rests, and starts again on the last ones known though the portal answers
 //! nothing. Where uwui draws the bar, its buttons lie where the desktop places them. It writes `preferences: followed`.
 //!
+//! Where another is given a portal that chooses files, which the test plays on that bus, the example's menu *File* has it asked
+//! for a window over the example's own, by its name; the example rests while that window shows and once a file was chosen, and
+//! its window closed takes back the one that stood on it. It writes `file dialog: over its window, closed with it`, or
+//! `alone`, where the compositor names no window.
+//!
+//! On Wayland, where the compositor takes a person's input, another opens a second program over the example
+//! (`scripts/compositor-input.py launcher`), which a press gives a token: with it, the example comes to the front, and not with another
+//! text in its place. It writes `front: comes with another program's token, and not without`, or `stays behind`.
+//!
 //! A last test runs the blank window, `examples/blank.rs`, which `scripts/host-cost.py` measures
 //! the host above: it presents its first image, writes it in its trace, and ends on SIGTERM with
 //! status 0.
@@ -135,6 +144,13 @@ mod common;
     reason = "shared with the reader's own tests, which use all of it"
 )]
 mod desktop;
+
+#[path = "../../uwui-system/src/linux/tests/program.rs"]
+#[allow(
+    dead_code,
+    reason = "shared with that crate's own tests, which use all of it"
+)]
+mod program;
 
 use common::input_method::Method;
 use common::{ADD, example, traced};
@@ -2221,6 +2237,279 @@ fn the_desktops_preferences_reach_the_window_and_the_next_start() {
         ""
     };
     println!("preferences: followed{buttons}");
+}
+
+/// What a portal that chooses files was asked, which the test plays.
+#[derive(Debug, PartialEq)]
+enum Asked {
+    /// To show a window that chooses a file over the program's of this name.
+    Open { over: String },
+    /// To close the one that shows.
+    Close,
+}
+
+/// A portal that chooses files, on a thread of its own: what it is asked, and the file that the person then chooses.
+struct Chooser {
+    asked: mpsc::Receiver<Asked>,
+    choose: mpsc::Sender<&'static str>,
+}
+
+impl Chooser {
+    fn start(bus: &desktop::Bus) -> Self {
+        let mut portal = program::Program::holding(desktop::PORTAL, bus.connect());
+        let (send, asked) = mpsc::channel();
+        let (choose, chosen) = mpsc::channel();
+        std::thread::spawn(move || {
+            // The request that waits for the person, and whose it is.
+            let mut request = (String::new(), None);
+            while !matches!(chosen.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
+                for call in portal.calls() {
+                    let answer = match call.member.as_deref() {
+                        Some("OpenFile") => {
+                            let (over, _, options): Opening = call.body().expect("its arguments");
+                            let token: String = options["handle_token"].get().expect("a token");
+                            let sender = call.sender.clone().expect("a sender");
+                            let sender = sender.trim_start_matches(':').replace('.', "_");
+                            let path = format!("{}/request/{sender}/{token}", desktop::PATH);
+                            request = (path.clone(), call.sender.clone());
+                            let _ = send.send(Asked::Open { over });
+                            let path = uwui_dbus::ObjectPath::new(path).expect("a path");
+                            let body = uwui_dbus::Body::new((path,)).expect("a body");
+                            uwui_dbus::Message::method_return(&call, body)
+                        }
+                        Some("Close") if call.path.as_deref() == Some(request.0.as_str()) => {
+                            let _ = send.send(Asked::Close);
+                            uwui_dbus::Message::method_return(&call, uwui_dbus::Body::empty())
+                        }
+                        _ => uwui_dbus::Message::error(
+                            &call,
+                            "org.freedesktop.DBus.Error.UnknownMethod",
+                            "this portal chooses files alone",
+                        ),
+                    };
+                    portal.send(&answer);
+                }
+                if let Ok(uri) = chosen.recv_timeout(Duration::from_millis(5)) {
+                    let uris = uwui_dbus::Variant::new(vec![String::from(uri)]);
+                    let results = std::collections::HashMap::from([("uris".to_owned(), uris)]);
+                    let body = uwui_dbus::Body::new((0_u32, results)).expect("a body");
+                    let interface = "org.freedesktop.portal.Request";
+                    let mut signal =
+                        uwui_dbus::Message::signal(&request.0, interface, "Response", body);
+                    signal.destination = request.1.clone();
+                    portal.send(&signal);
+                }
+            }
+        });
+        Self { asked, choose }
+    }
+
+    fn asked(&self) -> Asked {
+        self.asked
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the portal is asked something")
+    }
+}
+
+/// The window's name, its title and its options, which `OpenFile` takes.
+type Opening = (
+    String,
+    String,
+    std::collections::HashMap<String, uwui_dbus::Variant>,
+);
+
+/// Where the element at `path` lies on the output, once a frame shows it, in a window whose content lies at `origin`.
+fn shown_at(example: &mut Example, origin: [f64; 2], path: &str) -> [f64; 2] {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    // In pixels of the window's image, which begins at its bar.
+    let bar = match example.display {
+        Display::Wayland => host_bar(&example.read_log()),
+        Display::X11 => 0.0,
+    };
+    loop {
+        let said = example.asked(&format!("where {path}"));
+        let words: Vec<&str> = said.split(' ').collect();
+        if let ["at", x, y, "enabled"] = words[..] {
+            let side = |text: &str| text.parse::<f64>().expect("a number");
+            return [origin[0] + side(x), origin[1] - bar + side(y)];
+        }
+        assert!(Instant::now() < deadline, "{path} lies {said}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The person opens the example's menu and presses *Open…*, by the pointer.
+fn ask_for_a_file(example: &mut Example, origin: [f64; 2]) {
+    click_at(shown_at(example, origin, "main/window/bar/file"));
+    click_at(shown_at(example, origin, "file menu/items/open"));
+    assert_eq!(example.next_line("the menu"), "choosing a file");
+}
+
+#[test]
+fn the_window_that_chooses_a_file_stands_on_the_programs_and_closes_with_it() {
+    if !move_pointer(0, 0) {
+        println!("file dialog: not run, the compositor takes no input");
+        return;
+    }
+    let log = "file-dialog.log";
+    let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("state-{log}"));
+    let _ = std::fs::remove_dir_all(&state);
+    let bus = desktop::Bus::start("file-dialog");
+    let chooser = Chooser::start(&bus);
+    let address = bus.address.to_string();
+    let environment = [("DBUS_SESSION_BUS_ADDRESS", address.as_str())];
+    let mut example = Example::spawn_with(log, "", true, &state, &[], &environment).started();
+    opened(&example);
+    let origin = content_origin(&example);
+
+    ask_for_a_file(&mut example, origin);
+    let Asked::Open { over } = chooser.asked() else {
+        panic!("a window is asked for first");
+    };
+    let named = match example.display {
+        Display::Wayland => {
+            let handles = example.read_log();
+            let handle = over.strip_prefix("wayland:").unwrap_or_default();
+            assert_eq!(over.is_empty(), !handles.contains("zxdg_exporter_v2#"));
+            assert!(over.is_empty() || handles.contains(&format!(".handle(\"{handle}\")")));
+            !over.is_empty()
+        }
+        Display::X11 => {
+            let number = over.strip_prefix("x11:").expect("a window of X11's");
+            assert!(u32::from_str_radix(number, 16).is_ok_and(|number| number > 0));
+            true
+        }
+    };
+    if let Err(woke) = at_rest(&example) {
+        panic!("while the system's window shows: {woke}");
+    }
+    chooser
+        .choose
+        .send("file:///tmp/Milk.txt")
+        .expect("the portal runs");
+    assert_eq!(example.next_line("the answer"), "chose /tmp/Milk.txt");
+    if let Err(woke) = at_rest(&example) {
+        panic!("once a file was chosen: {woke}");
+    }
+
+    // Another window keeps the program: the first takes with it the one that stands on it.
+    ask_for_a_file(&mut example, origin);
+    assert_eq!(chooser.asked(), Asked::Open { over });
+    example.command("window", "opened window 1");
+    example.command("close 0", "closing window 0");
+    assert_eq!(chooser.asked(), Asked::Close);
+    let mut lines = [example.next_line("a close"), example.next_line("a close")];
+    lines.sort();
+    assert_eq!(lines, ["chose nothing", "window 0 closed"]);
+    example.end_on_sigterm();
+    println!(
+        "file dialog: {}, closed with it",
+        if named { "over its window" } else { "alone" }
+    );
+}
+
+/// How many times the compositor gave the example the keyboard.
+fn times_focused(example: &Example) -> usize {
+    let log = example.read_log();
+    let enters = |line: &&str| line.contains("wl_keyboard#") && line.contains(".enter(");
+    log.lines().filter(enters).count()
+}
+
+/// Whether the example is given the keyboard again, after `before` times, within `time`.
+fn comes_forward(example: &Example, before: usize, time: Duration) -> bool {
+    let deadline = Instant::now() + time;
+    while Instant::now() < deadline {
+        if times_focused(example) > before {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+/// Another program, which has the keyboard and hands it over with a token: ended with the test.
+struct Launcher(Child, mpsc::Receiver<String>);
+
+impl Launcher {
+    fn start() -> Self {
+        let script = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/compositor-input.py"
+        );
+        let mut child = Command::new(script)
+            .arg("launcher")
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("the launcher starts");
+        let output = BufReader::new(child.stdout.take().expect("its output"));
+        let (send, lines) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in output.lines().map_while(Result::ok) {
+                let _ = send.send(line);
+            }
+        });
+        let launcher = Self(child, lines);
+        assert_eq!(launcher.line("shows its window"), "shown");
+        launcher
+    }
+
+    /// What it writes next, as it does what `awaited` says.
+    fn line(&self, awaited: &str) -> String {
+        let line = self.1.recv_timeout(Duration::from_secs(10));
+        line.unwrap_or_else(|error| panic!("the launcher never {awaited}: {error}"))
+    }
+}
+
+impl Drop for Launcher {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn another_programs_token_brings_the_window_to_the_front() {
+    if display() == Display::X11 || !move_pointer(0, 0) {
+        println!("front: not run, it needs Wayland and a compositor that takes input");
+        return;
+    }
+    let mut example = Example::start_with("front.log", "", true);
+    opened(&example);
+    let launcher = Launcher::start();
+    // The middle of the output's right half: the launcher's in a compositor that floats its windows, as in one that tiles them.
+    click_at([1440.0, 540.0]);
+    let said = launcher.line("has a token");
+    let token = said.strip_prefix("token ").expect("a token");
+    let kept = {
+        let log = example.read_log();
+        let last = |line: &&str| line.contains("wl_keyboard#") && line.contains("wl_surface#");
+        log.lines().rfind(last).map(|line| line.contains(".leave("))
+    };
+    assert_ne!(
+        kept,
+        Some(false),
+        "the launcher has the keyboard, not the example"
+    );
+    let before = times_focused(&example);
+    example.command("front with no-such-token", "asking for the front");
+    let without = comes_forward(&example, before, Duration::from_secs(1));
+    let before = times_focused(&example);
+    example.command(&format!("front with {token}"), "asking for the front");
+    let with = comes_forward(&example, before, Duration::from_secs(5));
+    drop(launcher);
+    example.end_on_sigterm();
+    assert!(
+        !without,
+        "a text that is no token brings the window forward"
+    );
+    println!(
+        "front: {}",
+        if with {
+            "comes with another program's token, and not without"
+        } else {
+            "stays behind"
+        }
+    );
 }
 
 #[test]

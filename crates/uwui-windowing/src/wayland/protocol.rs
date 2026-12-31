@@ -30,7 +30,6 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 };
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
-use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
 use wayland_protocols::xdg::decoration::zv1::client::{
     zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
@@ -183,6 +182,8 @@ pub(super) struct WindowTold {
     entered: Vec<ObjectId>,
     /// The output that the compositor said the image presented last was in step with.
     synced: Option<ObjectId>,
+    /// The window's name for other programs, once the compositor gave the one asked.
+    pub(super) exported: Option<String>,
     /// The fingers on the window, each by the compositor's number.
     fingers: Fingers<i32>,
 }
@@ -203,6 +204,7 @@ impl WindowTold {
             preferred_buffer_scale: None,
             entered: Vec::new(),
             synced: None,
+            exported: None,
             fingers: Fingers::default(),
         }
     }
@@ -1085,7 +1087,6 @@ delegate_noop!(Told: ignore wp_viewport::WpViewport);
 delegate_noop!(Told: ignore wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1);
 delegate_noop!(Told: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
 delegate_noop!(Told: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
-delegate_noop!(Told: ignore xdg_activation_v1::XdgActivationV1);
 
 /// Each surface's data: its window.
 impl Dispatch<wl_surface::WlSurface, WindowId> for Told {
@@ -1159,23 +1160,6 @@ impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, WindowId> for Told {
             && let Some(told) = told.window_mut(*window)
         {
             told.fractional_scale = Some(scale);
-        }
-    }
-}
-
-/// Each token's data: the window that it activates.
-impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, WindowId> for Told {
-    fn event(
-        told: &mut Self,
-        token: &xdg_activation_token_v1::XdgActivationTokenV1,
-        event: xdg_activation_token_v1::Event,
-        window: &WindowId,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_activation_token_v1::Event::Done { token: given } = event {
-            told.tokens.push((*window, given));
-            token.destroy();
         }
     }
 }

@@ -18,7 +18,7 @@ use raw_window_handle::RawWindowHandle;
 use uwui_types::input::{ButtonState, CursorShape, Key, KeyEvent};
 use uwui_types::time::Instant as HostInstant;
 use uwui_windowing::{
-    Configured, Control, Drawn, Handler, Happened, Input, Layer, Presentation, Stopped,
+    Activation, Configured, Control, Drawn, Handler, Happened, Input, Layer, Presentation, Stopped,
     WindowHappened, WindowId,
 };
 use x11rb::connection::Connection;
@@ -353,6 +353,88 @@ fn the_removal_message_reassembles_to_the_quoted_id() {
     quoted.push('"');
     assert_eq!(message, format!("remove: ID={quoted}"));
     assert_eq!(property, id.as_bytes());
+}
+
+/// Brings its window to the front at its first turn, with what another program gave, and stops half a second later.
+struct Fronts(&'static str, Option<Instant>);
+
+impl Handler for Fronts {
+    fn opened(&mut self, _: &mut Layer<'_>, _: WindowId, _: Drawn) -> Result<(), Stopped> {
+        Ok(())
+    }
+
+    fn turn(&mut self, layer: &mut Layer<'_>, _: Happened) -> Control {
+        let since = *self.1.get_or_insert_with(|| {
+            let activation = Activation::FrontBy(self.0.to_owned());
+            layer.activate(WindowId::FIRST, activation);
+            Instant::now()
+        });
+        if since.elapsed() > Duration::from_millis(500) {
+            return Control::Exit;
+        }
+        Control::Wait(Some(layer.now() + Duration::from_millis(20)))
+    }
+
+    fn closing(&mut self, _: WindowId) {}
+
+    fn session_ends(&mut self) -> i32 {
+        0
+    }
+}
+
+/// Another program's start of this one: the window manager is asked for the front at the time of the person's press, which
+/// the start's id ends with, and the launcher told that the start ended.
+#[test]
+fn a_start_from_another_program_brings_the_window_to_the_front() {
+    server_settles();
+    let (ready_sender, ready_receiver) = mpsc::channel();
+    let manager = std::thread::spawn(move || {
+        let (connection, screen) = x11rb::connect(None).expect("the X server");
+        let root = connection.setup().roots[screen].root;
+        let atom = |name: &[u8]| {
+            let asked = connection.intern_atom(false, name).unwrap();
+            asked.reply().unwrap().atom
+        };
+        let active = atom(b"_NET_ACTIVE_WINDOW");
+        let begin = atom(b"_NET_STARTUP_INFO_BEGIN");
+        let more = atom(b"_NET_STARTUP_INFO");
+        let events = EventMask::PROPERTY_CHANGE | EventMask::SUBSTRUCTURE_NOTIFY;
+        let listens = ChangeWindowAttributesAux::new().event_mask(events);
+        let asked = connection.change_window_attributes(root, &listens);
+        asked.unwrap().check().unwrap();
+        ready_sender.send(()).unwrap();
+        let (mut asked, mut ended) = (None, Vec::<Vec<u8>>::new());
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < deadline {
+            match connection.poll_for_event().unwrap() {
+                Some(Event::ClientMessage(event)) if event.type_ == active => {
+                    asked = Some(event.data.as_data32());
+                }
+                Some(Event::ClientMessage(event)) if [begin, more].contains(&event.type_) => {
+                    if event.type_ == begin {
+                        ended.push(Vec::new());
+                    }
+                    let text = event.data.as_data8();
+                    let text = text.iter().take_while(|&&byte| byte != 0);
+                    ended.last_mut().expect("it began").extend(text);
+                }
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        (asked, ended)
+    });
+    ready_receiver
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the window manager");
+    let id = "launcher/notes/7-0-host_TIME424242";
+    let (_, ran) = uwui_windowing::run(opening(false), Fronts(id, None));
+    ran.expect("the run");
+    let (asked, ended) = manager.join().unwrap();
+    // Asked by an application, then the time.
+    assert_eq!(asked.map(|data| [data[0], data[1]]), Some([1, 424_242]));
+    let told = format!("remove: ID=\"{id}\"").into_bytes();
+    assert!(ended.contains(&told), "the start does not end: {ended:?}");
 }
 
 /// The signal while another client unmaps the window, then covers it whole with a window of its

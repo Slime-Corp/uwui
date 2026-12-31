@@ -21,7 +21,8 @@
 //!   times the scale, and keeps its pixels when the scale changes, its logical size following.
 //! - *Activation*: `_NET_ACTIVE_WINDOW`, named by the person's last press, and
 //!   `_NET_WM_STATE_DEMANDS_ATTENTION`; the start's `DESKTOP_STARTUP_ID` told ended, as the
-//!   startup notification's specification asks.
+//!   startup notification's specification asks, and so each start that another program began, whose
+//!   id tells the time of the press.
 //! - *Its frames' signal*: Present's notices, or the layer's own timer where the server gives no
 //!   Present; when each image showed, where the driver presents through Present; the display's
 //!   period from RandR (`frames`). A window unmapped, or covered whole where no compositor keeps
@@ -36,6 +37,7 @@
 //! - *The clipboard* (`clipboard`): the selection `CLIPBOARD`, its text given and read event by
 //!   event within the loop's own wait.
 
+mod activation;
 mod clipboard;
 mod cursor;
 mod frames;
@@ -48,7 +50,7 @@ use std::num::NonZeroU32;
 use std::os::fd::AsFd;
 use std::ptr::NonNull;
 use std::sync::Arc;
-use std::task::Waker;
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle, XcbDisplayHandle, XcbWindowHandle};
@@ -76,8 +78,8 @@ use crate::readers::Readers;
 use crate::wait::Waits;
 use crate::wake::{self, Asks};
 use crate::{
-    Activation, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening, Watched,
-    WindowHappened, WindowId, running,
+    Activation, ClipboardRead, Configured, Drawn, Error, Happened, Input, Opening, SOCKETS,
+    Watched, WindowHappened, WindowId, running,
 };
 
 use clipboard::Clipboard;
@@ -580,29 +582,6 @@ impl Platform {
         Ok(())
     }
 
-    /// Tells the launcher that started the program, through the startup notification's message,
-    /// that its window opened, if the environment names the start, `id`. The variable stays set,
-    /// as on Wayland.
-    fn started(&mut self, window: xproto::Window, id: &str) {
-        if id.is_empty() {
-            return;
-        }
-        let message = startup_removal(id);
-        for (index, chunk) in message.chunks(20).enumerate() {
-            let mut data = [0_u8; 20];
-            data[..chunk.len()].copy_from_slice(chunk);
-            let kind = if index == 0 {
-                self.atoms._NET_STARTUP_INFO_BEGIN
-            } else {
-                self.atoms._NET_STARTUP_INFO
-            };
-            let event = ClientMessageEvent::new(8, window, kind, data);
-            let _ = self
-                .connection
-                .send_event(false, self.root, EventMask::PROPERTY_CHANGE, event);
-        }
-    }
-
     fn set_title_properties(
         &self,
         window: xproto::Window,
@@ -729,12 +708,12 @@ impl Platform {
     }
 
     /// Waits until the server sent something that tells the host something, the loop is woken,
-    /// `deadline` passes, the host's socket `watched` is ready, or a read of the clipboard ends. The
+    /// `deadline` passes, one of the host's sockets, `watched`, is ready, or a read of the clipboard ends. The
     /// clipboard's text moves within the wait, without ending it.
     fn wait_for(
         &mut self,
         deadline: Option<Instant>,
-        watched: Option<Watched<'_>>,
+        watched: [Option<Watched<'_>>; SOCKETS],
     ) -> Result<(), Error> {
         // Events that tell the host nothing, as another client's property of the root window,
         // leave the loop waiting, without a turn of the host: only a wake, the deadline, the
@@ -1455,7 +1434,7 @@ impl running::Platform for Platform {
         self.clipboard.hand_over(&self.connection, &self.atoms);
         while let Some(until) = self.clipboard.end_waits(ending, clock::now()) {
             let waited = self
-                .wait_for(Some(until), None)
+                .wait_for(Some(until), [None; SOCKETS])
                 .and_then(|()| running::Platform::happened(self).map(drop));
             if let Err(error) = waited {
                 tracing::debug!(%error, "the program ends without handing its copy over");
@@ -1491,6 +1470,11 @@ impl running::Platform for Platform {
         }
         self.inputs.retain(|(_, each, _)| *each != window);
         self.sized.retain(|(each, _)| *each != window);
+    }
+
+    fn portal_name(&mut self, window: WindowId) -> Poll<Option<String>> {
+        let named = self.window(window);
+        Poll::Ready(named.map(|window| format!("x11:{:x}", window.window)))
     }
 
     fn raw_handles(&self, window: WindowId) -> Option<(RawDisplayHandle, RawWindowHandle)> {
@@ -1547,27 +1531,7 @@ impl running::Platform for Platform {
     }
 
     fn activate(&mut self, window: WindowId, activation: Activation) {
-        let Some(window) = self.window(window).map(|window| window.window) else {
-            return;
-        };
-        match activation {
-            Activation::Front => self.tell_window_manager(
-                window,
-                self.atoms._NET_ACTIVE_WINDOW,
-                [FROM_APPLICATION, self.last_press, 0, 0, 0],
-            ),
-            Activation::Attention => self.tell_window_manager(
-                window,
-                self.atoms._NET_WM_STATE,
-                [
-                    STATE_ADD,
-                    self.atoms._NET_WM_STATE_DEMANDS_ATTENTION,
-                    0,
-                    FROM_APPLICATION,
-                    0,
-                ],
-            ),
-        }
+        self.activate_window(window, activation);
     }
 
     fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
@@ -1712,23 +1676,6 @@ fn emulated(flags: xinput::PointerEventFlags) -> bool {
     flags.contains(xinput::PointerEventFlags::POINTER_EMULATED)
 }
 
-/// The startup notification's message that ends the start `id`, ended by a zero: its value
-/// quoted, its quotes and backslashes escaped, as the specification asks.
-fn startup_removal(id: &str) -> Vec<u8> {
-    let mut quoted = String::with_capacity(id.len() + 2);
-    quoted.push('"');
-    for character in id.chars() {
-        if character == '"' || character == '\\' {
-            quoted.push('\\');
-        }
-        quoted.push(character);
-    }
-    quoted.push('"');
-    let mut message = format!("remove: ID={quoted}").into_bytes();
-    message.push(0);
-    message
-}
-
 /// The X resources' text that the root window's `RESOURCE_MANAGER` holds, as `xrdb` loads them
 /// at a session's start; empty where it holds none. The person's files are not read in its place:
 /// the session's tools load them into the property.
@@ -1796,18 +1743,6 @@ fn side32(pixels: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_startup_message_quotes_its_id() {
-        assert_eq!(
-            startup_removal("app-1_TIME42"),
-            b"remove: ID=\"app-1_TIME42\"\0".to_vec()
-        );
-        assert_eq!(
-            startup_removal("a \"b\" \\c"),
-            b"remove: ID=\"a \\\"b\\\" \\\\c\"\0".to_vec()
-        );
-    }
 
     #[test]
     fn a_present_time_counts_only_on_this_machines_clock() {

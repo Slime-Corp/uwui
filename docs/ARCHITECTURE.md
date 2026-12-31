@@ -28,7 +28,7 @@ another. From the bottom up:
 - **What the system says:** `uwui-system-preferences`, a person's preferences read from the system and followed, on `uwui-types` and
   `uwui-dbus` alone, for any host.
 - **What a program asks of the system:** `uwui-system`, the program's name and its one connection to the desktop; on it, a crate for each function,
-  `uwui-file-dialogs`, the system's windows that choose files, the first. A program without uwui's interface may use them, and no host turns them yet.
+  `uwui-file-dialogs`, the system's windows that choose files, the first. A program without uwui's interface may use them; the desktop host turns them for an application.
 - **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
   the GPU; `uwui-desktop`, the host on it, for an application on uwui alone.
 

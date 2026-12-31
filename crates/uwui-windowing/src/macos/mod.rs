@@ -74,7 +74,7 @@ use crate::wake::{self, Asks};
 use crate::{Activation, Control, Drawn, Error, Happened, Input, Opening, WindowId};
 
 /// What the host asks of a window, done once its turn is off the stack.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum Request {
     Activate(Activation),
     Maximize(bool),
@@ -362,9 +362,9 @@ impl Run {
     /// or back, whose end has the loop come back to it; those of windows gone are forgotten.
     fn next_request(&self) -> Option<(Rc<Window>, Request)> {
         let mut requests = self.requests.borrow_mut();
-        requests.retain(|&(window, _)| self.window(window).is_some());
-        let (at, window) = requests.iter().enumerate().find_map(|(at, &(window, _))| {
-            let window = self.window(window)?;
+        requests.retain(|(window, _)| self.window(*window).is_some());
+        let (at, window) = requests.iter().enumerate().find_map(|(at, (window, _))| {
+            let window = self.window(*window)?;
             (window.is_shown() && !window.passing()).then_some((at, window))
         })?;
         Some((window, requests.remove(at).1))
@@ -392,7 +392,7 @@ impl Run {
     /// windows macOS tells apart nowhere in the Dock.
     fn activate(&self, window: &Window, activation: Activation) {
         match activation {
-            Activation::Front => {
+            Activation::Front | Activation::FrontBy(_) => {
                 window.to_front();
                 self.app.activate();
             }

@@ -257,6 +257,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::core::{BOOL, PCWSTR, PWSTR};
 
 mod common;
+#[cfg(feature = "agents")]
+#[path = "windows/file_dialog.rs"]
+mod file_dialog;
 #[path = "windows/preferences.rs"]
 mod preferences;
 #[path = "windows/screen_readers.rs"]
@@ -885,6 +888,15 @@ fn on_screen(window: HWND, at: [f64; 2]) -> [i32; 2] {
         origin.x + (at[0] * scale).round() as i32,
         origin.y + (at[1] * scale).round() as i32,
     ]
+}
+
+/// Where the point `at` of the image of `window`, which fills its client area, lies on the screen, both in pixels.
+#[cfg(feature = "agents")]
+fn on_client(window: HWND, at: [f64; 2]) -> [i32; 2] {
+    let mut origin = POINT { x: 0, y: 0 };
+    // SAFETY: the example's live window, and a live point that the call moves.
+    unsafe { ClientToScreen(window, &raw mut origin) };
+    [origin.x + at[0] as i32, origin.y + at[1] as i32]
 }
 
 /// Where the point `at` of the example's content, in its logical pixels, lies on the screen: below
@@ -2194,12 +2206,8 @@ fn an_agent_attaches_as_the_person_allows_it() {
     if let Err(error) = example.settled() {
         panic!("the example is not still after its start: {error}");
     }
-    // The window's image fills its client area, both in pixels of the screen.
     let click_at = |at: [f64; 2]| {
-        let mut origin = POINT { x: 0, y: 0 };
-        // SAFETY: the example's live window, and a live point that the call moves.
-        unsafe { ClientToScreen(window, &raw mut origin) };
-        move_mouse([origin.x + at[0] as i32, origin.y + at[1] as i32]);
+        move_mouse(on_client(window, at));
         std::thread::sleep(Duration::from_millis(100));
         click();
     };

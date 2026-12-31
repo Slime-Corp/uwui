@@ -144,6 +144,8 @@ mod xkb;
 
 use std::fmt;
 use std::rc::Rc;
+#[cfg(target_os = "linux")]
+use std::task::Poll;
 use std::task::Waker;
 use std::time::Duration;
 
@@ -178,8 +180,9 @@ fn named_text(named: NamedKey, space: impl FnOnce() -> Option<String>) -> Option
 pub struct Opening {
     /// Its title.
     pub title: String,
-    /// The application's identity, which the system groups its windows by: on Wayland and X11;
-    /// Windows groups them by their program and macOS by their bundle, and take none.
+    /// The application's identity, which the system groups its windows by: on Wayland and X11, each
+    /// window's own; on Windows, the first window's for the whole process, its AppUserModelID, which
+    /// its notifications and its shortcut name too; macOS groups them by their bundle, and takes none.
     pub app_id: String,
     /// Its size in logical pixels, until the platform chooses one.
     pub size: [u32; 2],
@@ -438,10 +441,14 @@ pub struct Happened {
     /// the keys. Told on Windows alone, where a field that takes text has a turn for each key; for a
     /// twentieth of a second at most, after which an image is due.
     pub more: bool,
-    /// The socket that the host watches is ready ([`Handler::watched`]).
+    /// Which of the sockets that the host watches are ready, in its order ([`Handler::watched`]).
     #[cfg(target_os = "linux")]
-    pub watched: bool,
+    pub watched: [bool; SOCKETS],
 }
+
+/// How many sockets a host may have the layer watch.
+#[cfg(target_os = "linux")]
+pub const SOCKETS: usize = 2;
 
 /// A socket that the host has the layer watch: for reading always, for writing too where it says so.
 #[cfg(target_os = "linux")]
@@ -502,11 +509,15 @@ pub enum Control {
 }
 
 /// What the application asks of the system for its window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Activation {
-    /// Brought to the front, given the focus.
+    /// Brought to the front, given the focus, on the word of the person's last press in the program.
     Front,
+    /// The same on the word of another program, which the person used: with the token that came from
+    /// it, as `xdg_activation_v1` makes one, or as X11's identifier of a start. Windows and macOS have
+    /// none: there, it is [`Front`](Self::Front).
+    FrontBy(String),
     /// Shown as asking for the person's attention, its focus left where it is.
     Attention,
 }
@@ -577,12 +588,12 @@ pub trait Handler {
         PointKind::Interface
     }
 
-    /// The socket that the layer watches beside the platform's own while it waits, asked before
-    /// each wait: once it is ready, the loop turns ([`Happened::watched`]), and the host reads it
+    /// The sockets that the layer watches beside the platform's own while it waits, asked before
+    /// each wait: once one is ready, the loop turns ([`Happened::watched`]), and the host reads it
     /// then, or the next wait ends at once. The default: none.
     #[cfg(target_os = "linux")]
-    fn watched(&self) -> Option<Watched<'_>> {
-        None
+    fn watched(&self) -> [Option<Watched<'_>>; SOCKETS] {
+        [None; SOCKETS]
     }
 }
 
@@ -675,6 +686,20 @@ impl Layer<'_> {
     pub fn activate(&mut self, window: WindowId, activation: Activation) {
         if self.has(window) {
             self.platform.activate(window, activation);
+        }
+    }
+
+    /// The name of `window` by which a window of a desktop's portal stands on it: `wayland:` and the
+    /// handle that the compositor exports, through `xdg_foreign`, or `x11:` and the window's number in
+    /// hexadecimal; none where the compositor exports none, or for a window that is not open. Pending
+    /// while the compositor makes the handle, which it is asked at the first call: its answer turns the
+    /// loop, where the host calls again. It is good until the window closes.
+    #[cfg(target_os = "linux")]
+    pub fn portal_name(&mut self, window: WindowId) -> Poll<Option<String>> {
+        if self.has(window) {
+            self.platform.portal_name(window)
+        } else {
+            Poll::Ready(None)
         }
     }
 
