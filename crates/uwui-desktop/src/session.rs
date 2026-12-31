@@ -7,6 +7,7 @@ use std::ops::{Deref, DerefMut};
 use std::task::Waker;
 
 use uwui::DocumentErrors;
+use uwui::behaviour::KindError;
 use uwui::host::TargetId;
 use uwui::time::{FrameShown, FrameSource, Instant};
 use uwui::tree::Ui;
@@ -20,9 +21,23 @@ pub(crate) enum StartError {
     /// Its look's documents do not read.
     #[error("{0}")]
     Look(DocumentErrors),
+    /// Two of its look's kinds have one name.
+    #[error(transparent)]
+    Kinds(KindError),
     /// Its [`App::start`] failed.
     #[error(transparent)]
     App(Box<dyn Error>),
+}
+
+impl StartError {
+    /// What did not go, which the cause that its `Display` gives follows.
+    pub(crate) fn what(&self) -> &'static str {
+        match self {
+            Self::Look(_) => "the application's look does not read",
+            Self::Kinds(_) => "the application's look is refused",
+            Self::App(_) => "the application cannot start",
+        }
+    }
 }
 
 /// A value that a panic's unwinding forgets rather than drops: an application's state after a
@@ -108,7 +123,7 @@ impl<A: App> Session<A> {
         // The frame that uwui draws where the platform draws no bar reads its tokens from the look.
         ui.declare_tokens(&uwui::host::WINDOW_TOKENS)
             .expect("the frame's tokens are named apart from the core's roles");
-        ui.declare_kinds(&kinds);
+        ui.declare_kinds(&kinds).map_err(StartError::Kinds)?;
         ui.set_style(&sheets, &themes).map_err(StartError::Look)?;
         ui.set_waker(waker);
         // What the application adds as it starts, a notification, waits from the host's time,
@@ -280,6 +295,7 @@ impl<A: App> Session<A> {
 #[cfg(test)]
 mod tests {
     use uwui::action::{Action, ActionKind, FieldValue, Origin};
+    use uwui::behaviour::KindSpec;
     use uwui::host::{Event, Input};
     use uwui::input::{ButtonState, Key, KeyCode, KeyEvent};
     use uwui::preferences::{ColorScheme, Preferences};
@@ -447,6 +463,27 @@ mod tests {
         .err()
         .expect("the look does not read");
         assert!(matches!(error, StartError::Look(_)));
+        assert!(app.calls.is_empty());
+    }
+
+    #[test]
+    fn two_kinds_of_one_name_fail_the_start_before_the_application() {
+        static KNOB: KindSpec = KindSpec::new("mixer.knob");
+        static ANOTHER: KindSpec = KindSpec::new("mixer.knob");
+        let mut app = Told::default();
+        let mut look = look();
+        look.kinds = vec![&KNOB, &ANOTHER];
+        let now = Instant::from_nanos(7);
+        let error = Session::new(look, windows(), &mut app, Waker::noop().clone(), now)
+            .err()
+            .expect("two knobs");
+        assert!(matches!(error, StartError::Kinds(_)));
+        let told = format!("{}: {error}", error.what());
+        assert!(
+            told.starts_with("the application's look is refused: ")
+                && told.contains("the kind `mixer.knob` is declared already"),
+            "{told}"
+        );
         assert!(app.calls.is_empty());
     }
 

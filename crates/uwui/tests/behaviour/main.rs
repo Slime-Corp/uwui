@@ -13,6 +13,7 @@ use uwui::tree::{Children, Element, ElementId, FrameStats, RootSettings, Ui};
 mod causes;
 mod given;
 mod input;
+mod kinds;
 mod random;
 mod reads;
 

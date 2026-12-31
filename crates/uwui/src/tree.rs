@@ -18,11 +18,8 @@ use crate::layout;
 use crate::paint;
 use crate::preferences::{Preferences, TextSize};
 use crate::problem::{Cause, Problems};
-use crate::style::{
-    Display, OWN_STATES, OwnStyle, Style, StyleBuilder, StyleDeclaration, TextLookDeclaration,
-    state_bit,
-};
-use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache, TextStyleDeclaration};
+use crate::style::{Display, OWN_STATES, OwnStyle, Style, StyleBuilder, state_bit};
+use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache};
 use crate::theme::{
     self, Erased, KindName, Rule, StateName, StyleSheet, Theme, TokenError, TokenValues, Tokens,
 };
@@ -30,6 +27,7 @@ use crate::time::{FrameShown, Instant, RootClock};
 
 mod bases;
 mod behaviour;
+mod cascade;
 #[cfg(test)]
 mod cascade_tests;
 mod children;
@@ -798,7 +796,7 @@ pub struct Ui {
     /// defaults are the same.
     bases: Vec<Style>,
     /// The place in `bases` of each kind's, by [`KindName::index`].
-    base_of: [u8; KindName::ALL.len()],
+    base_of: [u16; KindName::ALL.len()],
     /// What it keeps of its behaviours.
     behaviours: behaviour::Behaviours,
     /// What is wrong in the program, which runs on with it.
@@ -1198,7 +1196,7 @@ impl Ui {
             sheets,
             themes,
             &self.declared,
-            self.behaviours.kinds.iter().map(|&(kind, _)| kind),
+            self.behaviours.declared(),
             &mut self.spare_tokens,
         )?;
         self.rules = styling.rules;
@@ -1873,7 +1871,7 @@ impl Ui {
         let node = self.node(id).expect("styled above");
         let base = self.base_place(kind_name(&node.element.kind));
         let held = own_states_held(node);
-        self.tell_vain_states(id, persons);
+        self.tell_of_element(id, persons);
         let own = &self.node(id).expect("styled above").element.style;
         // Elements of one own style, of kinds of one base, in the same own states, that the same
         // rules select share what they make; those of a person's root, few, share nothing.
@@ -1890,7 +1888,7 @@ impl Ui {
             Some(made) => made,
             None => {
                 let own = own.clone();
-                self.tell_undeclared(&own, persons);
+                self.tell_undeclared(own.tokens(), persons);
                 let (style, text_ratio) = self.compose(base, &selected, &own, held, persons);
                 let style = Arc::new(style);
                 let fontless = self.fonts.lack(&style.text.style.fonts);
@@ -1967,89 +1965,6 @@ impl Ui {
         }
         self.touch(id);
         true
-    }
-
-    /// The style that the rules `selected` and `own`, in the own states `held`, make over the base
-    /// of the place `base`, in the mask order
-    /// (`docs/adr/0231-an-elements-own-style-written-in-code.md`): the rules' declarations in their
-    /// order; then the own base's, each where the last rule that set its leaf names no state; then
-    /// the own states' that hold, in the order of [`OWN_STATES`]; then the user's size of text
-    /// (`docs/adr/0237-the-users-text-size-and-less-motion-density-and-contrast-by-names.md`).
-    /// Gives the style and what the size of text multiplied its text by.
-    ///
-    /// An element of a person's root (`persons`) takes nothing from the rules but its text's fonts,
-    /// those of the rules that name no state, followed by every family registered: no rule of the program's draws, moves or hides a
-    /// question put to the person, and a font that the rules forget leaves it no blank words
-    /// (`docs/adr/0336-m6d9a3a2c2b-the-persons-roots-drawn-apart-one-consent-for-both-hosts-in-the-looks-colors.md`).
-    fn compose(
-        &self,
-        base: u8,
-        selected: &[u32],
-        own: &OwnStyle,
-        held: u8,
-        persons: bool,
-    ) -> (Style, f32) {
-        const _: () = assert!(
-            Style::LEAVES <= 128,
-            "a style's leaves fit in a mask of 128"
-        );
-        let mut style = self.bases[usize::from(base)].clone();
-        // The leaves that a rule naming a state set last.
-        let mut by_state = 0u128;
-        for &rule in selected {
-            let rule = &self.rules[rule as usize];
-            let stateful = !rule.selector.states.is_empty();
-            for declaration in &rule.declarations {
-                if persons && (stateful || !sets_fonts(declaration)) {
-                    continue;
-                }
-                declaration.apply(&mut style);
-                let bit = 1u128 << declaration.leaf();
-                if stateful {
-                    by_state |= bit;
-                } else {
-                    by_state &= !bit;
-                }
-            }
-        }
-        if persons {
-            let fonts = &mut style.text.style.fonts;
-            for family in self.fonts.registered() {
-                if !fonts.contains(family) {
-                    fonts.push(family.clone());
-                }
-            }
-        }
-        for declaration in own.base() {
-            if by_state & (1u128 << declaration.leaf()) == 0 {
-                own.declaration(declaration, &self.tokens).apply(&mut style);
-            }
-        }
-        for state in OWN_STATES {
-            if held & state_bit(state) != 0 {
-                for declaration in own.in_state(state) {
-                    own.declaration(declaration, &self.tokens).apply(&mut style);
-                }
-            }
-        }
-        let ratio = self.text_ratio(&style);
-        if ratio != 1.0 {
-            style.text.style.size *= ratio;
-        }
-        (style, ratio)
-    }
-
-    /// What the user's size of text multiplies the text of `style` by: 1 for an icon, a text whose
-    /// first font is the style's font of icons, which stays in its box.
-    fn text_ratio(&self, style: &Style) -> f32 {
-        let icons = &style.icons.font;
-        let icon = !icons.is_empty() && style.text.style.fonts.first() == Some(icons);
-        match &self.preferences.text_size {
-            Some(text_size) if !icon && !text_size.is_identity() => {
-                text_size.ratio(style.text.style.size)
-            }
-            _ => 1.0,
-        }
     }
 
     /// Whether `rule` selects `id`.
@@ -2298,20 +2213,12 @@ fn named(key: &Key, text: &str) -> bool {
     }
 }
 
-/// Whether `declaration` sets a text's fonts, all that a person's root takes from a rule.
-fn sets_fonts(declaration: &StyleDeclaration) -> bool {
-    matches!(
-        declaration,
-        StyleDeclaration::Text(TextLookDeclaration::Style(TextStyleDeclaration::Fonts(_)))
-    )
-}
-
 /// A style made, kept for the elements that the same rules select, of a kind of the same base, of
 /// the same own style, in the same own states, which share it.
 #[derive(Debug)]
 struct Made {
     /// The place in `Ui::bases` of the base that it started from.
-    base: u8,
+    base: u16,
     /// The own states that held, of those that the own style writes.
     held: u8,
     /// The elements' own style.

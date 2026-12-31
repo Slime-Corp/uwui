@@ -329,6 +329,16 @@ impl From<f32> for TokenOr<crate::style::Sides, Length> {
 
 pub(crate) use sealed::{KindId, Resolved};
 
+/// `value`, of the kind `K`, as a value of any kind.
+pub(crate) fn wrapped<K: TokenKind>(value: K::Value) -> Resolved {
+    <K as sealed::Sealed>::wrap(value)
+}
+
+/// The value of the kind `K` that `value` holds; none for another kind's.
+pub(crate) fn unwrapped<K: TokenKind>(value: Resolved) -> Option<K::Value> {
+    <K as sealed::Sealed>::unwrap(value)
+}
+
 /// What an own style and a list keep of a token, any kind alike: `pub` in a module that is not, so
 /// that the sealed traits name it, and never reached from outside uwui.
 #[derive(Clone, Copy, Debug)]

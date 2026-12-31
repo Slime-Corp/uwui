@@ -1,6 +1,6 @@
 # Style sheets, an element's own style, transitions
 
-Concerns: `crates/uwui/src/style.rs`, `crates/uwui/src/style`, `crates/uwui/src/theme`
+Concerns: `crates/uwui/src/style.rs`, `crates/uwui/src/style`, `crates/uwui/src/theme`, `crates/uwui/src/tree/cascade.rs`
 
 What gives an element of uwui its style, which source wins, and how a change of it shows. The modules are `uwui::style` and `uwui::theme`. An element is of a *kind*, a button or a list; has
 *classes*, names that its code gives it; and is in *states*, as hovered or checked.
@@ -29,7 +29,7 @@ What gives an element of uwui its style, which source wins, and how a change of 
 
 - **Rules stay in files, the style sheets:** none is built in Rust.
 - **A rule selects** by kind, classes, key, states, and the kind or a class of an ancestor, at any depth. Every condition that it gives must hold.
-- **A rule that names a kind sets only what that kind reads,** else the interface refuses its sheet, as for a wrong type. One that names no kind may set anything.
+- **A rule that names a kind sets only what that kind reads,** and [what it has of its own](kinds.md#what-a-rule-sets-of-it), else the interface refuses its sheet, as for a wrong type. One that names no kind may set anything.
   `crates/uwui/src/tree/reads_tests.rs` holds the table to what each kind draws.
 
 ## An element's own style, in code
@@ -66,14 +66,13 @@ They come at uwui's [Stage 1](stages.md).
 
 - **A rule for a [part](parts.md) of a component** sets only what that part reads.
 - **A sheet's hover or press cannot change the element's box** either, once rules are typed for each state. Until then, nothing checks it.
-- **A sheet reaches the kinds of any crate,** by a name with the crate's prefix, `mixer.knob`, and sets their own typed properties under the word `own`: `own sweep=200`. Two kinds of one
-  name are an error at the start. uwui's kinds keep their names, so that today's sheets still reach them. A name that no crate declares is refused at its line.
 - **A theme may add a group of fields of its own to a style,** with the look that a root is given. Sheets take it once the theme names its type, and its colours are listed as the core's are,
   for transitions.
 - **Constructors of elements get new names;** what is written within `style` stays.
 
 ## See also
 
+- [Kinds](kinds.md): the kinds of any crate, and their own properties
 - [Themes, tokens and looks](themes.md): the values that rules and code name; a sheet at fault
 - [uwui's documents in KDL](documents.md): how a sheet is written
 - [The time that motion reads](time.md): the clock of a transition

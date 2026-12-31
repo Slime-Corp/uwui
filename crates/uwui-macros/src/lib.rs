@@ -8,6 +8,8 @@ use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
 use syn::{Attribute, Data, DeriveInput, Fields, Ident, Type};
 
+mod properties;
+
 /// Derives the declarations of a struct of uwui's styles
 /// (`docs/adr/0229-styles-typed-as-declarations.md`).
 ///
@@ -66,6 +68,16 @@ pub fn derive_declare(input: TokenStream) -> TokenStream {
 pub fn derive_identifiers(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as DeriveInput);
     identifiers(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Derives `uwui::behaviour::Properties`, whose documentation says how it is written: a kind's own
+/// properties, for the struct of any crate that depends on `uwui`.
+#[proc_macro_derive(Properties, attributes(property))]
+pub fn derive_properties(input: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(input as DeriveInput);
+    properties::expand(&input)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

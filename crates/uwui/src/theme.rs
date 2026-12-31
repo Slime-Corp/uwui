@@ -4,8 +4,10 @@
 //! A *style sheet* is a document of KDL that holds rules, each a node named as its author likes,
 //! applied in the order of the file: what elements it selects, `select`, and the parts of their
 //! style that it sets, in the groups of a [`Style`], `layout`, `paint`, `text`, `control`,
-//! `transition` and `icons`; what it leaves out it leaves as it is. Changing the theme changes the
-//! values that the rules give, the rules unchanged. Its notation follows one set of rules
+//! `transition` and `icons`, and `own`, the properties that the kind which it names has of its own; what
+//! it leaves out it leaves as it is. A kind of another crate is named with its prefix, `kind=mixer.knob`
+//! ([`KindSpec`]). Changing the theme changes the values that the rules give, the rules unchanged. Its
+//! notation follows one set of rules
 //! (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`):
 //!
 //! - a field that holds a value is a property, `border_width=1`; a struct is a child node named by
@@ -46,7 +48,8 @@
 //! (`docs/adr/0229-styles-typed-as-declarations.md`). A rule that names a kind
 //! sets only what that kind reads of a style: its layout, its paint and its transition, which every
 //! kind reads but for a layer's backdrop, which a container alone reads, as a layer's root; and the
-//! parts of a style that it draws, a slider its control's size and colors, a label its text.
+//! parts of a style that it draws, a slider its control's size and colors, a label its text; and, under
+//! `own`, the properties that it has of its own.
 //! A rule that sets more is refused.
 //!
 //! Code names a theme's value by a *token* of its kind, a color, a length, a duration or a number,
@@ -130,10 +133,10 @@ use std::fmt;
 use crate::color::{Color, Oklch};
 use uwui_macros::Identifiers;
 
-use crate::behaviour::KindSpec;
+use crate::behaviour::{KindSpec, PropertySpec};
 use crate::document::{DocumentError, DocumentErrors, Fault, Format};
 use crate::problem::Problem;
-use crate::style::{Style, StyleDeclaration};
+use crate::style::{PropertyValues, Style, StyleDeclaration};
 
 /// A style sheet: rules that select elements and set a part of their style, in the order they are
 /// applied, read when an interface takes it ([`Ui::set_style`](crate::tree::Ui::set_style)).
@@ -309,12 +312,11 @@ impl From<KindName> for KindRef {
     }
 }
 
-/// A rule names a kind by its name alone.
 impl PartialEq for KindRef {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Own(kind), Self::Own(other)) => kind == other,
-            (Self::Declared(kind), Self::Declared(other)) => kind.name == other.name,
+            (Self::Declared(kind), Self::Declared(other)) => kind.is(other),
             _ => false,
         }
     }
@@ -332,6 +334,14 @@ impl fmt::Debug for KindRef {
 }
 
 impl KindRef {
+    /// The properties that it has of its own.
+    pub(crate) fn properties(self) -> &'static [PropertySpec] {
+        match self {
+            Self::Own(_) => &[],
+            Self::Declared(kind) => kind.properties,
+        }
+    }
+
     /// The fields of a style that it reads, each color with the role that it takes ([`read_by`]).
     fn leaves(self) -> impl Iterator<Item = (&'static str, Option<Token<Color>>)> {
         let (own, declared) = match self {
@@ -354,7 +364,7 @@ mod verdicts_tests;
 pub use token::{
     AnyToken, Duration, Fallback, Length, Number, Token, TokenError, TokenKind, TokenOr, Tokens,
 };
-pub(crate) use token::{Erased, KindId, Resolved};
+pub(crate) use token::{Erased, ErasedFallback, KindId, Resolved, unwrapped, wrapped};
 
 /// Text, and the marks drawn beside it: a thumb, a chevron, a tick in a menu. A role, a color that
 /// the core declares and every look gives, which its components' defaults read
@@ -477,7 +487,8 @@ pub(crate) fn reads(kind: impl Into<KindRef>, declaration: &StyleDeclaration) ->
     if path == "paint.backdrop" {
         return kind == KindName::Container.into();
     }
-    if ["layout.", "paint.", "transition."]
+    // One of its own is read among those of the kind that the rule names ([`PropertyValues`]).
+    if ["layout.", "paint.", "transition.", "own."]
         .iter()
         .any(|part| path.starts_with(part))
     {
@@ -496,8 +507,12 @@ pub(crate) fn reads(kind: impl Into<KindRef>, declaration: &StyleDeclaration) ->
 /// values in `tokens`, as [`read_by`] gives them, and [`Style::default`]'s for everything else
 /// (`docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md`).
 pub(crate) fn base(kind: impl Into<KindRef>, tokens: &TokenValues) -> Style {
-    let mut style = Style::default();
-    for (leaf, role) in kind.into().leaves() {
+    let kind = kind.into();
+    let mut style = Style {
+        own: PropertyValues::at_rest(kind.properties(), tokens),
+        ..Style::default()
+    };
+    for (leaf, role) in kind.leaves() {
         let Some(role) = role else {
             continue;
         };

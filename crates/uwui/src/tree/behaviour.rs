@@ -9,14 +9,15 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::bases::Known;
 use super::live::Followed;
 use super::{Element, ElementId, Kind, LayoutDirection, Node, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Behaviour, Core, DrawCx, Drawn, Event, Facts, GivenCx, Handled,
-    InputCx, KindSpec, LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused,
-    Room, StateBox,
+    InputCx, LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused, Room,
+    StateBox,
 };
 use crate::display::Primitive;
 use crate::host::TargetId;
@@ -34,9 +35,8 @@ const ROOMS: usize = 6;
 /// What the interface keeps of its behaviours.
 #[derive(Default)]
 pub(super) struct Behaviours {
-    /// The kinds that the program declared and those of the elements made, each with the place of its base in
-    /// [`Ui::bases`].
-    pub(super) kinds: Vec<(&'static KindSpec, u8)>,
+    /// The kinds that the program declared and those of the elements made.
+    pub(super) kinds: Vec<Known>,
     /// Those that something changed for since their target's last frame, which looks at what they read.
     touched: Vec<ElementId>,
     /// An observer that nothing uses, for the next call that follows what it reads: most read no signal,
@@ -212,23 +212,6 @@ impl Node {
 }
 
 impl Ui {
-    /// Declares `kinds`, a crate's kinds of [behaviours](crate::behaviour), which the style sheets given
-    /// from then on ([`Ui::set_style`]) name by [`KindSpec::name`]: a program declares each crate's once,
-    /// before it gives its sheets. One declared again is the same.
-    pub fn declare_kinds(&mut self, kinds: &[&'static KindSpec]) {
-        for kind in kinds {
-            self.know_kind(kind);
-        }
-    }
-
-    /// The place among the kinds known of `kind`, which is known from then on.
-    fn know_kind(&mut self, kind: &'static KindSpec) {
-        if !self.behaviours.kinds.iter().any(|(each, _)| each.is(kind)) {
-            let base = self.make_base(KindRef::Declared(kind));
-            self.behaviours.kinds.push((kind, base));
-        }
-    }
-
     /// The world as a call of `node`'s reads it.
     fn facts_of(&self, node: &Node, right_to_left: bool) -> Facts {
         let (rect, content) = (node.rect, node.content_box());
@@ -328,6 +311,16 @@ impl Ui {
             return;
         };
         self.know_kind(behaviour.kind());
+        // A call made before the first frame finds the properties of its kind's own, at rest.
+        if !behaviour.kind().properties.is_empty() {
+            let base = self.base_place(KindRef::Declared(behaviour.kind()));
+            let own = self.bases[usize::from(base)].own.clone();
+            let style = Style {
+                own,
+                ..Style::default()
+            };
+            self.node_mut(id).expect("just taken").style = Arc::new(style);
+        }
         let Some(facts) = self.facts(id) else {
             return;
         };
@@ -928,7 +921,7 @@ impl Element {
     /// }
     ///
     /// static TITLE: KindSpec =
-    ///     KindSpec::new("Title").reads(&[StyleLeaf::color("text", CANVAS_TEXT)]);
+    ///     KindSpec::new("songs.title").reads(&[StyleLeaf::color("text", CANVAS_TEXT)]);
     ///
     /// /// A title of `text`, a text or a closure that gives one.
     /// #[track_caller]

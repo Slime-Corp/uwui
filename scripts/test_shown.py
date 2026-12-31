@@ -9,14 +9,17 @@ CORE = shown.STANDARD | {"uwui_types"}
 
 
 def rustdoc(*inners):
-    """rustdoc's JSON of a crate whose items are `inners`, which may name the types numbered 1 to 3."""
+    """rustdoc's JSON of a crate whose items are `inners`, which may name what is numbered 0 to 6."""
     return {
-        "external_crates": {"1": {"name": "core"}, "2": {"name": "uwui_types"}, "3": {"name": "uwui_kdl"}},
+        "external_crates": {"1": {"name": "core"}, "2": {"name": "uwui_types"}, "3": {"name": "uwui_kdl"}, "4": {"name": "uwui_macros"}},
         "paths": {
-            "0": {"crate_id": 0, "path": ["uwui", "Ui"]},
-            "1": {"crate_id": 1, "path": ["core", "option", "Option"]},
-            "2": {"crate_id": 2, "path": ["uwui_types", "color", "Color"]},
-            "3": {"crate_id": 3, "path": ["uwui_kdl", "Error"]},
+            "0": {"crate_id": 0, "path": ["uwui", "Ui"], "kind": "struct"},
+            "1": {"crate_id": 1, "path": ["core", "option", "Option"], "kind": "enum"},
+            "2": {"crate_id": 2, "path": ["uwui_types", "color", "Color"], "kind": "struct"},
+            "3": {"crate_id": 3, "path": ["uwui_kdl", "Error"], "kind": "struct"},
+            "4": {"crate_id": 4, "path": ["uwui_macros", "Properties"], "kind": "proc_derive"},
+            "5": {"crate_id": 4, "path": ["uwui_macros", "files"], "kind": "macro"},
+            "6": {"crate_id": 3, "path": ["uwui_kdl", "Read"], "kind": "proc_derive"},
         },
         "index": {
             str(number): {"crate_id": 0, "name": "a", "span": {"filename": "a.rs", "begin": [number, 1]}, "inner": inner}
@@ -48,6 +51,14 @@ class Shown(unittest.TestCase):
 
     def test_another_crates_given_again_is_found(self):
         self.assertEqual(shown.foreign(rustdoc({"use": {"source": "uwui_kdl::Error", "name": "Error", "id": 3}}), CORE), [("a.rs:0", "uwui_kdl::Error")])
+
+    def test_a_derive_of_uwui_macros_given_again_passes_alone(self):
+        def again(number):
+            return shown.foreign(rustdoc({"use": {"source": "a", "name": "a", "id": number}}), CORE)
+
+        self.assertEqual(again(4), [])
+        self.assertEqual(again(5), [("a.rs:0", "uwui_macros::files")])
+        self.assertEqual(again(6), [("a.rs:0", "uwui_kdl::Read")])
 
     def test_a_crate_given_whole_is_found(self):
         self.assertEqual(shown.foreign(rustdoc({"extern_crate": {"name": "uwui_kdl", "rename": None}}), CORE), [("a.rs:0", "uwui_kdl")])

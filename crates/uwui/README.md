@@ -256,7 +256,8 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   program meanwhile ([ADR-0158](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0158-the-viewport.md)).
 - `behaviour`, the contract that a widget of any crate is written on: `Behaviour`, a description that the
   program gives and a state that the tree keeps, and the calls that measure it, draw it, say what it means
-  and take its input, each made again only once something that it read changed
+  and take its input, each made again only once something that it read changed; `KindSpec`, the kind that
+  its crate declares under a name with the crate's prefix, and `Properties`, what that kind has of its own
   ([its rules](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/behaviour.md)). uwui's own widgets move onto it,
   into [`uwui-components`](../uwui-components/README.md), the check box first.
 - Widgets, each an element kind that keeps its state in the tree: sliders (`Element::slider`),

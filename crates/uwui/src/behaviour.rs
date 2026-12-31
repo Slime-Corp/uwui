@@ -23,7 +23,7 @@
 //! #[derive(Clone, Debug, PartialEq)]
 //! struct Lamp;
 //!
-//! static LAMP: KindSpec = KindSpec::new("Lamp").press().reads(&[
+//! static LAMP: KindSpec = KindSpec::new("lights.lamp").press().reads(&[
 //!     StyleLeaf::new("control.size"),
 //!     StyleLeaf::color("control.track", BUTTON_FACE),
 //!     StyleLeaf::color("control.fill", ACCENT),
@@ -78,10 +78,11 @@ use std::panic::Location;
 
 use crate::color::Color;
 use crate::input::KeyEvent;
-use crate::theme::Token;
+use crate::theme::{Erased, ErasedFallback, Token};
 
 mod context;
 mod erased;
+mod properties;
 mod reads;
 
 pub use crate::tree::Values;
@@ -91,6 +92,8 @@ pub use context::{
 pub(crate) use context::{Ask, Core, Drawn, Meant};
 pub use erased::AnyBehaviour;
 pub(crate) use erased::StateBox;
+pub(crate) use properties::MOST_PROPERTIES;
+pub use properties::{Properties, Property, PropertyReader, PropertySpec};
 pub(crate) use reads::{Facts, Reads};
 
 /// A widget's code for one element. The value is its description, which the program gives at each build;
@@ -180,6 +183,7 @@ pub struct KindSpec {
     pub(crate) press: bool,
     pub(crate) sets_value: bool,
     pub(crate) leaves: &'static [StyleLeaf],
+    pub(crate) properties: &'static [PropertySpec],
     /// Where it is written, by which two of one name are told apart.
     pub(crate) made: &'static Location<'static>,
 }
@@ -188,14 +192,27 @@ impl KindSpec {
     /// The kind `name`, which style sheets select it by once it is declared
     /// ([`Ui::declare_kinds`](crate::tree::Ui::declare_kinds)): it takes neither the pointer nor the focus,
     /// and reads nothing of a style but its layout, its paint and its transition.
+    ///
+    /// The name is its crate's prefix, a point and its own, `mixer.knob`, each a letter, then letters,
+    /// digits, `_` or `-`. Only the kinds that uwui moved out of its core keep theirs without a prefix, so
+    /// that the sheets written before still reach them: a program that takes such a name cannot declare theirs.
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: for another name.
     #[track_caller]
     pub const fn new(name: &'static str) -> Self {
+        assert!(
+            is_kinds_name(name),
+            "a kind is named by its crate's prefix and its own name, `mixer.knob`"
+        );
         Self {
             name,
             focus: false,
             press: false,
             sets_value: false,
             leaves: &[],
+            properties: &[],
             made: Location::caller(),
         }
     }
@@ -254,10 +271,99 @@ impl KindSpec {
         self
     }
 
-    /// Whether `other` is this kind: the same name, written at the same place.
-    pub(crate) fn is(&self, other: &Self) -> bool {
-        std::ptr::eq(self, other) || (self.name == other.name && self.made == other.made)
+    /// It has properties of its own, those of the struct `P`: a sheet sets them under the word `own`, and its
+    /// widget reads them by [`World::own`].
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: if `P` has more than 64.
+    #[must_use]
+    pub const fn own<P: Properties>(mut self) -> Self {
+        assert!(
+            P::LIST.len() <= MOST_PROPERTIES,
+            "a kind has 64 properties of its own at most"
+        );
+        self.properties = P::LIST;
+        self
     }
+
+    /// Whether `other` is this kind: the same name, written at the same place, and all else the same, by which
+    /// two made of one `const` differ.
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        let takes = |kind: &Self| (kind.focus, kind.press, kind.sets_value);
+        let own = |kind: &Self| kind.properties.first().map(|first| first.of);
+        let leaf = |leaf: &StyleLeaf| (leaf.path, leaf.color.map(|token| token.name()));
+        std::ptr::eq(self, other)
+            || (self.name == other.name && self.made == other.made)
+                && takes(self) == takes(other)
+                && own(self) == own(other)
+                && (self.leaves.iter().map(leaf)).eq(other.leaves.iter().map(leaf))
+    }
+
+    /// The tokens that it names, for its parts of the style and its own properties, with where it is written.
+    pub(crate) fn tokens(
+        &'static self,
+    ) -> impl Iterator<Item = (Erased, &'static Location<'static>)> {
+        let colors = self
+            .leaves
+            .iter()
+            .filter_map(|leaf| Some(leaf.color?.erased()));
+        let own =
+            self.properties
+                .iter()
+                .filter_map(|property| match property.token.erase().fallback {
+                    ErasedFallback::Token(token) => Some(token.erase()),
+                    _ => None,
+                });
+        colors.chain(own).map(|token| (token, self.made))
+    }
+}
+
+/// The kinds of `uwui-components`, whose names had no prefix in the core.
+const MOVED: &[&str] = &["CheckBox"];
+
+/// Whether a kind may be declared under `name`: none of the core's.
+pub(crate) const fn is_kinds_name(name: &str) -> bool {
+    if is_among(name, MOVED) {
+        return true;
+    }
+    let bytes = name.as_bytes();
+    let (mut at, mut points, mut starts) = (0, 0, true);
+    while at < bytes.len() {
+        let byte = bytes[at];
+        if starts {
+            if !byte.is_ascii_alphabetic() {
+                return false;
+            }
+            starts = false;
+        } else if byte == b'.' {
+            points += 1;
+            starts = true;
+        } else if !(byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-') {
+            return false;
+        }
+        at += 1;
+    }
+    points == 1 && !starts
+}
+
+/// Why an interface refuses the kinds of a crate ([`Ui::declare_kinds`](crate::tree::Ui::declare_kinds)).
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum KindError {
+    /// Two kinds have one name: a sheet could not tell which it selects.
+    #[error(
+        "{second}: the kind `{name}` is declared already, by the one at {first}\n  fix: give each its \
+         crate's prefix, or declare one of the two"
+    )]
+    DeclaredTwice {
+        /// The name of both.
+        name: &'static str,
+        /// Where the one declared before is written.
+        first: &'static Location<'static>,
+        /// Where the one refused is written.
+        second: &'static Location<'static>,
+    },
 }
 
 impl fmt::Debug for KindSpec {

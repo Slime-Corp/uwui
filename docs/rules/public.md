@@ -16,7 +16,8 @@ terms it is public, what its crates are called, and what waits for its *public l
   engine's `slime-platform` name `uwui-types`, without building the interface.
 - **The core shows no type of another crate but the standard library's and `uwui-types`',** or its 1.0 would tie its versions to that crate's: a `uwui-kdl` error or a
   layout's type stays inside. What it shows of `uwui-agent` stands behind the feature `unstable-agents`, meant for hosts, whose name says
-  that no version promises it. Checked by `scripts/shown.py`.
+  that no version promises it. A derive of `uwui-macros` that it gives again is no type, and passes (owner): Rust has it written in a crate apart, how it is written is the core's own contract, and a widget's crate
+  names `uwui` alone. Refused: a program that names `uwui-macros` too. Checked by `scripts/shown.py`.
 - **`cargo-semver-checks` tells what a change of `uwui` or `uwui-types` breaks since `main`,** in the lint part of `scripts/check.sh`. It
   finds some breaks, not all: reviews still look. It does not follow what `uwui` gives again from `uwui-types`: a module moved there is
   told missing, and one no longer given again is not told. A report until the old way closes, since each milestone before breaks the API on

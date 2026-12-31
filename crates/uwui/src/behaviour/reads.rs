@@ -21,6 +21,7 @@ pub(crate) mod bit {
     pub(crate) const DISABLED: u16 = 1 << 10;
     pub(crate) const BOX: u16 = 1 << 11;
     pub(crate) const CHECKED: u16 = 1 << 12;
+    pub(crate) const OWN: u16 = 1 << 13;
 }
 
 /// What a behaviour's calls read of the world, as it is now.
@@ -69,7 +70,8 @@ impl Reads {
             || !(read(bit::TEXT_STYLE) && style.text.style != new.text.style
                 || read(bit::TEXT_LOOK) && style.text != new.text
                 || read(bit::CONTROL) && style.control != new.control
-                || read(bit::ICONS) && style.icons != new.icons);
+                || read(bit::ICONS) && style.icons != new.icons
+                || read(bit::OWN) && style.own != new.own);
         let (state, now_state) = (&then.state, &now.state);
         then.version == now.version
             && style_holds
