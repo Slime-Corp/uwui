@@ -4,8 +4,10 @@
 //! A *style sheet* is a document of KDL that holds rules, each a node named as its author likes,
 //! applied in the order of the file: what elements it selects, `select`, and the parts of their
 //! style that it sets, in the groups of a [`Style`], `layout`, `paint`, `text`, `control`,
-//! `transition` and `icons`; what it leaves out it leaves as it is. Changing the theme changes the
-//! values that the rules give, the rules unchanged. Its notation follows one set of rules
+//! `transition` and `icons`, and `own`, the properties that the kind which it names has of its own; what
+//! it leaves out it leaves as it is. A kind of another crate is named with its prefix, `kind=mixer.knob`
+//! ([`KindSpec`]). Changing the theme changes the values that the rules give, the rules unchanged. Its
+//! notation follows one set of rules
 //! (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`):
 //!
 //! - a field that holds a value is a property, `border_width=1`; a struct is a child node named by
@@ -46,7 +48,8 @@
 //! (`docs/adr/0229-styles-typed-as-declarations.md`). A rule that names a kind
 //! sets only what that kind reads of a style: its layout, its paint and its transition, which every
 //! kind reads but for a layer's backdrop, which a container alone reads, as a layer's root; and the
-//! parts of a style that it draws, a slider its control's size and colors, a label its text.
+//! parts of a style that it draws, a slider its control's size and colors, a label its text; and, under
+//! `own`, the properties that it has of its own.
 //! A rule that sets more is refused.
 //!
 //! Code names a theme's value by a *token* of its kind, a color, a length, a duration or a number,

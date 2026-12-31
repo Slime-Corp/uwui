@@ -8,7 +8,7 @@ games, whose menus are tuned by looking at them. It concerns uwui's core, the cr
 - **Programs write their screens in Rust,** the engine's editor among them. Their colours, sizes, styles, shortcuts and docks stay
   in [files](documents.md), which a running program will [take again at once](reload.md). uwui reads no screen from a file yet, not even a game's. Refused: files for every program too, two ways to write each
   component, which nobody asks for (owner).
-- **The way is kept open for files:** [a kind is known by its name](behaviour.md#what-a-sheet-reaches), and an element is reached by its own, the names from its root joined by `/`
+- **The way is kept open for files:** [a kind is known by its name](kinds.md), and an element is reached by its own, the names from its root joined by `/`
   (`Ui::element_by_path`), whichever crate wrote its widget.
 
 ## Not built yet

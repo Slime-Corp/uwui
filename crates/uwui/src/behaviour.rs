@@ -78,7 +78,7 @@ use std::panic::Location;
 
 use crate::color::Color;
 use crate::input::KeyEvent;
-use crate::theme::Token;
+use crate::theme::{Erased, ErasedFallback, Token};
 
 mod context;
 mod erased;
@@ -195,7 +195,7 @@ impl KindSpec {
     ///
     /// The name is its crate's prefix, a point and its own, `mixer.knob`, each a letter, then letters,
     /// digits, `_` or `-`. Only the kinds that uwui moved out of its core keep theirs without a prefix, so
-    /// that the sheets written before still reach them.
+    /// that the sheets written before still reach them: a program that takes such a name cannot declare theirs.
     ///
     /// # Panics
     ///
@@ -287,9 +287,30 @@ impl KindSpec {
         self
     }
 
-    /// Whether `other` is this kind: the same name, written at the same place.
+    /// Whether `other` is this kind: the same name, written at the same place, with the same properties of its
+    /// own, by which two made of one `const` differ.
     pub(crate) fn is(&self, other: &Self) -> bool {
-        std::ptr::eq(self, other) || (self.name == other.name && self.made == other.made)
+        let of = |kind: &Self| kind.properties.first().map(|first| first.of);
+        std::ptr::eq(self, other)
+            || (self.name == other.name && self.made == other.made && of(self) == of(other))
+    }
+
+    /// The tokens that it names, for its parts of the style and its own properties, with where it is written.
+    pub(crate) fn tokens(
+        &'static self,
+    ) -> impl Iterator<Item = (Erased, &'static Location<'static>)> {
+        let colors = self
+            .leaves
+            .iter()
+            .filter_map(|leaf| Some(leaf.color?.erased()));
+        let own =
+            self.properties
+                .iter()
+                .filter_map(|property| match property.token.erase().fallback {
+                    ErasedFallback::Token(token) => Some(token.erase()),
+                    _ => None,
+                });
+        colors.chain(own).map(|token| (token, self.made))
     }
 }
 

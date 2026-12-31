@@ -11,7 +11,7 @@ for the cascade's mask order, and says which lay out, which a hover or a press w
 not set. It lists a style's colors, which transitions move, and their paths, which uwui's tests
 read. `Identifiers` lists an enum's variants by their names and reads one from its name. `Properties`, the
 one that programs and crates of widgets use, makes a struct of theirs the properties that a kind has of its
-own ([the rules](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/behaviour.md#what-a-sheet-reaches)).
+own ([the rules](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/kinds.md)).
 
 ## Role
 

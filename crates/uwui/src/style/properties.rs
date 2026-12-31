@@ -64,6 +64,17 @@ impl PropertyValues {
         P::read(&mut PropertyReader(self.values.iter()))
     }
 
+    /// Them with those that do not lay out as in `rest`; none where they are so already.
+    pub(crate) fn that_lay_out(&self, rest: &Self) -> Option<Self> {
+        let mut only = self.clone();
+        for ((property, value), rest) in self.list.iter().zip(&mut only.values).zip(&rest.values) {
+            if !property.lays_out {
+                *value = *rest;
+            }
+        }
+        (!only.same(self)).then_some(only)
+    }
+
     /// Those that are colors, which a transition moves.
     pub(crate) fn colors(&self) -> impl Iterator<Item = Color> {
         self.values.iter().filter_map(|value| match value {

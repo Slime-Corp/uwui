@@ -100,7 +100,8 @@ pub trait World: sealed::Context {
     }
 
     /// The properties that its kind has of its own, as the sheets, the element's own style and a transition
-    /// make them: `P` is the struct that the kind names ([`KindSpec::own`](super::KindSpec::own)).
+    /// make them: `P` is the struct that the kind names ([`KindSpec::own`](super::KindSpec::own)). It is read
+    /// whole: once one of them changes, the call is made again, a color that moves in a transition at each frame.
     ///
     /// # Panics
     ///

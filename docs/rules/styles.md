@@ -1,6 +1,6 @@
 # Style sheets, an element's own style, transitions
 
-Concerns: `crates/uwui/src/style.rs`, `crates/uwui/src/style`, `crates/uwui/src/theme`
+Concerns: `crates/uwui/src/style.rs`, `crates/uwui/src/style`, `crates/uwui/src/theme`, `crates/uwui/src/tree/cascade.rs`
 
 What gives an element of uwui its style, which source wins, and how a change of it shows. The modules are `uwui::style` and `uwui::theme`. An element is of a *kind*, a button or a list; has
 *classes*, names that its code gives it; and is in *states*, as hovered or checked.
@@ -29,7 +29,7 @@ What gives an element of uwui its style, which source wins, and how a change of 
 
 - **Rules stay in files, the style sheets:** none is built in Rust.
 - **A rule selects** by kind, classes, key, states, and the kind or a class of an ancestor, at any depth. Every condition that it gives must hold.
-- **A rule that names a kind sets only what that kind reads,** else the interface refuses its sheet, as for a wrong type. One that names no kind may set anything.
+- **A rule that names a kind sets only what that kind reads,** and [what it has of its own](kinds.md#what-a-rule-sets-of-it), else the interface refuses its sheet, as for a wrong type. One that names no kind may set anything.
   `crates/uwui/src/tree/reads_tests.rs` holds the table to what each kind draws.
 
 ## An element's own style, in code
@@ -44,11 +44,6 @@ What gives an element of uwui its style, which source wins, and how a change of 
   too: one channel of a colour alone is refused.
 - **Each call keeps its place in the code,** with what it set, for [agents](agent-interface.md) and the live inspector to come.
 - **The marks that controls draw,** ticks and chevrons, are glyphs that the style names with their font (`Style::icons`), else plain shapes.
-
-## A kind's own properties
-
-- **A rule that names [a kind of any crate](behaviour.md#what-a-sheet-reaches) sets what it has of its own under `own`,** `own sweep=200`; code, by `s.own(KnobLook::SWEEP, 200.0)`. They follow the order above. The colours move in a
-  transition; the numbers and the times change at once. One set in code on an element that lacks it is a [problem](errors.md).
 
 ## What a change makes again
 
@@ -77,6 +72,7 @@ They come at uwui's [Stage 1](stages.md).
 
 ## See also
 
+- [Kinds](kinds.md): the kinds of any crate, and their own properties
 - [Themes, tokens and looks](themes.md): the values that rules and code name; a sheet at fault
 - [uwui's documents in KDL](documents.md): how a sheet is written
 - [The time that motion reads](time.md): the clock of a transition

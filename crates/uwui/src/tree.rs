@@ -1871,7 +1871,7 @@ impl Ui {
         let node = self.node(id).expect("styled above");
         let base = self.base_place(kind_name(&node.element.kind));
         let held = own_states_held(node);
-        self.tell_vain_states(id, persons);
+        self.tell_of_element(id, persons);
         let own = &self.node(id).expect("styled above").element.style;
         // Elements of one own style, of kinds of one base, in the same own states, that the same
         // rules select share what they make; those of a person's root, few, share nothing.
@@ -1888,7 +1888,7 @@ impl Ui {
             Some(made) => made,
             None => {
                 let own = own.clone();
-                self.tell_undeclared(&own, id, persons);
+                self.tell_undeclared(own.tokens(), persons);
                 let (style, text_ratio) = self.compose(base, &selected, &own, held, persons);
                 let style = Arc::new(style);
                 let fontless = self.fonts.lack(&style.text.style.fonts);

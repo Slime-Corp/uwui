@@ -13,7 +13,7 @@ use uwui::behaviour::{
 use uwui::color::Color;
 use uwui::style::{LaysOut, StyleBuilder};
 use uwui::text::Fonts;
-use uwui::theme::{ACCENT, Fallback, Number, StyleSheet, Theme, Token, Tokens};
+use uwui::theme::{ACCENT, CANVAS_TEXT, Fallback, Number, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{FrameShown, Instant};
 use uwui::tree::{Element, Role, Ui};
 
@@ -404,6 +404,11 @@ fn two_kinds_of_one_name_are_refused_at_the_start() {
     // None of the list is.
     let knob = "a {\n    select kind=mixer.knob\n}\n";
     assert!(sheets(&mut ui, knob).is_err());
+    // Two made of one constant, which its place alone does not tell apart.
+    const COPIED: KindSpec = KindSpec::new("mixer.copied");
+    static PLAIN: KindSpec = COPIED.press();
+    static WITH_ITS_OWN: KindSpec = COPIED.own::<DialLook>();
+    ui.declare_kinds(&[&PLAIN, &WITH_ITS_OWN]).expect_err("two");
     ui.declare_kinds(&[&DIAL, &DIAL]).expect("one kind");
     ui.declare_kinds(&[&DIAL]).expect("the same again");
     ui.declare_kinds(&[&other::TWIN]).expect_err("another");
@@ -520,6 +525,77 @@ fn what_code_sets_and_the_element_lacks_is_told_and_so_is_a_token_that_no_list_d
     assert!(
         problems[0].contains("a `synth.wheel` has no property `sweep` of its own"),
         "{problems:?}"
+    );
+}
+
+#[test]
+fn what_is_wrong_is_told_of_each_element_that_shares_its_style_with_one_before() {
+    const GLOW: Token<Color> = Token::new("synth_glow", Fallback::Token(&CANVAS_TEXT));
+    static LED: KindSpec = KindSpec::new("synth.led").reads(&[StyleLeaf::color("text", GLOW)]);
+    #[derive(Clone, Debug, PartialEq)]
+    struct Led;
+    impl Behaviour for Led {
+        type State = ();
+        const KIND: &'static KindSpec = &LED;
+        fn mount(&self, _: &mut MountCx<'_>) {}
+        fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
+        fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
+    }
+    // The defaults of a label and of the LED are alike.
+    let app = App::viewed(|children| {
+        children.add("label", Element::label(""), |_| {});
+        children.add("led", Element::behaviour(Led, |values| values), |_| {});
+    });
+    let problems = app.problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("the token `synth_glow`"),
+        "{problems:?}"
+    );
+
+    let app = App::viewed(|children| {
+        let one = Element::container().style(|s| s.own(DialLook::SWEEP, 1.0));
+        let other = Element::container().style(|s| s.own(DialLook::SWEEP, 1.0));
+        children.add("one", one, |_| {});
+        children.add("other", other, |_| {});
+    });
+    assert_eq!(app.problems().len(), 2, "{:?}", app.problems());
+}
+
+#[test]
+fn a_widget_measured_with_a_property_that_is_not_marked_fails_its_test() {
+    #[derive(Properties)]
+    struct BarLook {
+        #[property(length, default = 100.0)]
+        side: f32,
+        #[property(length, lays_out, default = 10.0)]
+        height: f32,
+    }
+    static BAR: KindSpec = KindSpec::new("mixer.bar").press().own::<BarLook>();
+    #[derive(Clone, Debug, PartialEq)]
+    struct Bar;
+    impl Behaviour for Bar {
+        type State = ();
+        const KIND: &'static KindSpec = &BAR;
+        fn mount(&self, _: &mut MountCx<'_>) {}
+        fn measure(&self, (): &(), _: Room, cx: &mut MeasureCx<'_>) -> Measured {
+            let look = cx.own::<BarLook>();
+            Measured::new([look.side, look.height])
+        }
+        fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
+        fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
+    }
+    let bar = |set: fn(StyleBuilder) -> StyleBuilder| {
+        catch_unwind(AssertUnwindSafe(|| {
+            App::of(Element::behaviour(Bar, |values| values).style(set));
+        }))
+    };
+    bar(|s| s.own(BarLook::HEIGHT, 20.0)).expect("the one marked moves the box");
+    let panicked = bar(|s| s.own(BarLook::SIDE, 20.0)).expect_err("the other may not");
+    let said = panicked.downcast_ref::<String>().expect("a text");
+    assert!(
+        said.contains("that is not marked `lays_out`") && said.contains("\n  fix: mark it"),
+        "{said}"
     );
 }
 

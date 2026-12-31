@@ -51,7 +51,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             const #token: ::uwui::theme::Token<#kind> = ::uwui::theme::Token::new(#name, #fallback);
         });
         specs.push(quote! {
-            ::uwui::behaviour::PropertySpec::new::<#ty>(#place, &#token)
+            ::uwui::behaviour::PropertySpec::new::<#ty>(#place, #lays_out, &#token)
         });
         reads.push(quote! { #ident: values.take::<#kind>() });
     }

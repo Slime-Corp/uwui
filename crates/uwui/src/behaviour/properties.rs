@@ -16,7 +16,9 @@ use crate::theme::{AnyToken, Resolved, TokenKind, unwrapped};
 /// - what it is where nothing sets it: `default = 270.0`; for a color, `srgb = 0x4C8DFF` too; or `token =
 ///   ACCENT`, the value of a [`Token`](crate::theme::Token) of its kind, which themes give;
 /// - for an `f32`, what a sheet writes: a `length`, in logical pixels, or a `number`;
-/// - `lays_out`, where the widget is measured with it: a hover or a press written in code cannot set it.
+/// - `lays_out`, where the widget is measured with it: a hover or a press written in code cannot set it. A
+///   widget measured with one that is not marked fails its tests
+///   ([`Ui::check_behaviours`](crate::tree::Ui::check_behaviours)).
 ///
 /// The derive gives the struct a constant for each field, `KnobLook::SWEEP`, by which code sets it. Colors go
 /// from one to another over the style's transition; numbers and times change at once.
@@ -86,15 +88,18 @@ pub struct PropertySpec {
     pub(crate) of: TypeId,
     /// Its place among the struct's.
     pub(crate) place: u8,
+    /// Whether its widget is measured with it.
+    pub(crate) lays_out: bool,
     /// Its name, its kind, and its fallback: what it is where nothing sets it. No theme gives it by its name.
     pub(crate) token: &'static dyn AnyToken,
 }
 
 impl PropertySpec {
-    pub const fn new<P: 'static>(place: u8, token: &'static dyn AnyToken) -> Self {
+    pub const fn new<P: 'static>(place: u8, lays_out: bool, token: &'static dyn AnyToken) -> Self {
         Self {
             of: TypeId::of::<P>(),
             place,
+            lays_out,
             token,
         }
     }

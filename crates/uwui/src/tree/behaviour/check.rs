@@ -1,14 +1,19 @@
 //! A check for tests: what each frame kept of its behaviours is what they would give now.
 
+use std::sync::Arc;
+
 use super::Read;
 use crate::host::TargetId;
-use crate::tree::{ElementId, Ui};
+use crate::style::Style;
+use crate::tree::{ElementId, Ui, kind_name};
 
 impl Ui {
     /// Whether each frame makes again, beside itself, every measure, drawing and meaning of a
     /// [behaviour](crate::behaviour) that it kept, and panics where one differs: a call that reads what
     /// changes without its context nor a signal, a clock, a cell, a static, or that does not give the same
-    /// twice. For tests, which `uwui-testing` turns it on in; it costs every call at every frame.
+    /// twice. And where one is measured with a property of its kind's own that is not marked `lays_out`
+    /// ([`Properties`](crate::behaviour::Properties)), found once it is not at rest. For tests, which
+    /// `uwui-testing` turns it on in; it costs every call at every frame.
     pub fn check_behaviours(&mut self, check: bool) {
         self.behaviours.check = check;
     }
@@ -28,15 +33,25 @@ impl Ui {
             })
             .collect();
         for id in living {
-            if let Some(fault) = self.kept_what_changed(id) {
+            let kept = self.kept_what_changed(id).map(|fault| {
+                (
+                    format!("{fault} once asked again, though nothing that it read changed"),
+                    "read what changes by the call's context, or from a signal, and give the same for the same \
+                     things read",
+                )
+            });
+            let unmarked = || {
+                let fault = "is measured with a property of its own that is not marked `lays_out`: a hover \
+                             that sets it would move the box from under the pointer";
+                let fix = "mark it, `#[property(lays_out, …)]`";
+                self.measures_with_unmarked(id)
+                    .then(|| (fault.to_owned(), fix))
+            };
+            if let Some((fault, fix)) = kept.or_else(unmarked) {
                 let path = self.path_text(id).unwrap_or_default();
                 let kind = &self.node(id).expect("lives").element.kind;
                 let made = kind.behaviour().expect("lives").kind().made;
-                panic!(
-                    "`{path}`, of the kind made at {made}, {fault} once asked again, though nothing that it \
-                     read changed\n  fix: read what changes by the call's context, or from a signal, and \
-                     give the same for the same things read"
-                );
+                panic!("`{path}`, of the kind made at {made}, {fault}\n  fix: {fix}");
             }
         }
     }
@@ -73,6 +88,35 @@ impl Ui {
         let (again, read) = self.mean(id, None)?;
         self.let_go_of(read);
         (again != *kept).then_some("means something else")
+    }
+
+    /// Whether the size of `id` differs once the properties of its kind's own that do not lay out are at rest.
+    fn measures_with_unmarked(&mut self, id: ElementId) -> bool {
+        let differs = |ui: &mut Self| {
+            let mut facts = ui.facts(id)?;
+            let base = ui.base_place(kind_name(&ui.node(id)?.element.kind));
+            let own = &facts.style.own;
+            let own = own.that_lay_out(&ui.bases[usize::from(base)].own)?;
+            let mut rooms = Vec::new();
+            for (room, measured, read) in &ui.node(id)?.living.as_ref()?.measured {
+                if read.holds(&facts) {
+                    rooms.push((*room, *measured));
+                }
+            }
+            facts.style = Arc::new(Style {
+                own,
+                ..(*facts.style).clone()
+            });
+            for (room, kept) in rooms {
+                let (again, read) = ui.measure(id, room, facts.clone(), None)?;
+                ui.let_go_of(read);
+                if again != kept {
+                    return Some(());
+                }
+            }
+            None
+        };
+        differs(self).is_some()
     }
 
     /// What followed the signals of a call made for the check follows them no more.

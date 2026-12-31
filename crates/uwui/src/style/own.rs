@@ -249,10 +249,10 @@ impl OwnStyle {
     }
 
     /// The tokens that it names, in order, each as often as it names it, with where it does.
-    pub(crate) fn tokens(&self) -> impl Iterator<Item = (&Erased, &'static Location<'static>)> {
+    pub(crate) fn tokens(&self) -> impl Iterator<Item = (Erased, &'static Location<'static>)> {
         self.declarations.iter().filter_map(|own| {
             let named = &self.tokens[usize::from(own.token?)];
-            Some((&named.token, own.place))
+            Some((named.token, own.place))
         })
     }
 
