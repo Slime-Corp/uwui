@@ -54,6 +54,10 @@
 //!   moves at each frame: `spinning`. Frames then run until each window holds them.
 //! - `title <text>` gives the first window another title (`Window::set_title`): `naming the window`.
 //!   `notify <text>` shows a notification: `notifying`.
+//! - `tell <name> <title>` shows a notification of the system's under a name (`uwui-notifications`), with an image and two
+//!   buttons, `keep` and `remove`, or replaces the one of that name: `telling of <name>`, then `told of <name>`, or `cannot tell of
+//!   <name>: <why>`. Pressed, it writes `pressed <button> of <name>`, or `pressed <name>`, and brings a window to the front.
+//!   `untell <name>` withdraws it: `telling of <name> no more`.
 //! - `wait <n>` changes the text of the bar's field after `n` milliseconds, as a task does, then as another
 //!   thread sends it a word: `waiting`, then `waited`, then `heard`.
 //! - `slow` makes each step last [`SLOW`] at least from then on, longer than a refresh at 20 Hz
@@ -120,6 +124,8 @@ use uwui_system::ActivationToken;
 mod file;
 #[path = "application/look.rs"]
 pub mod look;
+#[path = "application/notices.rs"]
+mod notices;
 #[path = "application/once.rs"]
 mod once;
 #[path = "application/preferences.rs"]
@@ -200,6 +206,8 @@ pub struct Application {
     slow: bool,
     /// The other starts of the program, with `--once`, until it starts.
     starts: Option<Starts>,
+    /// The notifications of the system's that it shows, with `tell`.
+    notices: notices::Notices,
     /// How many other windows it opened.
     opened: usize,
 }
@@ -313,10 +321,8 @@ impl App for Application {
                         window.bring_to_front_with(&token);
                     }
                 }
-                "paste" => {
-                    // Its answer is an action, at a later step.
-                    let _ = ui.read_clipboard();
-                }
+                // Its answer is an action, at a later step.
+                "paste" => drop(ui.read_clipboard()),
                 command if command.starts_with("paste after ") => {
                     ui.write_clipboard(&command["paste after ".len()..]);
                     let _ = ui.read_clipboard();
@@ -406,6 +412,7 @@ impl App for Application {
                         eprintln!("the window's cloak was refused");
                     }
                 }
+                command if self.notices.takes(command, ui, windows, shown) => {}
                 other => eprintln!("unknown command: {other:?}"),
             }
         }

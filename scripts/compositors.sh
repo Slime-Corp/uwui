@@ -300,6 +300,13 @@ system_windows() {
         { cat "$report/application-once.log"; exit 1; }
     observe "One instance" \
         "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}one instance: //p' "$work/application-once.txt")"
+    # A notification of the system's pressed while that other program has the keyboard, on a server of the test's own.
+    run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+        a_notification_pressed_names_its_button_and_brings_the_window_to_the_front \
+        2>"$report/application-notification.log" | tee "$work/application-notification.txt" ||
+        { cat "$report/application-notification.log"; exit 1; }
+    observe "Notification" \
+        "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}notification: //p' "$work/application-notification.txt")"
 }
 
 # Ends the run by what it observed against the table.

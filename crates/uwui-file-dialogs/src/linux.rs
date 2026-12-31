@@ -9,7 +9,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use uwui_dbus::{Body, ConnectionError, Kind, Message, NO_REPLY_EXPECTED, ObjectPath, Variant};
-use uwui_system::linux::{Bus, Conversation, PORTAL};
+use uwui_system::linux::{Bus, Conversation, PORTAL, is_missing};
 use uwui_system::{System, WindowName};
 
 use crate::answer::Chosen;
@@ -18,18 +18,6 @@ use crate::{Asked, Beginning, FileDialogError, Promise, Under};
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 const REQUEST: &str = "org.freedesktop.portal.Request";
-
-/// The errors that say that the desktop has no such window: nothing serves the portal, or what does shows none. The bus's own,
-/// `dbus-daemon`'s and `dbus-broker`'s, are for a portal that is not there; [`SPAWN`] begins those for one that does not start.
-const UNAVAILABLE: [&str; 6] = [
-    "org.freedesktop.DBus.Error.NameHasNoOwner",
-    "org.freedesktop.DBus.Error.ServiceUnknown",
-    "org.freedesktop.DBus.Error.UnknownInterface",
-    "org.freedesktop.DBus.Error.UnknownMethod",
-    "org.freedesktop.DBus.Error.UnknownObject",
-    "org.freedesktop.DBus.Error.TimedOut",
-];
-const SPAWN: &str = "org.freedesktop.DBus.Error.Spawn.";
 
 pub(crate) fn show(
     system: &System,
@@ -219,7 +207,7 @@ fn close(bus: &mut Bus, request: &ObjectPath) -> Result<(), ConnectionError> {
 /// What an error in the place of the window says.
 fn refusal(error: &Message) -> FileDialogError {
     let name = error.error_name.as_deref().unwrap_or_default();
-    if UNAVAILABLE.contains(&name) || name.starts_with(SPAWN) {
+    if is_missing(error) {
         tracing::debug!(name, "the desktop has no window that chooses files");
         return FileDialogError::Unavailable;
     }

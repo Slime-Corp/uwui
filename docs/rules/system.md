@@ -2,8 +2,8 @@
 
 Concerns: `crates/uwui-system`, `crates/uwui-file-dialogs`, `crates/uwui-desktop/src/system.rs`
 
-The functions of the system that a program asks beside its interface: files chosen in the system's own window today, and [one instance](one-instance.md); notifications and
-the tray [to come](../plan/system.md). What the system says of a person's preferences is on [another page](preferences.md).
+The functions of the system that a program asks beside its interface: files chosen in the system's own window, [one instance](one-instance.md) and [notifications](notifications.md); the
+tray [to come](../plan/system.md). What the system says of a person's preferences is on [another page](preferences.md).
 
 ## The crates
 
@@ -39,7 +39,7 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 - **One connection to the session's bus for all of them,** joined at the first question. The program's loop turns it: no thread, no wait, nothing at rest. A busy bus is tried again for about a second, then the
   question is given up.
-- **The desktop's portal is asked, never a desktop's own service,** so that a sandbox changes nothing. The program tells it its identity before any other call, once for each portal that takes the name.
+- **The desktop's portal is asked, not a desktop's own service,** but for [notifications](notifications.md#on-linux): a sandbox changes nothing. The program tells it its identity before any other call, once for each portal that takes the name.
 - **Any program of the session may write to this one.** So the bus alone is believed about who holds the portal's name, and that holder alone about the answer. A request's name holds 128 random bits.
 - **A call to an object that the program does not have is answered by an error,** since the program has a name that others call: who makes it would wait for nothing.
 - **A program answers others by a call apart, `System::speak`,** on Windows too, once its loop knows that it goes on: the tie is also read as a window closes, which may end it.
@@ -67,4 +67,4 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 ## Not built yet
 
-- **Notifications and the tray,** with [S4 and S5](../plan/system.md).
+- **The tray,** with [S5](../plan/system.md).

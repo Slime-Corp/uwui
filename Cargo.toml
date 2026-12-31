@@ -159,6 +159,7 @@ uwui-kdl = { path = "crates/uwui-kdl" }
 uwui-macros = { path = "crates/uwui-macros" }
 uwui-render = { path = "crates/uwui-render" }
 uwui-file-dialogs = { path = "crates/uwui-file-dialogs" }
+uwui-notifications = { path = "crates/uwui-notifications" }
 uwui-one-instance = { path = "crates/uwui-one-instance" }
 uwui-system = { path = "crates/uwui-system" }
 uwui-system-preferences = { path = "crates/uwui-system-preferences" }

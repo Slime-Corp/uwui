@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use uwui_dbus::{Address, Connection, ConnectionError, Descriptors, Kind, Message};
 
-pub use bus::{Bus, PORTAL};
+pub use bus::{Bus, PORTAL, is_missing};
 
 use crate::{Identity, System};
 
@@ -78,6 +78,8 @@ pub(crate) struct Session {
     /// Another bus than the session's.
     address: Option<Address>,
     state: State,
+    /// Who is to be told that something came on a bus that has gone since.
+    wakers: Vec<Waker>,
 }
 
 enum State {
@@ -143,10 +145,15 @@ impl System {
     /// loop calls it as the socket is ready, as the time due comes, and as one of its windows closes; at another time, it finds
     /// nothing.
     pub fn read(&self) {
+        self.turn(Session::read);
+    }
+
+    /// Has the session do `what`.
+    fn turn(&self, what: impl FnOnce(&mut Session) -> Over) {
         // What ended is dropped once the session is free: whoever learns so may ask something else.
         let (over, wakers) = {
             let mut session = self.0.session.borrow_mut();
-            let over = session.read();
+            let over = what(&mut session);
             (over, session.wakers())
         };
         drop(over);
@@ -156,14 +163,12 @@ impl System {
     /// Says what the program has to say to others, as that it took what one of them gave. The program's loop calls it at each turn,
     /// once its own work of the turn is done, before it draws, and only where it goes on: a program that ends has taken nothing.
     pub fn speak(&self) {
-        let over = {
-            let mut session = self.0.session.borrow_mut();
+        self.turn(|session| {
             if let State::Joined(joined) = &mut session.state {
                 joined.speak();
             }
             session.settle(Over::new())
-        };
-        drop(over);
+        });
     }
 
     /// Asks something of the desktop: `conversation` begins at once, or once a bus too busy takes the connection. Without a
@@ -173,8 +178,7 @@ impl System {
             return;
         }
         let conversation = Box::new(conversation);
-        let over = self.0.session.borrow_mut().converse(conversation);
-        drop(over);
+        self.turn(|session| session.converse(conversation));
     }
 }
 
@@ -187,6 +191,7 @@ impl Session {
             identity: identity.clone(),
             address,
             state: State::Apart,
+            wakers: Vec::new(),
         }
     }
 
@@ -292,10 +297,11 @@ impl Session {
 
     /// Who is told that something came, once the session is free.
     fn wakers(&mut self) -> Vec<Waker> {
-        match &mut self.state {
-            State::Joined(joined) => joined.bus.wakers(),
-            _ => Vec::new(),
+        let mut wakers = std::mem::take(&mut self.wakers);
+        if let State::Joined(joined) = &mut self.state {
+            wakers.append(&mut joined.bus.wakers());
         }
+        wakers
     }
 
     /// Leaves a bus that failed: what was under way there ends too, after what is `over` already.
@@ -306,6 +312,8 @@ impl Session {
         if let Some(error) = joined.bus.failure() {
             tracing::warn!(%error, "the session's bus is gone");
             over.append(&mut joined.conversations);
+            // What it brought before it went is theirs all the same.
+            self.wakers.append(&mut joined.bus.wakers());
             self.state = State::Apart;
         }
         over

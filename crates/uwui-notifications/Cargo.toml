@@ -1,0 +1,27 @@
+[package]
+name = "uwui-notifications"
+description = "The system's notifications, for any program: a title, a text, an image and buttons, replaced, withdrawn, and which was pressed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Why a notification does not show.
+thiserror.workspace = true
+# The program's name and its one connection to the desktop.
+uwui-system.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# What the desktop answers that does not read.
+tracing.workspace = true
+# The messages to the desktop's server of notifications.
+uwui-dbus.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The tests and the example wait for the bus's socket.
+rustix = { workspace = true, features = ["event"] }

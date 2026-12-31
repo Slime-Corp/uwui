@@ -2593,6 +2593,162 @@ fn another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front()
     println!("one instance: {front}");
 }
 
+/// The desktop's server of notifications, which the test plays on a thread of its own.
+struct Server {
+    /// The titles that it was asked to show, each under its number, the first 1; none for one that it was asked to close.
+    asked: mpsc::Receiver<(u32, Option<String>)>,
+    signals: mpsc::Sender<(&'static str, uwui_dbus::Body)>,
+}
+
+const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
+
+impl Server {
+    fn start(bus: &desktop::Bus) -> Self {
+        let mut server = program::Program::holding(NOTIFICATIONS, bus.connect());
+        let (send, asked) = mpsc::channel();
+        let (signals, told) = mpsc::channel::<(&'static str, uwui_dbus::Body)>();
+        std::thread::spawn(move || {
+            let mut shown = 0_u32;
+            loop {
+                for call in server.calls() {
+                    let body = match call.member.as_deref() {
+                        Some("GetCapabilities") => {
+                            uwui_dbus::Body::new((vec!["actions".to_owned()],))
+                        }
+                        Some("Notify") => {
+                            let (_, _, _, title, ..) =
+                                call.body::<Notify>().expect("its arguments");
+                            shown += 1;
+                            let _ = send.send((shown, Some(title)));
+                            uwui_dbus::Body::new((shown,))
+                        }
+                        Some("CloseNotification") => {
+                            let (number,) = call.body::<(u32,)>().expect("its argument");
+                            let _ = send.send((number, None));
+                            continue;
+                        }
+                        other => panic!("the server is asked {other:?}"),
+                    };
+                    let body = body.expect("a body");
+                    server.send(&uwui_dbus::Message::method_return(&call, body));
+                }
+                match told.recv_timeout(Duration::from_millis(5)) {
+                    Ok((member, body)) => server.send(&uwui_dbus::Message::signal(
+                        "/org/freedesktop/Notifications",
+                        NOTIFICATIONS,
+                        member,
+                        body,
+                    )),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                }
+            }
+        });
+        Self { asked, signals }
+    }
+
+    fn asked(&self) -> (u32, Option<String>) {
+        (self.asked.recv_timeout(Duration::from_secs(10))).expect("the server is asked something")
+    }
+
+    /// Tells every program that listens of `text` about the notification `number`.
+    fn tell(&self, member: &'static str, number: u32, text: &str) {
+        let body = uwui_dbus::Body::new((number, text)).expect("a body");
+        (self.signals.send((member, body))).expect("the server runs");
+    }
+}
+
+/// What `Notify` takes.
+type Notify = (
+    String,
+    u32,
+    String,
+    String,
+    String,
+    Vec<String>,
+    std::collections::HashMap<String, uwui_dbus::Variant>,
+    i32,
+);
+
+#[test]
+fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() {
+    let log = "notifications.log";
+    let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("state-{log}"));
+    let _ = std::fs::remove_dir_all(&state);
+    let bus = desktop::Bus::start("notifications");
+    let server = Server::start(&bus);
+    let address = bus.address.to_string();
+    let environment = [("DBUS_SESSION_BUS_ADDRESS", address.as_str())];
+    let mut example = Example::spawn_with(log, "", true, &state, &[], &environment).started();
+    opened(&example);
+    example.command("tell list Remove the list?", "telling of list");
+    assert_eq!(server.asked(), (1, Some("Remove the list?".to_owned())));
+    assert_eq!(example.next_line("the server's answer"), "told of list");
+
+    if let Err(woke) = at_rest(&example) {
+        panic!("while its notification shows: {woke}");
+    }
+    // While it shows, the server tells of every program's: read, and no frame for it.
+    let presented = example.presented();
+    for number in 100..120 {
+        server.tell("ActionInvoked", number, "default");
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(example.presented(), presented, "it draws for another's");
+
+    // Pressed while another program has the keyboard, with a token of the compositor's.
+    let front = if display() == Display::X11 || !move_pointer(0, 0) {
+        server.tell("ActionInvoked", 1, "1");
+        let said = example.next_line("the press");
+        assert_eq!(said, "pressed remove of list");
+        "not run, it needs Wayland and a compositor that takes input"
+    } else {
+        let launcher = Launcher::start();
+        click_at([1440.0, 540.0]);
+        let said = launcher.line("has a token");
+        let token = said.strip_prefix("token ").expect("a token");
+        let before = times_focused(&example);
+        server.tell("ActivationToken", 1, token);
+        server.tell("ActionInvoked", 1, "1");
+        let said = example.next_line("the press");
+        assert_eq!(said, "pressed remove of list");
+        if comes_forward(&example, before, Duration::from_secs(5)) {
+            "brings the window to the front"
+        } else {
+            "leaves it behind"
+        }
+    };
+    assert_eq!(server.asked(), (1, None), "pressed, it goes");
+
+    // None of its own shows any longer: what others show wakes it no more.
+    let rests = std::thread::scope(|scope| {
+        let (stop, stopped) = mpsc::channel::<()>();
+        let server = &server;
+        let signals = server.signals.clone();
+        scope.spawn(move || {
+            let pause = Duration::from_millis(100);
+            while stopped.recv_timeout(pause) == Err(mpsc::RecvTimeoutError::Timeout) {
+                let body = uwui_dbus::Body::new((200_u32, 1_u32)).expect("a body");
+                let _ = signals.send(("NotificationClosed", body));
+            }
+        });
+        let rests = at_rest(&example);
+        drop(stop);
+        rests
+    });
+    if let Err(woke) = rests {
+        panic!("while another program notifies: {woke}");
+    }
+
+    // One left as the program ends goes with it.
+    example.command("tell other Still there?", "telling of other");
+    assert_eq!(server.asked(), (2, Some("Still there?".to_owned())));
+    assert_eq!(example.next_line("the server's answer"), "told of other");
+    example.end_on_sigterm();
+    assert_eq!(server.asked(), (2, None));
+    println!("notification: a press {front}");
+}
+
 #[test]
 fn a_frame_callback_awaits_its_done() {
     // As a compositor on a loaded machine leaves them: two frames asked, then their callbacks

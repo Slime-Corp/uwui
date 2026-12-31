@@ -12,6 +12,25 @@ use crate::Identity;
 /// The name under which a desktop's portals answer.
 pub const PORTAL: &str = "org.freedesktop.portal.Desktop";
 
+/// The errors that say that nothing serves what was asked. The bus's own, `dbus-daemon`'s and `dbus-broker`'s, are for a service
+/// that is not there; [`SPAWN`] begins those for one that does not start.
+const MISSING: [&str; 6] = [
+    "org.freedesktop.DBus.Error.NameHasNoOwner",
+    "org.freedesktop.DBus.Error.ServiceUnknown",
+    "org.freedesktop.DBus.Error.UnknownInterface",
+    "org.freedesktop.DBus.Error.UnknownMethod",
+    "org.freedesktop.DBus.Error.UnknownObject",
+    "org.freedesktop.DBus.Error.TimedOut",
+];
+const SPAWN: &str = "org.freedesktop.DBus.Error.Spawn.";
+
+/// Whether `error`, the answer to a call, says that the desktop has no such service, or one that does not do what was asked.
+#[must_use]
+pub fn is_missing(error: &Message) -> bool {
+    let name = error.error_name.as_deref().unwrap_or_default();
+    MISSING.contains(&name) || name.starts_with(SPAWN)
+}
+
 /// The program's connection to the bus, with who holds the names that it follows.
 ///
 /// Any program of the session may send this one a reply or a signal. So the bus alone is believed about who holds a name, and
@@ -21,8 +40,8 @@ pub struct Bus {
     connection: Connection,
     identity: Identity,
     services: Vec<Service>,
-    /// The rules of the signals asked already.
-    rules: Vec<String>,
+    /// The rules of the signals asked already, each with how many times it was.
+    rules: Vec<(String, usize)>,
     /// The call that told the portals the program's identity: none where those that hold their name now were not told.
     registered: Option<u32>,
     /// Woken as the read ends.
@@ -82,20 +101,42 @@ impl Bus {
         Ok(())
     }
 
-    /// Asks the bus for the signals of `rule`, once, for as long as the program runs.
+    /// Asks the bus for the signals of `rule`, once, until [`unlisten`](Bus::unlisten) or for as long as the program runs.
     ///
     /// # Errors
     ///
     /// When the bus cannot be asked, as [`Connection::send`] says.
     pub fn listen(&mut self, rule: &str) -> Result<(), ConnectionError> {
-        if self.rules.iter().any(|each| each == rule) {
+        if let Some((_, times)) = self.rules.iter_mut().find(|(each, _)| each == rule) {
+            *times += 1;
             return Ok(());
         }
         let mut call = to_bus("AddMatch", Body::new((rule,))?);
         // An answer would only wake the program: the rules are uwui's own, and good.
         call.flags |= NO_REPLY_EXPECTED;
         self.send(&call)?;
-        self.rules.push(rule.to_owned());
+        self.rules.push((rule.to_owned(), 1));
+        Ok(())
+    }
+
+    /// Takes back one [`listen`](Bus::listen) of `rule`: the bus sends its signals no more once each is, since those that others
+    /// cause would wake the program for nothing.
+    ///
+    /// # Errors
+    ///
+    /// When the bus cannot be told, as [`Connection::send`] says.
+    pub fn unlisten(&mut self, rule: &str) -> Result<(), ConnectionError> {
+        let Some(place) = self.rules.iter().position(|(each, _)| each == rule) else {
+            return Ok(());
+        };
+        if self.rules[place].1 > 1 {
+            self.rules[place].1 -= 1;
+            return Ok(());
+        }
+        let mut call = to_bus("RemoveMatch", Body::new((rule,))?);
+        call.flags |= NO_REPLY_EXPECTED;
+        self.send(&call)?;
+        self.rules.swap_remove(place);
         Ok(())
     }
 
@@ -124,6 +165,14 @@ impl Bus {
         Ok(())
     }
 
+    /// The unique name of who holds the name `service`, once the bus said it. A call to it reaches that one or nobody, where one to
+    /// the service reaches whoever holds it by then.
+    #[must_use]
+    pub fn holder(&self, service: &str) -> Option<&str> {
+        let service = self.services.iter().find(|each| each.name == service)?;
+        service.holder.as_deref()
+    }
+
     /// Whether `message` comes from who holds the name `service`.
     #[must_use]
     pub fn is_from(&self, service: &str, message: &Message) -> bool {
@@ -144,8 +193,8 @@ impl Bus {
             }
     }
 
-    /// Wakes `waker` once the read under way ends, when the tie is free: a conversation that goes on tells so whoever waits for it
-    /// that something came.
+    /// Wakes `waker` once the call under way of the tie's ends, when the tie is free: a conversation that goes on tells so whoever
+    /// waits for it that something came.
     pub fn wake_after(&mut self, waker: Waker) {
         self.wakers.push(waker);
     }

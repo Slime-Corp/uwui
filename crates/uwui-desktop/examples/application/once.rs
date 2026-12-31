@@ -39,17 +39,17 @@ pub fn follow(ui: &Ui, mut starts: Starts, shown: Shown) {
                 for name in given.into_iter().filter(|name| !name.starts_with("--")) {
                     shown.rows.push(shown.rows.len(), name);
                 }
-                shown.started_again.set(Some(start.token().clone()));
+                shown.called.set(Some(start.token().clone()));
             }
             println!("no more starts come");
         });
     });
 }
 
-/// Brings the first window that is open to the front for the last start.
+/// Brings the first window that is open to the front for the last start, or the last notification pressed.
 pub fn step(windows: &mut Windows, shown: Shown) {
-    if let Some(token) = shown.started_again.get() {
-        shown.started_again.set(None);
+    if let Some(token) = shown.called.get() {
+        shown.called.set(None);
         let target = windows
             .iter()
             .next()
