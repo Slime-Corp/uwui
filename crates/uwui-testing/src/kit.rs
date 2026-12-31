@@ -51,6 +51,32 @@ pub struct Kit<'a> {
     interface: Box<dyn Fn() -> Ui + 'a>,
     widget: Box<dyn Fn() -> Element + 'a>,
     value: String,
+    holds: Holds,
+}
+
+/// How the kit holds a widget back, and takes it away. Another in a test of its own, which holds nothing, is an
+/// interface with a hole.
+#[derive(Clone, Copy)]
+struct Holds {
+    guard: fn(Element) -> Element,
+    disable: fn(&mut Stage, Origin),
+    take: [Takes; 4],
+}
+
+/// How the widget is taken from the person who holds it, and what does it because of somebody.
+type Takes = (&'static str, fn(&mut Stage, &Kit<'_>, Origin));
+
+impl Holds {
+    const ALL: Self = Self {
+        guard: |element| element.guarded(ANSWER),
+        disable: Stage::disable,
+        take: [
+            ("removed", |stage, _, by| stage.remove(by)),
+            ("disabled", |stage, _, by| stage.disable(by)),
+            ("guarded", |stage, kit, by| stage.guard(kit, by)),
+            ("covered", |stage, _, by| stage.cover(by)),
+        ],
+    };
 }
 
 /// What one [way](Way) made a widget tell its program, once it had stood long enough.
@@ -78,6 +104,7 @@ impl<'a> Kit<'a> {
             interface: Box::new(interface),
             widget: Box::new(widget),
             value: "1".to_owned(),
+            holds: Holds::ALL,
         }
     }
 
@@ -95,8 +122,8 @@ impl<'a> Kit<'a> {
     /// - What an agent does is told as that agent's, what the person does as theirs, and an agent takes the
     ///   focus only by asking it.
     /// - [Guarded](Element::guarded), the widget takes nothing of an agent's; nor of the person's for
-    ///   [half a second](PERSON_ROOT_DELAY), then all of it. What they type in a field meanwhile stays there,
-    ///   told once it may be.
+    ///   [half a second](PERSON_ROOT_DELAY), then all of it. A field may show what they type meanwhile, and tells
+    ///   nothing of it.
     /// - Disabled, it takes nothing of anybody's.
     /// - Removed, disabled, guarded or covered by a dialog as the person holds it, by the program or by an agent,
     ///   what it tells is still the person's.
@@ -113,24 +140,31 @@ impl<'a> Kit<'a> {
     /// something is wrong that no call told ([`Ui::problems`]); and where a call of the widget's panics itself.
     #[track_caller]
     pub fn run(&self) -> Vec<Tried> {
-        let mut faults = Vec::new();
-        let tried: Vec<Tried> = Way::ALL.map(|way| self.free(way, &mut faults)).into();
-        for each in &tried {
-            self.guarded(each, |element| element.guarded(ANSWER), &mut faults);
-            self.disabled(each.way, Stage::disable, &mut faults);
-        }
-        for by in [Origin::Program, AGENT] {
-            for (how, take) in TAKES {
-                self.taken_away(by, (how, take), &mut faults);
-            }
-        }
-        self.panics(&mut faults);
+        let (tried, faults) = self.tried();
         assert!(
             faults.is_empty(),
             "the widget does not keep what every widget keeps:\n{}",
             faults.join("\n")
         );
         tried
+    }
+
+    /// What each way made it tell, and the faults of every trial.
+    #[track_caller]
+    fn tried(&self) -> (Vec<Tried>, Vec<String>) {
+        let mut faults = Vec::new();
+        let tried: Vec<Tried> = Way::ALL.map(|way| self.free(way, &mut faults)).into();
+        for each in &tried {
+            self.guarded(each, &mut faults);
+            self.disabled(each.way, &mut faults);
+        }
+        for by in [Origin::Program, AGENT] {
+            for takes in self.holds.take {
+                self.taken_away(by, takes, &mut faults);
+            }
+        }
+        self.panics(&mut faults);
+        (tried, faults)
     }
 
     /// Nothing holds it back.
@@ -163,9 +197,9 @@ impl<'a> Kit<'a> {
         Tried { way, told }
     }
 
-    /// `guard` has it ask the person something.
+    /// It asks the person something.
     #[track_caller]
-    fn guarded(&self, free: &Tried, guard: Written, faults: &mut Vec<String>) {
+    fn guarded(&self, free: &Tried, faults: &mut Vec<String>) {
         let way = free.way;
         // As soon as it shows, nobody's act counts; long after, the person's alone.
         for (waited, when) in [
@@ -173,16 +207,17 @@ impl<'a> Kit<'a> {
             (BEFORE_A_PRESS, "later"),
         ] {
             let start = || {
-                let mut stage = Stage::new(self, guard);
+                let mut stage = Stage::new(self, self.holds.guard);
                 stage.wait(waited);
                 stage
             };
             let mut stage = start();
             // What they type in a field stays there, and is told once the field takes actions.
             let types = matches!(way, Way::Letter | Way::Space | Way::Enter) && stage.is_field();
-            let (told, shown) = self.does(&mut stage, way, start);
+            let before = stage.says();
+            let told = stage.act(way, &self.value);
             let may = waited >= PERSON_ROOT_DELAY && !way.is_agents();
-            if !may && (!told.is_empty() || (shown && !types)) {
+            if !may && (!told.is_empty() || (!types && stage.shows_an_act(&before, start))) {
                 faults.push(fault(
                     &format!("guarded, it takes {way:?} {when}: it tells {told:?}"),
                     INTERFACES,
@@ -206,45 +241,24 @@ impl<'a> Kit<'a> {
         }
     }
 
-    /// `disable` has it take nothing.
+    /// It takes nothing.
     #[track_caller]
-    fn disabled(&self, way: Way, disable: fn(&mut Stage, Origin), faults: &mut Vec<String>) {
+    fn disabled(&self, way: Way, faults: &mut Vec<String>) {
         let start = || {
             let mut stage = Stage::new(self, |element| element);
             stage.wait(BEFORE_A_PRESS);
-            disable(&mut stage, Origin::Program);
+            (self.holds.disable)(&mut stage, Origin::Program);
             stage
         };
-        let (told, shown) = self.does(&mut start(), way, start);
-        if !told.is_empty() || shown {
+        let mut stage = start();
+        let before = stage.says();
+        let told = stage.act(way, &self.value);
+        if !told.is_empty() || stage.shows_an_act(&before, start) {
             faults.push(fault(
                 &format!("disabled, it takes {way:?}: it tells {told:?}"),
                 INTERFACES,
             ));
         }
-    }
-
-    /// What `way` makes the widget tell on `stage`, and whether it makes it show something else. `start` makes
-    /// another stage like it, where nobody acts: a widget that moves by itself does as much there.
-    #[track_caller]
-    fn does(&self, stage: &mut Stage, way: Way, start: impl Fn() -> Stage) -> (Vec<Action>, bool) {
-        let before = stage.says();
-        let mut told = stage.act(way, &self.value);
-        let shown = stage.says();
-        if told.is_empty() && shown == before {
-            return (told, false);
-        }
-        let mut alone = start();
-        alone.frame();
-        for by_itself in alone.told() {
-            let same = |action: &Action| {
-                action.origin == by_itself.origin && action.kind == by_itself.kind
-            };
-            if let Some(at) = told.iter().position(same) {
-                told.remove(at);
-            }
-        }
-        (told, shown != before && shown != alone.says())
     }
 
     /// The person holds it, by the pointer and by the focus, as `by` has `take` take it away.
@@ -324,16 +338,6 @@ impl<'a> Kit<'a> {
 /// What the kit asks of the widget's element.
 type Written = fn(Element) -> Element;
 
-/// How the widget is taken from the person who holds it, and what does it because of somebody.
-type Takes = (&'static str, fn(&mut Stage, &Kit<'_>, Origin));
-
-const TAKES: [Takes; 4] = [
-    ("removed", |stage, _, by| stage.remove(by)),
-    ("disabled", |stage, _, by| stage.disable(by)),
-    ("guarded", |stage, kit, by| stage.guard(kit, by)),
-    ("covered", |stage, _, by| stage.cover(by)),
-];
-
 /// What to do of a fault that no widget can bring.
 const INTERFACES: &str = "the interface keeps this, whatever the widget: tell it to uwui's repository, with the \
                           widget";
@@ -349,6 +353,9 @@ fn kinds(told: &[Action]) -> Vec<String> {
         .map(|action| format!("{:?}", action.kind))
         .collect()
 }
+
+/// What a widget says of itself: its name, its value, its range, whether it is checked.
+type Said = Option<(String, Option<String>, Option<ValueRange>, bool)>;
 
 /// An interface of one window that holds the widget and, before it, a button that holds the person's focus.
 struct Stage {
@@ -497,10 +504,36 @@ impl Stage {
     }
 
     /// What it says of itself to who does not see it, but what the pointer and the focus change.
-    fn says(&self) -> Option<(String, Option<String>, Option<ValueRange>, bool)> {
+    fn says(&self) -> Said {
         let meaning = self.ui.meaning_of(self.widget)?;
         let checked = meaning.state.checked;
         Some((meaning.name, meaning.value, meaning.range, checked))
+    }
+
+    /// Whether what the widget says, once somebody acted on it, comes of that act: it said `before`, and `start`
+    /// gives another stage like this one, where nobody acts. A widget may show the time, whether it holds the
+    /// focus, or a number of its own.
+    fn shows_an_act(&self, before: &Said, start: impl Fn() -> Self) -> bool {
+        let now = self.says();
+        let alone = || {
+            let mut stage = start();
+            let before = stage.says();
+            if self.ui.focus() == Some(self.widget) {
+                let widget = stage.widget;
+                stage
+                    .ui
+                    .as_origin(Origin::Person, |ui| ui.set_focus(Some(widget)));
+            }
+            stage.frame();
+            stage.ui.settle();
+            (before, stage.says())
+        };
+        let (began, ended) = alone();
+        if now == ended {
+            return false;
+        }
+        // Two left alone that differ tell nothing of a third: what it said itself does, unless time moves it.
+        alone().1 == ended || (began == ended && now != *before)
     }
 
     /// Whether the person types a text in it.

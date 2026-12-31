@@ -1,11 +1,12 @@
 //! The kit on widgets that keep what it asks, and on some that do not.
 
 use std::panic::catch_unwind;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
     Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, Lent, MeaningCx,
-    MountCx, Refused,
+    MountCx, Refused, World,
 };
 use uwui::color::Color;
 use uwui::display::ImageKey;
@@ -17,7 +18,7 @@ use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::{Element, ItemMark, Role, Ui, ValueRange};
 
-use super::{AGENT, Kit, Takes, Tried, Way};
+use super::{Holds, Kit, Tried, Way};
 
 fn interface() -> Ui {
     let mut fonts = Fonts::new();
@@ -308,116 +309,202 @@ fn a_widget_whose_function_makes_a_signal_is_tried() {
     Kit::new(interface, widget).run();
 }
 
-/// How long it has stood: a task of its own moves what it shows at each frame.
-#[derive(Clone, Debug, PartialEq)]
-struct Elapsed;
-
-static ELAPSED: KindSpec = KindSpec::new("kit.elapsed").press();
-
-impl Behaviour for Elapsed {
-    type State = Signal<u32>;
-    const KIND: &'static KindSpec = &ELAPSED;
-
-    fn mount(&self, _: &mut MountCx<'_>) -> Signal<u32> {
-        let frames = Signal::new(0);
-        tasks::spawn(async move {
-            loop {
-                tasks::sleep(crate::FRAME).await;
-                frames.update(|frames| *frames += 1);
-            }
-        });
-        frames
-    }
-
-    fn draw(&self, _: &Signal<u32>, _: &mut DrawCx<'_>) {}
-
-    fn meaning(&self, frames: &Signal<u32>, cx: &mut MeaningCx<'_>) {
-        cx.role(Role::Button);
-        cx.name("Stop");
-        cx.value(frames.get().to_string());
-    }
-}
-
-#[test]
-fn a_widget_that_moves_by_itself_is_not_taken_for_one_that_answers() {
-    let widget = || sized(Element::behaviour(Elapsed, |values| values));
-    let tried = Kit::new(interface, widget).run();
-    assert!(
-        told(&tried).contains(&"Click: Press".to_owned()),
-        "{tried:?}"
-    );
-}
-
-/// The faults that one trial finds, each by its first line.
-fn faults(trial: impl FnOnce(&Kit<'_>, &mut Vec<String>)) -> Vec<String> {
-    let kit = Kit::new(interface, || knob(Fault::None)).value("70");
-    let mut faults = Vec::new();
-    trial(&kit, &mut faults);
+/// The faults that the kit finds in `widget` on interfaces that hold it as `holds` says, each by its first line.
+fn faults(holds: Holds, widget: impl Fn() -> Element) -> Vec<String> {
+    let mut kit = Kit::new(interface, widget).value("70");
+    kit.holds = holds;
     let first = |fault: String| fault.lines().next().unwrap_or_default().to_owned();
-    faults.into_iter().map(first).collect()
+    kit.tried().1.into_iter().map(first).collect()
 }
 
-/// An interface that guards nothing: what a trial would say of one that let an act through.
+/// The ways that the faults tell which start by `start` and hold `then`, each told once.
+fn ways(faults: &[String], start: &str, then: &str) -> Vec<Way> {
+    let named: Vec<&str> = faults
+        .iter()
+        .filter(|fault| fault.contains(then))
+        .filter_map(|fault| fault.strip_prefix(start))
+        .filter_map(|rest| rest.split(|c: char| !c.is_alphanumeric()).next())
+        .collect();
+    let told = |way: &Way| named.contains(&format!("{way:?}").as_str());
+    Way::ALL.into_iter().filter(told).collect()
+}
+
+/// Those by which a knob changes or tells something.
+fn answered() -> Vec<Way> {
+    let nothing = [
+        Way::Letter,
+        Way::FocusLost,
+        Way::ReaderPress,
+        Way::AgentPress,
+        Way::AgentFocus,
+    ];
+    let answers = Way::ALL.into_iter().filter(|way| !nothing.contains(way));
+    answers.collect()
+}
+
 #[test]
-fn a_guard_that_holds_nothing_back_is_told_for_each_way() {
-    for way in Way::ALL {
-        let told = faults(|kit, faults| {
-            let free = kit.free(way, faults);
-            assert_eq!(faults[..], [""; 0]);
-            kit.guarded(&free, |element| element, faults);
-        });
-        let taken = |when: &str| {
-            let fault = format!("guarded, it takes {way:?} {when}");
-            told.iter().any(|told| told.starts_with(&fault))
-        };
-        // Those by which a knob changes or tells something.
-        let answers = !matches!(
-            way,
-            Way::Letter | Way::FocusLost | Way::ReaderPress | Way::AgentPress | Way::AgentFocus
-        );
-        assert_eq!(taken("as it shows"), answers, "{way:?}: {told:#?}");
-        assert_eq!(taken("later"), answers && way.is_agents(), "{told:#?}");
-        let focus = told.iter().any(|told| told.contains("takes the focus"));
-        assert_eq!(focus, way == Way::AgentAccept, "{told:#?}");
-    }
-    // One that lets nothing through once it stood either.
-    let told = faults(|kit, faults| {
-        let free = kit.free(Way::Click, faults);
-        kit.guarded(&free, |_| sized(Element::container()), faults);
-    });
-    assert!(
-        matches!(&told[..], [told] if told.starts_with("guarded, Click tells [] later, and [Action")),
+fn an_interface_whose_guard_holds_nothing_is_refused_for_each_way() {
+    let mut holds = Holds::ALL;
+    holds.guard = |element| element;
+    let told = faults(holds, || knob(Fault::None));
+    let taken = "guarded, it takes ";
+    assert_eq!(ways(&told, taken, "as it shows"), answered(), "{told:#?}");
+    let agents: Vec<Way> = answered()
+        .into_iter()
+        .filter(|way| way.is_agents())
+        .collect();
+    assert_eq!(ways(&told, taken, " later:"), agents, "{told:#?}");
+    let focus = ways(&told, "guarded, ", "takes the focus");
+    assert_eq!(focus, [Way::AgentAccept], "{told:#?}");
+}
+
+#[test]
+fn an_interface_whose_guard_lets_nothing_through_ever_is_refused() {
+    let mut holds = Holds::ALL;
+    holds.guard = |_| sized(Element::container());
+    let told = faults(holds, || knob(Fault::None));
+    let own: Vec<Way> = answered()
+        .into_iter()
+        .filter(|way| !way.is_agents())
+        .collect();
+    assert_eq!(
+        ways(&told, "guarded, ", "tells [] later, and"),
+        own,
         "{told:#?}"
     );
 }
 
 #[test]
-fn a_widget_that_answers_though_it_is_disabled_is_told() {
-    let told = faults(|kit, faults| {
-        for way in [Way::Click, Way::Arrows, Way::ReaderValue, Way::AgentValue] {
-            kit.disabled(way, |_, _| {}, faults);
+fn an_interface_that_disables_nothing_is_refused_for_each_way() {
+    let mut holds = Holds::ALL;
+    holds.disable = |_, _| {};
+    let told = faults(holds, || knob(Fault::None));
+    assert_eq!(
+        ways(&told, "disabled, it takes ", ""),
+        answered(),
+        "{told:#?}"
+    );
+}
+
+#[test]
+fn what_the_person_held_told_as_an_agent_s_is_refused() {
+    let mut holds = Holds::ALL;
+    holds.take[2] = ("changed", |stage, _, by| {
+        let widget = stage.widget;
+        stage.ui.as_origin(by, |ui| ui.set_value(widget, "70"));
+    });
+    let told = faults(holds, || knob(Fault::None));
+    let by = |who: &str| {
+        let start = format!("changed by {who} as the person holds it");
+        told.iter().any(|told| told.starts_with(&start))
+    };
+    assert!(by("Program") && by("Agent(7)"), "{told:#?}");
+}
+
+/// A widget that a press stops, without a word to the program, and that says more than what is done to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Watch {
+    /// It counts the frames until it is stopped.
+    ticks: bool,
+    /// Each one made bears a number of its own.
+    numbered: bool,
+    /// It shows its value otherwise while it holds the focus.
+    by_focus: bool,
+}
+
+struct Watched {
+    number: u32,
+    frames: Signal<u32>,
+    stopped: Signal<bool>,
+}
+
+static WATCH: KindSpec = KindSpec::new("kit.watch").press();
+
+impl Behaviour for Watch {
+    type State = Watched;
+    const KIND: &'static KindSpec = &WATCH;
+
+    fn mount(&self, _: &mut MountCx<'_>) -> Watched {
+        static MADE: AtomicU32 = AtomicU32::new(0);
+        let (frames, stopped) = (Signal::new(0), Signal::new(false));
+        if self.ticks {
+            tasks::spawn(async move {
+                loop {
+                    tasks::sleep(crate::FRAME).await;
+                    if !stopped.get_untracked() {
+                        frames.update(|frames| *frames += 1);
+                    }
+                }
+            });
         }
-    });
-    assert_eq!(told.len(), 4, "{told:#?}");
-    assert!(
-        told.iter()
-            .all(|told| told.starts_with("disabled, it takes ")),
-        "{told:#?}"
-    );
+        Watched {
+            number: MADE.fetch_add(1, Ordering::Relaxed),
+            frames,
+            stopped,
+        }
+    }
+
+    fn draw(&self, _: &Watched, _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, state: &Watched, cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Button);
+        let number = if self.numbered { state.number } else { 0 };
+        cx.name(format!("Watch {number}"));
+        let edited = self.by_focus && cx.focused();
+        // One that ticks says that it stopped by standing still.
+        let stopped = !self.ticks && state.stopped.get();
+        cx.value(format!("{} {stopped} {edited}", state.frames.get()));
+    }
+
+    fn act(
+        &self,
+        state: &mut Lent<'_, Watched>,
+        _: &Act<'_>,
+        _: &mut ActCx<'_>,
+    ) -> Result<(), Refused> {
+        state.stopped.set(true);
+        Ok(())
+    }
 }
 
 #[test]
-fn what_the_person_held_told_as_an_agent_s_is_told() {
-    let by_the_agent: Takes = ("changed", |stage, _, by| {
-        stage
-            .ui
-            .as_origin(by, |ui| ui.set_value(stage.widget, "70"));
-    });
-    let told = faults(|kit, faults| kit.taken_away(AGENT, by_the_agent, faults));
-    assert!(
-        matches!(&told[..], [told] if told.starts_with("changed by Agent(7) as the person holds it")),
-        "{told:#?}"
-    );
+fn what_a_widget_shows_otherwise_than_for_an_act_is_not_taken_for_one() {
+    let still = Watch::default();
+    let watches = [
+        still,
+        Watch {
+            ticks: true,
+            ..still
+        },
+        Watch {
+            numbered: true,
+            ..still
+        },
+        Watch {
+            by_focus: true,
+            ..still
+        },
+    ];
+    for watch in watches {
+        let made = || sized(Element::behaviour(watch, |values| values));
+        assert_eq!(faults(Holds::ALL, made), [""; 0], "{watch:?}");
+        // The act itself is seen in each, where nothing holds it back.
+        let mut holds = Holds::ALL;
+        holds.disable = |_, _| {};
+        let told = faults(holds, made);
+        let pressed = ways(&told, "disabled, it takes ", "it tells []");
+        for way in [Way::Click, Way::Enter, Way::ReaderPress, Way::AgentPress] {
+            assert!(pressed.contains(&way), "{watch:?}, {way:?}: {told:#?}");
+        }
+    }
+    // Both at once: nothing tells what it does by itself from what is done to it, and it is let be.
+    let both = Watch {
+        ticks: true,
+        numbered: true,
+        ..still
+    };
+    let made = || sized(Element::behaviour(both, |values| values));
+    assert_eq!(faults(Holds::ALL, made), [""; 0]);
 }
 
 /// The program's own handler, which runs for who acts, takes the focus from the person.

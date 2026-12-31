@@ -8,10 +8,12 @@ How who writes a widget, uwui's or their own, knows that it keeps an agent out o
   nobody.
 - **The kit, `uwui_testing::Kit`, tries each way on interfaces of its own:** the widget free, guarded, disabled, then removed, disabled, guarded or covered as the person holds it. What it tells, and whose act that is, goes to the test, which alone knows
   what the widget should tell; what no widget may do fails the kit itself.
-- **What a sound widget does by itself is not an answer:** before the kit refuses one, it looks at another like it where nobody acts, since a widget may show the time. What the person types in a field that waits stays there, and is told later.
+- **What a sound widget does by itself is not an answer:** before the kit refuses one, it looks at another like it where nobody acts, since a widget may show the time, whether it holds the focus, or a number of its own. One that does several of these at once is let be: nothing tells what it does by itself from what is done to it. What a field shows of what is
+  typed in it as it waits is not refused, and the kit does not look at whether it stays: `crates/uwui/src/tree/guarded_control_tests.rs` does, on uwui's own.
 - **It hears what a widget tells by its context, no more:** one that calls a closure of its program's as it goes, as it is laid out or as it loses a press does so unseen. Nothing can stop a widget from it; its author must not.
-- **Each trial has a test where it must refuse,** an interface that guards nothing or a widget that answers all the same: a kit that finds nothing would else pass for sound.
+- **Each trial has a test where it must refuse,** an interface that guards nothing or disables nothing, tried by all that `Kit::run` does: a kit that finds nothing would else pass for sound.
 - **Each call that a way makes panics once in turn,** as it first comes and as it last does, and the interface must then go whole. The core throws, not the widget: so one written elsewhere is tried as it stands. Only the
   feature `test-input` builds what throws.
-- **Each widget of uwui's that a press or a key reaches has a test that runs the kit,** in the crate's own tests, and so should each that a program writes.
+- **Each widget of uwui's that stands alone, and that a press or a key reaches, has a test that runs the kit,** in the crate's own tests, and so should each that a program writes. What stands only within another, a tab, a segment, a splitter, a
+  floating panel, a window's own buttons, is [not tried yet](../debt.md#what-is-missing-or-wrong).
 - What only the messages of agents refuse, while the person types, is tried in `crates/uwui/src/agents.rs`.
