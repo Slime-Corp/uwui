@@ -2,13 +2,19 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
-use uwui::action::Origin;
+use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
-    Behaviour, Boxed, DrawCx, KindSpec, LaidCx, Lent, MeaningCx, MeasureCx, Measured, MountCx, Room,
+    ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, LaidCx, Lent, MeaningCx,
+    MeasureCx, Measured, MountCx, Room, World,
 };
+use uwui::host::{Person as _, TargetId, TargetSize};
+use uwui::input::{ButtonState, MouseButton};
 use uwui::signals::{Signal, cause, effect};
-use uwui::tree::{Element, LayoutDirection, RootSettings};
+use uwui::style::Dimension;
+use uwui::time::Instant;
+use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
 
 use super::{AGENT, App, MAIN};
 
@@ -78,7 +84,7 @@ fn what_a_widget_does_of_its_box_frames_later_comes_of_who_changed_it() {
     }
 }
 
-/// A widget that tells how often it was told its box, by what the direction makes of it.
+/// A widget that tells a number made of the direction and the scale that it was last told its box in.
 #[derive(Clone, Debug, PartialEq)]
 struct Turns(Signal<u32>);
 
@@ -91,8 +97,8 @@ impl Behaviour for Turns {
     fn mount(&self, _: &mut MountCx<'_>) {}
 
     fn laid_out(&self, _: &mut Lent<'_, ()>, cx: &mut LaidCx<'_>) {
-        use uwui::behaviour::World as _;
-        self.0.set(u32::from(cx.right_to_left()));
+        self.0
+            .set(u32::from(cx.right_to_left()) + 10 * cx.scale() as u32);
     }
 
     fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
@@ -100,10 +106,12 @@ impl Behaviour for Turns {
     fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
 }
 
-#[test]
-fn a_root_that_an_agent_turns_has_its_widgets_told_because_of_the_agent() {
+/// What a signal was set to, and because of whom.
+type Set = Rc<RefCell<Vec<(u32, Origin)>>>;
+
+fn turning() -> (App, Set) {
     let mut app = App::empty();
-    let told: Rc<RefCell<Vec<(u32, Origin)>>> = Rc::default();
+    let told = Set::default();
     let turns = app.ui.in_scope(|| {
         let turns = Signal::new(0);
         let told = Rc::clone(&told);
@@ -112,11 +120,193 @@ fn a_root_that_an_agent_turns_has_its_widgets_told_because_of_the_agent() {
     });
     app.give(Element::behaviour(Turns(turns), |values| values));
     app.frame();
+    app.frame();
     told.take();
+    (app, told)
+}
+
+#[test]
+fn a_root_that_an_agent_turns_has_its_widgets_told_because_of_the_agent() {
+    let (mut app, told) = turning();
     let settings = RootSettings::on(MAIN).direction(LayoutDirection::RightToLeft);
     app.ui
         .as_origin(AGENT, |ui| ui.set_root(app.root, settings));
     app.frame();
     app.frame();
-    assert_eq!(told.take(), [(1, AGENT)]);
+    assert_eq!(told.take(), [(11, AGENT)]);
+}
+
+const OTHER: TargetId = TargetId(1);
+
+fn moved(app: &mut App, by: Origin, settings: RootSettings, scale: f32) {
+    let size = TargetSize::new([400, 300], scale).expect("a size");
+    app.ui.set_target_size(OTHER, size);
+    // The other window has drawn already, at its own scale.
+    app.ui.add_root("there", RootSettings::on(OTHER), |s| s);
+    app.ui.frame(OTHER);
+    app.ui.as_origin(by, |ui| ui.set_root(app.root, settings));
+    app.ui.frame(OTHER);
+    app.ui.frame(OTHER);
+}
+
+#[test]
+fn what_an_agent_changed_goes_with_the_root_to_another_window() {
+    // The agent moves it, to a window of another scale.
+    let (mut app, told) = turning();
+    moved(&mut app, AGENT, RootSettings::on(OTHER), 2.0);
+    assert_eq!(told.take(), [(20, AGENT)]);
+    // The agent turns it, then the program moves it before a frame.
+    let (mut app, told) = turning();
+    let turned = |on| RootSettings::on(on).direction(LayoutDirection::RightToLeft);
+    app.ui
+        .as_origin(AGENT, |ui| ui.set_root(app.root, turned(MAIN)));
+    moved(&mut app, Origin::Program, turned(OTHER), 1.0);
+    assert_eq!(told.take(), [(11, AGENT)]);
+}
+
+/// A widget that tells a value as each thing that it held is taken from it.
+#[derive(Clone, Debug, PartialEq)]
+struct Leaves;
+
+static LEAVES: KindSpec = KindSpec::new("Leaves").focus();
+
+impl Behaviour for Leaves {
+    type State = ();
+    const KIND: &'static KindSpec = &LEAVES;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn measure(&self, (): &(), _: Room, _: &mut MeasureCx<'_>) -> Measured {
+        Measured::new([50.0, 20.0])
+    }
+
+    fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, (): &(), _: &mut MeaningCx<'_>) {}
+
+    fn input(&self, _: &mut Lent<'_, ()>, event: &Event<'_>, cx: &mut InputCx<'_>) -> Handled {
+        match event {
+            Event::PressLost => cx.committed(FieldValue::Number(1.0)),
+            Event::FocusLost => cx.committed(FieldValue::Number(2.0)),
+            _ => {}
+        }
+        Handled::Yes
+    }
+
+    fn unmount(&self, _: &mut Lent<'_, ()>, cx: &mut ActCx<'_>) {
+        cx.committed(FieldValue::Number(3.0));
+    }
+}
+
+/// How an agent takes something from a widget of a root, and the values that the widget tells then.
+type Takes = (
+    &'static str,
+    fn(&mut Ui, ElementId, ElementId),
+    &'static [f64],
+);
+
+const TAKES: [Takes; 4] = [
+    (
+        "disables it",
+        |ui, widget, _| {
+            let state = ui.state(widget).expect("there").disabled(true);
+            ui.set_state(widget, state);
+        },
+        &[1.0, 2.0],
+    ),
+    (
+        "opens a dialog over it",
+        |ui, _, _| {
+            ui.add_root("dialog", RootSettings::on(MAIN).modal(), |s| s);
+        },
+        &[1.0, 2.0],
+    ),
+    (
+        "moves its root to another window",
+        |ui, _, root| ui.set_root(root, RootSettings::on(OTHER)),
+        &[1.0, 2.0],
+    ),
+    ("removes it", |ui, widget, _| ui.remove(widget), &[3.0]),
+];
+
+#[test]
+fn what_a_widget_tells_as_an_agent_takes_it_is_the_persons_and_its_answer_the_agents() {
+    for guarded in [false, true] {
+        for (what, take, values) in TAKES {
+            let heard = Rc::new(RefCell::new(Vec::new()));
+            let hears = Rc::clone(&heard);
+            let mut element =
+                Element::behaviour(Leaves, |values| values).on_action(move |_, action| {
+                    if let ActionKind::Committed(FieldValue::Number(value)) = action.kind {
+                        hears.borrow_mut().push((value, action.origin, cause()));
+                    }
+                });
+            if guarded {
+                element = element.guarded(1);
+            }
+            let mut app = App::of(element);
+            let size = TargetSize::new([400, 300], 1.0).expect("a size");
+            app.ui.set_target_size(OTHER, size);
+            app.ui.set_now(Instant::ZERO + Duration::from_secs(1));
+            app.ui.pointer_moved(5.0, 5.0);
+            app.ui
+                .pointer_button(MouseButton::Left, ButtonState::Pressed);
+            let (widget, root) = (app.widget(), app.root);
+            assert_eq!(app.ui.focus(), Some(widget));
+            app.frame();
+            app.ui.as_origin(AGENT, |ui| take(ui, widget, root));
+            for on in [MAIN, OTHER, MAIN, OTHER] {
+                app.ui.frame(on);
+            }
+            let mut heard = heard.take();
+            heard.sort_by(|(one, ..), (other, ..)| one.total_cmp(other));
+            // A dialog that an agent opens leaves the focus to what is guarded.
+            let keeps_focus = guarded && what.contains("dialog");
+            let expected: Vec<_> = (values.iter())
+                .filter(|&&value| value != 2.0 || !keeps_focus)
+                .map(|&value| (value, Origin::Person, AGENT))
+                .collect();
+            assert_eq!(heard, expected, "{what}, guarded: {guarded}");
+            let focus = keeps_focus.then_some(widget);
+            assert_eq!(app.ui.focus_in(MAIN), focus, "{what}, guarded: {guarded}");
+        }
+    }
+}
+
+#[test]
+fn a_press_that_a_guard_ends_as_an_agent_moves_the_widget_is_told_in_that_frame() {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    let mut app = App::empty();
+    let build = |app: &mut App, by, above: f32, revision| {
+        let hears = Rc::clone(&heard);
+        app.ui.as_origin(by, |ui| {
+            ui.build(app.root, revision, |children| {
+                let space = Element::container().style(|s| s.height(Dimension::Pixels(above)));
+                children.add("above", space, |_| {});
+                let widget = Element::behaviour(Leaves, |values| values)
+                    .style(|s| s.align_self(Some(uwui::style::Align::Start)))
+                    .on_action(move |_, action| {
+                        if matches!(action.kind, ActionKind::Committed(_)) {
+                            hears.borrow_mut().push((action.origin, cause()));
+                        }
+                    });
+                children.add("widget", widget.guarded(1), |_| {});
+            });
+        });
+    };
+    let column = |s: uwui::style::StyleBuilder| s.direction(uwui::style::FlexDirection::Column);
+    app.root = app.ui.add_root("column", RootSettings::on(MAIN), column);
+    build(&mut app, Origin::Program, 5.0, 1);
+    app.frame();
+    app.ui.set_now(Instant::ZERO + Duration::from_secs(1));
+    app.ui.pointer_moved(10.0, 15.0);
+    app.ui
+        .pointer_button(MouseButton::Left, ButtonState::Pressed);
+    app.frame();
+    assert!(heard.take().is_empty());
+    build(&mut app, AGENT, 8.0, 2);
+    app.frame();
+    // What it told waits for the next turn of the program's.
+    app.frame();
+    assert_eq!(heard.take(), [(Origin::Person, AGENT)]);
 }

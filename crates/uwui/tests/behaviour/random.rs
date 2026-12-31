@@ -2,11 +2,13 @@
 //! (`Ui::check_behaviours`), each press ends once, and what the program was told is what they show.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use uwui::action::{Action, ActionKind, FieldValue, Origin};
-use uwui::host::Person as _;
-use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
-use uwui::style::{Display, FlexDirection};
+use uwui::host::{Event, Input, TargetId, TargetSize};
+use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer};
+use uwui::style::{Display, FlexDirection, Sides};
+use uwui::time::{EventTime, Instant};
 use uwui::tree::{Children, ElementId, RootSettings};
 
 use super::input::knob;
@@ -34,10 +36,20 @@ struct Wanted {
 
 const KNOBS: usize = 4;
 
+/// A second window, of another scale.
+const OTHER: TargetId = TargetId(1);
+
 struct Program {
     app: App,
     log: Log,
     wanted: [Wanted; KNOBS],
+    /// Whether nobody but the person and an agent does anything.
+    agents_alone: bool,
+    /// The window that shows its root, and the pixels above its knobs.
+    on: TargetId,
+    above: u64,
+    /// The milliseconds passed.
+    now: u64,
     /// Its dialog, while one is open.
     dialog: Option<ElementId>,
     /// What it was told that each holds.
@@ -45,14 +57,20 @@ struct Program {
 }
 
 impl Program {
-    fn new() -> Self {
+    fn new(agents_alone: bool) -> Self {
         let mut program = Self {
             app: App::empty(),
             log: Log::default(),
             wanted: [Wanted::default(); KNOBS],
+            agents_alone,
+            on: MAIN,
+            above: 0,
+            now: 0,
             dialog: None,
             told: HashMap::new(),
         };
+        let size = TargetSize::new([400, 300], 2.0).expect("a size");
+        program.app.ui.set_target_size(OTHER, size);
         program.build(Origin::Program);
         program
     }
@@ -60,6 +78,7 @@ impl Program {
     fn build(&mut self, by: Origin) {
         self.app.built += 1;
         let (root, built, log, wanted) = (self.app.root, self.app.built, &self.log, self.wanted);
+        let above = self.above;
         let knobs = |children: &mut Children<'_>| {
             for (at, wanted) in wanted.iter().enumerate().filter(|(_, wanted)| !wanted.gone) {
                 let mut knob = knob(log);
@@ -69,12 +88,19 @@ impl Program {
                 if at == KNOBS - 1 {
                     knob = knob.draggable();
                 }
+                if at == KNOBS - 2 {
+                    knob = knob.guarded(1);
+                }
                 children.add(at, knob, |_| {});
             }
         };
         self.app.ui.as_origin(by, |ui| {
-            let column =
-                uwui::tree::Element::container().style(|s| s.direction(FlexDirection::Column));
+            let column = uwui::tree::Element::container().style(move |s| {
+                s.direction(FlexDirection::Column).padding(Sides {
+                    top: above as f32,
+                    ..Sides::default()
+                })
+            });
             ui.build(root, built, |children| {
                 children.add("knobs", column, knobs);
             });
@@ -91,23 +117,37 @@ impl Program {
         (!knobs.is_empty()).then(|| knobs[random.below(knobs.len() as u64) as usize])
     }
 
+    /// The person does `input` in the window that shows the knobs.
+    fn send(&mut self, input: Input<'_>) {
+        let now = Instant::ZERO + Duration::from_millis(self.now);
+        let time = EventTime::simulated(now);
+        let _ = self.app.ui.event(Event::new(self.on, time, input));
+    }
+
     /// One thing that somebody does; gives who.
     fn step(&mut self, random: &mut Random) -> Origin {
-        let by = [Origin::Program, AGENT][random.below(2) as usize];
-        match random.below(13) {
+        let by = if self.agents_alone || random.below(2) == 0 {
+            AGENT
+        } else {
+            Origin::Program
+        };
+        let pointer = Pointer::MOUSE;
+        let button = |state| Input::PointerButton {
+            pointer,
+            button: MouseButton::Left,
+            state,
+        };
+        match random.below(17) {
             0..3 => {
                 let at = [random.below(130) as f32, random.below(100) as f32];
-                self.app.ui.pointer_moved(at[0], at[1]);
+                let [x, y] = at;
+                self.send(Input::PointerMoved { pointer, x, y });
             }
             3 => {
-                self.app
-                    .ui
-                    .pointer_button(MouseButton::Left, ButtonState::Pressed);
+                self.send(button(ButtonState::Pressed));
             }
             4 => {
-                self.app
-                    .ui
-                    .pointer_button(MouseButton::Left, ButtonState::Released);
+                self.send(button(ButtonState::Released));
             }
             5 => {
                 let named = [
@@ -118,9 +158,9 @@ impl Program {
                 ];
                 let named = Key::Named(named[random.below(4) as usize]);
                 let key = KeyEvent::new(KeyCode::Unidentified, named, ButtonState::Pressed);
-                self.app.ui.key(&key);
+                self.send(Input::Key(&key));
             }
-            6 => self.app.ui.pointer_left(),
+            6 => self.send(Input::PointerLeft { pointer }),
             7 => {
                 if let Some(knob) = self.some(random) {
                     let value = random.below(120).to_string();
@@ -138,9 +178,10 @@ impl Program {
             }
             9 => {
                 let wanted = &mut self.wanted[random.below(KNOBS as u64) as usize];
-                match random.below(2) {
+                match random.below(3) {
                     0 => wanted.gone = !wanted.gone,
-                    _ => wanted.hidden = !wanted.hidden,
+                    1 => wanted.hidden = !wanted.hidden,
+                    _ => self.above = random.below(20),
                 }
                 self.build(by);
                 return by;
@@ -166,8 +207,18 @@ impl Program {
                 });
                 return by;
             }
+            12 => {
+                self.on = if self.on == MAIN { OTHER } else { MAIN };
+                let (root, on) = (self.app.root, self.on);
+                self.app
+                    .ui
+                    .as_origin(by, |ui| ui.set_root(root, RootSettings::on(on)));
+                return by;
+            }
+            13 => self.now += random.below(700),
             _ => {
-                self.app.frame();
+                let on = [MAIN, OTHER][random.below(2) as usize];
+                self.app.ui.frame(on);
             }
         }
         Origin::Person
@@ -197,7 +248,7 @@ impl Program {
 fn widgets_used_at_random_keep_their_word() {
     for seed in 0..300 {
         let mut random = Random(seed * 7919 + 1);
-        let mut program = Program::new();
+        let mut program = Program::new(seed % 2 == 0);
         let (mut steps, mut agents) = (Vec::new(), false);
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             for _ in 0..200 {
@@ -207,14 +258,19 @@ fn widgets_used_at_random_keep_their_word() {
                 program.check(agents);
             }
             // Whatever was held is let go.
-            program.app.ui.pointer_left();
-            program
-                .app
-                .ui
-                .pointer_button(MouseButton::Left, ButtonState::Released);
-            program.app.ui.frame(MAIN);
-            program.app.ui.frame(MAIN);
-            assert!(!program.app.ui.needs_frame(MAIN), "it rests");
+            let pointer = Pointer::MOUSE;
+            program.send(Input::PointerLeft { pointer });
+            program.send(Input::PointerButton {
+                pointer,
+                button: MouseButton::Left,
+                state: ButtonState::Released,
+            });
+            for on in [MAIN, OTHER, MAIN, OTHER] {
+                program.app.ui.frame(on);
+            }
+            for on in [MAIN, OTHER] {
+                assert!(!program.app.ui.needs_frame(on), "it rests");
+            }
         }));
         let log = program.log.take();
         assert!(
@@ -223,6 +279,9 @@ fn widgets_used_at_random_keep_their_word() {
             steps.len(),
             log.last()
         );
+        // Nothing is taken in the name of who did nothing.
+        let programs = log.iter().any(|line| line.ends_with("lost by Program"));
+        assert!(!(program.agents_alone && programs), "seed {seed}: {log:?}");
         let count = |what: &str| log.iter().filter(|line| line.starts_with(what)).count();
         assert!(
             count("pressed") >= count("released") + count("lost"),

@@ -33,10 +33,13 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 - **What reaches a behaviour passed the core's checks first:** disabled, [guarded](agent-acts.md), behind a modal root. An act says who does it, and what the widget tells the program
   [goes on because of them](causes.md).
 - **A press ends once,** by `Released` or by `PressLost`, whatever took the pointer: a drag, a touch given up, the element disabled or hidden, a modal root opened over it, its root moved to another window, a second
-  press; or by `unmount` alone, where the element goes. One lost lets go of the pointer: enabled again under it, the element is not pressed by the release. Checked on random uses by
+  press; or by `unmount` alone, where the element goes. One lost lets go of the pointer: enabled again under it, the element is not pressed by the release, nor dragged. Checked on random uses by
   `widgets_used_at_random_keep_their_word`.
-- **What is taken from a widget comes of who took it,** found at the moment that the widget is told: who disabled or hid it, though the person moves before the next frame; else who acts then. Refused: a cause given
+- **What is taken from a widget comes of who took it,** found at the moment that the widget is told: the agent that changed something in its root since the last frame, where it
+  takes no input any more, though the person moves before the next, or else the program, which may have answered the person; and where it still takes some, who acts then. Refused: a cause given
   by each place that tells it, where three of five forgot it. Checked by `a_press_taken_from_a_widget_is_told_once_because_of_who_took_it` and `a_focus_taken_from_a_widget_is_told_because_of_who_took_it`.
+- **What a widget tells as something is taken from it is the person's,** who had begun it, whoever takes it, and whatever guards it since; what the program does of it comes of who took it, [as with a
+  field](agent-acts.md). Refused: the agent's own act, which a guarded element drops without a word. Checked by `what_a_widget_tells_as_an_agent_takes_it_is_the_persons_and_its_answer_the_agents`.
 - **What a widget does by itself as a signal changes comes of who wrote it,** or of the agent that had the widget made; never of whom a frame measured it for. Checked by
   `what_a_widget_does_of_its_box_frames_later_comes_of_who_changed_it`.
 - **A press that a behaviour refuses is the program's,** as a button's. One that it keeps, while the element has an `on_press` that never runs, is told at the first press.

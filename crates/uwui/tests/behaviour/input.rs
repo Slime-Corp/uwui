@@ -1,5 +1,7 @@
 //! The input that a widget is given, and what it tells the program.
 
+use std::time::Duration;
+
 use uwui::action::{Action, ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
     Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, Lent, MeaningCx,
@@ -9,6 +11,7 @@ use uwui::color::Color;
 use uwui::host::{self, Input, Person as _, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer, PointerId};
 use uwui::style::Dimension;
+use uwui::time::{EventTime, Instant};
 use uwui::tree::{Element, ElementAction, ElementId, Role, RootSettings, ValueRange};
 
 use super::{AGENT, App, Log, MAIN};
@@ -331,7 +334,7 @@ fn a_press_in_another_window_comes_after_the_end_of_the_first() {
         }
         let other = TargetId(1);
         app.ui.frame(other);
-        let time = uwui::time::EventTime::simulated(uwui::time::Instant::ZERO);
+        let time = EventTime::simulated(Instant::ZERO);
         let pointer = Pointer::MOUSE;
         for input in [
             Input::PointerMoved {
@@ -360,7 +363,7 @@ fn a_touch_given_up_and_a_drag_started_take_the_press() {
     let mut app = App::of(knob(&log).draggable());
     let finger = Pointer::finger(PointerId(3));
     let send = |app: &mut App, input: Input<'_>| {
-        let time = uwui::time::EventTime::simulated(uwui::time::Instant::ZERO);
+        let time = EventTime::simulated(Instant::ZERO);
         let _ = app.ui.event(host::Event::new(MAIN, time, input));
     };
     send(
@@ -404,7 +407,7 @@ fn a_widget_that_goes_tells_what_it_was_not_let_settle() {
     app.give(Element::container());
     app.frame();
     assert_eq!(log.take(), ["unmounted"]);
-    assert_eq!(app.told(), ["committed 60 by Program"]);
+    assert_eq!(app.told(), ["committed 60 by Person"]);
     assert!(app.ui.element(gone).is_none());
     button(&mut app, ButtonState::Released);
     assert!(log.take().is_empty());
@@ -590,5 +593,63 @@ fn a_press_lost_presses_nothing_though_the_widget_is_enabled_again_under_the_poi
         button(&mut app, ButtonState::Released);
         app.frame();
         assert_eq!(pressed.take().is_empty(), lost);
+    }
+}
+
+#[test]
+fn a_press_lost_becomes_no_drag() {
+    for disables in [false, true] {
+        let log = Log::default();
+        let mut app = App::of(knob(&log).draggable());
+        press_at(&mut app, 30.0, 10.0);
+        if disables {
+            disabled(&mut app, AGENT);
+        } else {
+            app.ui.as_origin(AGENT, |ui| {
+                ui.add_root("dialog", RootSettings::on(MAIN).modal(), |s| s)
+            });
+        }
+        app.frame();
+        app.ui.pointer_moved(90.0, 60.0);
+        assert!(app.ui.dragging().is_none());
+    }
+}
+
+#[test]
+fn what_an_agent_does_elsewhere_leaves_the_press_of_a_guarded_widget() {
+    let log = Log::default();
+    let mut app = App::of(knob(&log).guarded(1));
+    app.ui.set_now(Instant::ZERO + Duration::from_secs(1));
+    press_at(&mut app, 30.0, 10.0);
+    let time = EventTime::simulated(Instant::ZERO + Duration::from_secs(1));
+    let home = KeyEvent::new(
+        KeyCode::Unidentified,
+        Key::Named(NamedKey::Home),
+        ButtonState::Pressed,
+    );
+    app.ui.as_origin(AGENT, |ui| {
+        let _ = ui.event(host::Event::new(MAIN, time, Input::Key(&home)));
+    });
+    app.frame();
+    assert_eq!(
+        app.ui.state(app.widget()).map(|state| state.pressed),
+        Some(true)
+    );
+}
+
+#[test]
+fn a_field_that_goes_to_another_window_leaves_the_focus_of_its_own() {
+    for by in [Origin::Program, AGENT] {
+        let mut app = App::of(Element::text_field(""));
+        app.ui.set_focus(Some(app.widget()));
+        app.ui.ime(&uwui::input::Ime::Commit("Ada".to_owned()));
+        assert!(app.ui.typing_in(MAIN));
+        app.told();
+        let other = TargetId(1);
+        app.ui.as_origin(by, |ui| {
+            ui.set_root(app.root, RootSettings::on(other));
+        });
+        assert_eq!(app.ui.focus_in(MAIN), None);
+        assert_eq!(app.told().len(), 1, "what they had typed is told");
     }
 }

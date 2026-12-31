@@ -46,6 +46,9 @@ pub(super) struct Behaviours {
     check: bool,
 }
 
+/// How what a call of a widget told reaches the program.
+type Tell = fn(&mut Ui, ElementId, ActionKind);
+
 /// What the tree keeps of an element's behaviour.
 pub(crate) struct Living {
     state: StateBox,
@@ -344,7 +347,7 @@ impl Ui {
         if let Some(scope) = scope {
             self.keep_scope(id, scope);
         }
-        self.answer(id, asks);
+        self.answer(id, asks, Self::tells);
     }
 
     /// Notes that something that the calls of `id` read may have changed, its states where its style did not:
@@ -406,12 +409,14 @@ impl Ui {
         true
     }
 
-    /// Lends the state of `id` to `run`, a call that may write it, then does what it asked.
+    /// Lends the state of `id` to `run`, a call that may write it, then does what it asked, what it tells by
+    /// `tell`.
     fn lend<R>(
         &mut self,
         id: ElementId,
         given: Option<&AnyBehaviour>,
         follows: Follows,
+        tell: Tell,
         run: impl for<'c> FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'c>) -> (R, Core<'c>),
     ) -> Option<R> {
         let facts = self.facts(id)?;
@@ -419,18 +424,23 @@ impl Ui {
         if called.written {
             self.behaviour_changed(id);
         }
-        self.answer(id, called.asks);
+        self.answer(id, called.asks, tell);
         Some(called.done)
     }
 
-    /// Does what a call of `id` asked, in order.
-    fn answer(&mut self, id: ElementId, asks: Vec<Ask>) {
+    /// Does what a call of `id` asked, in order: what it tells, by `tell`.
+    fn answer(&mut self, id: ElementId, asks: Vec<Ask>, tell: Tell) {
         for ask in asks {
             match ask {
                 Ask::Checked(checked) => self.change_state(id, |state| state.checked = checked),
-                Ask::Tell(kind) => self.queue(Some(id), kind),
+                Ask::Tell(kind) => tell(self, id, kind),
             }
         }
+    }
+
+    /// What a widget tells of itself: an action of who acts now.
+    fn tells(&mut self, id: ElementId, kind: ActionKind) {
+        self.queue(Some(id), kind);
     }
 
     /// The program gives the behaviour of `id` a description, `given`, the one that it has or another.
@@ -439,6 +449,7 @@ impl Ui {
             id,
             Some(given),
             Follows::Never,
+            Self::tells,
             |given, state, written, core| {
                 let mut cx = GivenCx(core);
                 given.0.given(state, written, &mut cx);
@@ -455,22 +466,39 @@ impl Ui {
             return Handled::No;
         }
         self.tell_box_again(id);
-        let handled = self.lend(id, None, Follows::Now, |behaviour, state, written, core| {
-            let mut cx = InputCx(core);
-            let handled = behaviour.0.input(state, written, event, &mut cx);
-            (handled, cx.0)
-        });
+        let tell = if ends {
+            Self::tells_as_it_ends
+        } else {
+            Self::tells
+        };
+        let handled = self.lend(
+            id,
+            None,
+            Follows::Now,
+            tell,
+            |behaviour, state, written, core| {
+                let mut cx = InputCx(core);
+                let handled = behaviour.0.input(state, written, event, &mut cx);
+                (handled, cx.0)
+            },
+        );
         handled.unwrap_or(Handled::No)
     }
 
     /// Has the behaviour of `id` do `act`, which the caller checked that who asks may ask.
     pub(super) fn behaviour_act(&mut self, id: ElementId, act: &Act<'_>) -> Result<(), Refused> {
         self.tell_box_again(id);
-        let done = self.lend(id, None, Follows::Now, |behaviour, state, written, core| {
-            let mut cx = ActCx(core);
-            let done = behaviour.0.act(state, written, act, &mut cx);
-            (done, cx.0)
-        });
+        let done = self.lend(
+            id,
+            None,
+            Follows::Now,
+            Self::tells,
+            |behaviour, state, written, core| {
+                let mut cx = ActCx(core);
+                let done = behaviour.0.act(state, written, act, &mut cx);
+                (done, cx.0)
+            },
+        );
         done.unwrap_or(Err(Refused::Unknown))
     }
 
@@ -788,7 +816,7 @@ impl Ui {
         });
         for ask in cx.0.asks {
             if let Ask::Tell(kind @ (ActionKind::Changed(_) | ActionKind::Committed(_))) = ask {
-                self.queue(Some(id), kind);
+                self.tells_as_it_ends(id, kind);
             }
         }
         for observer in living.reads().filter_map(|read| read.observer) {

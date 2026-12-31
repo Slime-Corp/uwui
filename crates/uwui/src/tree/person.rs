@@ -200,12 +200,33 @@ impl Ui {
             kind,
             origin,
         };
-        if element.is_some_and(|id| self.is_persons(id)) {
+        self.push_action(action, self.lives.graph.acts_now());
+    }
+
+    /// Has `action`, which `by` caused, wait for the program, or for the host on a root of the person's.
+    fn push_action(&mut self, action: Action, by: By) {
+        if action.element.is_some_and(|id| self.is_persons(id)) {
             self.persons.actions.push(action);
         } else {
-            let by = self.lives.graph.acts_now();
             self.interaction.actions.push(Queued { action, by });
         }
+    }
+
+    /// Queues what `id`, a widget, tells as its press, its focus or itself is taken away: what the person had
+    /// begun there, and so theirs, whoever takes it, and whatever guards it since; but what the program does
+    /// of it comes of who took it, as with a field ([`Ui::commits_as_it_goes`]).
+    pub(super) fn tells_as_it_ends(&mut self, id: ElementId, kind: ActionKind) {
+        let (before, by) = (self.interaction.actions.len(), self.lives.graph.acts_now());
+        let origin = Origin::Person;
+        let action = Action {
+            element: Some(id),
+            kind,
+            origin,
+        };
+        self.as_given_by(origin, |ui| {
+            ui.push_action(action, ui.lives.graph.acts_now())
+        });
+        self.come_of(before, by);
     }
 
     /// The person's actions on the person's roots, the prompt's answer and the mark's choices,
@@ -481,6 +502,8 @@ impl Ui {
             self.interaction.of_mut(t).captured = None;
             self.change_state(held, |state| state.pressed = false);
         }
+        // At once: the next frame no longer knows who had it dropped.
+        self.settle_behaviours_press(t);
     }
 
     /// Whether a key held, whose press repeats, does nothing on `id`: on what asks something of the

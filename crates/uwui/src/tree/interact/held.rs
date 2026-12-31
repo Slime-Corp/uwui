@@ -87,14 +87,34 @@ impl Ui {
         }
         let input = self.interaction.of_mut(t);
         input.behaviour = None;
-        if captured && !dragged {
-            input.captured = None;
+        if !dragged {
+            input.captured = input.captured.filter(|&held| held != pressed);
+            // Nor does it become a drag.
+            input.drag = input.drag.filter(|&(source, ..)| source != pressed);
         }
         let by = refused.then(|| self.changed_because_of(t, pressed));
         self.because_of(by, |ui| {
             ui.change_state(pressed, |state| state.pressed = false);
             ui.behaviour_input(pressed, &Event::PressLost);
         });
+    }
+
+    /// The focus of `t` leaves `focus`, whose root goes to another window: no window keeps the focus of what
+    /// another shows, even where who moves it may not take it, an agent from what is guarded.
+    fn focus_leaves(&mut self, t: TargetId, focus: ElementId) {
+        let (before, by) = (self.interaction.actions.len(), self.lives.graph.acts_now());
+        if self.lives(focus) {
+            self.interaction.of_mut(t).focus = None;
+            self.change_state(focus, |state| {
+                state.focused = false;
+                state.focus_visible = false;
+            });
+            self.tell_focus_lost(t, focus);
+        } else {
+            // What a field commits is the person's, and what the program does of it comes of who moves it.
+            self.as_given_by(Origin::Person, |ui| ui.focus_on(t, None));
+            self.come_of(before, by);
+        }
     }
 
     /// Tells the behaviour of `id`, if it has one, that the focus of `t` left it: because of who had it hold no
@@ -159,8 +179,8 @@ impl Ui {
             self.interaction.of_mut(from).hovered = None;
             self.change_state(hovered, |state| state.hovered = false);
         }
-        if focus.is_some_and(|id| inside(self, id)) {
-            self.focus_on(from, None);
+        if let Some(focus) = focus.filter(|&id| inside(self, id)) {
+            self.focus_leaves(from, focus);
         }
         if tooltip.is_some_and(|tip| going.contains(&tip)) {
             self.hide_tooltip(from);

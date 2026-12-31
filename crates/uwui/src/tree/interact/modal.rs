@@ -146,17 +146,7 @@ impl Ui {
         };
         let graph = Rc::clone(&self.lives.graph);
         let by = graph.acts_now();
-        let least = |before: Option<By>| before.map_or(by, |before| before.least(by));
-        let mut agents = std::mem::take(&mut self.frame_record(t).agents);
-        match agents.iter_mut().find(|(each, _)| *each == root) {
-            Some((_, before)) => *before = least(Some(*before)),
-            None => {
-                // A window that draws nothing would keep those gone.
-                agents.retain(|&(each, _)| alive(&self.slots, each));
-                agents.push((root, by));
-            }
-        }
-        self.frame_record(t).agents = agents;
+        self.keep_agent(t, root, by);
         if !matters {
             return;
         }
@@ -180,8 +170,35 @@ impl Ui {
         }
         if focus.is_some_and(|focus| self.within(focus, id)) {
             let record = self.frame_record(t);
-            record.focus_agents = Some(least(record.focus_agents));
+            let before = record.focus_agents;
+            record.focus_agents = Some(before.map_or(by, |before| before.least(by)));
         }
+    }
+
+    /// Notes that `by`, an agent, changed something in `root`, which `t`'s next frame shows.
+    fn keep_agent(&mut self, t: TargetId, root: ElementId, by: By) {
+        let least = |before: Option<By>| before.map_or(by, |before| before.least(by));
+        let mut agents = std::mem::take(&mut self.frame_record(t).agents);
+        match agents.iter_mut().find(|(each, _)| *each == root) {
+            Some((_, before)) => *before = least(Some(*before)),
+            None => {
+                // A window that draws nothing would keep those gone.
+                agents.retain(|&(each, _)| alive(&self.slots, each));
+                agents.push((root, by));
+            }
+        }
+        self.frame_record(t).agents = agents;
+    }
+
+    /// `to` draws `root` from now on, and no more `from`: what agents changed there shows in its frame.
+    pub(super) fn draw_on_other(&mut self, root: ElementId, from: TargetId, to: TargetId) {
+        self.draw_on(root, to);
+        let agents = &mut self.frame_record(from).agents;
+        let noted = agents.iter().position(|&(each, _)| each == root);
+        if let Some((_, by)) = noted.map(|at| agents.swap_remove(at)) {
+            self.keep_agent(to, root, by);
+        }
+        self.note_agents_change(root);
     }
 
     /// Asks for the rows that `lists`, which a frame of `t` laid out, now show ([`Ui::changed_because_of`]).

@@ -387,6 +387,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   A press of a row reads Ctrl and Shift as the frame finds them held (`Ui::held_modifiers`), not as the press found them.
   A drag shows where it drops, not what it carries, and does not scroll the list as it nears its edges; the wheel does meanwhile.
   Found on SlimeEngine's hierarchy, whose debt holds the rest.
+  A draggable button that is disabled, or that a dialog covers, while it is pressed can still be dragged; a [widget](rules/behaviour.md) cannot. Read in the code, not tried. Followed at [1.21](plan/1.21-simple-controls.md).
 - **What signals do not reach yet** ([`state.md`](rules/state.md)).
   An element's own style takes no closure for one of its values: a class that a closure turns on does it, by the look. A choice's options and an element's shortcuts take none either: a child made again gives them.
   An element is disabled by an effect that calls `Ui::set_state`.

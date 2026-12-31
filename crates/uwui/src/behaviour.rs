@@ -470,7 +470,8 @@ pub enum Event<'a> {
     },
     /// The pointer that it held was taken from it, by a drag, a touch given up, a modal root that opens over
     /// it, its root gone to another window, the element disabled or hidden: nothing was let go, and no
-    /// [`Act::Press`] follows. An element that leaves the tree is told [`Behaviour::unmount`] alone.
+    /// [`Act::Press`] follows. What it tells then is the person's, whoever took the pointer. An element that
+    /// leaves the tree is told [`Behaviour::unmount`] alone.
     PressLost,
     /// The focus left it. An element that leaves the tree is told [`Behaviour::unmount`] alone.
     FocusLost,

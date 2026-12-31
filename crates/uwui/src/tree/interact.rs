@@ -2194,7 +2194,7 @@ impl Ui {
             if let Some(settings) = self.node_mut(root).and_then(|node| node.root.as_mut()) {
                 settings.target = to;
             }
-            self.draw_on(root, to);
+            self.draw_on_other(root, from, to);
             if rescaled {
                 self.mark_all(root);
             } else {
