@@ -34,7 +34,7 @@ ADRs that the page cites rule, not the page;** a milestone that touches one chec
   [reload](reload.md), [resume](resume.md), [scope](scope.md), [screens](screens.md), [stages](stages.md),
   [start](start.md), [targets](targets.md), [text](text.md),
   [themes](themes.md), [windows-bar](windows-bar.md), [windows-input](windows-input.md),
-  [windows](windows.md), [yuna-failures](yuna-failures.md), [yuna](yuna.md).
+  [windows](windows.md).
 
 ## Writing a page
 

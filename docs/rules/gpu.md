@@ -76,7 +76,7 @@ crate `uwui-render`, and its *host*: the program that runs uwui and opens the GP
   Stage 5b, Metal on iOS and tvOS after the 1.0.
   ([ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md))
 - **A second way to be lent a GPU, for a compositor,** beside the first: uwui submits its own work, through a door that
-  the host holds. It comes with the interfaces of [Yuna](yuna.md), the owner's compositor.
+  the host holds. The [contract](yuna.md) is written, in `uwui-hosting`; what draws by it comes with the interfaces of Yuna, the owner's compositor.
   ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
   [ADR-0400](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0400-the-gpu-reached-directly-uwui-then-the-engine-leave-wgpu.md))
 - **`parts` goes** once the engine draws with its own Vulkan and Direct3D 12: it then lends its device as any host does.
