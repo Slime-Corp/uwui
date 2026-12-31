@@ -84,6 +84,7 @@ macro_rules! contract_cases {
                 a_device_lost_in_a_draw_is_replaced
                 a_device_lost_with_an_image_in_flight_is_replaced
                 a_drawing_that_hangs_the_gpu_twice_closes_its_interface
+                a_loss_told_while_the_gpu_works_for_another_counts_too
                 memory_refused_once_anywhere_closes_nothing
                 a_second_refusal_in_a_row_closes_the_interface
                 a_lending_refused_twice_in_a_row_closes_every_interface

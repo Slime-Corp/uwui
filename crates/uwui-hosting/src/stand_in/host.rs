@@ -33,6 +33,8 @@ use interface::{Flying, Image, Interface, Showing, image_after};
 const IMAGES: usize = 2;
 /// The time between two images of the host's own.
 const OWN_PERIOD: Duration = Duration::from_millis(10);
+/// What a failure counts for: a loss told to one while the GPU worked for another counts half.
+pub(super) const FAILURE: u32 = 2;
 const FORMAT: Format = Format::Bgra8;
 
 /// A host that composes nothing, and keeps the contract as a compositor does.
@@ -467,12 +469,19 @@ impl<G: Guest + 'static> StandInHost<G> {
             .lending
             .as_ref()
             .is_some_and(|lending| lending.door.is_closed());
-        let to_blame = match self.gpu_works_for() {
-            _ if closed => Vec::new(),
-            // The loss is told to the first who calls, whoever caused it.
-            Some(target) if *fault == Fault::DeviceLost => vec![target],
-            _ => targets.to_vec(),
-        };
+        let mut to_blame: Vec<_> = targets.iter().map(|target| (*target, FAILURE)).collect();
+        if closed {
+            to_blame.clear();
+        } else if *fault == Fault::DeviceLost
+            && let Some(at_work) = self.gpu_works_for()
+        {
+            // The loss is told to the first who calls, who most often did not cause it.
+            to_blame.retain(|(target, _)| *target != at_work);
+            to_blame
+                .iter_mut()
+                .for_each(|(_, weight)| *weight = FAILURE / 2);
+            to_blame.push((at_work, FAILURE));
+        }
         if *fault == Fault::DeviceLost {
             self.lose();
         }
@@ -486,8 +495,8 @@ impl<G: Guest + 'static> StandInHost<G> {
                 self.start_closing(*target);
             }
         }
-        for target in to_blame {
-            self.blame(target);
+        for (target, weight) in to_blame {
+            self.blame(target, weight);
         }
     }
 
@@ -501,11 +510,12 @@ impl<G: Guest + 'static> StandInHost<G> {
         unfinished.map(|(target, _)| target)
     }
 
-    /// Something failed by `target`'s own: twice in a row, it closes.
-    fn blame(&mut self, target: Target) {
+    /// Something failed by `target`'s own, wholly or perhaps: at the second whole failure in a row, it
+    /// closes.
+    fn blame(&mut self, target: Target, weight: u32) {
         if let Some(interface) = self.interfaces.get_mut(&target.id) {
-            interface.failed += 1;
-            if interface.failed >= 2 {
+            interface.failed += weight;
+            if interface.failed >= 2 * FAILURE {
                 self.start_closing(target);
             }
         }

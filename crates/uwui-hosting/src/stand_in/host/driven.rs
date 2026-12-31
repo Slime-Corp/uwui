@@ -9,7 +9,7 @@ use uwui_types::time::Instant;
 
 use super::calls::Todo;
 use super::interface::Interface;
-use super::{Clock, Gpu, GuestState, OWN_PERIOD, Runner, StandInHost};
+use super::{Clock, FAILURE, Gpu, GuestState, OWN_PERIOD, Runner, StandInHost};
 use crate::cases::{Choice, Counts, HostInCase, NotOpened, Screen, Setup, Shown, Verdict, Way};
 use crate::device::GpuHalf;
 use crate::door::Refusal;
@@ -206,7 +206,7 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
             self.lend_again();
         }
         if let Some(target) = cause {
-            self.blame(target);
+            self.blame(target, FAILURE);
         }
         self.work();
     }

@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use super::bed::{Bed, PERIOD, SCREEN, setup};
 use super::frames::{last_frame, undefined};
-use super::{Act, Failure, Gate, GuestInCase, HostInCase, Moment, NotOpened, Setup, Verdict, Way};
+use super::{
+    Act, Failure, Gate, GuestInCase, HostInCase, Moment, NotOpened, Screen, Setup, Verdict, Way,
+};
 use crate::door::Refusal;
 use crate::guest::{Fault, Layout, Target};
 use crate::image::Contents;
@@ -317,7 +319,7 @@ where
     }
 }
 
-/// Two refusals in a row, no frame finished between, close the interface, whatever was refused: memory, an
+/// Two refusals in a row, no frame shown between, close the interface, whatever was refused: memory, an
 /// object, or a frame said drawn that the door never took. The others stay, and the host goes on. A device
 /// lost in its own draw counts as a refusal.
 pub fn a_second_refusal_in_a_row_closes_the_interface<H, G>(way: Way)
@@ -355,7 +357,7 @@ where
         for refusal in refusals.clone() {
             bed.fail(target, refusal, Moment::BeforeSubmission);
         }
-        bed.host.run(PERIOD * 10);
+        bed.host.run(PERIOD * 20);
         assert!(!bed.host.is_open(target), "{refusals:?}: it stays open");
         assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
         assert!(
@@ -411,33 +413,71 @@ where
 }
 
 /// A drawing that the GPU never finishes, until the driver resets it and the device is lost: twice in a
-/// row, its interface closes, and that one alone, though others wait behind it on the queue. Once a frame
-/// of it is finished between, it stays.
+/// row, its interface closes, and that one alone, though others wait behind it on the queue, and though
+/// the loss is told to a call for another. Once a frame of it shows between, it stays.
 pub fn a_drawing_that_hangs_the_gpu_twice_closes_its_interface<H, G>(way: Way)
 where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
-    let mut bed = Bed::<H, G>::new(way);
-    let before = bed.open();
-    let target = bed.open();
-    let after = bed.open();
-    for (devices, stays) in [(1, true), (1, true), (2, false)] {
-        bed.host.hang_gpu(target, devices);
-        for lost in 1..=devices {
-            for moving in [before, target, after] {
-                bed.act(moving, Act::Change);
+    for told_to_another in [false, true] {
+        let mut bed = Bed::<H, G>::new(way);
+        let before = bed.open();
+        let target = bed.open();
+        let after = bed.open();
+        for (devices, stays) in [(1, true), (1, true), (2, false)] {
+            bed.host.hang_gpu(target, devices);
+            for lost in 1..=devices {
+                bed.act(before, Act::Change);
+                bed.act(target, Act::Change);
+                bed.host.run(PERIOD * 10);
+                bed.act(after, Act::Change);
+                if told_to_another {
+                    bed.host.refuse_submissions(Refusal::DeviceLost, 1);
+                    bed.host.run(PERIOD * 5);
+                } else {
+                    bed.host.run(PERIOD * 5);
+                    assert!(bed.host.is_open(target), "closed before the loss {lost}");
+                    bed.host.lose_device();
+                }
             }
-            bed.host.run(PERIOD * 5);
-            assert!(bed.host.is_open(target), "closed before the loss {lost}");
-            bed.host.lose_device();
+            bed.host.run(PERIOD * 20);
+            assert_eq!(bed.host.is_open(target), stays, "lost {devices} times");
+            for other in [before, after] {
+                assert!(bed.host.shown(other).is_some(), "another closed with it");
+            }
         }
-        bed.host.run(PERIOD * 10);
-        assert_eq!(bed.host.is_open(target), stays, "lost {devices} times");
-        for other in [before, after] {
-            assert!(bed.host.shown(other).is_some(), "another closed with it");
-        }
+        bed.end();
     }
+}
+
+/// An interface whose own submissions lose the device, while the GPU always works for another, whose
+/// frames show between: it closes all the same, or the device would be lent without end.
+pub fn a_loss_told_while_the_gpu_works_for_another_counts_too<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let mut bed = Bed::<H, G>::new(way);
+    let moving = bed.open();
+    let slow = Screen {
+        period: PERIOD * 5,
+        ..SCREEN
+    };
+    let failing = bed.open_on(slow);
+    bed.host.run(PERIOD * 20);
+    bed.host.gpu_takes(PERIOD / 10);
+    bed.act(moving, Act::KeepMoving(true));
+    bed.host.run(PERIOD * 5);
+    for _ in 0..10 {
+        let lost = Failure::Fault(Fault::DeviceLost);
+        bed.fail(failing, lost, Moment::BeforeSubmission);
+    }
+    bed.host.run(PERIOD * 200);
+    assert!(
+        !bed.host.is_open(failing),
+        "it loses the device without end"
+    );
     bed.end();
 }
 

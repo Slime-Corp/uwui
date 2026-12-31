@@ -39,7 +39,7 @@ pub(super) struct Interface {
     pub(super) last: Submission,
     /// The image of the screen's for which it was last drawn.
     pub(super) drawn_for: Option<Instant>,
-    /// How many failures of its own in a row, no frame finished between.
+    /// Its failures in a row, no frame shown between, each of the weight that the host gives it.
     pub(super) failed: u32,
     pub(super) pace: Pace,
     pub(super) measured: Option<Duration>,
