@@ -122,6 +122,23 @@ impl System {
         drop(over);
     }
 
+    /// Sends `message` at once, on the bus that a conversation goes on with, which hears what it asks: the answer to a call that
+    /// it took, once the program made it.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be sent, as [`Bus::send`] says, or when the bus went.
+    pub fn send(&self, message: &Message) -> Result<(), ConnectionError> {
+        match &mut self.0.session.borrow_mut().state {
+            State::Joined(joined) => {
+                joined.bus.send(message)?;
+                joined.bus.flush();
+                Ok(())
+            }
+            _ => Err(ConnectionError::Closed),
+        }
+    }
+
     /// Asks something of the desktop: `conversation` begins at once, or once a bus too busy takes the connection. Without a
     /// bus, or without a system ([`System::absent`]), it is dropped.
     pub fn converse(&self, conversation: impl Conversation + 'static) {

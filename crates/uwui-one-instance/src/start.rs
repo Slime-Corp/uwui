@@ -1,0 +1,115 @@
+//! What a start of the program was given.
+
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use uwui_system::ActivationToken;
+
+/// The most bytes that one start gives another, its arguments and its folder together.
+const LONGEST: usize = 1 << 20;
+
+/// The most arguments, each of which costs more than its bytes once read.
+const MOST: usize = 4096;
+
+/// What a start of the program was given: its arguments, and the folder that they are read from.
+///
+/// Any program of the person's session may send one, as any may start the program with the arguments that it wants: what it
+/// holds is data, to read as carefully as the program's own arguments.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Start {
+    pub(crate) arguments: Vec<OsString>,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) token: ActivationToken,
+}
+
+impl Start {
+    /// That of this process.
+    pub(crate) fn of_this_program() -> Self {
+        Self {
+            arguments: std::env::args_os().skip(1).collect(),
+            folder: std::env::current_dir().ok(),
+            token: token(),
+        }
+    }
+
+    /// Its arguments, without the program's name. A desktop that opens files with the program by itself gives their addresses,
+    /// `file:///home/a/notes.txt`, as it would in the arguments of a new start.
+    #[must_use]
+    pub fn arguments(&self) -> &[OsString] {
+        &self.arguments
+    }
+
+    /// The folder that it was started from, from which the relative paths among its arguments lead; none where it does not say.
+    #[must_use]
+    pub fn folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
+    }
+
+    /// What lets a window of the program come to the front for it: the host's `bring_to_front_with` takes it.
+    #[must_use]
+    pub fn token(&self) -> &ActivationToken {
+        &self.token
+    }
+
+    /// Whether it is within what one start may give another.
+    pub(crate) fn is_bounded(&self) -> bool {
+        let folder = self
+            .folder
+            .as_deref()
+            .map_or(0, |folder| folder.as_os_str().len());
+        let arguments: usize = self.arguments.iter().map(|each| OsStr::len(each)).sum();
+        self.arguments.len() <= MOST && arguments + folder <= LONGEST
+    }
+}
+
+impl fmt::Debug for Start {
+    /// Not what it holds: a link may hold a secret, and a path is the person's.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Start")
+            .field("arguments", &self.arguments.len())
+            .field("token", &self.token)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the launcher gave this start to come to the front with.
+#[cfg(target_os = "linux")]
+fn token() -> ActivationToken {
+    // Wayland's, then X11's.
+    ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .map(ActivationToken::new)
+        .find(|token| token.text().is_some())
+        .unwrap_or_default()
+}
+
+/// Windows gives none: the start lends its right to the first.
+#[cfg(not(target_os = "linux"))]
+fn token() -> ActivationToken {
+    ActivationToken::none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_start_holds_is_bounded_and_not_shown() {
+        let start = |arguments: Vec<OsString>, folder: usize| Start {
+            arguments,
+            folder: Some("f".repeat(folder).into()),
+            token: ActivationToken::new("token"),
+        };
+        assert!(start(vec!["a".repeat(LONGEST - 1).into()], 1).is_bounded());
+        assert!(!start(vec!["a".repeat(LONGEST - 1).into()], 2).is_bounded());
+        assert!(start(vec![OsString::new(); MOST], 0).is_bounded());
+        assert!(!start(vec![OsString::new(); MOST + 1], 0).is_bounded());
+        let shown = format!("{:?}", start(vec!["secret".into()], 1));
+        assert_eq!(
+            shown,
+            "Start { arguments: 1, token: ActivationToken(..), .. }"
+        );
+    }
+}

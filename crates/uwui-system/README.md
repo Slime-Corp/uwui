@@ -1,7 +1,7 @@
 # uwui-system
 
 What the crates that tie a program to its system share, one for each function, [`uwui-file-dialogs`](../uwui-file-dialogs/README.md)
-the first: the program's name for the system, and its one connection to the desktop.
+and [`uwui-one-instance`](../uwui-one-instance/README.md): the program's name for the system, and its one connection to the desktop.
 
 ## Role
 

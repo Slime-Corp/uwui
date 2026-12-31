@@ -2,7 +2,7 @@
 
 Concerns: `crates/uwui-system`, `crates/uwui-file-dialogs`, `crates/uwui-desktop/src/system.rs`
 
-The functions of the system that a program asks beside its interface: files chosen in the system's own window today; one instance, notifications and
+The functions of the system that a program asks beside its interface: files chosen in the system's own window today, and [one instance](one-instance.md); notifications and
 the tray [to come](../plan/system.md). What the system says of a person's preferences is on [another page](preferences.md).
 
 ## The crates
@@ -10,7 +10,7 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 - **A crate for each function, on a common one, `uwui-system`** (owner): a program builds only what it asks. The common one holds what they share, the
   program's identity and its connection, and knows none of them.
 - **They know neither uwui's interface, nor its windows, nor its GPU,** so that an engine or a program without uwui uses them too. `scripts/check.sh` holds it.
-- **One identity, given once,** `org.example.Notes`: the desktop's portals, the desktop file, Windows' AppUserModelID and, later, the bus's name must agree, and a system that finds
+- **One identity, given once,** `org.example.Notes`: the desktop's portals, the desktop file, Windows' AppUserModelID and the bus's name must agree, and a system that finds
   them different says nothing. In uwui's desktop host, it is the first window's. A program under trial takes another than the person's.
 - **`unsafe` stays in the Windows part of the crate that needs it** (owner), since COM has no safe form: each call says why it is sound, and is tried on Windows in CI. Refused: `rfd`,
   `notify-rust`, `ksni` and `tray-icon`, which bring a second client of D-Bus, GTK, or executors.
@@ -62,4 +62,4 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 
 ## Not built yet
 
-- **One instance, notifications and the tray,** with [S3 to S5](../plan/system.md). Until then a program hands `Window::bring_to_front_with` a token that it got by its own means.
+- **Notifications and the tray,** with [S4 and S5](../plan/system.md).

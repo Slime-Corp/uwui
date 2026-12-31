@@ -2363,6 +2363,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwui-one-instance"
+version = "0.6.0"
+dependencies = [
+ "rustix",
+ "thiserror",
+ "tracing",
+ "uwui-dbus",
+ "uwui-system",
+]
+
+[[package]]
 name = "uwui-render"
 version = "0.6.0"
 dependencies = [
