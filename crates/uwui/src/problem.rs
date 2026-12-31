@@ -108,6 +108,8 @@ pub(crate) enum Cause {
     NoFont(Vec<String>),
     /// An action that something names and that does not run.
     Action(String),
+    /// A class that no rule and no scope of the shortcuts names.
+    Class(String),
     /// Something in the code, there, that compiles and shows nothing.
     Code(Silent, &'static Location<'static>),
 }
@@ -127,6 +129,10 @@ pub(crate) enum Silent {
     SameKind,
     /// A property that the element's kind does not have.
     NoSuchProperty,
+    /// Another description that a behaviour is given and shows nothing of.
+    GivenInVain,
+    /// A key that a sibling has.
+    SameKey,
 }
 
 /// What a problem comes from, which the program may change as it runs.
@@ -145,9 +151,11 @@ impl Cause {
         match self {
             Self::Action(_) => Source::Actions,
             Self::Code(..) => Source::Code,
-            Self::Lacking(_) | Self::Undeclared(_) | Self::VainState(..) | Self::NoFont(_) => {
-                Source::Look
-            }
+            Self::Lacking(_)
+            | Self::Undeclared(_)
+            | Self::VainState(..)
+            | Self::NoFont(_)
+            | Self::Class(_) => Source::Look,
         }
     }
 }
@@ -221,6 +229,15 @@ impl Problems {
         });
     }
 
+    /// Whether the class `name` is told, which costs nothing to ask for each element that holds it.
+    pub(crate) fn tells_class(&self, name: &str, persons: bool) -> bool {
+        self.told.iter().any(|told| {
+            told.stands
+                && told.persons == persons
+                && matches!(&told.cause, Cause::Class(class) if class == name)
+        })
+    }
+
     /// The program gave its interface another look: what is still wrong with it is told again as the
     /// elements are styled.
     pub(crate) fn look_changed(&mut self) {
@@ -243,6 +260,13 @@ impl Problems {
         self.more_of_actions = false;
         for told in &mut self.told {
             told.stands &= told.cause.source() != Source::Actions;
+        }
+    }
+
+    /// The program gave other shortcuts, whose scopes name classes: those that nothing names are told again.
+    pub(crate) fn scopes_changed(&mut self) {
+        for told in &mut self.told {
+            told.stands &= !matches!(told.cause, Cause::Class(_));
         }
     }
 

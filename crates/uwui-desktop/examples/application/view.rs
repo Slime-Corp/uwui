@@ -220,8 +220,7 @@ fn list(children: &mut Children<'_>, rows: SignalList<usize, String>) {
     children.live("list", list, move |children| {
         for row in children.rows() {
             let line = Element::container()
-                .style(|s| s.grow(1.0).padding_start(8.0).align_items(Align::Center))
-                .class("row");
+                .style(|s| s.grow(1.0).padding_start(8.0).align_items(Align::Center));
             children.add(row, line, |children| {
                 let name = Element::label(move || rows.get(&row).unwrap_or_default());
                 children.add("name", name, |_| {});
@@ -272,7 +271,7 @@ fn dialog(children: &mut Children<'_>, shown: Shown) {
                 .justify(Justify::Center)
                 .align_items(Align::Center)
         })
-        .class("scrim");
+        .class("modal");
     children.add("scrim", scrim, |children| {
         let dialog = Element::container()
             .style(|s| {

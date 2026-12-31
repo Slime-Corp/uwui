@@ -365,8 +365,8 @@ impl Ui {
                     };
                     let element = Element::container()
                         .style(|s| s.direction(FlexDirection::Column).row_gap(6.0))
-                        .class("notification")
-                        .class(notification.kind.class())
+                        .own_class("notification")
+                        .own_class(notification.kind.class())
                         .role(role)
                         .named(notification.text.as_str());
                     stack.add(id.0, element, |card| {
@@ -377,7 +377,7 @@ impl Ui {
                                 .style(|s| s.grow(1.0))
                                 .role(Role::GenericContainer);
                             line.add("text", label, |_| {});
-                            let close = Element::button("×").class("close").named("close");
+                            let close = Element::button("×").own_class("close").named("close");
                             presses.push((line.add("close", close, |_| {}), *id, None));
                         });
                         if let Some(share) = notification.progress {
@@ -465,15 +465,10 @@ impl Ui {
         let mut at = Some(id);
         while let Some(each) = at {
             let node = self.node(each)?;
-            if node
-                .element
-                .classes
-                .iter()
-                .any(|class| class == "notification")
-            {
+            if node.element.has_class("notification") {
                 return match node.key {
                     super::Key::Index(number) => Some(NotificationId(number)),
-                    super::Key::Name(_) => None,
+                    _ => None,
                 };
             }
             at = node.parent;

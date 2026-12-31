@@ -118,7 +118,7 @@ fn add_buttons(bar: &mut Children<'_>, told: &WindowFrame, buttons: &[WindowButt
             button,
             restore: told.maximized,
         })
-        .class(class)
+        .own_class(class)
         .named(named)
         .style(|s| {
             s.width(Dimension::Pixels(BUTTON))
@@ -388,7 +388,7 @@ impl Ui {
                 return;
             }
             let mut bar = Element::container()
-                .class("window-bar")
+                .own_class("window-bar")
                 .style(|s| {
                     s.height(Dimension::Pixels(BAR_HEIGHT))
                         .align_items(Align::Center)
@@ -398,11 +398,11 @@ impl Ui {
                 })
                 .named(told.title.as_str());
             if !told.active {
-                bar = bar.class("inactive");
+                bar = bar.own_class("inactive");
             }
             children.add("bar", bar, |bar| {
                 add_buttons(bar, &told, told.buttons.start());
-                let caption = Element::container().class("window-caption").style(|s| {
+                let caption = Element::container().own_class("window-caption").style(|s| {
                     s.grow(1.0)
                         .min_width(Dimension::Pixels(0.0))
                         .justify(Justify::Center)
@@ -410,7 +410,7 @@ impl Ui {
                 bar.add("caption", caption, |caption| {
                     // The window and its bar say it: a label more would repeat it.
                     let title = Element::label(told.title.as_str())
-                        .class("window-title")
+                        .own_class("window-title")
                         .role(Role::GenericContainer)
                         .style(|s| s.min_width(Dimension::Pixels(0.0)).shrink(1.0));
                     caption.add("title", title, |_| {});

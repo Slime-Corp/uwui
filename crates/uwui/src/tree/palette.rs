@@ -93,7 +93,7 @@ impl Ui {
         self.build(root, 0, |children| {
             let palette = super::Element::container()
                 .style(|s| column(s).width(Dimension::Pixels(WIDTH)))
-                .class("palette");
+                .own_class("palette");
             children.add("palette", palette, |palette| {
                 let search = super::Element::search_field("")
                     .placeholder(hint)
@@ -175,13 +175,13 @@ impl Ui {
         self.build(root, 0, |children| {
             let sheet = super::Element::container()
                 .style(|s| column(s).width(Dimension::Pixels(WIDTH)))
-                .class("sheet")
+                .own_class("sheet")
                 .role(Role::Dialog)
                 .named(title.as_str());
             children.add("sheet", sheet, |sheet| {
                 sheet.add(
                     "title",
-                    super::Element::label(title.as_str()).class("sheet-title"),
+                    super::Element::label(title.as_str()).own_class("sheet-title"),
                     |_| {},
                 );
                 // Its shortcuts scroll within most of the window's height.
@@ -193,13 +193,14 @@ impl Ui {
                         // Keys by the scope's place and the chord as it shows, which an agent reaches
                         // a row by; a chord that shows as an earlier one, as Tab and `⇥` on macOS,
                         // takes its place too.
-                        let heading = super::Element::label(scope.as_str()).class("sheet-scope");
+                        let heading =
+                            super::Element::label(scope.as_str()).own_class("sheet-scope");
                         rows.add(format!("scope {number}"), heading, |_| {});
                         let mut keys = std::collections::HashSet::new();
                         for (place, (chord, command)) in chords.iter().enumerate() {
                             let row = super::Element::container()
                                 .style(|s| s.column_gap(12.0))
-                                .class("sheet-row");
+                                .own_class("sheet-row");
                             let mut key = format!("{number} {chord}");
                             if !keys.insert(key.clone()) {
                                 key = format!("{number} {chord} {place}");
@@ -208,7 +209,7 @@ impl Ui {
                                 let keys = super::Element::label(chord.as_str())
                                     // At least as wide as most chords, wider for a chord in a larger text.
                                     .style(|s| s.min_width(Dimension::Pixels(140.0)).shrink(0.0))
-                                    .class("fixed");
+                                    .own_class("fixed");
                                 row.add("chord", keys, |_| {});
                                 let text = super::Element::label(names[command.as_str()].as_str());
                                 row.add("name", text, |_| {});

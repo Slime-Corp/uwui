@@ -644,10 +644,12 @@ fn a_tooltip_of_a_title_and_a_text_is_read_as_both() {
         .element_by_path("tooltip/tooltip/title")
         .expect("the tooltip's title");
     assert!(ui.element_by_path("tooltip/tooltip/text").is_some());
-    assert!(
-        ui.element(title)
-            .is_some_and(|element| element.classes.contains(&"tooltip-title".to_owned()))
-    );
+    assert!(ui.element(title).is_some_and(|element| {
+        element
+            .classes
+            .iter()
+            .any(|class| *class == "tooltip-title")
+    }));
 }
 
 /// The x of the start and the end of the drawn text `text`, in the display list of a frame.

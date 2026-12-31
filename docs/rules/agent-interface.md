@@ -26,7 +26,7 @@ An interface is one tree of elements or several, each from its *root*. A *target
   ([ADR-0143](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0143-what-agents-see-of-the-interface.md))
 - **A path names an element from one frame to the next:** its root's key, then the keys down to it, `main/bar/open`; a key that is a
   number is written after `#`, `main/rows/#57`. So who adds a root gives it a key that says what it is. If an open root holds that key
-  already, uwui adds a number, `menu-2`. A key that holds a `/`, or that is `#` and digits, cannot be read back from a path.
+  already, uwui adds a number, `menu-2`; the second child [of one key](lists.md#rows) is `song#2`. A key that holds a `/`, or ends in `#57`, may not read back.
   ([ADR-0143](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0143-what-agents-see-of-the-interface.md),
   [ADR-0156](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0156-the-editors-window-and-its-operations.md))
 

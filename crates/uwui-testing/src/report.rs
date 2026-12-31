@@ -5,7 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::{Program, tree};
+use crate::{Program, kept_from_agents, tree};
 
 /// The environment variable that has every test tell its interface as text and its windows' pictures as
 /// it ends, those that pass too, where it is not empty: `UWUI_TEST_REPORT=1 cargo test -- --nocapture`.
@@ -32,6 +32,10 @@ pub(crate) fn report(program: &impl Program, name: &str, directory: &Path) -> St
     let windows = program.windows();
     let mut told = format!("\nwhat {name} shows:\n");
     told.push_str(&tree::text(program.ui(), &windows));
+    let kept = kept_from_agents(program.ui());
+    if !kept.is_empty() {
+        let _ = writeln!(told, "actions that no agent may run: {}", kept.join(", "));
+    }
     for window in windows {
         let number = window.target.0;
         let path = directory.join(format!("{}-{number}.png", file_name(name)));

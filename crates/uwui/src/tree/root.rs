@@ -1,6 +1,6 @@
 //! A root of the tree: the target that it draws on, and how it stands there.
 
-use super::{ElementId, Ui};
+use super::{ElementId, Key, Ui};
 use crate::host::TargetId;
 
 /// The direction in which a root lays out its lines: its children's start and end.
@@ -101,6 +101,26 @@ impl Ui {
                 None => return Some(at),
             }
         }
+    }
+
+    /// `key`, or, when an open root holds it, the first of its variants that none holds, as
+    /// [`Ui::add_root`] says.
+    pub(super) fn free_root_key(&self, key: Key) -> Key {
+        let held = |key: &Key| {
+            self.roots
+                .iter()
+                .any(|&root| self.node(root).is_some_and(|node| node.key == *key))
+        };
+        if !held(&key) {
+            return key;
+        }
+        (2..)
+            .map(|count: u64| match &key {
+                Key::Index(index) => Key::Index(index + count - 1),
+                named => Key::from(format!("{named}-{count}")),
+            })
+            .find(|variant| !held(variant))
+            .expect("a variant is free past every root")
     }
 
     /// The target that `id` draws on, its root's; none for an id that names nothing.

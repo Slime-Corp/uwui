@@ -30,6 +30,8 @@ names again first, since one of them may have settled it. Once answered, it goes
 
 ## What is missing or wrong
 
+- **The kit of tests does not try a widget that stands only within another:** a tab, a segment, a splitter, the header of a section, a floating panel, a window's own buttons. `uwui_testing::Kit` gives a widget alone, and presses its middle. Their own tests hold
+  what an agent may not do to them, but no list of ways is gone through. To add once a program writes such a pair.
 - **No case of `uwui-hosting` makes a guest panic in `lend` or `release`, nor `lend` find the device lacking:** the stand-in host then closes every interface and tells the person, which nothing
   checks; nor that a device found lacking once the host closed its door closes none. A case needs a moment more to fail at, in `lend`, which each guest in a case must know, and a `Watched` that takes
   a panic in `release` for one, not for a guest dropped with the device lent. To add with uwui's guest.
@@ -399,7 +401,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   An effect that has viewed nothing in a slot yet is not waited for: what a button viewed there runs once more before an effect that only empties the slot, so its labels read what may be gone without `expect`.
   A slot that many effects have viewed, one for each row of a list, is waited for one effect at a time: 80 ms for 800 rows, in a build not optimised. One effect for the slot has no such cost.
   An action that a handler does may come, in the program's queue, before one whose handler went at the same time.
-  A program that catches a panic of its own closure can only drop its `Ui`, as the desktop host does: what that closure had made may stay, and a memo that writes what it reads keeps the readers that wait for it. Followed at [1.10](plan/1.10-kit-of-tests.md).
+  A program that catches a panic of its own closure and goes on with the same `Ui`, rather than [let it go](rules/crashes.md#an-interface-that-panicked), may keep what that closure had made, and the readers that wait for a memo that writes what it reads.
   A program asks its windows of its host in its step: a handler that wants one closed leaves it in a signal that the step reads, as the example `application` does.
   Opening a screen of 40 rows takes 13,310 allocations, 82 for each element, 6 for each closure or handler: most are the own styles' and the texts', whatever gives the values ([`benches/counters.txt`](../benches/counters.txt)).
 - **Text edited** ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md)).
@@ -670,7 +672,7 @@ How SlimeEngine follows uwui is [ADR-0276](https://github.com/Slime-Corp/SlimeEn
   A program writes a [behaviour](rules/behaviour.md) since 1.8; what uwui's other kinds do, `Kind`'s 28, stays private (`tree/control.rs`).
   A surface declares its role and name, but not its actions: a screen reader or an agent cannot use what a program draws in it (`tree/meaning.rs`).
   A widget that types, scrolls, holds rows or opens a layer still needs a kind of the core.
-  The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built from [1.10](plan/1.10-kit-of-tests.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
+  The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built from [1.11](plan/1.11-parts-and-looks.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
 - **The interface's text has no identity for translation** ([ADR-0284](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md)).
   A label is a `String`; uwui has no catalogue of messages, no plurals and no formatting by locale ([`uwui-needs.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md) asks for Fluent).
   Every label written before them is to be found and keyed again.

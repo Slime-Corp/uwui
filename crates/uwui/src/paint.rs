@@ -8,7 +8,7 @@ use crate::display::{
 };
 use crate::style::{Display, PaintStyle};
 use crate::text::{TextBounds, TextStyle};
-use crate::tree::{ElementId, Kind, LayoutDirection, Ui};
+use crate::tree::{Boxes, ElementId, Kind, LayoutDirection, Ui};
 use crate::window::WindowButton;
 
 /// Draws again the elements of `root` that changed since they were last drawn, and gives how
@@ -254,9 +254,9 @@ fn box_primitives(
 /// Adds to `list` what `root` and the elements below it draw, each before its children, those not
 /// laid out left out, and what a clip hides whole, whose glyphs the renderer would look up for
 /// nothing; a box that scrolls and a list, their scroll bars after their children, over
-/// them; a layer's backdrop, or the prompt's of a person's root, first, over the whole window. Gives
-/// how many elements it walked.
-pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize {
+/// them; a layer's backdrop, or the prompt's of a person's root, first, over the whole window. Those of
+/// them that take a press go in `boxes` too. Gives how many elements it walked.
+pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList, boxes: &mut Boxes) -> usize {
     // A layer's backdrop covers the window's rect, whose size the layer takes, which changes
     // without drawing the layer again: made at each gathering rather than kept. The prompt, a
     // person's root, dims what lies below it as a modal layer does.
@@ -301,6 +301,7 @@ pub(crate) fn gather(ui: &Ui, root: ElementId, list: &mut DisplayList) -> usize 
         if node.style.layout.display == Display::None {
             continue;
         }
+        ui.tell_box_shown(id, boxes);
         let opacity = opacity * node.style.paint.opacity.clamp(0.0, 1.0);
         for (primitive, own) in node.drawn() {
             let clip = match own {

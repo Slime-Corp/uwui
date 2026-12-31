@@ -1225,10 +1225,13 @@ fn a_prompt_whose_half_second_passed_without_a_frame_asks_for_one() {
     let once = prompt_button(&ui, "allow-once");
     let passed = OPENED + PERSON_ROOT_DELAY + Duration::from_millis(20);
     ui.set_now(passed);
-    assert!(ui.state(once).expect("a state").disabled, "drawn so");
+    assert!(
+        ui.state(once).expect("a state").shows_disabled(),
+        "drawn so"
+    );
     assert_eq!(ui.next_frame_due(TargetId::MAIN), Some(passed));
     later(&mut ui, passed - OPENED);
-    assert!(!ui.state(once).expect("a state").disabled);
+    assert!(!ui.state(once).expect("a state").shows_disabled());
     assert_eq!(ui.next_frame_due(TargetId::MAIN), None);
 }
 
@@ -1251,7 +1254,7 @@ fn the_prompt_s_buttons_are_disabled_for_its_half_second_refuse_first() {
         ui.element_by_path(&format!("agents-prompt/panel/{key}"))
             .expect("its control")
     });
-    let disabled = |ui: &Ui| buttons.map(|id| ui.state(id).expect("a state").disabled);
+    let disabled = |ui: &Ui| buttons.map(|id| ui.state(id).expect("a state").shows_disabled());
     assert_eq!(disabled(&ui), [true; 5], "disabled as it shows");
     assert_eq!(
         ui.next_frame_due(TargetId::MAIN),

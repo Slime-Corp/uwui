@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use kinds::{name_of, opens_popup, takes_value};
 
-use super::{ElementId, ElementState, FieldText, ItemMark, Key, Kind, Node, Ui};
+use super::{ElementId, ElementState, FieldText, ItemMark, Kind, Node, Ui};
 use crate::Rect;
 use crate::behaviour::Meant;
 use crate::host::TargetId;
@@ -521,40 +521,6 @@ impl Ui {
             at = self.node(id)?.parent;
         }
         None
-    }
-
-    /// The path of `id` as text: the key of its root ([`Ui::add_root`]), then its keys
-    /// ([`Ui::path`]), joined by `/`, a name written as it is and a number after `#`:
-    /// `window/bar/open`, `window/content/list/#57`, `palette/palette/search` for the palette of
-    /// commands. A key's name that holds `/`, or that `#` and digits make, cannot be read back
-    /// ([`Ui::element_by_path`]).
-    pub fn path_text(&self, id: ElementId) -> Option<String> {
-        let root = self.root_of(id)?;
-        let mut text = self.node(root)?.key.to_string();
-        for key in self.path(id)? {
-            text.push('/');
-            text.push_str(&key.to_string());
-        }
-        Some(text)
-    }
-
-    /// The element that `path` names, written as [`Ui::path_text`] writes it.
-    pub fn element_by_path(&self, path: &str) -> Option<ElementId> {
-        // A number after `#`, all of it digits.
-        let number = |part: &str| {
-            part.strip_prefix('#')
-                .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
-                .and_then(|digits| digits.parse::<u64>().ok())
-        };
-        let key = |part: &str| number(part).map_or_else(|| Key::from(part), Key::Index);
-        let mut parts = path.split('/');
-        let first = key(parts.next()?);
-        let root = *self
-            .roots
-            .iter()
-            .find(|&&root| self.node(root).is_some_and(|node| node.key == first))?;
-        let keys: Vec<Key> = parts.map(key).collect();
-        self.find(root, &keys)
     }
 
     /// What `id`, drawn, at `path`, means; none for an element of no meaning.

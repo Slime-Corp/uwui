@@ -1,6 +1,8 @@
 //! The tree of elements built, laid out by flexbox and grid, built again and drawn into a display
 //! list, without a GPU, its texts in the Latin test font of `tests/fonts`.
 
+use std::time::{Duration, Instant};
+
 use uwui::Rect;
 use uwui::color::Color;
 use uwui::display::Primitive;
@@ -270,15 +272,141 @@ fn a_panel_built_again_keeps_its_elements_and_their_states_by_their_keys() {
 }
 
 #[test]
-#[should_panic(expected = "two siblings of the key `a`")]
-fn two_siblings_of_one_key_are_refused() {
+fn siblings_of_one_key_are_shown_by_their_ranks_and_told_once() {
     let mut ui = ui();
     give_size(&mut ui, 400.0, 300.0, 1.0);
     let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
-    ui.build(root, 0, |children| {
-        children.add("a", Element::container(), |_| {});
-        children.add("a", Element::container(), |_| {});
+    // A program's data, which repeats a name and a number.
+    let songs = [
+        Key::from("song"),
+        Key::from("song-2"),
+        Key::from("song"),
+        Key::from("song"),
+        Key::from(6_u64),
+        Key::from(6_u64),
+        Key::from(7_u64),
+    ];
+    let shown = |ui: &mut Ui, revision: u64, songs: &[Key]| -> Vec<(String, ElementId)> {
+        ui.build(root, revision, |children| {
+            for song in songs {
+                children.add(song.clone(), Element::button(""), |_| {});
+            }
+        });
+        ui.frame(TargetId::MAIN);
+        let children = ui.children(root).to_vec();
+        let key = |id| ui.path(id).expect("a child")[0].to_string();
+        children.into_iter().map(|id| (key(id), id)).collect()
+    };
+    let first = shown(&mut ui, 0, &songs);
+    let keys: Vec<&str> = first.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(
+        keys,
+        ["song", "song-2", "song#2", "song#3", "#6", "#6#2", "#7"]
+    );
+    // Given again, each is itself, and a path names it.
+    assert_eq!(shown(&mut ui, 1, &songs), first);
+    for (key, id) in &first {
+        assert_eq!(ui.element_by_path(&format!("main/{key}")), Some(*id));
+    }
+    let told: Vec<String> = ui.problems().map(ToString::to_string).collect();
+    let [told] = &told[..] else {
+        panic!("one line of the code, told once: {told:#?}");
+    };
+    assert!(told.starts_with(file!()), "{told}");
+    assert!(
+        told.contains("two children of `main` have the key `song`"),
+        "{told}"
+    );
+    // Once the first of a key goes, the next takes its place.
+    let after = shown(&mut ui, 2, &songs[1..]);
+    assert_eq!(after[1].0, "song");
+}
+
+/// A name that looks like the one that uwui writes for a second child is another child's all the same.
+#[test]
+fn a_repeated_key_takes_nothing_from_a_sibling_of_a_key_of_its_own() {
+    let mut ui = ui();
+    give_size(&mut ui, 400.0, 300.0, 1.0);
+    let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+    let give = |ui: &mut Ui, revision: u64, songs: &[&str]| -> Vec<ElementId> {
+        ui.build(root, revision, |children| {
+            for song in songs {
+                children.add(*song, Element::text_field(""), |_| {});
+            }
+        });
+        ui.frame(TargetId::MAIN);
+        ui.children(root).to_vec()
+    };
+    for own in ["song-2", "song#2"] {
+        let before = give(&mut ui, 0, &["song", own]);
+        assert!(ui.restore_typed(before[1], "typed in its own"));
+        let after = give(&mut ui, 1, &["song", "song", own]);
+        assert_eq!([after[0], after[2]], [before[0], before[1]], "{own}");
+        assert_eq!(ui.field_text(after[1]), Some(""), "{own}");
+        // A key read of a path is a name as any.
+        let [again] = &ui.path(after[1]).expect("a child")[..] else {
+            panic!("a child of the root");
+        };
+        let given = [again.clone(), Key::from("song"), Key::from("song")];
+        ui.build(root, 3, |children| {
+            for key in given {
+                children.add(key, Element::text_field(""), |_| {});
+            }
+        });
+        assert_eq!(ui.children(root)[1..], after[..2], "each as it was");
+        let after = give(&mut ui, 4, &["song", "song", own]);
+        // Where both are written alike, the path is that of the one whose name it is.
+        assert_eq!(ui.element_by_path(&format!("main/{own}")), Some(after[2]));
+        give(&mut ui, 2, &[]);
+    }
+}
+
+#[test]
+fn each_way_to_give_a_child_tells_where_a_key_is_given_twice() {
+    let mut ui = ui();
+    let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+    let mut lines = Vec::new();
+    ui.view(root, |children| {
+        children.add("panel", Element::container(), |children| {
+            children.add("a", Element::container(), |_| {});
+            children.add("a", Element::container(), |_| {});
+            lines.push(line!() - 1);
+            children.add_slot("a", Element::container());
+            lines.push(line!() - 1);
+            children.live("a", Element::container(), |_| {});
+            lines.push(line!() - 1);
+        });
     });
+    let told: Vec<String> = ui.problems().map(ToString::to_string).collect();
+    assert_eq!(told.len(), lines.len(), "{told:#?}");
+    for (told, line) in told.iter().zip(lines) {
+        assert!(
+            told.starts_with(&format!("{}:{line}:", file!())),
+            "line {line}: {told}"
+        );
+        assert!(told.contains("of `main/panel` have the key `a`"), "{told}");
+    }
+}
+
+#[test]
+fn a_long_list_of_one_key_takes_no_longer_than_another() {
+    const LONG: usize = 6_000;
+    let took = |key: fn(usize) -> Key| {
+        let mut ui = ui();
+        let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+        let before = Instant::now();
+        ui.build(root, 0, |children| {
+            for at in 0..LONG {
+                children.add(key(at), Element::container(), |_| {});
+            }
+        });
+        assert_eq!(ui.children(root).len(), LONG);
+        before.elapsed()
+    };
+    let (apart, of_one) = (took(Key::from), took(|_| Key::from("song")));
+    // Looked for among all those before, each would take thousands of times as long, whatever the machine.
+    let most = 20 * apart + Duration::from_millis(500);
+    assert!(of_one < most, "{of_one:?}, and {apart:?} of keys apart");
 }
 
 #[test]

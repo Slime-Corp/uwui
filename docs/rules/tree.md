@@ -9,7 +9,7 @@ does again. The code is `uwui::tree`.
 
 - **There is one tree, uwui's own.** Its elements are not entities of a game's world: an interface goes on while the game is paused, and is never saved.
 - **A key names an element among its siblings,** a name or a number that whoever builds it gives. The keys from below the root down to an element are its *path*, by which agents, tests and saved layouts name it. Two
-  siblings of one key panic: a bug of the program's.
+  siblings of one key stop nothing: [the second is shown under its rank](lists.md), and told.
 - **An element is kept while its key and its kind stay the same.** Built again so, it keeps its state and its scroll, and takes its new description. Of another kind, it is removed and another made; no longer given, it is
   removed. A [field](fields.md) that goes so first commits what was typed.
 

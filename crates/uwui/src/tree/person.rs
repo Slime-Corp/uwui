@@ -37,6 +37,8 @@ struct PersonRoot {
     from: Option<Instant>,
     /// Whether its last frame showed its controls disabled, a prompt's that waits.
     shown_waiting: bool,
+    /// The controls that wait with it.
+    greyed: Vec<ElementId>,
     /// Its elements that take a right away from an agent, which the window's focus does not make
     /// wait.
     takes_away: Vec<TakesAway>,
@@ -741,6 +743,7 @@ impl Ui {
                 root,
                 from: None,
                 shown_waiting: false,
+                greyed: Vec::new(),
                 takes_away: Vec::new(),
                 changed: false,
             });
@@ -773,7 +776,7 @@ impl Ui {
                 .is_some_and(|settings| settings.modal);
             if modal {
                 self.persons.roots[at].shown_waiting = shown < from;
-                self.disable_controls(root, shown < from);
+                self.grey_controls(at, shown < from);
             }
         }
     }
@@ -803,25 +806,28 @@ impl Ui {
         }
     }
 
-    /// Disables the buttons and the segments under `root`, or enables them again, as `disabled`
-    /// says.
-    fn disable_controls(&mut self, root: ElementId, disabled: bool) {
-        let mut stack = vec![root];
+    /// Has the controls of the prompt at `at` among the roots, its buttons, its segments and the widgets that
+    /// take a press, wait or not, as `waits` says.
+    fn grey_controls(&mut self, at: usize, waits: bool) {
+        if !waits {
+            for id in std::mem::take(&mut self.persons.roots[at].greyed) {
+                self.change_state(id, |state| state.waits = false);
+            }
+            return;
+        }
+        let mut stack = vec![self.persons.roots[at].root];
         while let Some(id) = stack.pop() {
             stack.extend_from_slice(self.children(id));
             let Some(node) = self.node(id) else {
                 continue;
             };
-            if matches!(
-                node.element.kind,
-                super::Kind::Button { .. } | super::Kind::Segment { .. }
-            ) && node.state.disabled != disabled
-            {
-                let state = super::ElementState {
-                    disabled,
-                    ..node.state
-                };
-                self.set_state(id, state);
+            let pressed = match &node.element.kind {
+                super::Kind::Button { .. } | super::Kind::Segment { .. } => true,
+                kind => kind.behaviour().is_some_and(|own| own.kind().press),
+            };
+            if pressed && !node.state.waits {
+                self.change_state(id, |state| state.waits = true);
+                self.persons.roots[at].greyed.push(id);
             }
         }
     }
