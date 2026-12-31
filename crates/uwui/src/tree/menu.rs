@@ -130,23 +130,6 @@ impl Ui {
         true
     }
 
-    /// The menus that led to `id`, a bar of them included: the one that holds it, the one whose item
-    /// opened that, and so on; none for what stands beside a menu, whatever opened their layer.
-    pub(super) fn menus_to(&self, id: ElementId) -> Vec<ElementId> {
-        let mut menus = Vec::new();
-        let mut in_menu = false;
-        for (each, node) in self.holding(id) {
-            if matches!(node.element.kind, Kind::Menu | Kind::MenuBar) {
-                menus.push(each);
-                in_menu = true;
-            }
-            if node.parent.is_none() && !std::mem::take(&mut in_menu) {
-                break;
-            }
-        }
-        menus
-    }
-
     /// Closes the menus that led to the item `id`: the layer that holds it, and those that hold
     /// the items that opened it, down to the first, with the layers over them.
     fn close_menus(&mut self, id: ElementId) {

@@ -138,6 +138,8 @@ pub(crate) struct Held {
     /// Whether the interface opened it for itself: a tooltip, the palette of commands, the sheet of
     /// shortcuts or the notifications, whose closing tells no one.
     pub(crate) quiet: bool,
+    /// Whether the pointer passes through it: it hides nothing of what it lies over.
+    pub(super) passed_through: bool,
 }
 
 impl Place {
@@ -219,6 +221,7 @@ impl Ui {
                 before,
                 focus_first,
                 quiet: false,
+                passed_through: false,
             }));
         }
         root
@@ -259,6 +262,42 @@ impl Ui {
             held.focus_first = false;
         }
         root
+    }
+
+    /// Whether `root` is a layer that the pointer passes through.
+    pub(super) fn passed_through(&self, root: ElementId) -> bool {
+        self.node(root)
+            .and_then(|node| node.layer.as_ref())
+            .is_some_and(|held| held.passed_through)
+    }
+
+    /// What led to `id`, where the person goes on as the layer that holds it closes: the menu that holds
+    /// it, or a bar of them, the one whose item opened that, and so on; none for what stands beside a
+    /// menu, whatever opened their layer.
+    pub(super) fn led_to(&self, id: ElementId) -> Vec<ElementId> {
+        let mut led = Vec::new();
+        let mut leads = false;
+        for (each, node) in self.holding(id) {
+            if matches!(node.element.kind, Kind::Menu | Kind::MenuBar) {
+                led.push(each);
+                leads = true;
+            }
+            if node.parent.is_none() && !std::mem::take(&mut leads) {
+                break;
+            }
+        }
+        led
+    }
+
+    /// Where the person goes on as the layer `root` closes: what led to it, where an item of a menu opened
+    /// it; nowhere of its own after any other.
+    fn goes_on(&self, root: ElementId) -> Vec<ElementId> {
+        match self.layer_place(root) {
+            Some(Place::Beside { element, .. }) if self.is_menu_item(element) => {
+                self.led_to(element)
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The widget that owns the layer `root`; none for one that the program opened, or a root that
@@ -547,20 +586,11 @@ impl Ui {
         let left = dismissed || focused.is_some_and(|focused| closing.contains(&focused));
         // An agent that closes its own keeps no more waiting than what it covered: it would keep
         // the person from answering, again and again.
-        let tooltip = input.tooltip;
-        if tooltip != Some(root) {
-            if left && !self.interaction.origin.is_agent() {
-                let menus = match self.layer_place(root) {
-                    Some(Place::Beside { element, .. }) if self.is_menu_item(element) => {
-                        self.menus_to(element)
-                    }
-                    _ => Vec::new(),
-                };
-                self.guards_wait_again(t, &menus);
-            } else {
-                for layer in closing.into_iter().filter(|&layer| Some(layer) != tooltip) {
-                    self.guards_wait_under(t, layer);
-                }
+        if left && !self.passed_through(root) && !self.interaction.origin.is_agent() {
+            self.guards_wait_again(t, &self.goes_on(root));
+        } else {
+            for layer in closing {
+                self.guards_wait_under(t, layer);
             }
         }
         self.take_layer_away(root, dismissed);

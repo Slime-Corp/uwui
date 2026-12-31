@@ -1071,16 +1071,15 @@ impl Ui {
     /// none: the places are the panes of each root, in the order of its tree, or the root itself
     /// where it has none (`docs/adr/0172-regions-of-tabs.md`), the top root's first, of the roots
     /// that hold an element that can take the focus, but the layers that close as the user leaves
-    /// them, which close first, and the tooltip. Gives whether such a place is open, the key taken
-    /// then.
+    /// them, which close first, and those that the pointer passes through. Gives whether such a place
+    /// is open, the key taken then.
     fn next_root(&mut self, t: TargetId, back: bool) -> bool {
         while self.dismiss_top(t) {}
-        let tooltip = self.interaction.of(t).tooltip;
         let places: Vec<(ElementId, ElementId)> = self
             .roots_on(t)
             .into_iter()
             .rev()
-            .filter(|&root| Some(root) != tooltip && !self.window_frames.holds(root))
+            .filter(|&root| !self.passed_through(root) && !self.window_frames.holds(root))
             .filter(|&root| {
                 self.node(root)
                     .and_then(|node| node.layer.as_ref())
@@ -1740,15 +1739,13 @@ impl Ui {
         {
             return self.hit(frame, x, y).or(Some(frame));
         }
-        let tooltip = self.interaction.of(target).tooltip;
         // The deepest box of the top root that let the point through.
         let mut through = None;
         for (at, &root) in self.roots.iter().enumerate().rev() {
             if self.root_target(root) != target || self.window_frames.holds(root) {
                 continue;
             }
-            // The pointer passes through a tooltip.
-            if tooltip == Some(root) {
+            if self.passed_through(root) {
                 continue;
             }
             let Some(node) = self.node(root) else {
