@@ -798,7 +798,9 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **The system's notifications were tried on one desktop's real server, mako** (`crates/uwui-notifications`).
   By hand, in a headless sway, on 2026-12-31, mako 1.11.0: the image and its transparency, a text with `<b>` and `&` shown as it is, a button pressed by `makoctl`, a server ended and started again, and not one wake-up in
   5 s with a notification shown. A press by a pointer, whose token a server alone gives, was not tried there; GNOME's and KDE's servers were not either.
-- **A notification stays on the screen where its program panics, is killed, or ends before the desktop's server numbered it** (`crates/uwui-notifications/src/linux.rs`).
+- **Windows' notifications were tried on GitHub's machines alone,** Windows Server 2025 and, by a program of trial, Windows 11 on ARM (`crates/uwui-notifications/src/windows`).
+  They run as an administrator: under an ordinary account's rights, the trial's banner showed, and its press was not tried. Windows 10 was not tried at all, nor how a notification looks to a person on a real screen.
+- **On Linux, a notification stays on the screen where its program panics, is killed, or ends before the desktop's server numbered it** (`crates/uwui-notifications/src/linux.rs`).
   Its number, by which it is withdrawn, is not known yet in the last case, which lasts the time of the server's answer. Its press then does nothing. To wait for the answer would hold the end of a program for a
   server that hangs. Left so until a press can start the program again, with Pluto.
 - **`Notifications::show` never answers where the desktop's server hangs** (`crates/uwui-notifications/src/linux.rs`), as nothing says that it does. What is asked meanwhile is bounded.

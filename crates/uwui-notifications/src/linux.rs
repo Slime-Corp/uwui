@@ -13,7 +13,7 @@ use uwui_dbus::{Body, ConnectionError, Kind, Message, NO_REPLY_EXPECTED, Variant
 use uwui_system::linux::{Bus, Conversation, is_missing};
 use uwui_system::{ActivationToken, Identity, Promise, System};
 
-use crate::{Asked, NotificationError, Press, Shown};
+use crate::{Asked, MOST, NotificationError, Press, Shown, escaped};
 
 const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -23,9 +23,6 @@ const RULE: &str = "type='signal',sender='org.freedesktop.Notifications',\
 
 /// The key of the press of a notification itself, in the specification. Those of its buttons are their places.
 const ITSELF: &str = "default";
-
-/// How many notifications wait for the person before the oldest is withdrawn: what Windows keeps of a program's.
-const MOST: usize = 20;
 
 pub(crate) struct Desk {
     system: System,
@@ -634,20 +631,6 @@ fn refusal(error: &Message) -> NotificationError {
         return NotificationError::Gone;
     }
     NotificationError::Refused(error.error_text().into())
-}
-
-/// `text` as markup that reads as it is.
-fn escaped(text: &str) -> String {
-    let mut markup = String::with_capacity(text.len());
-    for each in text.chars() {
-        match each {
-            '&' => markup.push_str("&amp;"),
-            '<' => markup.push_str("&lt;"),
-            '>' => markup.push_str("&gt;"),
-            _ => markup.push(each),
-        }
-    }
-    markup
 }
 
 #[cfg(test)]

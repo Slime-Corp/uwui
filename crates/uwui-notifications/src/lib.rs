@@ -5,17 +5,21 @@
 mod image;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 mod none;
+#[cfg(windows)]
+mod windows;
 
 use std::error::Error;
 use std::rc::Rc;
 
 #[cfg(target_os = "linux")]
 use linux as platform;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 use none as platform;
 use uwui_system::{ActivationToken, Answer, System, promise};
+#[cfg(windows)]
+use windows as platform;
 
 pub use image::{Image, ImageError};
 
@@ -25,6 +29,10 @@ const BUTTONS: usize = 5;
 /// The most characters of a title and of a text: more than any system shows, and few enough for Windows, which takes 5 KiB in all.
 const TITLE: usize = 200;
 const TEXT: usize = 1000;
+
+/// How many notifications wait for the person before the oldest is withdrawn: what Windows keeps of a program's.
+#[cfg(any(target_os = "linux", windows))]
+const MOST: usize = 20;
 
 /// What a notification says and offers.
 ///
@@ -139,14 +147,28 @@ fn cut(text: &str, most: usize, keeps: fn(char) -> bool) -> String {
     cut
 }
 
+/// `text` as markup that reads as it is.
+#[cfg(any(target_os = "linux", windows))]
+fn escaped(text: &str) -> String {
+    let mut markup = String::with_capacity(text.len());
+    for each in text.chars() {
+        match each {
+            '&' => markup.push_str("&amp;"),
+            '<' => markup.push_str("&lt;"),
+            '>' => markup.push_str("&gt;"),
+            // It would end what Windows reads between two.
+            '"' => markup.push_str("&quot;"),
+            _ => markup.push(each),
+        }
+    }
+    markup
+}
+
 /// A notification, within what every system takes.
 #[derive(Clone, Debug)]
 #[cfg_attr(
-    not(target_os = "linux"),
-    expect(
-        dead_code,
-        reason = "shown on Linux alone until Windows' notifications are written"
-    )
+    not(any(target_os = "linux", windows)),
+    expect(dead_code, reason = "this crate shows nothing there")
 )]
 struct Asked {
     title: String,
@@ -164,8 +186,9 @@ type Shown = Result<(), NotificationError>;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum NotificationError {
-    /// The system has no notifications: on Linux, a desktop without a server of them, or without a bus that takes the program; and
-    /// elsewhere, where this crate shows none yet.
+    /// The system has no notifications: on Linux, a desktop without a server of them, or without a bus that takes the program;
+    /// on Windows, one without its shell or whose service of notifications does not run; and elsewhere, where this crate
+    /// shows none yet.
     #[error("the system offers no notifications")]
     Unavailable,
     /// What shows them ended before it said that it had this one.
@@ -185,8 +208,10 @@ pub enum NotificationError {
 /// The notifications of a program, each under a name that the program gives it.
 ///
 /// Its clones are the same. Once the last goes, as when the program ends, what still shows is withdrawn: nobody would answer its
-/// press. The system is told at the next turn of the program's loop, one more of which a program that ends makes, as uwui's host
-/// does. One that ends before the system said that it has a notification, that panics or is killed leaves it on the screen.
+/// press. On Linux, the system is told at the next turn of the program's loop, one more of which a program that ends makes, as uwui's
+/// host does; on Windows, from that last one's end, which waits for it, a second at most. A program that is killed leaves them on the
+/// screen, as one does on Linux that panics or ends before the system said that it has a notification. On Windows, its next start
+/// takes them back.
 #[derive(Clone, Debug)]
 pub struct Notifications(Rc<platform::Desk>);
 
@@ -207,7 +232,8 @@ impl Notifications {
     /// notification later, or never.
     ///
     /// Of more than twenty that wait for the person, the oldest is withdrawn, as Windows does, and before the system had it where they
-    /// are shown at once. While twenty more wait for a system that is late to answer, a new name is refused.
+    /// are shown at once. On Linux, while twenty more wait for a system that is late to answer, a new
+    /// name is refused.
     pub fn show(&self, name: impl Into<String>, notification: Notification) -> Answer<Shown> {
         let (mut promise, answer) = promise(Err(NotificationError::Unavailable));
         match notification.asked() {
@@ -233,7 +259,8 @@ impl Notifications {
 
 /// What a person pressed.
 ///
-/// It is **not proof of the person:** any program of their session may press a notification.
+/// It is **not proof of the person:** any program of their session may press a notification. One that would approve something opens
+/// the question in a window instead.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Press {
     notification: String,
