@@ -49,5 +49,5 @@ not loaded, the headless output having no keyboard; nor was fontconfig.
 Iced's pull request that added it (<https://github.com/iced-rs/iced/pull/3000>): Iced's feature
 `hot` and `cargo hot` 0.1.1, which `reload.sh` installs by cargo into `<out>/tools`. A copy in
 `<out>/project` is built once in debug, and `<out>/reload` runs `cargo hot --features iced/hot`.
-`view` is patched through `subsecond`. How each save is written, and why, is in
-[`docs/measurements.md`](../../../docs/measurements.md#the-rivals-reloads-2026-11-07).
+`view` is patched through `subsecond`. Each save is written in place: `cargo hot` 0.1.1
+reloads only a file written over itself, never one saved by a rename, which `reload.steps` shows once.

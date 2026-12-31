@@ -1,7 +1,7 @@
 # The live preview of Slint, timed by scripts/reloads.sh in the copy that reload.sh made: the text
 # is in a `.slint` file, which Slint's interpreter reads again; no Rust is compiled. The file is
-# saved by a rename once, then written in place 21 times (docs/measurements.md, "The rivals'
-# reloads").
+# saved by a rename once, then written in place 21 times (docs/quality-bar.md, "A change
+# seen").
 still 600
 shot before
 save renamed 1 ui/app-window.slint '"Hello, World!"' '"Hello, Reload!"' --limit 10

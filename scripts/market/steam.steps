@@ -1,4 +1,4 @@
-# The screen of reference "Slatty's library" (docs/ROADMAP.md) in Steam, on the owner's account, its
+# The screen of reference "Slatty's library" (docs/quality-bar.md) in Steam, on the owner's account, its
 # collection "Main", measured by scripts/measure.py as scripts/market.sh runs it. Positions are in
 # logical pixels of the window, 2560 x 1440, alone on its output. A cover under the pointer shows
 # a card after a moment, as it does for a person.

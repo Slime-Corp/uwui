@@ -1,4 +1,4 @@
-# The screen of reference "Opium's songs" (docs/ROADMAP.md) in Cider, on the owner's Apple Music
+# The screen of reference "Opium's songs" (docs/quality-bar.md) in Cider, on the owner's Apple Music
 # account, its library's songs, measured by scripts/measure.py as scripts/market.sh runs it.
 # Positions are in logical pixels of the window, 2560 x 1440, alone on its output. A song plays, muted in
 # the player first.

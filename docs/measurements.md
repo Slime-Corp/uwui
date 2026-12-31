@@ -1,7 +1,7 @@
 # Measurements
 
 What the programs of uwui's pilots and their rivals measured, on the
-[screens of reference](ROADMAP.md#screens-of-reference): one section per measurement, newest last.
+[screens of reference](quality-bar.md#screens-of-reference): one section per measurement, newest last.
 A section names the machine, the program's version, the command, and the figures with their
 spread. Sizes are in MB of 10⁶ bytes, the unit of uwui's budgets. A figure compares with another only on the same machine, screen and data.
 
@@ -262,7 +262,7 @@ services off; the processor's power, which only root reads.
 The rivals of three screens, for SlimeEngine's milestone M6d.0c, each measured from outside by
 [`scripts/market.sh`](../scripts/market.sh), which runs [`scripts/measure.py`](../scripts/measure.py)
 with the steps of [`scripts/market/`](../scripts/market). The bar that they set, the best of them
-criterion by criterion, is in [`ROADMAP.md`](ROADMAP.md#the-bar-of-each-screen). Strawberry,
+criterion by criterion, is in [`ROADMAP.md`](quality-bar.md#the-bar-of-each-screen). Strawberry,
 Elisa, GNOME Music and Heroic were set aside by the owner on the same day
 ([ADR-0201](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0201-the-rivals-narrowed.md)).
 
@@ -3056,7 +3056,7 @@ used about half a core on average, with brief peaks around 1.5 cores. The first 
 | After touching `src/main.rs` | 0.3 s | 1.0 s | 35.1 s |
 | Binary, as built / stripped | | 17.9 / 14.1 MB | 13.6 / 12.2 MB |
 
-Both clean builds with a [time budget](ROADMAP.md#budgets) met it. Touching the file forces a rebuild without changing the source. The timer stops when the build
+Both clean builds with a [time budget](quality-bar.md#budgets) met it. Touching the file forces a rebuild without changing the source. The timer stops when the build
 finishes. Measuring when an interface change appears on screen still awaits [live reload](rules/reload.md).
 
 ## The system's preferences read at the start (2026-12-30)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the fake music library of the screen of reference "Opium's songs" (docs/ROADMAP.md):
+"""Makes the fake music library of the screen of reference "Opium's songs" (docs/quality-bar.md):
 8,500 songs of 2,900 albums by 1,150 artists, as the owner's library is sized, laid out as
 <artist>/<album>/<track> <title>.opus, each album with its cover.jpg.
 

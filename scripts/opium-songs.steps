@@ -1,4 +1,4 @@
-# The screen of reference "Opium's songs" (docs/ROADMAP.md), measured from outside by
+# The screen of reference "Opium's songs" (docs/quality-bar.md), measured from outside by
 # scripts/measure.py, as scripts/opium-measure.sh runs it. Positions are in logical pixels of
 # Opium's window, 2560 x 1440, alone on its output, in the M3E theme. A button that shows on hover
 # takes a click only once the pointer has rested on it: hence a sleep between a move and a click.

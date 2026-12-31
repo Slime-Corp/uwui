@@ -891,7 +891,7 @@ and a whole refresh loses, from 2.54 to 2.67.
   Android port, its maintainer citing no time for one
   ([issue #619](https://github.com/lapce/floem/issues/619), open).
 - No reference publishes the latency of a style's or a layout's reload; M6d.1d measures uwui's
-  against [its budget of a change seen](ROADMAP.md#budgets).
+  against [its budget of a change seen](quality-bar.md#budgets).
 - Not checked in a primary source: Flutter 3.35's date; Compose Hot Reload's changes supported in
   its current version; how GPUI's reload handles a changed type; whether SwiftUI's previews keep
   state; how Dioxus's signals behave across a patch.

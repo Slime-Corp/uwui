@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks scripts/measure.py against Slatty's probe, which times Slatty's frames from inside
-# (docs/measurements.md, "The method checked against Slatty's probe"): Slatty's build with its
+# (docs/rules/measures.md): Slatty's build with its
 # probe runs under scripts/measure.py, both reading the same runs, and
 # scripts/compare-with-probe.py prints how far apart they are.
 #

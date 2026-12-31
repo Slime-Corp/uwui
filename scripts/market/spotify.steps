@@ -1,4 +1,4 @@
-# The screen of reference "Opium's songs" (docs/ROADMAP.md) in Spotify, on the owner's account,
+# The screen of reference "Opium's songs" (docs/quality-bar.md) in Spotify, on the owner's account,
 # started by scripts/market.sh on a public playlist of 9,998 songs, measured by scripts/measure.py.
 # Positions are in logical pixels of the window, 2560 x 1440, alone on its output. A song plays,
 # muted in the player first.

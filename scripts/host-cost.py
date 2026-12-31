@@ -42,9 +42,8 @@ The machine's load is read before the build, and while each program is measured:
 cores that other programs used, a process's children that ended counted in it; and the GPU's busy
 share, other programs' alone with lavapipe, and on the GPU while the measured program rests. A program that other work
 disturbed, above half a core or 10 % of the GPU, is marked so in the table: take it again on a
-machine at rest. It prints a section of
-docs/measurements.md; the traces and logs stay in `--keep`'s directory, target/host-cost/<time> by
-default. Run it in the development shell.
+machine at rest. It prints the table that gives the budgets of docs/quality-bar.md their figures; the
+traces and logs stay in `--keep`'s directory, target/host-cost/<time> by default. Run it in the development shell.
 """
 
 import argparse
@@ -72,7 +71,7 @@ PROGRAMS = [
     ("application", RELEASE / "examples" / "application"),
 ]
 
-# The quality bar's window of rest (docs/ROADMAP.md).
+# The quality bar's window of rest (docs/quality-bar.md).
 REST = 10.0
 # How long a program stays without a wake-up before it counts as at rest.
 STILL = 1.0
