@@ -59,7 +59,8 @@ fn the_knob_keeps_an_agent_out() {
 ## Tests
 
 `src/tests.rs` drives a small program of its own. `crates/uwui-desktop/tests/application.rs` tests the desktop host's example,
-`application`, whole, on each system that CI builds.
+`application`, whole, on each system that CI builds. `tests/parts/` draws three widgets, two of its own and `uwui-components`' check box, a dev
+dependency, with the pieces of a look of another module, light or dark, and has the kit try each.
 
 ## Dependencies
 
