@@ -41,13 +41,17 @@ impl Action {
     }
 }
 
-/// Who did an action: the person, through the host's input or the program, or an agent.
+/// Who did an action, or caused a change: the person, the program itself, or an agent, from the most
+/// trusted to the least ([`signals::cause`](crate::signals::cause)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Origin {
     /// The person: the host's input, and what the program does in its name.
     #[default]
     Person,
+    /// The program, of itself, in answer to nothing that the person or an agent did: a time that came, a
+    /// message of a thread of its own.
+    Program,
     /// An agent, by the number of its session, which its carrier gives
     /// (`uwui_agent::Author::Agent`): it never reaches what is the person's alone
     /// ([`RootSettings::person`](crate::tree::RootSettings::person)).
@@ -58,6 +62,15 @@ impl Origin {
     /// Whether an agent did it.
     pub fn is_agent(self) -> bool {
         matches!(self, Self::Agent(_))
+    }
+
+    /// The less trusted of the two; of two agents, this one.
+    pub(crate) fn least(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Agent(_), _) | (Self::Program, Self::Person) => self,
+            (_, Self::Agent(_)) | (Self::Person, Self::Program) => other,
+            _ => self,
+        }
     }
 }
 

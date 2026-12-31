@@ -3,11 +3,13 @@
 //! the user leaves them, a press outside them and outside what opened them, or Escape; and that
 //! give the focus back to what held it as they close.
 
+use super::interact::Opened;
 use super::size::RootBox;
 use super::{Element, ElementId, Key, Kind, RootSettings, Ui, Visits};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::host::TargetId;
+use crate::signals::graph::By;
 use crate::style::StyleBuilder;
 
 /// The room left between a layer and the element that it stands beside, in logical pixels.
@@ -135,9 +137,21 @@ pub(crate) struct Held {
     /// Whether its first element that takes the focus takes it once built: it opened by the
     /// keyboard, an agent or the program.
     focus_first: bool,
+    pub(super) opened: Opened,
+    /// The agents' cause that had its anchor go; none where no agent did.
+    gone_by: Option<By>,
     /// Whether the interface opened it for itself: a tooltip, the palette of commands, the sheet of
     /// shortcuts or the notifications, whose closing tells no one.
     pub(crate) quiet: bool,
+    /// Whether the pointer passes through it: it hides nothing of what it lies over.
+    pub(super) passed_through: bool,
+}
+
+impl Held {
+    /// Its first element does not take the focus.
+    pub(super) fn takes_no_focus(&mut self) {
+        self.focus_first = false;
+    }
 }
 
 impl Place {
@@ -158,7 +172,7 @@ impl Ui {
     /// ([`ActionKind::Dismissed`]). It takes the scale and the direction of the root that holds
     /// what it stands beside or over, and closes with it. A layer opened while the last input was
     /// not a press of the pointer gives its first element that takes the focus the focus, once
-    /// built, and gives it back to what held it as it closes, but a floating panel, which leaves
+    /// built, unless an agent caused it ([`Origin`]), and gives it back to what held it as it closes, but a floating panel, which leaves
     /// the focus where it is as it opens, and gives it to nothing as it closes: F6 gives it the
     /// focus (`docs/adr/0154-floating-panels-and-held-keys.md`).
     ///
@@ -173,7 +187,8 @@ impl Ui {
         layer: Layer,
         write: impl FnOnce(StyleBuilder) -> StyleBuilder,
     ) -> ElementId {
-        let root = self.add_layer(key.into(), layer, Element::container().style(write));
+        let element = Element::container().style(write);
+        let root = self.as_host(|ui| ui.add_layer(key.into(), layer, element));
         // A button or an item of a menu shows that what it opened is open.
         if let Place::Beside { element, .. } = layer.place
             && self.opens_layers(element)
@@ -193,7 +208,7 @@ impl Ui {
             .unwrap_or(RootSettings::on(self.interaction.active()));
         let t = settings.target;
         let before = self.focused(t);
-        let by = self.interaction.origin;
+        let (by, opened) = (self.acting(), Opened::now(&self.lives.graph));
         // A floating panel stands beside the work rather than over it: F6 reaches it.
         let focus_first =
             !self.interaction.of(t).by_pointer && !matches!(layer.place, Place::Floating { .. });
@@ -218,7 +233,10 @@ impl Ui {
                 by,
                 before,
                 focus_first,
+                opened,
+                gone_by: None,
                 quiet: false,
+                passed_through: false,
             }));
         }
         root
@@ -259,6 +277,42 @@ impl Ui {
             held.focus_first = false;
         }
         root
+    }
+
+    /// Whether `root` is a layer that the pointer passes through.
+    pub(super) fn passed_through(&self, root: ElementId) -> bool {
+        self.node(root)
+            .and_then(|node| node.layer.as_ref())
+            .is_some_and(|held| held.passed_through)
+    }
+
+    /// What led to `id`, where the person goes on as the layer that holds it closes: the menu that holds
+    /// it, or a bar of them, the one whose item opened that, and so on; none for what stands beside a
+    /// menu, whatever opened their layer.
+    pub(super) fn led_to(&self, id: ElementId) -> Vec<ElementId> {
+        let mut led = Vec::new();
+        let mut leads = false;
+        for (each, node) in self.holding(id) {
+            if matches!(node.element.kind, Kind::Menu | Kind::MenuBar) {
+                led.push(each);
+                leads = true;
+            }
+            if node.parent.is_none() && !std::mem::take(&mut leads) {
+                break;
+            }
+        }
+        led
+    }
+
+    /// Where the person goes on as the layer `root` closes: what led to it, where an item of a menu opened
+    /// it; nowhere of its own after any other.
+    fn goes_on(&self, root: ElementId) -> Vec<ElementId> {
+        match self.layer_place(root) {
+            Some(Place::Beside { element, .. }) if self.is_menu_item(element) => {
+                self.led_to(element)
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The widget that owns the layer `root`; none for one that the program opened, or a root that
@@ -351,7 +405,8 @@ impl Ui {
                 .filter(|&base| base != root)
                 .and_then(|base| self.node(base)?.root);
             let Some(base) = base else {
-                self.close_layer(root, true);
+                let by = held.gone_by;
+                self.because_of(by, |ui| ui.close_layer(root, true));
                 continue;
             };
             let Some(settings) = self.node(root).and_then(|node| node.root) else {
@@ -371,6 +426,22 @@ impl Ui {
             };
             if wanted != settings {
                 self.set_root(root, wanted);
+            }
+        }
+    }
+
+    /// The element `id` goes: the layers beside it, which the next frame closes, close because of the agent that
+    /// has it go, where one does.
+    pub(crate) fn note_anchor_gone(&mut self, id: ElementId) {
+        if !self.lives.graph.an_agent_acts() {
+            return;
+        }
+        let by = self.lives.graph.acts_now();
+        for layer in self.layers() {
+            if let Some(held) = self.node_mut(layer).and_then(|node| node.layer.as_mut())
+                && held.layer.place.anchor() == id
+            {
+                held.gone_by = Some(by);
             }
         }
     }
@@ -547,20 +618,11 @@ impl Ui {
         let left = dismissed || focused.is_some_and(|focused| closing.contains(&focused));
         // An agent that closes its own keeps no more waiting than what it covered: it would keep
         // the person from answering, again and again.
-        let tooltip = input.tooltip;
-        if tooltip != Some(root) {
-            if left && !self.interaction.origin.is_agent() {
-                let menus = match self.layer_place(root) {
-                    Some(Place::Beside { element, .. }) if self.is_menu_item(element) => {
-                        self.menus_to(element)
-                    }
-                    _ => Vec::new(),
-                };
-                self.guards_wait_again(t, &menus);
-            } else {
-                for layer in closing.into_iter().filter(|&layer| Some(layer) != tooltip) {
-                    self.guards_wait_under(t, layer);
-                }
+        if left && !self.passed_through(root) && !self.acting().is_agent() {
+            self.guards_wait_again(t, &self.goes_on(root));
+        } else {
+            for layer in closing {
+                self.guards_wait_under(t, layer);
             }
         }
         self.take_layer_away(root, dismissed);

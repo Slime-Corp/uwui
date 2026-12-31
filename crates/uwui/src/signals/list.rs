@@ -9,7 +9,7 @@ use std::marker::PhantomData;
 use std::panic::Location;
 use std::rc::Rc;
 
-use super::graph::{At, Handle, Id};
+use super::graph::{At, Handle, Id, Written};
 use super::{borrowed, borrowed_mut, making, to_write};
 
 /// A list of values, each under a key of its own, whose changes cost what they change and not the list:
@@ -75,18 +75,31 @@ struct Entry<T> {
     source: Cell<Option<Id>>,
     /// The run of the order that holds its key.
     run: u32,
+    written: Written,
 }
 
 /// The sources that a change is told to.
 #[derive(Default)]
 struct Told {
+    /// The order, changed in part.
     order: bool,
+    /// The order, given anew.
+    whole: bool,
     entries: Vec<Id>,
+    /// The entries given the value that they held, which are an agent's no more.
+    again: Vec<Id>,
 }
 
 impl Told {
     fn entry<T>(&mut self, entry: &Entry<T>) {
         self.entries.extend(entry.source.get());
+    }
+
+    /// `entry` was given `now` the value that it held.
+    fn confirmed<T>(&mut self, entry: &mut Entry<T>, now: Written) {
+        if entry.written.confirmed(now) {
+            self.again.extend(entry.source.get());
+        }
     }
 }
 
@@ -101,7 +114,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
     pub fn new(entries: impl IntoIterator<Item = (K, T)>) -> Self {
         let at = Location::caller();
         let graph = making("a list of signals", at);
-        let held = Entries::of(entries);
+        let held = Entries::of(entries, || graph.written_now());
         Self {
             handle: graph.signal(Rc::new(RefCell::new(held)), at),
             of: PhantomData,
@@ -167,14 +180,15 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
     }
 
     fn insert_at(&self, at: At, place: usize, key: K, value: T) -> Option<T> {
-        self.write(at, |held, told| {
+        self.write(at, |held, told, now| {
             let before = held.remove(&key, told);
             let source = before.as_ref().and_then(|before| before.source.get());
-            held.insert(place, key, value, source);
+            held.insert(place, key, value, (source, now));
             told.order = true;
-            before.map(|before| before.value)
+            before
         })
         .flatten()
+        .map(|before| self.taken(before))
     }
 
     /// Gives `key` the value `value`, told to what reads it unless it held an equal one; whether the list
@@ -184,9 +198,12 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
     where
         T: PartialEq,
     {
-        let before = self.write(Location::caller(), |held, told| {
+        let before = self.write(Location::caller(), |held, told, now| {
             let entry = held.by_key.get_mut(key)?;
-            if entry.value != value {
+            if entry.value == value {
+                told.confirmed(entry, now);
+            } else {
+                entry.written = now;
                 told.entry(entry);
             }
             Some(std::mem::replace(&mut entry.value, value))
@@ -198,9 +215,13 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
     /// where the list does not hold that key.
     #[track_caller]
     pub fn update<R>(&self, key: &K, change: impl FnOnce(&mut T) -> R) -> Option<R> {
-        self.write(Location::caller(), |held, told| {
+        let at = Location::caller();
+        let before = self.write(at, |held, _, _| Some(held.by_key.get(key)?.written));
+        self.read_by(before.flatten()?);
+        self.write(at, |held, told, now| {
             let entry = held.by_key.get_mut(key)?;
             told.entry(entry);
+            entry.written = now.in_part(entry.written);
             Some(change(&mut entry.value))
         })
         .flatten()
@@ -209,25 +230,40 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
     /// Takes `key` out, and gives its value; none where the list does not hold it.
     #[track_caller]
     pub fn remove(&self, key: &K) -> Option<T> {
-        self.write(Location::caller(), |held, told| {
+        self.write(Location::caller(), |held, told, _| {
             let entry = held.remove(key, told)?;
             told.order = true;
-            Some(entry.value)
+            Some(entry)
         })
         .flatten()
+        .map(|entry| self.taken(entry))
+    }
+
+    /// The value of an entry taken out, which what runs now reads.
+    fn taken(&self, entry: Entry<T>) -> T {
+        self.read_by(entry.written);
+        entry.value
+    }
+
+    /// What runs now read an entry `written` so.
+    fn read_by(&self, written: Written) {
+        if let Some(graph) = self.handle.graph() {
+            graph.read(written);
+        }
     }
 
     /// Moves `key` to `place`, counted without it, or to the end past it; whether the list holds that key.
     #[track_caller]
     pub fn move_to(&self, key: &K, place: usize) -> bool {
-        self.write(Location::caller(), |held, told| {
+        self.write(Location::caller(), |held, told, _| {
             if held.place_of(key) == Some(place) {
                 return true;
             }
             let Some(entry) = held.remove(key, &mut Told::default()) else {
                 return false;
             };
-            held.insert(place, key.clone(), entry.value, entry.source.get());
+            let kept = (entry.source.get(), entry.written);
+            held.insert(place, key.clone(), entry.value, kept);
             told.order = true;
             true
         })
@@ -243,33 +279,47 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
         T: PartialEq,
     {
         // The program's own iterator runs before anything is borrowed.
-        let after = Entries::of(entries);
-        let before = self.write(Location::caller(), |held, told| {
+        let at = Location::caller();
+        let Some(graph) = self.handle.graph() else {
+            // It says so.
+            self.write(at, |_, _, _| ());
+            return;
+        };
+        let mut after = Entries::of(entries, || graph.written_now());
+        let mut same_order = false;
+        let before = self.write(at, |held, told, now| {
             for (key, entry) in &held.by_key {
-                match after.by_key.get(key) {
-                    Some(same) if same.value == entry.value => same.source.set(entry.source.get()),
-                    Some(other) => {
-                        told.entry(entry);
-                        other.source.set(entry.source.get());
-                    }
-                    None => told.entry(entry),
+                let Some(given) = after.by_key.get_mut(key) else {
+                    told.entry(entry);
+                    continue;
+                };
+                given.source.set(entry.source.get());
+                if given.value == entry.value {
+                    given.written = entry.written;
+                    told.confirmed(given, now);
+                } else {
+                    told.entry(entry);
                 }
             }
-            told.order = !held.order.keys().eq(after.order.keys());
+            same_order = held.order.keys().eq(after.order.keys());
+            told.whole = !same_order;
             std::mem::replace(held, after)
         });
+        if same_order {
+            self.handle.confirmed();
+        }
         drop(before);
     }
 
     /// Takes every entry out.
     #[track_caller]
     pub fn clear(&self) {
-        let before = self.write(Location::caller(), |held, told| {
+        let before = self.write(Location::caller(), |held, told, now| {
             for entry in held.by_key.values() {
                 told.entry(entry);
             }
-            told.order = held.order.len > 0;
-            std::mem::replace(held, Entries::of([]))
+            told.whole = held.order.len > 0;
+            std::mem::replace(held, Entries::of([], || now))
         });
         drop(before);
     }
@@ -288,7 +338,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
 
     fn value<R>(&self, at: At, key: &K, read: impl FnOnce(&T) -> R) -> Option<R> {
         let graph = self.handle.graph_read(at);
-        let value = self.handle.value(at, false);
+        let value = self.handle.held(&graph);
         let held = Self::entries(borrowed(&value, &self.handle, at));
         let Some(entry) = held.by_key.get(key) else {
             // It is there once the list holds its key.
@@ -297,6 +347,7 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
             return None;
         };
         graph.followed_entry(&entry.source, self.handle.made(), at);
+        graph.read(entry.written);
         Some(read(&entry.value))
     }
 
@@ -304,36 +355,42 @@ impl<K: Clone + Eq + Hash + 'static, T: 'static> SignalList<K, T> {
     fn write<R>(
         &self,
         at: At,
-        change: impl FnOnce(&mut Entries<K, T>, &mut Told) -> R,
+        change: impl FnOnce(&mut Entries<K, T>, &mut Told, Written) -> R,
     ) -> Option<R> {
         let value = to_write(&self.handle, at)?;
+        let now = self.handle.graph()?.written_now();
         let mut told = Told::default();
         let given = {
             let mut held = borrowed_mut(&value, &self.handle, at);
             let held = held.downcast_mut().expect("the entries of its type");
-            change(held, &mut told)
+            change(held, &mut told, now)
         };
         if let Some(graph) = self.handle.graph() {
             for entry in told.entries {
                 graph.changed(entry);
             }
+            for entry in told.again {
+                graph.told_again(entry);
+            }
         }
-        if told.order {
+        if told.whole {
             self.handle.changed();
+        } else if told.order {
+            self.handle.changed_in_part();
         }
         Some(given)
     }
 }
 
 impl<K: Clone + Eq + Hash, T> Entries<K, T> {
-    fn of(entries: impl IntoIterator<Item = (K, T)>) -> Self {
+    fn of(entries: impl IntoIterator<Item = (K, T)>, now: impl Fn() -> Written) -> Self {
         let mut held = Self {
             by_key: HashMap::new(),
             order: Order::new(),
         };
         for (key, value) in entries {
             held.remove(&key, &mut Told::default());
-            held.insert(usize::MAX, key, value, None);
+            held.insert(usize::MAX, key, value, (None, now()));
         }
         held
     }
@@ -342,8 +399,8 @@ impl<K: Clone + Eq + Hash, T> Entries<K, T> {
         self.order.place_in(self.by_key.get(key)?.run, key)
     }
 
-    /// Adds a key that the list does not hold.
-    fn insert(&mut self, place: usize, key: K, value: T, source: Option<Id>) {
+    /// Adds a key that the list does not hold, with what read its value, and who wrote it.
+    fn insert(&mut self, place: usize, key: K, value: T, (source, written): (Option<Id>, Written)) {
         let run = self
             .order
             .insert(place, key.clone(), &mut runs_of(&mut self.by_key));
@@ -351,6 +408,7 @@ impl<K: Clone + Eq + Hash, T> Entries<K, T> {
             value,
             source: Cell::new(source),
             run,
+            written,
         };
         self.by_key.insert(key, entry);
     }
@@ -514,14 +572,15 @@ mod tests {
     #[test]
     fn the_order_is_a_vecs_whatever_is_added_and_taken_out() {
         let mut seed = 7;
-        let mut held: Entries<usize, usize> = Entries::of((0..3000).map(|key| (key, key)));
+        let mut held: Entries<usize, usize> =
+            Entries::of((0..3000).map(|key| (key, key)), Written::for_tests);
         let mut model: Vec<usize> = (0..3000).collect();
         for step in 0..12_000 {
             // It grows, then shrinks to nearly nothing.
             let grows = next(&mut seed) % 10 < if step < 5000 { 7 } else { 2 };
             if grows || model.is_empty() {
                 let (place, key) = (next(&mut seed) % (model.len() + 1), 10_000 + step);
-                held.insert(place, key, key, None);
+                held.insert(place, key, key, (None, Written::for_tests()));
                 model.insert(place, key);
             } else {
                 let key = model.remove(next(&mut seed) % model.len());
@@ -543,7 +602,8 @@ mod tests {
 
     #[test]
     fn a_list_filled_by_its_end_fills_its_runs() {
-        let held: Entries<usize, ()> = Entries::of((0..100_000).map(|key| (key, ())));
+        let held: Entries<usize, ()> =
+            Entries::of((0..100_000).map(|key| (key, ())), Written::for_tests);
         assert_eq!(held.order.runs.len(), 100_000usize.div_ceil(MOST_OF_RUN));
         assert_eq!(held.place_of(&77_777), Some(77_777));
     }

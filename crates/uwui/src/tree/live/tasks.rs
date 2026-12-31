@@ -111,6 +111,9 @@ impl Ui {
         let graph = Rc::clone(&self.lives.graph);
         let mut ran = false;
         while let Some((task, place)) = graph.next_task() {
+            if graph.turns_for_task(task) {
+                self.run_closures(&graph);
+            }
             let clock = place.map_or(Clock::Host, |place| self.root_clock_of(place));
             let root = match clock {
                 Clock::Host => None,

@@ -132,7 +132,7 @@ the tree and the renderer, and styles.
 GPUI and gpui-kit, in Rust. Cut on 2026-12-29 with the owner; [the plan](PLAN.md#stage-1) lists its milestones, each with its file.
 
 - *Foundations*, 1.1 to 1.4: types that may grow, a closed display list, a program tested without a window, a bench of the agents that write with uwui.
-- *State*, 1.5 to 1.7: [signals](rules/state.md), [tasks and live values](rules/tasks.md); [who caused](rules/agent-acts.md) each change.
+- *State*, 1.5 to 1.7: [signals](rules/state.md), [tasks and live values](rules/tasks.md); [who caused](rules/causes.md) each change.
 - *The contract*, 1.8 to 1.11: [a widget that a program writes](rules/widgets.md) can do all that uwui's own can; [parts and looks](rules/parts.md).
 - *Text and input*, 1.12 to 1.16: [messages, long texts](rules/text.md), [pointers](rules/input.md), [the field](rules/fields.md).
 - *Lists and layers*, 1.17 to 1.20: [one list](rules/lists.md), [layers](rules/layers.md), then Pluto tried on Linux and thrown away.

@@ -12,6 +12,7 @@
 //! forward: it waits again only where it has just moved, as a row above it went
 //! (`docs/adr/0360-the-person-chooses-look-or-act-a-lowering-kept-with-the-grant-a-detach-for-the-run-the-played-game-follows.md`).
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use super::{ElementId, RootSettings, Ui};
@@ -19,6 +20,7 @@ use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::host::TargetId;
 use crate::problem::{Cause, Problem};
 use crate::rect::Rect;
+use crate::signals::graph::By;
 use crate::time::Instant;
 
 /// How long a person's root takes no action once its first frame shows it, or its window takes
@@ -81,21 +83,21 @@ struct Guard {
     /// holds uncovered it or was pressed over it. What the layers hold does not wait for it: the
     /// person is at work there.
     uncovered: Option<Instant>,
-    /// The menus that do not wait with the rest of it.
+    /// What does not wait with the rest of it.
     spared: Option<Spared>,
 }
 
-/// The menus that led to a submenu that closed: the person goes on in them, while what lies beside
-/// them waits for half a second.
+/// What led to a layer that closed ([`Ui::led_to`]): the person goes on there, while what lies beside it
+/// waits for half a second.
 #[derive(Clone, Debug)]
 struct Spared {
-    menus: Vec<ElementId>,
-    /// The time from which what they hold takes actions: what the guard said before.
+    led: Vec<ElementId>,
+    /// The time from which what it holds takes actions: what the guard said before.
     from: Instant,
 }
 
 impl Guard {
-    /// Takes no action before `until`, the menus spared before included.
+    /// Takes no action before `until`, what was spared before included.
     fn wait(&mut self, until: Instant) {
         self.from = self.from.map(|from| until.max(from));
         self.spared = None;
@@ -109,6 +111,13 @@ struct Covered {
     modal: bool,
     by_others: Rect,
     by_own: Rect,
+}
+
+/// An action that waits for the program, and who caused what is done of it: who did it, or an agent that
+/// had the field go in which the person had typed.
+pub(super) struct Queued {
+    pub(super) action: Action,
+    pub(super) by: By,
 }
 
 impl Ui {
@@ -152,7 +161,7 @@ impl Ui {
     /// does not declare, or that asks the person and that an agent runs, by whatever way it came
     /// ([`Ui::may_run`]).
     pub(super) fn queue(&mut self, element: Option<ElementId>, kind: ActionKind) {
-        let origin = self.interaction.origin;
+        let origin = self.acting();
         if let ActionKind::Run(call) = &kind
             && !self.may_run(call, origin)
         {
@@ -194,7 +203,8 @@ impl Ui {
         if element.is_some_and(|id| self.is_persons(id)) {
             self.persons.actions.push(action);
         } else {
-            self.interaction.actions.push(action);
+            let by = self.lives.graph.acts_now();
+            self.interaction.actions.push(Queued { action, by });
         }
     }
 
@@ -208,18 +218,84 @@ impl Ui {
 
     /// Does `act` as `origin` did it: every action that it queues carries that origin, and an
     /// agent's moves no focus from what is the person's alone, nor chooses in the palette what the
-    /// person's next key would run. What it opens, a menu or a dialog, takes the focus in the same
-    /// name, frames later too.
+    /// person's next key would run. What it opens, a menu or a dialog, takes no focus, frames later
+    /// too: an agent gives it by asking it of an element ([`Ui::set_focus`]).
     ///
     /// A program that runs an action for an agent ([`Action::origin`]) does so within it whatever it
     /// does to its interface: opening the palette, a dialog, giving the focus. `act` is given the
     /// interface alone: a program whose methods hold it passes them the origin, for each to use here,
     /// and keeps it with what it does at a later frame.
     pub fn as_origin<R>(&mut self, origin: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
-        let before = std::mem::replace(&mut self.interaction.origin, origin);
-        let done = act(self);
-        self.interaction.origin = before;
-        done
+        let _acts = Rc::clone(&self.lives.graph).acts_within(origin);
+        act(self)
+    }
+
+    /// The same, whatever runs now: what the interface gives back, or runs, is that one's alone.
+    pub(super) fn as_given_by<R>(&mut self, by: Origin, act: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = Rc::clone(&self.lives.graph).acts(by);
+        act(self)
+    }
+
+    /// The same, for what comes of an action that waited.
+    pub(super) fn as_caused_by<R>(&mut self, by: By, act: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = Rc::clone(&self.lives.graph).acts_by(by);
+        act(self)
+    }
+
+    /// Does `act` because of the agent that `by` tells, or of who acts now where it tells none.
+    pub(super) fn because_of<R>(&mut self, by: Option<By>, act: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = by.map(|by| Rc::clone(&self.lives.graph).acts_by(by));
+        act(self)
+    }
+
+    /// Of the actions that wait, those after the first `before` come of what `by` caused too, but where it
+    /// is the program, which answers the person.
+    pub(super) fn come_of(&mut self, before: usize, by: By) {
+        if !by.is_program() {
+            for queued in self.interaction.actions.iter_mut().skip(before) {
+                queued.by = queued.by.least(by);
+            }
+        }
+    }
+
+    /// Queues that `id`, a field taken away in which the person had typed, commits `value`: theirs, whatever
+    /// has the field go, but what its handler does comes of that too.
+    pub(super) fn commits_as_it_goes(&mut self, id: ElementId, value: FieldValue) {
+        let (before, by) = (self.interaction.actions.len(), self.lives.graph.acts_now());
+        self.as_given_by(Origin::Person, |ui| {
+            ui.queue(Some(id), ActionKind::Committed(value));
+        });
+        self.come_of(before, by);
+    }
+
+    /// Runs `build`, where the host's own code adds a root or a layer: in answer to whoever it heard.
+    pub(super) fn as_host<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
+        let _acts = Rc::clone(&self.lives.graph).acts_for_host();
+        build(self)
+    }
+
+    /// Who acts on the interface now: the person, but while what an agent or the program caused runs.
+    pub(super) fn acting(&self) -> Origin {
+        self.lives.graph.actor()
+    }
+
+    /// Queues that `id`, a field, commits `value`: the person's, who alone leaves one half typed, whatever
+    /// the program does then of itself.
+    pub(super) fn commits(&mut self, id: ElementId, value: FieldValue) {
+        let by = match self.acting() {
+            Origin::Program => Origin::Person,
+            by => by,
+        };
+        self.as_given_by(by, |ui| {
+            ui.queue(Some(id), ActionKind::Committed(value));
+        });
+    }
+
+    /// Someone types in a field: where it is the person, what they started before answers them no more.
+    pub(super) fn typed(&self) {
+        if self.acting() == Origin::Person {
+            self.lives.graph.person_typed();
+        }
     }
 
     /// Whether an action of `origin` reaches `id`: any element that is not the person's alone; one
@@ -231,8 +307,8 @@ impl Ui {
         if guards.peek().is_some() {
             let acts = |guard: &Guard| {
                 let spared = guard.spared.as_ref().filter(|spared| {
-                    let mut menus = self.menus_to(id).into_iter();
-                    menus.any(|menu| spared.menus.contains(&menu))
+                    let mut led = self.led_to(id).into_iter();
+                    led.any(|each| spared.led.contains(&each))
                 });
                 let from = spared.map(|spared| spared.from).or(guard.from);
                 from.is_some_and(|from| self.now >= from)
@@ -250,7 +326,7 @@ impl Ui {
     /// Whether an agent may give `id` the focus: any element but those of a person's root, those
     /// guarded, and those of a layer about to close.
     pub(super) fn agent_reaches(&self, id: ElementId) -> bool {
-        !self.interaction.origin.is_agent() || !self.kept_from_agents(id)
+        !self.acting().is_agent() || !self.kept_from_agents(id)
     }
 
     /// Whether no agent acts on `id`: it lies in a person's root or is guarded, or in a layer that is
@@ -286,7 +362,7 @@ impl Ui {
     /// ([`Ui::takes_action`]): a control asks it before it writes what it holds, so that nothing
     /// shows what the program is never told.
     pub(super) fn may_change(&self, id: ElementId) -> bool {
-        self.takes_action(id, self.interaction.origin)
+        self.takes_action(id, self.acting())
     }
 
     /// Whether `id` is guarded, or lies under an element that is, in the layers that stand beside
@@ -315,8 +391,7 @@ impl Ui {
     }
 
     /// `id`, then what holds it, up to a root: its parents, and, from a layer's root, what the layer
-    /// stands beside or over, a list's choice, a picker's color well or the button of a menu, which
-    /// closes it as it goes.
+    /// stands beside or over, which closes it as it goes.
     pub(super) fn holding(&self, id: ElementId) -> impl Iterator<Item = (ElementId, &super::Node)> {
         let mut at = Some(id);
         // Two layers placed over each other close at the next frame: until then, no walk goes round
@@ -415,7 +490,7 @@ impl Ui {
     }
 
     /// A press came at `x` and `y` on `t`: a guarded element that lies there under something else,
-    /// a menu or a dialog, takes no action for half a second, since the second click of a double
+    /// a layer or another root, takes no action for half a second, since the second click of a double
     /// click would reach it once what covered it went; under a layer that it holds, no press of the
     /// pointer alone.
     pub(super) fn guards_pressed_over(&mut self, t: TargetId, [x, y]: [f32; 2]) {
@@ -479,17 +554,16 @@ impl Ui {
         held.is_some() && self.interaction.of(target).captured.is_none()
     }
 
-    /// The box of `rect`, where `element` shows on `t`, that the roots above its own hide, tooltips
-    /// aside, which the pointer passes through: all that those that `element` holds hide, or, not
+    /// The box of `rect`, where `element` shows on `t`, that the roots above its own hide, but
+    /// the layers that the pointer passes through: all that those that `element` holds hide, or, not
     /// `own`, all that the others do, in one box; empty for none.
     fn hidden_by_roots(&self, t: TargetId, element: ElementId, rect: Rect, own: bool) -> Rect {
-        let tooltip = self.interaction.of(t).tooltip;
         let below = self.root_of(element);
         self.roots_on(t)
             .into_iter()
             .skip_while(|&root| Some(root) != below)
             .skip(1)
-            .filter(|&root| Some(root) != tooltip)
+            .filter(|&root| !self.passed_through(root))
             .filter(|&root| self.holding(root).any(|(each, _)| each == element) == own)
             .filter_map(|root| {
                 let over = self.rect(root)?;
@@ -510,9 +584,9 @@ impl Ui {
 
     /// `target`'s window took the focus, or a layer of its closed by the person's act or gave the
     /// focus back: what it guards takes no action for half a second again, so that the click that
-    /// brought the window forward or closed a menu, or a second press of Enter, answers nothing; but
-    /// what `menus` hold, where the person goes on.
-    pub(super) fn guards_wait_again(&mut self, target: TargetId, menus: &[ElementId]) {
+    /// brought the window forward or closed a layer, or a second press of Enter, answers nothing; but
+    /// what `led` holds, which led to that layer, and where the person goes on.
+    pub(super) fn guards_wait_again(&mut self, target: TargetId, led: &[ElementId]) {
         let again = self.now + PERSON_ROOT_DELAY;
         for at in 0..self.persons.guards.len() {
             if self.target_of(self.persons.guards[at].element) != Some(target) {
@@ -522,15 +596,15 @@ impl Ui {
             let Some(from) = guard.from else {
                 continue;
             };
-            // What the menus said before this wait, or before the one that spared them.
+            // What it said there before this wait, or before the one that spared it.
             let spared = guard.spared.take();
             let before = spared
-                .filter(|spared| menus.iter().any(|menu| spared.menus.contains(menu)))
+                .filter(|spared| led.iter().any(|each| spared.led.contains(each)))
                 .map_or(from, |spared| spared.from);
             guard.wait(again);
-            if !menus.is_empty() {
+            if !led.is_empty() {
                 guard.spared = Some(Spared {
-                    menus: menus.to_vec(),
+                    led: led.to_vec(),
                     from: before,
                 });
             }
@@ -538,8 +612,12 @@ impl Ui {
     }
 
     /// The layer `layer` of `target` is about to close: what it covers waits at once, since a click
-    /// meant for it may come before the next frame ([`Ui::guards_laid_out`]).
+    /// meant for it may come before the next frame ([`Ui::guards_laid_out`]); nothing under one that the
+    /// pointer passes through.
     pub(super) fn guards_wait_under(&mut self, target: TargetId, layer: ElementId) {
+        if self.passed_through(layer) {
+            return;
+        }
         let modal = self
             .node(layer)
             .and_then(|node| node.layer.as_ref())

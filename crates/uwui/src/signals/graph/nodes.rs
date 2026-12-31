@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use super::cause::{Cause, Written};
 use super::tasks::Task;
 use super::{At, Rank, Value, Work};
 use crate::tree::ElementId;
@@ -50,6 +51,7 @@ pub(super) enum Kind {
     Signal {
         value: Value,
         readers: Vec<Link>,
+        written: Written,
     },
     /// What a list of signals has read of one entry: a source without a value, gone with its last
     /// reader.
@@ -81,6 +83,10 @@ pub(super) struct Memo {
     pub(super) readers: Vec<Link>,
     pub(super) sources: Vec<Link>,
     pub(super) owned: Vec<Id>,
+    /// The least trusted cause of what it was last worked out from, and the last moment of it.
+    pub(super) written: Written,
+    /// Whether it is to say again whose it is, its value the same.
+    pub(super) again: bool,
     /// The element whose it is, as what runs within it is; none for the interface's own scope.
     pub(super) place: Option<ElementId>,
 }
@@ -96,6 +102,8 @@ pub(super) struct Observer {
     /// How many times it ran in the settling `settling`.
     pub(super) runs: u32,
     pub(super) settling: u32,
+    /// Who made it, or gave it again.
+    pub(super) by: Cause,
 }
 
 pub(super) struct Slot {

@@ -153,7 +153,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
         } else {
             self.close_other_submenus(id);
@@ -176,6 +176,9 @@ impl Ui {
             along: Along::Center,
         });
         let root = self.add_quiet_layer("tooltip", layer, |s| s);
+        if let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut()) {
+            held.passed_through = true;
+        }
         self.build(root, 0, |children| {
             let tip = Element::container()
                 .style(|s| s.direction(FlexDirection::Column))

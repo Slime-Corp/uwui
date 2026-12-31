@@ -22,6 +22,8 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **Whether an application may refuse the system's power saving,** before the 1.0 ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)).
 - **One seat whose pointer and keys are in two windows,** before the 1.0 ([ADR-0256](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md), [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
 - **Whether Yuna tells the person why an interface closed,** after a panic or two failures of the GPU: [the contract](rules/yuna-failures.md#what-fails) says that it closes, and no more. Before Yuna's side is written.
+- **A level of right that holds the declared actions alone.** To run one action, an agent is let read all that the program shows and do all that a person could. Waiting for a program that asks for it is what is
+  recommended: a level more is one more question to the person.
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 ## What is missing or wrong
@@ -707,6 +709,13 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **A focused field shorter than its line moves its text at every other frame.**
   The field scrolls to keep its caret in view (`crates/uwui/src/tree/field.rs`, `settle_field`), and a line taller than the field never fits: U1's review found it on fields drawn at random.
   Whether the look has a field so short was not checked. Followed at [1.16](plan/1.16-field-rules.md).
+- **[Who caused a change](rules/causes.md) is told wrong in three rare cases,** found by the last review of 1.7, which was closed without them, no ordinary program meeting them.
+  A press that waits in a channel is answered as the person's by `Receiver::each` though an agent started its loop, or let it go on, since: the dialog comes at the agent's moment, under the person's next key
+  (`crates/uwui/src/signals/graph/cause.rs`, `handles`). It takes a receiver kept apart from the page whose loop reads it.
+  What an agent shortens in a section during the 200 ms in which the person opens it shows the rows below in the program's name (`crates/uwui/src/tree/motion.rs`, `end_reveal`).
+  A section that an agent opens in a list's row has the next rows that show there named as the agent's, once: the item below settles it.
+- **A section that opens over a transition in a row of a list has its window draw every frame.** At rest too, until the root is laid out whole: `lay_out_list` never measures its height
+  (`crates/uwui/src/layout.rs`, `measure_reveals`), and the transition does not end. Older than 1.7, which found it. Followed at [1.17](plan/1.17-one-list.md).
 - **An agent that scrolls a list commits what a person is typing in one of its rows.**
   While a person types, an agent may still scroll (`crates/uwui/src/agents.rs`); the list then drops the row that left, whose field commits the half-typed text (`crates/uwui/src/tree.rs`, `free_subtree`).
   Read, not run, by E1a's reviews. The person's own scroll does the same.
@@ -729,10 +738,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Followed [beside Pluto](ROADMAP.md#beside-pluto-what-stage-1-left).
 - **What agents run by name has limits** ([ADR-0386](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0386-agents-list-and-run-the-declared-actions-by-a-family-of-their-own.md)).
   An action of a program's is answered `given`: whether it failed shows in the window alone. Followed when a program needs to tell uwui how an action ended.
-  A program built with `uwui-desktop`'s feature `agents` listens when `UWUI_AGENTS=listen` is in its environment, a shipped one too: who can set it can already run what they want as the person.
-  To run one action, an agent is let read all that the program shows and do all that a person could: no level holds the declared actions alone.
   SlimeEngine's debt holds its editor's own actions.
-  Followed at [1.7](plan/1.07-who-caused-it.md).
 - **A character that no font holds is told to nobody** (`crates/uwui/src/text/fonts.rs`). `Ui::problems` tells of a text whose style names no font that is there; one whose fonts are there but lack
   its characters, as `漢字` in Geist alone, draws empty boxes or nothing, and no test nor agent is told. The layout would have to say which glyphs it missed. A program with the system's fonts seldom
   meets it. Followed at [Stage 5](ROADMAP.md#stage-5-pluto-on-android-phones), with its fonts.

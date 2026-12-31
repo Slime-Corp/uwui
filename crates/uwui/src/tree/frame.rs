@@ -478,11 +478,10 @@ impl Ui {
     }
 
     /// Whether a layer of `t` holds the point `x` and `y`, where its box lies: it lies over the
-    /// frame there; a modal one stops the frame nowhere else. A tooltip lets the point through.
+    /// frame there; a modal one stops the frame nowhere else. One that the pointer passes through does not.
     pub(super) fn layer_holds(&self, t: TargetId, x: f32, y: f32) -> bool {
-        let tooltip = self.interaction.of(t).tooltip;
         self.roots_on(t).into_iter().rev().any(|root| {
-            Some(root) != tooltip
+            !self.passed_through(root)
                 && self.node(root).is_some_and(|node| node.layer.is_some())
                 && self.hit(root, x, y).is_some()
         })

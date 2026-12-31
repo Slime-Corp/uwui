@@ -35,6 +35,7 @@ impl Ui {
             if self.interaction.of(t).by_pointer && self.in_menu_bar(id) {
                 self.leave_layer(submenu);
             } else if !self.interaction.of(t).by_pointer
+                && !self.acting().is_agent()
                 && let Some(first) = self.first_focusable(submenu)
             {
                 self.focus_on(t, Some(first));
@@ -96,7 +97,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
             return true;
         }
@@ -128,23 +129,6 @@ impl Ui {
         };
         self.focus_on(t, Some(items[next]));
         true
-    }
-
-    /// The menus that led to `id`, a bar of them included: the one that holds it, the one whose item
-    /// opened that, and so on; none for what stands beside a menu, whatever opened their layer.
-    pub(super) fn menus_to(&self, id: ElementId) -> Vec<ElementId> {
-        let mut menus = Vec::new();
-        let mut in_menu = false;
-        for (each, node) in self.holding(id) {
-            if matches!(node.element.kind, Kind::Menu | Kind::MenuBar) {
-                menus.push(each);
-                in_menu = true;
-            }
-            if node.parent.is_none() && !std::mem::take(&mut in_menu) {
-                break;
-            }
-        }
-        menus
     }
 
     /// Closes the menus that led to the item `id`: the layer that holds it, and those that hold
@@ -207,7 +191,7 @@ impl Ui {
             NamedKey::ArrowDown | NamedKey::ArrowUp => self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             }),
             NamedKey::Escape => {
                 let back = self.interaction.of_mut(t).bar_before.take();
@@ -235,7 +219,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(next),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
         }
     }
@@ -252,7 +236,7 @@ impl Ui {
             self.perform(Action {
                 element: Some(id),
                 kind: ActionKind::Press,
-                origin: self.interaction.origin,
+                origin: self.acting(),
             });
         }
     }
