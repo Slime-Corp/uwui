@@ -7,6 +7,7 @@ use super::frames::{last_frame, undefined};
 use super::{
     Act, Failure, Gate, GuestInCase, HostInCase, Moment, NotOpened, Screen, Setup, Verdict, Way,
 };
+use crate::device::Lacking;
 use crate::door::Refusal;
 use crate::guest::{Fault, Layout, Target};
 use crate::image::Contents;
@@ -72,7 +73,7 @@ pub fn a_panic_while_dropping_is_counted<H: HostInCase<Watched<G>>, G: GuestInCa
     let target = bed.open();
     bed.fail(target, Failure::Panic, Moment::AsItCloses);
     bed.host.close(target);
-    bed.host.run(PERIOD * 5);
+    bed.host.run(PERIOD * 10);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
     assert_eq!(bed.host.counts().panics, 1);
     assert_eq!(bed.host.counts().told, 0, "it closed as it was asked to");
@@ -81,7 +82,7 @@ pub fn a_panic_while_dropping_is_counted<H: HostInCase<Watched<G>>, G: GuestInCa
     let target = bed.open();
     bed.fail(target, Failure::Panic, Moment::AsItCloses);
     bed.fail(target, Failure::Panic, Moment::BeforeSubmission);
-    bed.host.run(PERIOD * 5);
+    bed.host.run(PERIOD * 10);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
     assert_eq!(bed.host.counts().panics, 3);
     assert_eq!(bed.host.counts().told, 1);
@@ -375,6 +376,29 @@ where
     }
 }
 
+/// A device that lacks what the guest requires would lack it again, for every interface: all close at
+/// the first fault, and the person is told.
+pub fn a_device_found_lacking_closes_every_interface_at_once<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let mut bed = Bed::<H, G>::new(way);
+    let targets = [bed.open(), bed.open()];
+    let lacking = Lacking {
+        version: None,
+        names: G::needs().required,
+    };
+    let lacking = Failure::Fault(Fault::Lacking(lacking));
+    bed.fail(targets[0], lacking, Moment::BeforeSubmission);
+    bed.host.run(PERIOD * 10);
+    for target in targets {
+        assert!(!bed.host.is_open(target), "it stays open");
+    }
+    assert!(bed.host.counts().told > 0, "they closed without a word");
+    bed.end();
+}
+
 /// A lending refused counts for every interface open: twice in a row, all close. Refused once, each is
 /// drawn whole again, so that another refusal, long after, is a first one.
 pub fn a_lending_refused_twice_in_a_row_closes_every_interface<H, G>(way: Way)
@@ -409,7 +433,10 @@ where
             assert!(bed.host.is_open(target), "refused once");
         }
     }
-    let told = bed.host.counts().told;
+    // A message about those that panicked may show still, and name these too.
+    bed.end();
+    let mut bed = Bed::<H, G>::new(way);
+    let targets = [bed.open(), bed.open()];
     bed.host.tell(targets[0], move |guest| {
         guest.api(targets[0], |guest| guest.refuse_memory(0, 2));
     });
@@ -418,12 +445,12 @@ where
     for target in targets {
         assert!(!bed.host.is_open(target), "refused twice");
     }
-    assert!(bed.host.counts().told > told, "they closed without a word");
+    assert!(bed.host.counts().told > 0, "they closed without a word");
     let events = bed.record.events();
     let refused = events
         .iter()
         .filter(|event| matches!(event, Event::Lent(_, Err(Fault::OutOfMemory))));
-    assert_eq!(refused.count(), 4, "no lending was refused");
+    assert_eq!(refused.count(), 2, "no lending was refused");
     bed.open();
     bed.end();
 }

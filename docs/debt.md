@@ -22,9 +22,12 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **Whether an application may refuse the system's power saving,** before the 1.0 ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md)).
 - **One seat whose pointer and keys are in two windows,** before the 1.0 ([ADR-0256](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md), [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
+- **Whether Yuna tells the person that a failure refused a program's question** when its interface stays open: only a closing is told today ([what fails in Yuna](rules/yuna-failures.md#what-fails)).
 
 ## What is missing or wrong
 
+- **No case of `uwui-hosting` makes a guest panic in `lend` or `release`:** the stand-in host then closes every interface and tells the person, which nothing checks. A case needs a moment more to fail
+  at, which each guest in a case must know. To add with uwui's guest.
 - **The bounds of memory of the channel for agents are its carrier's, estimated, and leave room** ([ADR-0252](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0252-the-channels-bounds-of-memory-kept-by-its-carrier-until-a-second-one.md)).
   The bytes unwritten and the connections welcomed are kept by `uwui-agent-channel`'s listener, not by the core, until a second carrier; their figures are estimates.
   The program stops taking a connection's requests once its writer is behind, but what it took already is answered still: a connection's requests in flight may each bring an answer as large as a capture, which no bound counts until it is made.

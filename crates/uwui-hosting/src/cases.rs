@@ -87,6 +87,7 @@ macro_rules! contract_cases {
                 a_loss_told_while_the_gpu_works_for_another_counts_too
                 memory_refused_once_anywhere_closes_nothing
                 a_second_refusal_in_a_row_closes_the_interface
+                a_device_found_lacking_closes_every_interface_at_once
                 a_lending_refused_twice_in_a_row_closes_every_interface
                 an_interface_closes_with_an_image_in_flight
                 a_press_begun_too_early_grants_nothing

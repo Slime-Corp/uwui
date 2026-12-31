@@ -491,8 +491,12 @@ impl<G: Guest + 'static> StandInHost<G> {
             if let Some(interface) = self.interfaces.get_mut(&target.id) {
                 interface.owed = true;
             }
-            if matches!(fault, Fault::Lacking(_)) {
-                self.close_failed(*target);
+        }
+        if matches!(fault, Fault::Lacking(_)) {
+            // The device would lack it again, for every interface.
+            let open = Vec::from_iter(self.interfaces.values().map(|open| open.target));
+            for target in open {
+                self.close_failed(target);
             }
         }
         for (target, weight) in to_blame {
