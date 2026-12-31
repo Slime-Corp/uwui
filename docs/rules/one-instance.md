@@ -35,7 +35,7 @@ crates that ask something of the system share is on [its page](system.md).
 - **The start lends its right to come to the front,** `AllowSetForegroundWindow`, before it gives anything: no token goes with it.
 - **Nothing proves that the window is the first one's:** Windows tells nobody who holds a mutex. A program of the session that would take the starts could as well replace the program. What it sends is distrusted all the same: the events
   that the first sets bear its own prefix, and no message ends its window or its thread but its own.
-- **A first with more rights, as an administrator's, takes no start from below:** Windows refuses it, and the start is told `Refused`.
+- **Two starts with unlike rights, one of them an administrator's, do not meet:** Windows refuses what one asks of the other, whichever came first, and the second is told `Refused`.
 
 ## Not built yet
 

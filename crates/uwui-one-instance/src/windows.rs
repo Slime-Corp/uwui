@@ -19,21 +19,22 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::task::{Context, Poll, Waker};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use uwui_system::windows::Speaker;
 use uwui_system::{ActivationToken, Identity, System};
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_CLASS_ALREADY_EXISTS, ERROR_INVALID_HANDLE, ERROR_TIMEOUT, HANDLE,
-    HWND, LPARAM, LRESULT, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM,
+    ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_CLASS_ALREADY_EXISTS, ERROR_INVALID_HANDLE,
+    ERROR_SUCCESS, ERROR_TIMEOUT, GetLastError, HANDLE, HWND, LPARAM, LRESULT, SetLastError,
+    WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM,
 };
 use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::{
     CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, OpenEventW, OpenProcess, PROCESS_SYNCHRONIZE,
     ReleaseMutex, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
+use windows_sys::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     FindWindowExW, GetMessageW, GetWindowThreadProcessId, HWND_MESSAGE, MSG, PostMessageW,
@@ -49,7 +50,7 @@ use crate::{Alone, Claim, Patience, Start};
 
 mod given;
 
-/// The class of the windows by which starts meet; each one's title is the program's name.
+/// The class of the windows by which starts meet; each one's title is the program's name, as [`title_of`] writes it.
 const CLASS: PCWSTR = w!("uwui-one-instance");
 
 /// What marks a [`Given`] among what programs send each other, its last digit its version.
@@ -82,24 +83,24 @@ pub(crate) fn claim(system: &System, start: Start, patience: Patience) -> Claim 
     if !start.is_bounded() {
         return Claim::Alone(Alone::TooLong);
     }
-    let begun = Instant::now();
-    let until = moment().saturating_add(milliseconds(patience.first.saturating_sub(MARGIN)));
+    let begun = moment();
+    let end = begun.saturating_add(milliseconds(patience.first));
+    let until = begun.saturating_add(milliseconds(patience.first.saturating_sub(MARGIN)));
     loop {
-        let left = patience.first.saturating_sub(begun.elapsed());
         // Too late to be taken, it only waits for the first to end.
         let pause = if moment() < until {
-            match give(name, &start, until, left) {
+            match give(name, &start, until, end) {
                 Ok(Answer::Taken) => return Claim::Given,
-                Ok(Answer::Gone) => PACE.min(left),
+                Ok(Answer::Gone) => PACE.min(left(end)),
                 Err(why) => return Claim::Alone(why),
             }
         } else {
-            left
+            left(end)
         };
         if place.take(pause) {
             return first(system, place);
         }
-        if left.is_zero() {
+        if left(end).is_zero() {
             return Claim::Alone(Alone::Unanswered);
         }
     }
@@ -116,13 +117,21 @@ fn first(system: &System, place: Place) -> Claim {
     }
 }
 
-/// Now, in milliseconds, on the clock that every program of the machine reads alike.
+/// Now, in milliseconds, on the clock that every program of the machine reads alike, and that a suspend stops as it stops their
+/// waits.
 fn moment() -> u64 {
+    let mut now = 0;
     #[expect(unsafe_code, reason = "a call of Win32")]
-    // SAFETY: it takes nothing and reads a clock.
+    // SAFETY: a live place for the time, in tenths of a microsecond. It fails for no other reason.
     unsafe {
-        GetTickCount64()
+        QueryUnbiasedInterruptTime(&raw mut now);
     }
+    now / 10_000
+}
+
+/// How long from now to `end`.
+fn left(end: u64) -> Duration {
+    Duration::from_millis(end.saturating_sub(moment()))
 }
 
 fn milliseconds(duration: Duration) -> u64 {
@@ -235,25 +244,47 @@ fn event_name(name: &Identity, process: u32, question: u32, answer: Answer) -> V
     ))
 }
 
-/// Gives the program that holds `name` what `start` was given, and waits `left` at most for what it says.
-fn give(name: &Identity, start: &Start, until: u64, left: Duration) -> Result<Answer, Alone> {
-    // Apart in each question: an answer to one given up says nothing of the next.
+/// The events by which a question hears its answers, *taken* then *gone*, and its number: apart in each, since an answer to one given up
+/// says nothing of the next.
+fn ask(name: &Identity) -> Result<(u32, OwnedHandle, OwnedHandle), Alone> {
     static QUESTIONS: AtomicU32 = AtomicU32::new(0);
+    /// The most that a first may still hold of an earlier process with the same number.
+    const TRIES: u32 = 64;
 
+    let event = |question, answer| {
+        let name = event_name(name, std::process::id(), question, answer);
+        #[expect(unsafe_code, reason = "calls of Win32")]
+        // SAFETY: a wide string ended by a null, which the call copies. Once set, the event stays so. The error of a call that made a
+        // handle says whether another had made the event; one from before is put away first.
+        unsafe {
+            SetLastError(ERROR_SUCCESS);
+            let event = CreateEventW(null(), 1, 0, name.as_ptr());
+            let is_new = GetLastError() != ERROR_ALREADY_EXISTS;
+            owned(event).map(|event| is_new.then_some(event))
+        }
+    };
+    let failed = |error| {
+        tracing::warn!(%error, "Windows makes no event by which to hear the program that runs");
+        Alone::Unavailable
+    };
+    for _ in 0..TRIES {
+        let question = QUESTIONS.fetch_add(1, Ordering::Relaxed);
+        let taken = event(question, Answer::Taken).map_err(failed)?;
+        let gone = event(question, Answer::Gone).map_err(failed)?;
+        if let (Some(taken), Some(gone)) = (taken, gone) {
+            return Ok((question, taken, gone));
+        }
+    }
+    tracing::warn!("other programs hold the events by which to hear the one that runs");
+    Err(Alone::Unavailable)
+}
+
+/// Gives the program that holds `name` what `start` was given, and waits until `end` at most for what it says.
+fn give(name: &Identity, start: &Start, until: u64, end: u64) -> Result<Answer, Alone> {
     let Some((window, process, id)) = holder(name)? else {
         return Ok(Answer::Gone);
     };
-    let question = QUESTIONS.fetch_add(1, Ordering::Relaxed);
-    let event = |answer| {
-        let name = event_name(name, std::process::id(), question, answer);
-        #[expect(unsafe_code, reason = "a call of Win32")]
-        // SAFETY: a wide string ended by a null, which the call copies. Once set, the event stays so.
-        owned(unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) }).map_err(|error| {
-            tracing::warn!(%error, "Windows makes no event by which to hear the program that runs");
-            Alone::Unavailable
-        })
-    };
-    let (taken, gone) = (event(Answer::Taken)?, event(Answer::Gone)?);
+    let (question, taken, gone) = ask(name)?;
     #[expect(unsafe_code, reason = "a call of Win32")]
     // SAFETY: it takes any number. This start, which the person used last, lends its right to come to the front; one that has none
     // to lend is refused, and the program asks for attention.
@@ -269,20 +300,20 @@ fn give(name: &Identity, start: &Start, until: u64, left: Duration) -> Result<An
         folder: folder.map_or_else(Vec::new, units),
         arguments: start.arguments.iter().map(|each| units(each)).collect(),
     };
-    match send(window, &given.write(), left) {
+    match send(window, &given.write(), left(end)) {
         Ok(HELD) => {}
         Ok(CLOSED) => return Ok(Answer::Gone),
         Ok(_) => return Err(Alone::Refused),
         Err(error) if is(&error, ERROR_TIMEOUT) => return Err(Alone::Unanswered),
         Err(error) if is(&error, ERROR_ACCESS_DENIED) => return Err(Alone::Refused),
-        // Its window went.
+        // Its window went, which Windows may tell by no error at all.
         Err(_) => return Ok(Answer::Gone),
     }
     // In the order in which they count where several came: a first that took it, then ended, took it.
     let awaited = [&taken, &gone, &process].map(AsRawHandle::as_raw_handle);
     #[expect(unsafe_code, reason = "a call of Win32")]
     // SAFETY: three live handles, as their number says.
-    let waited = unsafe { WaitForMultipleObjects(3, awaited.as_ptr(), 0, wait_of(left)) };
+    let waited = unsafe { WaitForMultipleObjects(3, awaited.as_ptr(), 0, wait_of(left(end))) };
     match waited.wrapping_sub(WAIT_OBJECT_0) {
         0 => Ok(Answer::Taken),
         1 | 2 => Ok(Answer::Gone),
@@ -290,9 +321,21 @@ fn give(name: &Identity, start: &Start, until: u64, left: Duration) -> Result<An
     }
 }
 
+/// The title of the window of the program that `name` names: Windows looks for one whatever its case, by which names may differ.
+fn title_of(name: &Identity) -> Vec<u16> {
+    let mut title = String::new();
+    for letter in name.as_str().chars() {
+        if letter.is_ascii_uppercase() {
+            title.push('^');
+        }
+        title.push(letter);
+    }
+    wide(&title)
+}
+
 /// The window of the program that holds `name`, its process and that one's id; none while it has no window, or no longer.
 fn holder(name: &Identity) -> Result<Option<(HWND, OwnedHandle, u32)>, Alone> {
-    let title = wide(name.as_str());
+    let title = title_of(name);
     let mut id = 0;
     #[expect(unsafe_code, reason = "calls of Win32")]
     // SAFETY: wide strings ended by a null, that outlive the call; then the window that it found, which the next refuses if it
@@ -324,8 +367,10 @@ fn send(window: HWND, given: &[u8], left: Duration) -> io::Result<usize> {
     let mut answer = 0;
     #[expect(unsafe_code, reason = "a call of Win32")]
     // SAFETY: a structure that says the bytes that it leads to, both live during the call, in which Windows copies them to the
-    // other program, which only reads them; and a live place for the answer.
+    // other program, which only reads them; and a live place for the answer. The call may fail without an error: one from before is
+    // put away first.
     let sent = unsafe {
+        SetLastError(ERROR_SUCCESS);
         SendMessageTimeoutW(
             window,
             WM_COPYDATA,
@@ -607,7 +652,7 @@ impl Window {
             }
         }
         HEARS.set(Some(Arc::clone(shared)));
-        let title = wide(shared.name.as_str());
+        let title = title_of(&shared.name);
         #[expect(unsafe_code, reason = "a call of Win32")]
         // SAFETY: the class registered above, and a wide string ended by a null, which the call copies.
         let window = unsafe {

@@ -6,6 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicBool;
 use std::task::Wake;
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, PostThreadMessageW, WM_QUIT};
 
@@ -369,22 +370,30 @@ fn sent(starts: &crate::Starts, mark: usize, bytes: &[u8]) -> usize {
 fn what_is_no_start_is_refused_and_ends_nothing() {
     let name = named("Hostile");
     let (system, mut starts) = the_first(&name);
-    let given = |arguments: Vec<Vec<u16>>, question: u32| Given {
-        until: u64::MAX,
-        process: std::process::id(),
-        question,
-        folder: "..".encode_utf16().collect(),
-        arguments,
+    let (question, _taken, _gone) = ask(&name).expect("its events");
+    let given = |argument: &[u16], question: u32| {
+        let given = Given {
+            until: u64::MAX,
+            process: std::process::id(),
+            question,
+            folder: Vec::new(),
+            arguments: vec![argument.to_vec()],
+        };
+        given.write()
     };
-    let good = given(Vec::new(), u32::MAX).write();
+    let good = given(&[0x61], question);
     // Another version, what does not read, what is too long, a question that nobody asks, nothing.
     assert_eq!(sent(&starts, GIVEN + 1, &good), REFUSED);
     assert_eq!(sent(&starts, GIVEN, &good[..good.len() - 1]), REFUSED);
-    assert_eq!(sent(&starts, GIVEN, &vec![0; LONGEST_GIVEN + 1]), REFUSED);
-    let long = given(vec![vec![0x61; LONGEST]], u32::MAX).write();
+    let long = given(&[0x61; LONGEST + 1], question);
     assert_eq!(sent(&starts, GIVEN, &long), REFUSED);
-    assert_eq!(sent(&starts, GIVEN, &good), REFUSED);
+    assert_eq!(sent(&starts, GIVEN, &given(&[0x61], u32::MAX)), REFUSED);
     assert_eq!(sent(&starts, GIVEN, &[]), REFUSED);
+    assert!(taken(&mut starts).is_pending());
+    // Each for its own fault: the same without one is held.
+    assert_eq!(sent(&starts, GIVEN, &good), HELD);
+    assert_eq!(next(&mut starts).arguments(), ["a"]);
+    system.speak();
     #[expect(unsafe_code, reason = "calls of Win32")]
     // SAFETY: a live window, then a structure that is not there, which the window looks for; then messages without content, to the
     // window and to its thread, which any program of the session may send.
@@ -415,14 +424,8 @@ fn what_waits_for_a_program_that_takes_nothing_is_bounded_and_the_late_leave_roo
     // As the starts that ask do: the events by which each would be answered.
     let mut events = Vec::new();
     let mut give = |until: u64| {
-        let question = 1_000_000 + u32::try_from(events.len()).expect("a few");
-        for answer in [Answer::Taken, Answer::Gone] {
-            let name = event_name(&name, std::process::id(), question, answer);
-            #[expect(unsafe_code, reason = "a call of Win32")]
-            // SAFETY: as in `give`.
-            let event = owned(unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) });
-            events.push(event.expect("an event"));
-        }
+        let (question, taken, gone) = ask(&name).expect("its events");
+        events.push((taken, gone));
         let given = Given {
             until,
             process: std::process::id(),
@@ -444,6 +447,33 @@ fn what_waits_for_a_program_that_takes_nothing_is_bounded_and_the_late_leave_roo
     assert_eq!(give(u64::MAX), HELD);
     assert!(matches!(taken(&mut starts), Poll::Ready(Some(_))));
     assert!(taken(&mut starts).is_pending());
+}
+
+/// A first may hold those of an earlier process, whose number Windows gave to this one.
+#[test]
+fn a_question_is_never_asked_by_the_events_of_another() {
+    let name = named("Asked");
+    let (question, _taken, _gone) = ask(&name).expect("its events");
+    let mut others = Vec::new();
+    for other in question + 1..question + 20 {
+        let name = event_name(&name, std::process::id(), other, Answer::Gone);
+        #[expect(unsafe_code, reason = "a call of Win32")]
+        // SAFETY: as in `ask`.
+        let event = owned(unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) });
+        others.push(event.expect("an event"));
+    }
+    let (next, ..) = ask(&name).expect("its events");
+    assert!(next >= question + 20, "{next} after {question}");
+}
+
+/// Windows looks for a window whatever the case of its title.
+#[test]
+fn names_that_differ_by_their_case_are_of_two_programs() {
+    let name = named("case");
+    let (_system, _starts) = the_first(&name);
+    let other = Identity::new(name.as_str().replace("case", "CASE")).expect("an identity");
+    assert!(holder(&other).expect("nobody holds it").is_none());
+    assert!(holder(&name).expect("it runs").is_some());
 }
 
 #[test]

@@ -4002,6 +4002,16 @@ impl Cover {
         }
     }
 
+    /// Has a press on it bring it to the front, as another program's window.
+    fn takes_the_front(&self) {
+        // SAFETY: the live cover's styles, whose thread reads the messages that the calls send.
+        unsafe {
+            let styles = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            let still = WS_EX_NOACTIVATE as isize;
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, styles & !still);
+        }
+    }
+
     fn show(&self, shown: bool) {
         let command = if shown { SW_SHOWNOACTIVATE } else { SW_HIDE };
         // SAFETY: the live cover, whose thread reads the messages that the call sends.

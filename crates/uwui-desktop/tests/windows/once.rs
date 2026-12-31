@@ -6,9 +6,9 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-use super::{Cover, Example, FOREGROUND, bounds, window_of, within};
+use super::{Cover, Example, FOREGROUND, bounds, click, move_mouse, window_of, within};
 use crate::common::example;
 
 /// Starts the example again, with `names`: what it wrote. It opens no file.
@@ -38,8 +38,10 @@ fn another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front()
     // Behind a window of the program that starts it again, as a launcher's.
     let [left, top, right, bottom] = bounds(window);
     let launcher = Cover::over([left + 40, top + 40, right, bottom]);
-    // SAFETY: the test's own live window.
-    unsafe { SetForegroundWindow(launcher.hwnd()) };
+    launcher.takes_the_front();
+    // The person's press alone gives it the front whatever had it.
+    move_mouse([(left + right) / 2, (top + bottom) / 2]);
+    click();
     // SAFETY: a plain read, here and below.
     let front = |wanted: HWND| within(FOREGROUND, || unsafe { GetForegroundWindow() } == wanted);
     assert!(front(launcher.hwnd()), "the launcher is not in front");
