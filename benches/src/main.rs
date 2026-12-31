@@ -15,6 +15,7 @@ mod editor;
 mod kdl;
 mod look;
 mod measure;
+mod parts;
 mod signals;
 mod tasks;
 mod text;
@@ -88,6 +89,12 @@ const BENCHMARKS: &[Benchmark] = &[
         about: "a widget written on the contract: 1 000 check boxes given again, each changed, each the same",
         counts: true,
         run: widgets::measure,
+    },
+    Benchmark {
+        name: "ui.parts.list",
+        about: "a list of 100 000 rows that each hold a check box, drawn by its crate, then by the pieces of a look",
+        counts: true,
+        run: parts::list,
     },
     Benchmark {
         name: "ui.signals",
