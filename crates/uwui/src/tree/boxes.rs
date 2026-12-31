@@ -1,10 +1,11 @@
 //! What a frame gathers of a target's elements: what they draw, and whether a box that takes a press moved, for
 //! a host that delays a press which grants something.
 
-use super::{ElementId, Ui};
+use super::{ElementId, Kind, Ui};
 use crate::Rect;
 use crate::display::DisplayList;
 use crate::host::TargetId;
+use crate::layout::intersect;
 use crate::paint;
 
 /// The boxes of a target that take a press, in the order that they are drawn: a sum that any change of one
@@ -44,7 +45,8 @@ impl Ui {
     /// A number that moves when a frame of `target` showed a box that takes a press elsewhere, or for the first
     /// time, or no longer: when it was moved, scrolled, cut, enabled or disabled, or when a root or a layer came
     /// over the others or left them, a prompt of the person's own included. A tooltip, which lets a press
-    /// through, and what only draws move nothing.
+    /// through, what only draws and what lies out of the window move nothing; nor does what changed since that
+    /// frame ([`Ui::needs_frame`]).
     ///
     /// For a host that delays a press which grants something, and reads it after each frame: a press that began
     /// before what it would land on had stood is refused.
@@ -98,13 +100,31 @@ impl Ui {
         let Some(node) = self.node(id) else {
             return;
         };
-        let takes = match node.root {
-            Some(_) => !self.passed_through(id),
-            None => node.element.kind.takes_pointer() && !node.state.shows_disabled(),
+        let kind = &node.element.kind;
+        let (takes, modal) = match &node.root {
+            Some(root) => (!self.passed_through(id), root.modal),
+            None => (
+                (kind.takes_pointer() || matches!(kind, Kind::Surface { .. }))
+                    && !node.state.shows_disabled(),
+                false,
+            ),
         };
-        let shown = crate::layout::intersect(node.clip, node.rect);
-        if takes && shown.width > 0.0 && shown.height > 0.0 {
+        if !takes {
+            return;
+        }
+        // The part of it in the window: nobody presses what lies past its edges.
+        let [width, height] = self
+            .laid_out_size(node.drawn_on)
+            .pixels()
+            .map(|side| side as f32);
+        let window = Rect::new(0.0, 0.0, width, height);
+        let shown = intersect(Some(window), intersect(node.clip, node.rect));
+        // One that is modal takes every press on its target, wherever its box lies.
+        if modal || (shown.width > 0.0 && shown.height > 0.0) {
             boxes.tell(id, node.rect, shown);
+            if let Some(handle) = self.split_handle(id) {
+                boxes.tell(id, handle, shown);
+            }
         }
     }
 }
