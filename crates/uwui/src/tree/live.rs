@@ -18,7 +18,7 @@ use std::task::Waker;
 use self::silent::Trial;
 use super::children::Changes;
 use super::person::Queued;
-use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
+use super::{Children, Class, Element, ElementId, Key, Kind, Tooltip, Ui};
 use crate::action::{Action, ActionKind};
 use crate::drops::Drops;
 use crate::host::TargetId;
@@ -139,7 +139,9 @@ impl Follow {
             Followed::Class { name, held, holds } => {
                 held.set(holds());
                 if held.get() {
-                    element.classes.push(name.to_string());
+                    element
+                        .classes
+                        .push(Class::given(name.to_string(), self.made));
                 }
             }
             Followed::Name(give) => element.name = Some(give()),
@@ -259,7 +261,7 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `parent` names nothing, or the view gives two siblings the same key.
+    /// If `parent` names nothing.
     pub fn view(&mut self, parent: ElementId, view: impl FnOnce(&mut Children<'_>)) {
         self.run_builder(parent, true, view);
         self.node_mut(parent).expect("built above").built = None;
@@ -532,7 +534,8 @@ impl Ui {
             }
             Followed::Class { name, holds, .. } => {
                 let holds = graph.observe(observer, place, || holds());
-                return self.follow_class(id, observer, &name, holds);
+                let class = Class::given(name.to_string(), follow.made);
+                return self.follow_class(id, observer, class, holds);
             }
             Followed::Name(give) => {
                 let name = Some(graph.observe(observer, place, || give()));
@@ -595,8 +598,8 @@ impl Ui {
         self.update_rows(id);
     }
 
-    /// Notes that the closure watched by `observer` says whether `id` has the class `name`.
-    fn follow_class(&mut self, id: ElementId, observer: Id, name: &str, holds: bool) {
+    /// Notes that the closure watched by `observer` says whether `id` has `class`.
+    fn follow_class(&mut self, id: ElementId, observer: Id, class: Class, holds: bool) {
         let held = self.held(id).and_then(|held| {
             let (_, follow) = held.values.iter().find(|(each, _)| *each == observer)?;
             match &follow.value {
@@ -610,8 +613,8 @@ impl Ui {
         let meant = self.means_by_description(id);
         let classes = &mut self.node_mut(id).expect("held above").element.classes;
         if holds {
-            classes.push(name.to_owned());
-        } else if let Some(at) = classes.iter().rposition(|class| class == name) {
+            classes.push(class);
+        } else if let Some(at) = classes.iter().rposition(|each| *each == class) {
             classes.remove(at);
         }
         self.described(id, Changes::of_classes(), meant);

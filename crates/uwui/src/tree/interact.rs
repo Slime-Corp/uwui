@@ -14,7 +14,9 @@ use super::field::DRAG_THRESHOLD;
 use super::meaning::Mark;
 use super::person::Queued;
 use super::search::Searched;
-use super::{Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui};
+use super::{
+    Class, Element, ElementId, ElementState, ItemMark, Kind, LayoutDirection, Node, Place, Ui,
+};
 use crate::DocumentErrors;
 use crate::action::{Action, ActionKind, Intent, Origin, SurfaceInput};
 use crate::behaviour::{Event, Handled};
@@ -1424,17 +1426,12 @@ impl Ui {
         }
     }
 
-    /// The elements whose press runs an action ([`Element::runs`]).
-    fn running(&self) -> impl Iterator<Item = (ElementId, &Node)> {
-        self.slots.iter().enumerate().filter_map(|(index, slot)| {
-            let node = slot.node.as_ref()?;
-            node.element.runs.as_ref()?;
-            let id = ElementId {
-                index: index as u32,
-                generation: slot.generation,
-            };
-            Some((id, node))
-        })
+    /// The scopes of the shortcuts, one for each shortcut.
+    pub(super) fn scopes_bound(&self) -> impl Iterator<Item = &str> {
+        self.interaction
+            .bindings
+            .iter()
+            .map(|binding| binding.scope.as_str())
     }
 
     /// The program says that its action `name` cannot run now, and why, or, for `None`, that it can,
@@ -1592,6 +1589,7 @@ impl Ui {
             }
         })?;
         self.problems.actions_changed();
+        self.tell_classes_again();
         Ok(())
     }
 
@@ -1942,7 +1940,7 @@ impl Ui {
         let mut at = focus;
         while let Some(id) = at {
             let node = self.node(id)?;
-            scopes.extend(node.element.classes.iter().map(String::as_str));
+            scopes.extend(node.element.classes.iter().map(Class::name));
             at = node.parent;
         }
         scopes.push("global");

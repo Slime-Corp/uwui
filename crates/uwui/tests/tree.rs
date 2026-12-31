@@ -270,15 +270,90 @@ fn a_panel_built_again_keeps_its_elements_and_their_states_by_their_keys() {
 }
 
 #[test]
-#[should_panic(expected = "two siblings of the key `a`")]
-fn two_siblings_of_one_key_are_refused() {
+fn siblings_of_one_key_are_shown_by_their_ranks_and_told_once() {
     let mut ui = ui();
     give_size(&mut ui, 400.0, 300.0, 1.0);
     let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
-    ui.build(root, 0, |children| {
-        children.add("a", Element::container(), |_| {});
-        children.add("a", Element::container(), |_| {});
+    // A program's data, which repeats one that its rank would name, and a number.
+    let songs = [
+        Key::from("song"),
+        Key::from("song-2"),
+        Key::from("song"),
+        Key::from("song"),
+        Key::from(6_u64),
+        Key::from(6_u64),
+        Key::from(7_u64),
+    ];
+    let shown = |ui: &mut Ui, revision: u64, songs: &[Key]| -> Vec<(String, ElementId)> {
+        ui.build(root, revision, |children| {
+            for song in songs {
+                children.add(song.clone(), Element::button(""), |_| {});
+            }
+        });
+        ui.frame(TargetId::MAIN);
+        let children = ui.children(root).to_vec();
+        let key = |id| ui.path(id).expect("a child")[0].to_string();
+        children.into_iter().map(|id| (key(id), id)).collect()
+    };
+    let first = shown(&mut ui, 0, &songs);
+    let keys: Vec<&str> = first.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(
+        keys,
+        ["song", "song-2", "song-3", "song-4", "#6", "#6-2", "#7"]
+    );
+    // Given again, each is itself.
+    assert_eq!(shown(&mut ui, 1, &songs), first);
+    let told: Vec<String> = ui.problems().map(ToString::to_string).collect();
+    let [told] = &told[..] else {
+        panic!("one line of the code, told once: {told:#?}");
+    };
+    assert!(told.starts_with(file!()), "{told}");
+    assert!(
+        told.contains("two children of `main` have the key `song`"),
+        "{told}"
+    );
+    // Once the first of a key goes, the next takes its place.
+    let after = shown(&mut ui, 2, &songs[1..]);
+    assert_eq!(after[1].0, "song");
+}
+
+#[test]
+fn each_way_to_give_a_child_tells_where_a_key_is_given_twice() {
+    let mut ui = ui();
+    let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+    let mut lines = Vec::new();
+    ui.view(root, |children| {
+        children.add("panel", Element::container(), |children| {
+            children.add("a", Element::container(), |_| {});
+            children.add("a", Element::container(), |_| {});
+            lines.push(line!() - 1);
+            children.add_slot("a", Element::container());
+            lines.push(line!() - 1);
+            children.live("a", Element::container(), |_| {});
+            lines.push(line!() - 1);
+        });
     });
+    let told: Vec<String> = ui.problems().map(ToString::to_string).collect();
+    assert_eq!(told.len(), lines.len(), "{told:#?}");
+    for (told, line) in told.iter().zip(lines) {
+        assert!(
+            told.starts_with(&format!("{}:{line}:", file!())),
+            "line {line}: {told}"
+        );
+        assert!(told.contains("of `main/panel` have the key `a`"), "{told}");
+    }
+}
+
+#[test]
+fn a_long_list_of_one_key_takes_no_longer_than_another() {
+    let mut ui = ui();
+    let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+    ui.build(root, 0, |children| {
+        for _ in 0..20_000 {
+            children.add("", Element::container(), |_| {});
+        }
+    });
+    assert_eq!(ui.children(root).len(), 20_000);
 }
 
 #[test]

@@ -7,7 +7,7 @@ use super::{At, Builder, Handler};
 use crate::document::Fault;
 use crate::problem::{Cause, Problem, Silent};
 use crate::signals::graph::ReadOnce;
-use crate::tree::{Children, Element, ElementId, Kind, Ui, kind_name};
+use crate::tree::{Children, Element, ElementId, Key, Kind, Ui, kind_name};
 
 /// What a builder tried beside what is there gives.
 pub(in crate::tree) struct Trial {
@@ -103,6 +103,27 @@ impl Ui {
             "ask it in the builder of a `Children::live`, which runs again as it changes",
         );
         self.tell_silent(Silent::AskedOnce, at, fault);
+    }
+
+    /// Tells that the children given to `parent` hold two of `key`, the second given at `made`.
+    pub(in crate::tree) fn tell_same_key(&mut self, parent: ElementId, key: &Key, made: At) {
+        let persons = self.is_persons(parent);
+        // Apart from the interface, which the message reads.
+        let mut problems = std::mem::take(&mut self.problems);
+        let tell = || {
+            let path = self.path_text(parent).unwrap_or_default();
+            let fault = Fault::new(
+                format!(
+                    "two children of `{path}` have the key `{key}`: what the second keeps, its focus and what is \
+                     typed there, follows its rank"
+                ),
+                "give each a key of its own, what names it in the program's data, never its text",
+            );
+            Problem::in_code(made, fault)
+        };
+        let cause = Cause::Code(Silent::SameKey, made);
+        problems.tell(cause, persons, tell);
+        self.problems = problems;
     }
 
     /// Tells of the signals that builders that run once read.

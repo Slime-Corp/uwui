@@ -971,7 +971,7 @@ fn build_node(
             }
             let element = Element::container()
                 .style(|s| place(s).direction(FlexDirection::Column))
-                .class("stack")
+                .own_class("stack")
                 .pane();
             let title = context.title;
             let built = &mut *context.built;
@@ -1002,7 +1002,7 @@ fn build_node(
                             .min_width(Dimension::Pixels(0.0))
                             .min_height(Dimension::Pixels(0.0))
                     })
-                    .class("tab-panel")
+                    .own_class("tab-panel")
                     .role(Role::TabPanel)
                     .named(title(panel));
                 let slot = children.add_slot(format!("panel {panel}"), element);
@@ -1032,7 +1032,7 @@ fn build_node(
                         s.direction(FlexDirection::Column)
                     }
                 })
-                .class("split");
+                .own_class("split");
             // The children that show grow by their shares of what they hold together: flexbox
             // gives grows that sum below 1 only that part of the room.
             let held: f32 = shown.iter().map(|&at| parts[at].share).sum();

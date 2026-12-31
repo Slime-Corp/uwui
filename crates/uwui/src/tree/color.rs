@@ -258,7 +258,7 @@ impl Ui {
         self.build(root, revision, |children| {
             let column = Element::container()
                 .style(|s| s.direction(FlexDirection::Column).row_gap(8.0))
-                .class("picker");
+                .own_class("picker");
             children.add("picker", column, |picker| {
                 for (key, part, size, name) in [
                     ("square", ColorPart::Square, SQUARE, "saturation and value"),
@@ -302,7 +302,7 @@ impl Ui {
                     });
                 }
                 let field = Element::text_field(code.as_str())
-                    .class("fixed")
+                    .own_class("fixed")
                     .named("hexadecimal code");
                 code_field = picker.add("code", field, |_| {});
             });

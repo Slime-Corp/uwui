@@ -13,8 +13,8 @@ use crate::theme::{self, Erased, KindRef};
 impl Ui {
     /// What is wrong in the program, that no call told it and that it runs on with, in the order found:
     /// a token that no list declared, a text whose style names no font that is there, a shortcut that runs
-    /// nothing, a property that a style sets and its element lacks, two kinds of one name. Each is logged as it
-    /// is found, as a warning, and a test on `uwui-testing` fails on it. One that the look, the fonts, the
+    /// nothing, a property that a style sets and its element lacks, two kinds of one name, two children of one key, a class that nothing names. Each is
+    /// logged as it is found, as a warning, and a test on `uwui-testing` fails on it. One that the look, the fonts, the
     /// actions or the shortcuts given next mend goes. The first 64 are kept.
     pub fn problems(&self) -> impl Iterator<Item = &Problem> {
         self.problems.standing()
@@ -32,6 +32,7 @@ impl Ui {
     pub(super) fn tell_of_element(&mut self, id: ElementId, persons: bool) {
         self.tell_vain_states(id, persons);
         self.tell_lacked(id, persons);
+        self.tell_unnamed_classes(id, persons);
         let element = &self.node(id).expect("an element styled").element;
         if let KindRef::Declared(kind) = kind_name(&element.kind)
             && self.looks_at_tokens(kind, persons)

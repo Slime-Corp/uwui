@@ -32,6 +32,7 @@ mod cascade;
 mod cascade_tests;
 mod children;
 mod choice;
+mod class;
 mod clipboard;
 mod clock;
 mod close;
@@ -80,6 +81,7 @@ use bases::kind_name;
 pub use behaviour::Values;
 pub use children::Children;
 pub use choice::ChoiceOption;
+pub use class::Class;
 pub use element::Element;
 pub use field::MASK;
 pub use field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
@@ -134,8 +136,9 @@ impl ElementId {
 }
 
 /// What names an element among its siblings, which whoever builds it gives: a name, or a number,
-/// as the rows of a list are named by theirs. Keys are unique among siblings; the keys from a root
-/// down to an element are its path, which names it for agents, tests and saved layouts.
+/// as the rows of a list are named by theirs. Keys are unique among siblings: a second child of one key is
+/// [named by its rank](Children::add) too. The keys from a root down to an element are its path, which names
+/// it for agents, tests and saved layouts.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Key {
@@ -964,26 +967,6 @@ impl Ui {
         }
     }
 
-    /// `key`, or, when an open root holds it, the first of its variants that none holds, as
-    /// [`Ui::add_root`] says.
-    fn free_root_key(&self, key: Key) -> Key {
-        let held = |key: &Key| {
-            self.roots
-                .iter()
-                .any(|&root| self.node(root).is_some_and(|node| node.key == *key))
-        };
-        if !held(&key) {
-            return key;
-        }
-        (2..)
-            .map(|count: u64| match &key {
-                Key::Name(name) => Key::from(format!("{name}-{count}")),
-                Key::Index(index) => Key::Index(index + count - 1),
-            })
-            .find(|variant| !held(variant))
-            .expect("a variant is free past every root")
-    }
-
     /// Changes a root's direction or target: it is laid out again, and, for another direction, or a
     /// target of another scale, drawn again whole. Whether it is modal is set as it is added: this
     /// changes nothing of it.
@@ -1135,7 +1118,7 @@ impl Ui {
     ///
     /// # Panics
     ///
-    /// If `parent` names nothing, or the builder gives two siblings the same key.
+    /// If `parent` names nothing.
     pub fn build(
         &mut self,
         parent: ElementId,
@@ -1946,7 +1929,7 @@ impl Ui {
             || !selector
                 .classes
                 .iter()
-                .all(|class| node.element.classes.contains(class))
+                .all(|class| node.element.has_class(class))
             || selector
                 .key
                 .as_ref()
@@ -1972,7 +1955,7 @@ impl Ui {
                 && ancestor
                     .class
                     .as_ref()
-                    .is_none_or(|class| node.element.classes.contains(class))
+                    .is_none_or(|class| node.element.has_class(class))
             {
                 return true;
             }

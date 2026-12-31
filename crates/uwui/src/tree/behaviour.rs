@@ -45,6 +45,8 @@ pub(super) struct Behaviours {
     spare: Cell<Option<Id>>,
     /// Whether each frame makes every call again beside itself, and compares.
     check: bool,
+    /// For that check, those given another description that they kept nothing of, with the one before.
+    unkept: Vec<(ElementId, AnyBehaviour)>,
     /// The description that a widget is given now, until its element holds it: a panic leaves it here, for
     /// [`Ui::close`].
     pub(super) given: Option<AnyBehaviour>,
@@ -498,7 +500,7 @@ impl Ui {
 
     /// The program gives the behaviour of `id` a description, `given`, the one that it has or another.
     pub(super) fn give_behaviour(&mut self, id: ElementId, given: &AnyBehaviour) {
-        self.lend(
+        let kept_nothing = self.lend(
             id,
             Some(given),
             Follows::Never,
@@ -506,9 +508,12 @@ impl Ui {
             |given, state, written, core| {
                 let mut cx = GivenCx(core);
                 given.0.given(state, written, &mut cx);
-                ((), cx.0)
+                (cx.0.kept_nothing, cx.0)
             },
         );
+        if self.behaviours.check && kept_nothing == Some(true) {
+            self.note_unkept(id, given);
+        }
     }
 
     /// Gives `event`, a person's, to the behaviour of `id`. What only tells that something ended always
@@ -597,7 +602,7 @@ impl Ui {
             before = read.observer;
             meant_something = Some(meant.role.is_some());
         }
-        let (meant, read) = self.mean(id, before)?;
+        let (meant, read) = self.mean(id, self.facts(id)?, before)?;
         if meant_something.is_some_and(|before| before != meant.role.is_some()) {
             living.turned.set(true);
         }
@@ -607,11 +612,11 @@ impl Ui {
     }
 
     /// Asks the behaviour of `id` what it means, `before` having followed the signals that it read.
-    fn mean(&self, id: ElementId, before: Option<Id>) -> Option<(Meant, Read)> {
+    fn mean(&self, id: ElementId, facts: Facts, before: Option<Id>) -> Option<(Meant, Read)> {
         let node = self.node(id)?;
         let behaviour = node.element.kind.behaviour()?;
         let living = node.living.as_ref()?;
-        let mut reads = Reads::new(self.facts(id)?);
+        let mut reads = Reads::new(facts);
         let of = (id, behaviour.kind().made, living.by);
         let spare = &self.behaviours.spare;
         let (meant, observer) = follow(&self.lives.graph, spare, before, of, || {
@@ -764,12 +769,7 @@ impl Ui {
         let by = self.changed_because_of(self.input_target(id), id);
         self.as_caused_by(by, |ui| {
             let again = Follows::Again(before);
-            let called = ui.call(id, None, facts, again, |behaviour, state, written, core| {
-                let mut cx = LaidCx(core);
-                behaviour.0.laid_out(state, written, &mut cx);
-                ((), cx.0)
-            });
-            let Some(called) = called else {
+            let Some(called) = ui.lay_out(id, facts, again) else {
                 return;
             };
             let node = ui.node_mut(id).expect("told above");
@@ -782,6 +782,20 @@ impl Ui {
                 ui.behaviour_changed(id);
             }
         });
+    }
+
+    fn lay_out(&mut self, id: ElementId, facts: Facts, follows: Follows) -> Option<Called<()>> {
+        self.call(
+            id,
+            None,
+            facts,
+            follows,
+            |behaviour, state, written, core| {
+                let mut cx = LaidCx(core);
+                behaviour.0.laid_out(state, written, &mut cx);
+                ((), cx.0)
+            },
+        )
     }
 
     /// The same between two frames, for one that a frame told its box.
@@ -835,13 +849,6 @@ impl Ui {
         let touched = self.behaviours.touched.iter();
         let on = touched.filter(|&&id| self.target_of(id) == Some(t));
         on.filter_map(|&id| self.root_of(id)).collect()
-    }
-
-    /// After `t`'s frame: checks the calls kept, where that is asked.
-    pub(super) fn behaviours_drawn(&mut self, t: TargetId) {
-        if self.behaviours.check {
-            self.check_target(t);
-        }
     }
 
     /// The behaviour of `node`, which goes, is told so, and `node` given back: what it tells the program names

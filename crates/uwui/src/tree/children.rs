@@ -8,7 +8,8 @@ use std::panic::Location;
 use std::rc::Rc;
 
 use super::live::Builder;
-use super::{Element, ElementId, Key, Kind, Node, TargetId, Ui, field, fonts};
+use super::{Element, ElementId, Key, Kind, Node, TargetId, Ui, class, field, fonts};
+use crate::signals::graph::At;
 
 /// The children that a builder gives an element, matched with those it gave before by their keys: a view,
 /// which runs once ([`Ui::view`]), a child's that runs again as the [signals](crate::signals) that it read
@@ -24,6 +25,8 @@ pub struct Children<'a> {
     given: Vec<ElementId>,
     /// Their keys.
     keys: HashSet<Key>,
+    /// Of each key given more than once, how many times.
+    repeated: HashMap<Key, usize>,
     /// The names of what was asked to be kept ([`Children::once`]).
     kept: Vec<Key>,
 }
@@ -44,6 +47,7 @@ impl<'a> Children<'a> {
             before,
             given: Vec::new(),
             keys: HashSet::new(),
+            repeated: HashMap::new(),
             kept: Vec::new(),
         }
     }
@@ -51,16 +55,16 @@ impl<'a> Children<'a> {
     /// Adds the child `element` under `key`, its own children given by `children`: the child of
     /// that key and kind built before, kept, or a new one.
     ///
-    /// # Panics
-    ///
-    /// If a sibling given before has the same key.
+    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song-2`, and
+    /// is [told](Ui::problems).
+    #[track_caller]
     pub fn add(
         &mut self,
         key: impl Into<Key>,
         element: Element,
         children: impl FnOnce(&mut Children<'_>),
     ) -> ElementId {
-        let id = self.place(key.into(), element);
+        let id = self.place(key.into(), element, Location::caller());
         if !self.tries() {
             if self.ui.is_live(id) {
                 self.ui.start_anew(id);
@@ -80,11 +84,11 @@ impl<'a> Children<'a> {
     /// [`Children::live`] gave it before: what they read went with what gave them. They read no signal made
     /// by the builder that adds the slot, which goes as it runs again.
     ///
-    /// # Panics
-    ///
-    /// If a sibling given before has the same key.
+    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song-2`, and
+    /// is [told](Ui::problems).
+    #[track_caller]
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
-        let id = self.place(key.into(), element);
+        let id = self.place(key.into(), element, Location::caller());
         if !self.tries() {
             if self.ui.is_live(id) {
                 self.ui.start_anew(id);
@@ -118,9 +122,8 @@ impl<'a> Children<'a> {
     /// anything: its children stay, and what [`Children::once`] keeps, but the signals that it made itself
     /// start again.
     ///
-    /// # Panics
-    ///
-    /// If a sibling given before has the same key.
+    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song-2`, and
+    /// is [told](Ui::problems).
     #[track_caller]
     pub fn live(
         &mut self,
@@ -131,7 +134,7 @@ impl<'a> Children<'a> {
         let made = Location::caller();
         let (captures, code) = (size_of_val(&build) != 0, type_of(&build));
         let build: Builder = Rc::new(build);
-        let id = self.place(key.into(), element);
+        let id = self.place(key.into(), element, made);
         if self.tries() {
             self.ui.try_live(id, &build);
         } else {
@@ -180,12 +183,13 @@ impl<'a> Children<'a> {
         self.ui.lives.graph.tries()
     }
 
-    /// Puts the child `element` under `key` among the children given.
-    fn place(&mut self, key: Key, mut element: Element) -> ElementId {
-        assert!(
-            self.keys.insert(key.clone()),
-            "two siblings of the key `{key}`"
-        );
+    /// Puts the child `element`, given at `made` under `key`, among the children given.
+    fn place(&mut self, key: Key, mut element: Element, made: At) -> ElementId {
+        let key = if self.keys.insert(key.clone()) {
+            key
+        } else {
+            self.key_of_rank(key, made)
+        };
         if self.tries() {
             return self.compare(&key, element);
         }
@@ -207,6 +211,24 @@ impl<'a> Children<'a> {
         id
     }
 
+    /// What the child given at `made` under `key`, which a sibling has, is named instead: the key and its rank
+    /// among those of one key, or the next that is free. A program's data may repeat a key: nothing stops for it.
+    fn key_of_rank(&mut self, key: Key, made: At) -> Key {
+        if !self.tries() {
+            self.ui.tell_same_key(self.parent, &key, made);
+        }
+        // Counted, so that a long list of one key takes no longer than another.
+        let times = self.repeated.entry(key.clone()).or_insert(1);
+        loop {
+            *times += 1;
+            // Never the next number, which is likely another sibling's.
+            let ranked = Key::from(format!("{key}-{times}"));
+            if self.keys.insert(ranked.clone()) {
+                return ranked;
+            }
+        }
+    }
+
     /// Compares the child `element`, which a builder tried gives under `key`, with the one there, and gives
     /// that one, or the id of none.
     fn compare(&mut self, key: &Key, element: Element) -> ElementId {
@@ -220,7 +242,7 @@ impl<'a> Children<'a> {
         let path = path.drain(from.min(path.len())..).chain([key.clone()]);
         let path: Vec<String> = path.map(|key| key.to_string()).collect();
         // Their order means nothing, and two builders tried are compared whole.
-        element.classes.sort_unstable();
+        class::sort(&mut element.classes);
         let trial = &mut self.ui.lives.trial;
         trial.as_there &= as_there;
         trial.given.push((path.join("/"), Some(element)));
@@ -519,7 +541,7 @@ impl Changes {
 fn describes(element: &Element, there: &Element) -> bool {
     let sorted = |element: &Element| {
         let mut classes = element.classes.clone();
-        classes.sort_unstable();
+        class::sort(&mut classes);
         classes
     };
     sorted(element) == sorted(there)

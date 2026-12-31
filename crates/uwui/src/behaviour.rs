@@ -120,8 +120,13 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
     /// The program gave the description, at each build, whether it changed or not: the state says whether
     /// a value that it gives again replaces what the person changed since. It is written only where it differs:
     /// each write is the act of who had the description given, an agent sometimes.
+    ///
+    /// Without it, the state stays what the first description made. A test tells of a widget that shows
+    /// something else of its first description than of its last ([`Ui::check_behaviours`](crate::tree::Ui::check_behaviours));
+    /// one that means to, a first value alone, writes it empty.
     fn given(&self, state: &mut Lent<'_, Self::State>, cx: &mut GivenCx<'_>) {
-        let _ = (state, cx);
+        let _ = state;
+        cx.0.kept_nothing = true;
     }
 
     /// The size of its content in `room`, without its padding.

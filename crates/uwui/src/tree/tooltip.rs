@@ -182,12 +182,12 @@ impl Ui {
         self.build(root, 0, |children| {
             let tip = Element::container()
                 .style(|s| s.direction(FlexDirection::Column))
-                .class("tooltip");
+                .own_class("tooltip");
             children.add("tooltip", tip, |tip| {
                 // Screen readers read it as its element's description, not twice.
                 if !tooltip.title.is_empty() {
                     let title = Element::label(tooltip.title)
-                        .class("tooltip-title")
+                        .own_class("tooltip-title")
                         .role(Role::GenericContainer);
                     tip.add("title", title, |_| {});
                 }
