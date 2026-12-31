@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::bases::Known;
 use super::clock::Clock;
-use super::{ElementId, Kind, LayoutDirection, Node, Ui};
+use super::{ElementId, Kind, LayoutDirection, Node, Shown, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
@@ -886,10 +886,10 @@ impl Ui {
             if follows && living.styled.is_some() && !read.others_hold(&facts) {
                 follows = !Arc::ptr_eq(style, &facts.style);
                 if follows {
-                    // Something else changed too, for which its parts begin to move: first as if its style had
-                    // stayed, then for its style alone.
+                    // Something else changed too, for which its parts begin to move: first as if the colors of
+                    // its style had stayed, then for these alone.
                     let still = Facts {
-                        style: Arc::clone(style),
+                        style: Arc::new(Shown::of(style).applied(&facts.style)),
                         ..facts.clone()
                     };
                     let Some((_, read, parts)) = self.draw(id, still, before, false) else {

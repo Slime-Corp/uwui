@@ -466,6 +466,7 @@ fn a_part_moves_alike_whatever_its_widget_did_before_and_whatever_is_set_besides
         ),
         never
     );
+    assert_eq!(run(sized, &[10, 60], 70, [70, 120, 180]), never);
     // A frame that comes late ends the way of the widget, and a size comes with it.
     let late = "over {\n    select kind=tried.dial { states Hovered; }\n    control track=\"#ffffff\"\n}\n\
          on {\n    select kind=tried.dial { states Checked; }\n    control radius=9\n}\n";
