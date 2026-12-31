@@ -7,7 +7,7 @@ use super::{ElementId, Ui};
 
 /// What names an element among its siblings, which whoever builds it gives: a name, or a number,
 /// as the rows of a list are named by theirs. Keys are unique among siblings: a second child of one key is
-/// [named by its rank](Children::add) too. The keys from a root down to an element are its path, which names
+/// [named by its rank](super::Children::add) too. The keys from a root down to an element are its path, which names
 /// it for agents, tests and saved layouts.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -16,8 +16,8 @@ pub enum Key {
     Name(Arc<str>),
     /// A number.
     Index(u64),
-    /// What uwui names a child whose key a sibling given before has. Never a name that a program gives, so that
-    /// no other child is taken for it.
+    /// What uwui names a child whose key a sibling given before has. Never what a program gives, whose
+    /// key of this kind is taken for a name, so that no other child is taken for it.
     #[non_exhaustive]
     Repeated {
         /// The key that both were given.
@@ -91,7 +91,8 @@ impl Ui {
         Some(text)
     }
 
-    /// The element that `path` names, written as [`Ui::path_text`] writes it.
+    /// The element that `path` names, written as [`Ui::path_text`] writes it. Where a child's own name is what
+    /// the second child of another key is written as, `song#2`, the path is that of the first.
     pub fn element_by_path(&self, path: &str) -> Option<ElementId> {
         // A number after `#`, all of it digits.
         let number = |part: &str| {

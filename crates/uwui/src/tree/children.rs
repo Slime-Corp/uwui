@@ -186,6 +186,11 @@ impl<'a> Children<'a> {
 
     /// Puts the child `element`, given at `made` under `key`, among the children given.
     fn place(&mut self, key: Key, mut element: Element, made: At) -> ElementId {
+        // One read of a path names no other child given twice: it is a name as any.
+        let key = match key {
+            Key::Repeated { .. } => Key::from(key.to_string()),
+            key => key,
+        };
         let key = if self.keys.insert(key.clone()) {
             key
         } else {
@@ -218,17 +223,10 @@ impl<'a> Children<'a> {
         }
         // Counted, so that a long list of one key takes no longer than another.
         let times = self.repeated.entry(key.clone()).or_insert(1);
-        let key = Arc::new(key);
-        loop {
-            *times += 1;
-            let ranked = Key::Repeated {
-                key: Arc::clone(&key),
-                rank: *times,
-            };
-            // A program may give one that it read of a path.
-            if self.keys.insert(ranked.clone()) {
-                return ranked;
-            }
+        *times += 1;
+        Key::Repeated {
+            key: Arc::new(key),
+            rank: *times,
         }
     }
 

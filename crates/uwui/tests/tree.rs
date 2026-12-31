@@ -343,6 +343,18 @@ fn a_repeated_key_takes_nothing_from_a_sibling_of_a_key_of_its_own() {
         let after = give(&mut ui, 1, &["song", "song", own]);
         assert_eq!([after[0], after[2]], [before[0], before[1]], "{own}");
         assert_eq!(ui.field_text(after[1]), Some(""), "{own}");
+        // A key read of a path is a name as any.
+        let [again] = &ui.path(after[1]).expect("a child")[..] else {
+            panic!("a child of the root");
+        };
+        let given = [again.clone(), Key::from("song"), Key::from("song")];
+        ui.build(root, 3, |children| {
+            for key in given {
+                children.add(key, Element::text_field(""), |_| {});
+            }
+        });
+        assert_eq!(ui.children(root)[1..], after[..2], "each as it was");
+        let after = give(&mut ui, 4, &["song", "song", own]);
         // Where both are written alike, the path is that of the one whose name it is.
         assert_eq!(ui.element_by_path(&format!("main/{own}")), Some(after[2]));
         give(&mut ui, 2, &[]);
