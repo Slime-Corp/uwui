@@ -1,11 +1,10 @@
 # uwui's roadmap
 
-uwui's direction: what it is, the quality bar it is held to, the decisions still open, and its
-stages. The ADRs linked below by their numbers are records of past decisions, kept in
+uwui's direction: what it is, the decisions still open, and its stages. What it is held to is in [the quality bar](quality-bar.md). The ADRs linked below by their numbers are records of past decisions, kept in
 [SlimeEngine](https://github.com/Slime-Corp/SlimeEngine)'s repository, where uwui was written until
 2026-12-28; the rules in force are in [`rules/`](rules/README.md). What works today, platform by platform, is in [`platforms.md`](platforms.md).
 
-Update this file when a stage is reshaped, a budget changes, or an open decision is taken.
+Update this file when a stage is reshaped or an open decision is taken.
 
 ## 1. What uwui is
 

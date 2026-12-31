@@ -262,7 +262,7 @@ services off; the processor's power, which only root reads.
 The rivals of three screens, for SlimeEngine's milestone M6d.0c, each measured from outside by
 [`scripts/market.sh`](../scripts/market.sh), which runs [`scripts/measure.py`](../scripts/measure.py)
 with the steps of [`scripts/market/`](../scripts/market). The bar that they set, the best of them
-criterion by criterion, is in [`ROADMAP.md`](quality-bar.md#the-bar-of-each-screen). Strawberry,
+criterion by criterion, is in [`quality-bar.md`](quality-bar.md#the-bar-of-each-screen). Strawberry,
 Elisa, GNOME Music and Heroic were set aside by the owner on the same day
 ([ADR-0201](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0201-the-rivals-narrowed.md)).
 
@@ -2424,7 +2424,7 @@ the development shell's linker, not the project's toolchain, which lacks the tar
 | uwui's core, nothing read | 4 559 559 | 2 757 208 | 2 516 902 | 2 322 144 |
 | the same, a sheet and a theme read | 4 816 073 | 2 849 324 | 2 593 018 | 2 391 008 |
 
-- uwui's core alone is some 2.3 MB compressed by xz, against the [budget](ROADMAP.md) of 1 MB
+- uwui's core alone is some 2.3 MB compressed by xz, against the [budget](quality-bar.md#budgets) of 1 MB
   compressed by brotli, fonts apart, before any document is read: 3.4 MB of its 4.6 MB is data,
   its crate not found, the scripts of `parley` the first suspect.
 - Brotli was not available: xz stands in for it. SlimeEngine's M6d.3b2 measures again with the

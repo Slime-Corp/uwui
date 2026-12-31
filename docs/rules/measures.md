@@ -13,8 +13,8 @@ code. And how to tell what an application adds to uwui's desktop host, with `scr
 - **One tool measures every application,**
   [`measure.py`](../../scripts/measure.py): it reads what the compositor
   shows and what the kernel counts, never the application itself. Against a probe inside Slatty, the owner's
-  launcher, read on the same runs (2026-11-06), a frame in motion is timed within 1 ms, the slow frames are counted within 3 %, and the still
-  frame is found within 22 ms. ([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md))
+  launcher, read on the same runs (2026-11-06), the time between frames agrees within 1 ms at the median and the high percentiles, 2.6 for the
+  longest; the frames over 6.25 ms are counted within 3 %; and the still frame is found within 22 ms. ([ADR-0200](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0200-applications-measured-from-outside.md))
 - **In a headless sway of its own,** a compositor without a screen: one output of 3840 × 2160 at 240 Hz and a scale of
   1.5, drawn on the machine's GPU, the window alone on it, through Wayland or X11. The application has no session bus
   and stands behind a closed proxy, but for the rivals below.
