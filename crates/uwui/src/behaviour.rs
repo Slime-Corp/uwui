@@ -95,7 +95,7 @@ pub use crate::tree::Values;
 pub use context::{
     ActCx, Boxed, DrawCx, GivenCx, InputCx, LaidCx, LayOut, MeaningCx, MeasureCx, MountCx, World,
 };
-pub(crate) use context::{Ask, Core, Drawn, Meant};
+pub(crate) use context::{Ask, Core, Drawn, Held, Meant};
 pub use erased::AnyBehaviour;
 pub(crate) use erased::StateBox;
 pub use parts::PartSpec;
@@ -132,7 +132,7 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
     /// one that means to, a first value alone, writes it empty.
     fn given(&self, state: &mut Lent<'_, Self::State>, cx: &mut GivenCx<'_>) {
         let _ = state;
-        cx.0.kept_nothing = true;
+        cx.0.held.kept_nothing = true;
     }
 
     /// The size of its content in `room`, without its padding.

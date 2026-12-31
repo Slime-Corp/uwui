@@ -29,10 +29,16 @@ pub(crate) enum Ask {
 /// What a behaviour drew, each with the rectangle that it is cut to, from its box's top left corner.
 pub(crate) type Drawn = Vec<(Primitive, Option<Rect>)>;
 
-/// What each context holds.
+/// What each context reaches: the texts, and what the call reads, asks and draws, which stays in its place as the
+/// contexts are made and dropped, being large.
 pub(crate) struct Core<'a> {
     pub(crate) fonts: &'a mut Fonts,
     pub(crate) texts: &'a mut TextCache,
+    pub(crate) held: &'a mut Held,
+}
+
+/// What a call reads, asks and draws, kept for the tree that makes it.
+pub(crate) struct Held {
     pub(crate) reads: Reads,
     pub(crate) asks: Vec<Ask>,
     pub(crate) drawn: Drawn,
@@ -51,17 +57,9 @@ pub(crate) struct Core<'a> {
     pub(crate) kept_nothing: bool,
 }
 
-impl<'a> Core<'a> {
-    pub(crate) fn new(
-        fonts: &'a mut Fonts,
-        texts: &'a mut TextCache,
-        facts: Facts,
-        modifiers: Modifiers,
-        origin: Origin,
-    ) -> Self {
+impl Held {
+    pub(crate) fn new(facts: Facts, modifiers: Modifiers, origin: Origin) -> Self {
         Self {
-            fonts,
-            texts,
             reads: Reads::new(facts),
             asks: Vec::new(),
             drawn: Drawn::new(),
@@ -311,7 +309,7 @@ macro_rules! reads_the_world {
     ($($name:ident),*) => {$(
         impl sealed::Context for $name<'_> {
             fn reads_mut(&mut self) -> &mut Reads {
-                &mut self.0.reads
+                &mut self.0.held.reads
             }
         }
 
@@ -330,7 +328,7 @@ macro_rules! reads_the_world {
             }
 
             fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout> {
-                self.0.wrote_text |= !text.is_empty();
+                self.0.held.wrote_text |= !text.is_empty();
                 let style = Arc::clone(&self.noted(bit::TEXT_STYLE).style);
                 self.lay_out(text, &style.text.style, bounds)
             }
@@ -384,8 +382,8 @@ macro_rules! states {
             /// ([`ElementState::checked`](crate::tree::ElementState::checked)): what the rules of a style sheet
             /// select it by, and what it means.
             pub fn set_checked(&mut self, checked: bool) {
-                self.0.reads.facts.state.checked = checked;
-                self.0.asks.push(Ask::Checked(checked));
+                self.0.held.reads.facts.state.checked = checked;
+                self.0.held.asks.push(Ask::Checked(checked));
             }
 
             /// Says whether the element is in `state` from now on, one of its kind's own
@@ -396,10 +394,10 @@ macro_rules! states {
             /// If its kind has no such state.
             #[track_caller]
             pub fn set_state(&mut self, state: &str, holds: bool) {
-                let facts = &mut self.0.reads.facts;
+                let facts = &mut self.0.held.reads.facts;
                 let bit = facts.kind.state_bit(state);
                 facts.state.own = with_bit(facts.state.own, bit, holds);
-                self.0.asks.push(Ask::State(bit, holds));
+                self.0.held.asks.push(Ask::State(bit, holds));
             }
         }
     )*};
@@ -411,18 +409,18 @@ macro_rules! tells {
             /// Tells the program that the value that the element holds changed
             /// ([`ActionKind::Changed`]).
             pub fn changed(&mut self, value: FieldValue) {
-                self.0.asks.push(Ask::Tell(ActionKind::Changed(value)));
+                self.0.held.asks.push(Ask::Tell(ActionKind::Changed(value)));
             }
 
             /// Tells the program the value that the element holds, settled ([`ActionKind::Committed`]). A call
             /// that does begins no other value: whoever writes the state next is held for its one author.
             pub fn committed(&mut self, value: FieldValue) {
-                self.0.asks.push(Ask::Tell(ActionKind::Committed(value)));
+                self.0.held.asks.push(Ask::Tell(ActionKind::Committed(value)));
             }
 
             /// Who does this.
             pub fn origin(&self) -> Origin {
-                self.0.origin
+                self.0.held.origin
             }
         }
     )*};
@@ -434,7 +432,7 @@ tells!(InputCx, ActCx);
 impl InputCx<'_> {
     /// The modifiers held.
     pub fn modifiers(&self) -> Modifiers {
-        self.0.modifiers
+        self.0.held.modifiers
     }
 }
 
@@ -481,7 +479,7 @@ impl DrawCx<'_> {
 
     /// Draws `primitive`.
     pub fn push(&mut self, primitive: Primitive) {
-        self.0.drawn.push((primitive, self.0.clip));
+        self.0.held.drawn.push((primitive, self.0.held.clip));
     }
 
     /// Draws its part `part` in `rect`: its box, painted as `rest` where no rule of a style sheet says otherwise,
@@ -504,27 +502,27 @@ impl DrawCx<'_> {
         let paint = style.as_ref().map_or(rest, |style| style.paint);
         let opacity = paint.opacity.clamp(0.0, 1.0);
         // Apart where a look's pieces lie between, the place kept of one drawn within another.
-        let place = self.0.groups.len();
+        let place = self.0.held.groups.len();
         let outer = laid.then(|| {
-            self.0.groups.push(Group::default());
-            std::mem::take(&mut self.0.drawn)
+            self.0.held.groups.push(Group::default());
+            std::mem::take(&mut self.0.held.drawn)
         });
         self.push_box(&paint, rect, opacity);
-        let boxes = self.0.drawn.len();
+        let boxes = self.0.held.drawn.len();
         self.in_style(style, draw);
         if opacity < 1.0 {
-            for (primitive, _) in &mut self.0.drawn[boxes..] {
+            for (primitive, _) in &mut self.0.held.drawn[boxes..] {
                 *primitive = primitive.clone().faded(opacity);
             }
         }
         if let Some(outer) = outer {
-            let content = self.0.drawn.split_off(boxes);
-            self.0.groups[place] = Group {
+            let content = self.0.held.drawn.split_off(boxes);
+            self.0.held.groups[place] = Group {
                 name: part,
                 rect,
-                clip: self.0.clip,
+                clip: self.0.held.clip,
                 opacity,
-                boxes: std::mem::replace(&mut self.0.drawn, outer),
+                boxes: std::mem::replace(&mut self.0.held.drawn, outer),
                 content,
             };
         }
@@ -550,18 +548,18 @@ impl DrawCx<'_> {
         name: &'static str,
         rest: &PaintStyle,
     ) -> Option<Arc<Style>> {
-        let styles = self.0.reads.facts.parts.clone()?;
-        let moment = self.0.moment;
+        let styles = self.0.held.reads.facts.parts.clone()?;
+        let moment = self.0.held.moment;
         let begin = |from: &Style, to: &Arc<Style>| Motion::begin(from, to, moment?);
-        Some(self.0.parts.show(name, &styles, rest, begin))
+        Some(self.0.held.parts.show(name, &styles, rest, begin))
     }
 
     /// Runs `draw`, what it draws cut to `rect`.
     pub fn clipped(&mut self, rect: Rect, draw: impl FnOnce(&mut Self)) {
-        let before = self.0.clip;
-        self.0.clip = Some(crate::layout::intersect(before, rect));
+        let before = self.0.held.clip;
+        self.0.held.clip = Some(crate::layout::intersect(before, rect));
         draw(self);
-        self.0.clip = before;
+        self.0.held.clip = before;
     }
 }
 

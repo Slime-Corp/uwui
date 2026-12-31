@@ -14,9 +14,9 @@ use super::{ElementId, Kind, LayoutDirection, Node, Ui};
 use crate::Rect;
 use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
-    Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Drawn, Event, Facts, GivenCx, Handled, InputCx,
-    LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, PartStyles, PartsShown, Reads, Refused,
-    Room, StateBox, with_bit,
+    Act, ActCx, AnyBehaviour, Ask, Core, DrawCx, Drawn, Event, Facts, GivenCx, Handled, Held,
+    InputCx, LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, PartStyles, PartsShown, Reads,
+    Refused, Room, StateBox, with_bit,
 };
 use crate::display::Primitive;
 use crate::host::TargetId;
@@ -307,25 +307,30 @@ impl Ui {
         given: Option<&AnyBehaviour>,
         facts: Facts,
         follows: Follows,
-        run: impl for<'c> FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'c>) -> (R, Core<'c>),
+        run: impl FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'_>) -> R,
     ) -> Option<Called<R>> {
         let graph = Rc::clone(&self.lives.graph);
         let modifiers = self.interaction.of(self.input_target(id)).modifiers;
         let origin = self.acting();
-        let (giver, held) = (self.giver(id), self.scope_of(id));
+        let (giver, kept) = (self.giver(id), self.scope_of(id));
         let slot = self.slots.get_mut(id.index as usize)?;
         let node = (slot.generation == id.generation)
             .then_some(slot.node.as_mut())
             .flatten()?;
         let behaviour = given.or(node.element.kind.behaviour())?.clone();
         let living = node.living.as_mut()?;
-        let core = Core::new(&mut self.fonts, &mut self.texts, facts, modifiers, origin);
+        let mut held = Held::new(facts, modifiers, origin);
+        let core = Core {
+            fonts: &mut self.fonts,
+            texts: &mut self.texts,
+            held: &mut held,
+        };
         let mut written = false;
         let run = || run(&behaviour, &mut *living.state, &mut written, core);
-        let mut scope = held;
+        let mut scope = kept;
         let mut within =
             |reader, run| graph.within_scope(&mut scope, reader, (giver, Some(id)), run);
-        let ((done, core), observer) = match follows {
+        let (done, observer) = match follows {
             Follows::Again(before) => {
                 let of = (id, behaviour.kind().made, living.by);
                 follow(&graph, &self.behaviours.spare, before, of, run)
@@ -337,20 +342,20 @@ impl Ui {
             living.wrote();
         }
         let style = &node.style;
-        let in_other_fonts = core.wrote_text
+        let in_other_fonts = held.wrote_text
             && !(living.wrote_in.as_ref()).is_some_and(|before| Arc::ptr_eq(before, style));
         if in_other_fonts {
             living.wrote_in = Some(Arc::clone(style));
         }
-        let Core {
+        let Held {
             asks,
             mut reads,
             drawn,
             ..
-        } = core;
+        } = held;
         self.behaviours.note_unread(id, reads.ended());
         if let Some(scope) = scope
-            && held != Some(scope)
+            && kept != Some(scope)
         {
             self.keep_scope(id, scope);
         }
@@ -393,13 +398,18 @@ impl Ui {
         let origin = self.acting();
         let (graph, giver) = (Rc::clone(&self.lives.graph), self.giver(id));
         let modifiers = Modifiers::default();
-        let core = Core::new(&mut self.fonts, &mut self.texts, facts, modifiers, origin);
+        let mut held = Held::new(facts, modifiers, origin);
+        let core = Core {
+            fonts: &mut self.fonts,
+            texts: &mut self.texts,
+            held: &mut held,
+        };
         let mut cx = MountCx(core);
         let mut scope = None;
         let state = graph.within_scope(&mut scope, Reader::Once, (giver, Some(id)), || {
             behaviour.0.mount(&mut cx)
         });
-        let asks = cx.0.asks;
+        let asks = held.asks;
         // Built in answer to the person too, what it holds at first is the program's.
         let wrote = By::PROGRAM.least(self.lives.graph.acts_now());
         self.node_mut(id).expect("just taken").living = Some(Box::new(Living {
@@ -524,7 +534,7 @@ impl Ui {
         given: Option<&AnyBehaviour>,
         follows: Follows,
         what: Call,
-        run: impl for<'c> FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'c>) -> (R, Core<'c>),
+        run: impl FnOnce(&AnyBehaviour, &mut dyn Any, &mut bool, Core<'_>) -> R,
     ) -> Option<R> {
         let facts = self.facts(id)?;
         let called = self.call(id, given, facts, follows, run)?;
@@ -592,7 +602,7 @@ impl Ui {
             |given, state, written, core| {
                 let mut cx = GivenCx(core);
                 given.0.given(state, written, &mut cx);
-                (cx.0.kept_nothing, cx.0)
+                cx.0.held.kept_nothing
             },
         );
         if self.behaviours.check && kept_nothing == Some(true) {
@@ -615,9 +625,7 @@ impl Ui {
             Follows::Now,
             call,
             |behaviour, state, written, core| {
-                let mut cx = InputCx(core);
-                let handled = behaviour.0.input(state, written, event, &mut cx);
-                (handled, cx.0)
+                behaviour.0.input(state, written, event, &mut InputCx(core))
             },
         );
         handled.unwrap_or(Handled::No)
@@ -632,9 +640,7 @@ impl Ui {
             Follows::Now,
             Call::Heard,
             |behaviour, state, written, core| {
-                let mut cx = ActCx(core);
-                let done = behaviour.0.act(state, written, act, &mut cx);
-                (done, cx.0)
+                behaviour.0.act(state, written, act, &mut ActCx(core))
             },
         );
         done.unwrap_or(Err(Refused::Unknown))
@@ -763,9 +769,7 @@ impl Ui {
     ) -> Option<(Measured, Read)> {
         let again = Follows::Again(before);
         let called = self.call(id, None, facts, again, |behaviour, state, _, core| {
-            let mut cx = MeasureCx(core);
-            let measured = behaviour.0.measure(state, room, &mut cx);
-            (measured, cx.0)
+            behaviour.0.measure(state, room, &mut MeasureCx(core))
         })?;
         // A layout takes lengths.
         let length = |side: f32| if side.is_finite() { side.max(0.0) } else { 0.0 };
@@ -878,9 +882,7 @@ impl Ui {
             facts,
             follows,
             |behaviour, state, written, core| {
-                let mut cx = LaidCx(core);
-                behaviour.0.laid_out(state, written, &mut cx);
-                ((), cx.0)
+                behaviour.0.laid_out(state, written, &mut LaidCx(core));
             },
         )
     }
@@ -934,22 +936,25 @@ impl Ui {
         let again = Follows::Again(before);
         let node = self.node(id)?;
         let (living, on) = (node.living.as_ref()?, node.drawn_on);
-        let clock = if living.by_person {
-            Clock::Host
-        } else {
-            self.root_clock_of(id)
-        };
-        let less_motion = self.preferences.reduced_motion == Some(true);
-        let moment = (!less_motion).then(|| self.moment(clock, on));
+        // Where nothing styles a part, none moves.
+        let moves = living.styled.is_some() && self.preferences.reduced_motion != Some(true);
+        let moment = moves.then(|| {
+            let clock = if living.by_person {
+                Clock::Host
+            } else {
+                self.root_clock_of(id)
+            };
+            self.moment(clock, on)
+        });
         let mut parts = living.parts.clone();
         parts.read_clock(|motion| self.elapsed(motion.started, on));
-        let called = self.call(id, None, facts, again, |behaviour, state, _, mut core| {
-            (core.parts, core.moment) = (parts, moment);
+        let called = self.call(id, None, facts, again, |behaviour, state, _, core| {
+            (core.held.parts, core.held.moment) = (parts, moment);
             let mut cx = DrawCx(core);
             behaviour.0.draw(state, &mut cx);
             cx.lay_pieces();
-            cx.0.parts.drawn();
-            (std::mem::take(&mut cx.0.parts), cx.0)
+            cx.0.held.parts.drawn();
+            std::mem::take(&mut cx.0.held.parts)
         })?;
         let read = Read::new(called.reads, called.observer);
         Some((called.drawn, read, called.done))
@@ -978,13 +983,18 @@ impl Ui {
         let behaviour = there.element.kind.behaviour().expect("it lives").clone();
         let living = there.living.as_mut().expect("asked above");
         let modifiers = Modifiers::default();
-        let core = Core::new(&mut self.fonts, &mut self.texts, facts, modifiers, origin);
+        let mut held = Held::new(facts, modifiers, origin);
+        let core = Core {
+            fonts: &mut self.fonts,
+            texts: &mut self.texts,
+            held: &mut held,
+        };
         let mut cx = ActCx(core);
         // What it makes now lasts no longer than the call.
         graph.within_scope(&mut None, Reader::None, (Id::NONE, None), || {
             behaviour.0.unmount(&mut *living.state, &mut cx);
         });
-        let (asks, wrote) = (cx.0.asks, living.wrote);
+        let (asks, wrote) = (held.asks, living.wrote);
         for observer in living.reads().filter_map(|read| read.observer) {
             graph.leave(observer);
         }

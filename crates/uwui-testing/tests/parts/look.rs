@@ -100,6 +100,12 @@ const LIGHT: &str = r##"color {
     canvas_text "#000000"; gray_text "#707070"; button_face "#e0e0e0"; accent "#2040a0"
     highlight "#a0b0ff"; highlight_text "#000000"; focus "#2040a0"
 }"##;
+/// Those of what uwui asks the person of agents, which an interface built with them reads.
+const BASE: &str = r##"color {
+    agents_panel $ground; agents_border $halo; agents_text $canvas_text; agents_muted $gray_text
+    agents_button $button_face; agents_button_hover $halo; agents_focus $focus; agents_asked $accent
+    agents_backdrop "#00000080"
+}"##;
 const MORE: &str = "color { dot \"#ffff00\"; }";
 
 pub fn look() -> Look {
@@ -111,6 +117,7 @@ pub fn look() -> Look {
         .parts(&CHOOSER_PARTS)
         .parts(&OPTION_PARTS)
         .parts(&CHECK_PARTS)
+        .theme(Theme::from_text("base.theme", BASE))
         .theme_in(ColorScheme::Dark, Theme::from_text("dark.theme", DARK))
         .theme_in(ColorScheme::Light, Theme::from_text("light.theme", LIGHT))
         .theme_of_more_contrast(ColorScheme::Dark, Theme::from_text("more.theme", MORE))

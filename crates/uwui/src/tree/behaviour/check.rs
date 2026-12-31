@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::{Behaviours, Follows, Read};
-use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, MountCx, Room, with_bit};
+use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, Held, MountCx, Room, with_bit};
 use crate::document::Fault;
 use crate::drops::Drops;
 use crate::host::TargetId;
@@ -172,16 +172,14 @@ impl Ui {
         graph.tried(Id::NONE, || {
             let origin = self.acting();
             let modifiers = Modifiers::default();
-            let core = Core::new(
-                &mut self.fonts,
-                &mut self.texts,
-                facts.clone(),
-                modifiers,
-                origin,
-            );
-            let mut cx = MountCx(core);
-            let state = first.0.mount(&mut cx);
-            for ask in cx.0.asks {
+            let mut held = Held::new(facts.clone(), modifiers, origin);
+            let core = Core {
+                fonts: &mut self.fonts,
+                texts: &mut self.texts,
+                held: &mut held,
+            };
+            let state = first.0.mount(&mut MountCx(core));
+            for ask in held.asks {
                 match ask {
                     Ask::Checked(checked) => facts.state.checked = checked,
                     Ask::State(bit, holds) => {

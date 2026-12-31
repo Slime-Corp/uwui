@@ -236,12 +236,12 @@ impl DrawCx<'_> {
     /// Lays the pieces that the look draws the widget with, once it has drawn its parts, where it gives some.
     pub(crate) fn lay_pieces(&mut self) {
         // Another look may give some to a widget that names no part as it draws.
-        let styles = self.0.reads.facts.parts.clone();
-        self.0.reads.mask |= super::reads::bit::PARTS;
+        let styles = self.0.held.reads.facts.parts.clone();
+        self.0.held.reads.mask |= super::reads::bit::PARTS;
         let Some(tree) = styles.and_then(|styles| styles.tree) else {
             return;
         };
-        let mut groups = std::mem::take(&mut self.0.groups);
+        let mut groups = std::mem::take(&mut self.0.held.groups);
         for piece in tree.pieces {
             match piece.what {
                 What::Part => {
@@ -252,9 +252,9 @@ impl DrawCx<'_> {
                             opacity: group.opacity,
                         };
                         self.lay(piece.under, room);
-                        self.0.drawn.append(&mut group.boxes);
+                        self.0.held.drawn.append(&mut group.boxes);
                         self.lay(piece.holds, room);
-                        self.0.drawn.append(&mut group.content);
+                        self.0.held.drawn.append(&mut group.content);
                     }
                 }
                 What::Slot => {
@@ -283,7 +283,7 @@ impl DrawCx<'_> {
 
     /// Lays `pieces`, a look's own, in `room`.
     fn lay(&mut self, pieces: &'static [Piece], room: Room) {
-        let clip = std::mem::replace(&mut self.0.clip, room.clip);
+        let clip = std::mem::replace(&mut self.0.held.clip, room.clip);
         for piece in pieces {
             // Without a rule for it, it paints nothing and fills its room.
             let style = self.part_style(piece.name, &PaintStyle::default());
@@ -300,7 +300,7 @@ impl DrawCx<'_> {
             self.push_box(&paint, rect, inside.opacity);
             self.lay(piece.holds, inside);
         }
-        self.0.clip = clip;
+        self.0.held.clip = clip;
     }
 
     /// The box of `piece`, sized by `layout`, in `outer`.
