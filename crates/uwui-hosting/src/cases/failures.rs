@@ -407,6 +407,10 @@ where
         bed.host.run(PERIOD * 10);
         assert!(bed.host.is_open(targets[0]), "not in a row");
     }
+    // A host may prepare what is at rest later: the refusals left would come among those below.
+    bed.end();
+    let mut bed = Bed::<H, G>::new(way);
+    let targets = [bed.open(), bed.open()];
     for (times, stay) in [(1, true), (1, true), (2, false)] {
         // Another's panic has the device lent again: neither of them had a fault of its own.
         let failing = bed.open();
