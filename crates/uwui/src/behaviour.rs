@@ -111,7 +111,8 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
     fn mount(&self, cx: &mut MountCx<'_>) -> Self::State;
 
     /// The program gave the description, at each build, whether it changed or not: the state says whether
-    /// a value that it gives again replaces what the person changed since.
+    /// a value that it gives again replaces what the person changed since. It is written only where it differs:
+    /// each write is the act of who had the description given, an agent sometimes.
     fn given(&self, state: &mut Lent<'_, Self::State>, cx: &mut GivenCx<'_>) {
         let _ = (state, cx);
     }

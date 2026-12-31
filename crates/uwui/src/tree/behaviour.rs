@@ -445,7 +445,8 @@ impl Ui {
     }
 
     /// Notes who wrote the state of `id`, if `call` did, and whether it `asks` to tell it committed. The
-    /// person's stays theirs where the program writes beside them; an agent's, whoever does.
+    /// person's stays theirs where the program writes beside them; an agent's, whoever does. A value that a
+    /// guard then keeps from the program counts as told: it answers nothing, now or later.
     fn note_writer(&mut self, id: ElementId, call: Call, written: bool, asks: &[Ask]) {
         let mut by = self.lives.graph.acts_now();
         if call == Call::Given {
@@ -463,7 +464,8 @@ impl Ui {
             } else if !by.is_program() {
                 living.wrote = living.wrote.least(by);
             }
-            living.settled = false;
+            // What a description gives, the program knows: it begins no value to tell.
+            living.settled &= call == Call::Given;
         }
         if (asks.iter()).any(|ask| matches!(ask, Ask::Tell(ActionKind::Committed(_)))) {
             living.settled = true;

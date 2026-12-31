@@ -197,6 +197,8 @@ impl Ui {
         let noted = agents.iter().position(|&(each, _)| each == root);
         if let Some((_, by)) = noted.map(|at| agents.swap_remove(at)) {
             self.keep_agent(to, root, by);
+            // An agent may have had it follow what it stands over, or go of itself.
+            self.uncovers(from, by);
         }
         self.note_agents_change(root);
     }
@@ -230,10 +232,14 @@ impl Ui {
     pub(in crate::tree) fn root_goes(&mut self, t: TargetId) {
         self.changed_on(t);
         if self.lives.graph.an_agent_acts() {
-            let by = self.lives.graph.acts_now();
-            let before = &mut self.frame_record(t).uncovered_by;
-            *before = Some(before.map_or(by, |before| before.least(by)));
+            self.uncovers(t, self.lives.graph.acts_now());
         }
+    }
+
+    /// Notes that `by`, an agent, had a root go from `t`.
+    fn uncovers(&mut self, t: TargetId, by: By) {
+        let before = &mut self.frame_record(t).uncovered_by;
+        *before = Some(before.map_or(by, |before| before.least(by)));
     }
 
     /// Drops the focus of `t` that its element can no longer hold. What the person had typed there is theirs,

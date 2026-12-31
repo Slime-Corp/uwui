@@ -14,7 +14,7 @@ use uwui::input::{ButtonState, MouseButton};
 use uwui::signals::{Signal, cause, effect};
 use uwui::style::Dimension;
 use uwui::time::Instant;
-use uwui::tree::{Element, ElementId, LayoutDirection, RootSettings, Ui};
+use uwui::tree::{Element, ElementId, Layer, LayoutDirection, Place, RootSettings, Ui};
 
 use super::{AGENT, App, MAIN};
 
@@ -197,6 +197,8 @@ impl Behaviour for Leaves {
     fn input(&self, used: &mut Lent<'_, u32>, event: &Event<'_>, cx: &mut InputCx<'_>) -> Handled {
         match event {
             Event::PressLost => {
+                // Whoever takes it, this is no use of it.
+                **used = 0;
                 cx.changed(FieldValue::Number(0.0));
                 cx.committed(FieldValue::Number(1.0));
             }
@@ -641,9 +643,11 @@ fn what_a_widget_tells_at_the_end_is_of_who_wrote_it() {
                 _ => by,
             };
             if what != "left" {
-                if std::mem::take(&mut settled) {
+                if settled {
                     writers.clear();
                 }
+                // What it gives, the program knows.
+                settled &= what == "given";
                 writers.push(writer);
             }
             let mut expected = Vec::new();
@@ -672,4 +676,41 @@ fn what_a_widget_tells_at_the_end_is_of_who_wrote_it() {
             assert_eq!(told, expected, "seed {seed}: {steps:?}");
         }
     }
+}
+
+#[test]
+fn a_press_ends_because_of_the_agent_that_places_what_covered_it_over_another_window() {
+    let told: Rc<RefCell<Vec<Origin>>> = Rc::default();
+    let tells = Rc::clone(&told);
+    let widget = Element::behaviour(Leaves::default(), |values| values);
+    let mut app = App::of(widget.guarded(1).on_action(move |_, action| {
+        if matches!(action.kind, ActionKind::Changed(_)) {
+            tells.borrow_mut().push(cause());
+        }
+    }));
+    let size = TargetSize::new([400, 300], 1.0).expect("a size");
+    app.ui.set_target_size(OTHER, size);
+    let there = app.ui.add_root("there", RootSettings::on(OTHER), |s| s);
+    let base = app.ui.add_root("base", RootSettings::on(MAIN), |s| {
+        s.margin(uwui::style::Sides {
+            start: 200.0,
+            ..Default::default()
+        })
+    });
+    app.frame();
+    let over = |over| Place::Floating {
+        over,
+        origin: [30.0, 0.0],
+        size: [20.0, 20.0],
+    };
+    let panel = app.ui.open_layer("panel", Layer::new(over(base)), |s| s);
+    app.frame();
+    pressed(&mut app);
+    app.frame();
+    told.take();
+    app.ui
+        .as_origin(AGENT, |ui| ui.set_layer_place(panel, over(there)));
+    app.frame();
+    app.frame();
+    assert_eq!(told.take(), [AGENT]);
 }

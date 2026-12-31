@@ -272,7 +272,8 @@ macro_rules! tells {
                 self.0.asks.push(Ask::Tell(ActionKind::Changed(value)));
             }
 
-            /// Tells the program the value that the element holds, settled ([`ActionKind::Committed`]).
+            /// Tells the program the value that the element holds, settled ([`ActionKind::Committed`]). A call
+            /// that does begins no other value: whoever writes the state next is held for its one author.
             pub fn committed(&mut self, value: FieldValue) {
                 self.0.asks.push(Ask::Tell(ActionKind::Committed(value)));
             }
