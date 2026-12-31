@@ -21,6 +21,8 @@ another. From the bottom up:
   browser's WebGPU, each a feature.
 - **Reading and driving:** `uwui-accesskit`, the interface's meaning given to the system's screen readers, which alone names AccessKit; `uwui-agent-channel`, the sockets and pipes by
   which an agent's tool attaches to a program; `uwui-mcp`, the tools of an MCP server.
+- **Hosted by a compositor:** `uwui-hosting`, the contract by which Yuna will draw its own interfaces with uwui on its GPU's device: its types, a stand-in for each side and the cases that try
+  them, on `uwui-types` alone. Neither side uses it yet.
 - **What the system says:** `uwui-system-preferences`, a person's preferences read from the system and followed, on `uwui-types` and
   `uwui-dbus` alone, for any host.
 - **The desktop:** `uwui-windowing`, a window, its input and the display's signal on each system, which knows neither the interface nor
@@ -34,6 +36,7 @@ A part depends on those above it in that list, never on those below, and there i
 - No crate depends on SlimeEngine, nor on wgpu.
 - The core depends on neither the libraries of windows nor those of the GPU, its tests included.
 - `uwui-system-preferences` knows of uwui's crates `uwui-types` and `uwui-dbus` alone, so that SlimeEngine's host reads it too.
+- `uwui-hosting` knows `uwui-types` alone: neither uwui nor a binding to Vulkan.
 - `uwui-windowing` knows neither `uwui` nor the GPU, and `uwui-desktop` alone is built on it.
 - `uwui-desktop` speaks to a system through its layer only, but for the GPU, each graphics interface within one module of `src/gpu/`.
 - A program holds no compiler of shaders where its shaders are kept compiled, no MCP server, and nothing that serves agents unless it asks

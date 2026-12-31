@@ -1,46 +1,44 @@
 # Presses that grant something in Yuna, and what fails there
 
-Concerns: `crates/uwui-render`, `crates/uwui/src/host.rs`
+Concerns: `crates/uwui-hosting`, `crates/uwui-render`, `crates/uwui/src/host.rs`
 
-**A draft: [the ADRs rule](README.md#pages-not-checked-yet), not this page.**
+Two parts of [the contract between uwui and Yuna](yuna.md), the owner's compositor, whose words it uses: a press by which the person grants something, and what becomes of a fault on either side. The
+stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither real side is written.
 
-Two parts of [the contract between uwui and Yuna](yuna.md), the owner's compositor, whose words it uses: a press by which the person
-grants something, and what becomes of a fault on either side.
+- **An interface, a `Ui`, holds nothing of the GPU's:** its renderer is made again, or replaced, without touching it. So a fault of the GPU leaves its state whole.
 
-- **An interface, a `Ui`, holds nothing of the GPU's,** so a fault of the GPU leaves its state whole.
-  ([ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md))
+## A press that grants something
 
-## Not built yet
+- **It counts only if it began once the layout shown had stood 500 ms (owner),** `GRANT_DELAY`, as long as uwui's own prompts wait, `PERSON_ROOT_DELAY`: a click or an Enter already on its way answers nothing. The delay starts
+  again when an interactive box moves, comes, goes, is enabled or not, or when a root or a layer comes over it or leaves it, which the guest tells by a number that changes. What only draws over a box, in its
+  own root, is not told. Refusing works at once. Refused: a delay at the opening alone, since a list that moves later still shares the wrong window; and a second press to confirm, a gesture more each
+  time, which an Enter on its way still confirms.
+- **The layout shown must be the guest's own as the press reaches it,** before the press changes anything: one that ends after a box moved, and before the move shows, grants nothing, even if the move is not drawn yet. The
+  answer carries its layout, and `Standing` judges both.
+- **The keyboard's choice follows the item,** never its rank in a list that moves (owner).
+- **A session that locks refuses the question that is open (owner).** So does any fault, closing it, or the end of the program that asked: never a grant. Refused: the question suspended while locked, whose asker
+  may be gone.
 
-### A press that grants something
+## What fails
 
-- **It counts only if it began once the layout shown had stood 500 ms,** uwui's `PERSON_ROOT_DELAY`. The delay starts again when an
-  interactive box moves, comes, goes, is enabled or not, or when a root or a layer comes over it or leaves it, which the `Ui` tells by
-  a number that changes. What only draws over a box, in its own root, is not told. Refusing works at once.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
-  [ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md))
-- **The keyboard's choice follows the item,** never its rank in a list that moves.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **A session that locks refuses the question that is open.** So does any fault, closing it, or the end of the program that asked:
-  never a grant.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-
-### What fails
-
-- **`release` drops the GPU half without waiting.** The host calls it once the guest's last number is reached, or the device is lost.
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md))
-- **Each fault has its answer:**
-  ([ADR-0359](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0359-the-contract-between-uwui-and-yuna-the-gpu-lent-the-images-and-the-failures.md),
-  [ADR-0405](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0405-what-fails-in-uwui-a-signal-gone-a-widget-that-panics-a-ui-dropped-whole.md))
+- **`release` drops the GPU half without waiting.** The host calls it once the guest's last number is reached, or the device is lost: on a lost device, the door says every number reached.
+- **Each fault has its answer (owner):**
 
 | What fails | What happens |
 |---|---|
-| A panic in uwui or an interface | Caught inside the call, inline too. That interface closes, the GPU half is made again, the others keep their state |
+| A panic in uwui or an interface | Caught around the call alone, inline too. That interface closes, the GPU half is made again, the others keep their state |
 | A panic as an interface is dropped | uwui [still drops the rest](crashes.md#not-built-yet), and tells how many panicked |
-| The device lost or replaced, a submission refused, memory lacking | `release`, then lent again; states kept. A second lack of memory in a row closes the interface |
-| A call past its limit, which the host sets, longer for `prepare` and on a software device | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
+| The device lost or replaced, a submission refused, memory lacking | `release`, then lent again; states kept. A second lack of memory in a row, no frame drawn between, closes the interface |
+| A call past its limit, which the host sets | On a task: the door and the interfaces close, the session goes on, the person is told. They open again if the call returns, else once Yuna restarts. A device lost meanwhile is leaked with its images, a new one made beside. Inline: *not contained* |
 | The guest stuck inside the driver; a second panic while the first unwinds, an abort, a stack overflow, undefined behaviour | *Not contained:* Yuna's keeper, which comes with its Stage 2b, restarts it |
 | GPU work without end | *Not contained:* the screen stops until the driver resets; then the device is lost, as above |
+
+## Not built yet
+
+- **A limit longer for `prepare` and on a software device** comes with Yuna's side: the stand-in host has one for every call.
+- **What a GPU that refuses again and again brings, memory aside,** [is not decided](../debt.md#decisions-left-open). Until then the host lends again each time, some time after the last: the stand-in, every 10 ms at most.
+- **Yuna's own panic hook lets a call of uwui's unwind inline:** Yuna marks its thread for that call alone. It comes with Yuna's side.
+- **A test holds `GRANT_DELAY` equal to `PERSON_ROOT_DELAY`,** with uwui's side, the first crate that sees both.
 
 ## See also
 

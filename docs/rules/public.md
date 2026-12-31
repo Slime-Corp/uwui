@@ -37,7 +37,7 @@ terms it is public, what its crates are called, and what waits for its *public l
   release's own once there are releases.
 - **Its names are kept there** by a version 0.0.0 each, which holds no code and says so: `uwui`, `uwui-app`, `uwui-types`,
   `uwui-render`, `uwui-desktop`, `uwui-windowing`, `uwui-accesskit`, `uwui-agent`, `uwui-agent-channel`, `uwui-mcp`, `uwui-kdl`,
-  `uwui-macros` and `uwui-system-preferences`; `uwui-xml`, `uwui-dbus`, `uwui-x11` and `uwui-x11-generator` came after, and their names are not held. Any other publication waits for the owner's go. crates.io forbids holding a name for
+  `uwui-macros` and `uwui-system-preferences`; `uwui-xml`, `uwui-dbus`, `uwui-x11`, `uwui-x11-generator` and `uwui-hosting` came after, and their names are not held. Any other publication waits for the owner's go. crates.io forbids holding a name for
   long without development behind it.
 
 ## What comes from outside

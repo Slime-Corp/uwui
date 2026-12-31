@@ -1,0 +1,16 @@
+[package]
+name = "uwui-hosting"
+description = "The contract by which a compositor hosts uwui on its own GPU device: its types, a stand-in for each side, and the cases that try them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The host's clock and what an image's numbers mean, which the core gives and reads too. It depends on
+# nothing, and scripts/check.sh refuses any other crate here.
+uwui-types.workspace = true
