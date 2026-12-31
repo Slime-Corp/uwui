@@ -11,7 +11,7 @@ engine's runs follow [their own page](https://github.com/Slime-Corp/SlimeEngine/
 ## At rest
 
 - **A frame needs a reason:** the interface asks for one (`Ui::needs_frame`, `Ui::next_frame_due`), an event changes it, or a
-  wake changes what shows. Otherwise the host waits, with no deadline but the interface's next.
+  wake changes what shows. Otherwise the host waits, with no deadline but the interface's next, of a frame or of [a wake](tasks.md).
   ([ADR-0271](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md))
 - **A program at rest** draws no frame, and in 10 seconds none of its threads wakes, runs, starts or ends, those of its
   libraries, of the GPU's driver and of the system included: a dependency that polls fails CI's test. macOS itself wakes
@@ -83,7 +83,7 @@ engine's runs follow [their own page](https://github.com/Slime-Corp/SlimeEngine/
   [ADR-0342](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0342-m6d7d2-cut-in-two-uwuis-layer-on-appkit-a-size-drawn-within-its-change-macos-15-at-least.md),
   [M6d.7b1](https://github.com/Slime-Corp/SlimeEngine/blob/21a3c678541b01d74cd614354d939970b984b0a2/docs/stage-6d.md#m6d7b1--x11s-window-frames-and-pointer))
 - **What asks from outside still gets its frame,** where the interface needs one, once the signal is 100 ms late: an event of
-  the window, an input, a wake, an agent's request. 100 ms is longer than any display's refresh, so that a visible window stays
+  the window, an input, a wake that the program asks itself, an agent's request; a wake for [the interface's tasks](tasks.md) never does. 100 ms is longer than any display's refresh, so that a visible window stays
   in step with it. On macOS, and while the device or the surface is lost, nothing is drawn even then.
   ([ADR-0187](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0187-a-hidden-window-at-rest.md),
   [ADR-0271](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0271-frames-on-the-platforms-signal-drawn-just-in-time-none-at-rest.md),

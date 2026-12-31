@@ -34,7 +34,6 @@ Ui.now
 Ui.window_frames
 Ui.frames
 Ui.clocks
-Ui.waker
 Ui.preferences
 Ui.moving
 Ui.shown

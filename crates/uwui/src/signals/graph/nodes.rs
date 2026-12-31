@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
+use super::tasks::Task;
 use super::{At, Rank, Value, Work};
+use crate::tree::ElementId;
 
 /// A node of a graph: its place, and the generation of that place, so that the id of a node gone names
 /// no other.
@@ -56,6 +58,7 @@ pub(super) enum Kind {
     },
     Memo(Box<Memo>),
     Observer(Box<Observer>),
+    Task(Box<Task>),
     /// What a call made, to go together.
     Scope(Box<Scope>),
 }
@@ -78,6 +81,8 @@ pub(super) struct Memo {
     pub(super) readers: Vec<Link>,
     pub(super) sources: Vec<Link>,
     pub(super) owned: Vec<Id>,
+    /// The element whose it is, as what runs within it is; none for the interface's own scope.
+    pub(super) place: Option<ElementId>,
 }
 
 pub(super) struct Observer {
@@ -103,7 +108,7 @@ impl Node {
         match &self.kind {
             Kind::Signal { readers, .. } | Kind::Entry { readers } => Some(readers),
             Kind::Memo(memo) => Some(&memo.readers),
-            Kind::Observer(_) | Kind::Scope(_) => None,
+            Kind::Observer(_) | Kind::Task(_) | Kind::Scope(_) => None,
         }
     }
 
@@ -111,7 +116,7 @@ impl Node {
         match &mut self.kind {
             Kind::Signal { readers, .. } | Kind::Entry { readers } => Some(readers),
             Kind::Memo(memo) => Some(&mut memo.readers),
-            Kind::Observer(_) | Kind::Scope(_) => None,
+            Kind::Observer(_) | Kind::Task(_) | Kind::Scope(_) => None,
         }
     }
 

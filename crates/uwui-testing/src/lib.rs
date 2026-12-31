@@ -100,12 +100,13 @@ pub trait Program {
     /// program's step, its windows opened and closed, then a frame of each window that needs one.
     fn turn(&mut self, now: Instant);
 
-    /// Whether something that no frame shows asks another turn at once: a wake of the interface's waker,
+    /// Whether something that no frame shows asks another turn at once: a wake that the interface asked for,
     /// an answer owed to the program.
     fn turn_asked(&self) -> bool;
 
-    /// Waits at most `limit`, on the machine's clock, for a wake of the interface's waker by a thread of
-    /// the program: whether one came since the last turn began, at once where it did already.
+    /// Waits at most `limit`, on the machine's clock, for a wake asked by a thread of the program, by a
+    /// channel or by the interface's waker: whether one came since the last turn began, at once where it did
+    /// already.
     fn wait_for_wake(&mut self, limit: Duration) -> bool;
 
     /// The person asks the window of `target` closed, as by its button.
@@ -265,7 +266,7 @@ impl<P: Program> Tested<P> {
 
     /// Waits for `text` to show, as [`Tested::shows`] reads it, ten seconds at most of the machine's own
     /// clock: for what a thread of the program does aside, as a file that it reads. The program steps
-    /// each time that a thread wakes the interface ([`Ui::waker`]).
+    /// each time that a thread sends it something ([`uwui::tasks`]), or wakes it ([`Ui::waker`]).
     ///
     /// # Panics
     ///
@@ -284,8 +285,8 @@ impl<P: Program> Tested<P> {
                          threads meanwhile: {wakes}",
                         SHOWS_WITHIN.as_secs()
                     ),
-                    "have the thread that has something for the program call `wake` on a clone of \
-                     `Ui::waker`, and the program show it as it steps; `tree` tells what shows",
+                    "have the thread send what it has by a channel of `uwui::tasks`, and a task of the \
+                     program's write it in a signal; `tree` tells what shows",
                 );
             }
             wakes += 1;
@@ -350,8 +351,8 @@ impl<P: Program> Tested<P> {
         );
     }
 
-    /// Lets `time` pass, with a turn for each frame of what moves and at each time that a window waits
-    /// for.
+    /// Lets `time` pass, with a turn for each frame of what moves and at each time that a window or a task
+    /// waits for.
     fn pass(&mut self, time: Duration) {
         let end = self.now + time;
         loop {
@@ -376,20 +377,23 @@ impl<P: Program> Tested<P> {
     /// Whether a window or the program asks another turn at once.
     fn moves(&self) -> bool {
         let windows = self.program.windows();
+        let soon = self.now + FRAME;
         !windows.is_empty()
             && (self.program.turn_asked()
+                || self.program.ui().next_wake().is_some_and(|at| at <= soon)
                 || windows
                     .iter()
                     .any(|window| self.program.ui().needs_frame(window.target)))
     }
 
-    /// The first time that a window waits for.
+    /// The first time that a window or a task waits for.
     fn due(&self) -> Option<Instant> {
-        self.program
-            .windows()
+        let (ui, windows) = (self.program.ui(), self.program.windows());
+        let frames = windows
             .iter()
-            .filter_map(|window| self.program.ui().next_frame_due(window.target))
-            .min()
+            .filter_map(|window| ui.next_frame_due(window.target));
+        let tasks = ui.next_wake().filter(|_| !windows.is_empty());
+        frames.chain(tasks).min()
     }
 }
 

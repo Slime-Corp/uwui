@@ -243,7 +243,9 @@ impl Element {
         Self::of(kind).with_value(title, put_text)
     }
 
-    /// A bar of progress at `share`, from 0 to 1, or moving without one, for none.
+    /// A bar of progress at `share`, from 0 to 1, or moving without one, for none. A
+    /// [`LiveValue`](crate::live::LiveValue) makes it a meter, drawn at each frame without running anything of
+    /// the program's.
     #[track_caller]
     pub fn progress<M>(share: impl Given<Option<f32>, M>) -> Self {
         Self::of(Kind::Progress { share: None }).with_value(share, |kind, given| {
@@ -428,6 +430,7 @@ impl Element {
             Value::Still(true) => self.classes.push(class.into()),
             Value::Still(false) => {}
             Value::Follows(holds) => self.follow(Followed::class(&class.into(), holds)),
+            Value::Live(..) => unreachable!("a number"),
         }
         self
     }
@@ -597,6 +600,7 @@ impl Element {
         match name.value() {
             Value::Still(name) => self.name = Some(name),
             Value::Follows(name) => self.follow(Followed::Name(name)),
+            Value::Live(..) => unreachable!("a number"),
         }
         self
     }
@@ -610,6 +614,7 @@ impl Element {
         match text.value() {
             Value::Still(text) => self.tooltip = Some(Tooltip::new("", text)),
             Value::Follows(text) => self.follow(Followed::Tooltip(text)),
+            Value::Live(..) => unreachable!("a number"),
         }
         self
     }
@@ -686,6 +691,7 @@ impl Element {
         match text.value() {
             Value::Still(text) => self.placeholder = Some(text),
             Value::Follows(text) => self.follow(Followed::Placeholder(text)),
+            Value::Live(..) => unreachable!("a number"),
         }
         self
     }

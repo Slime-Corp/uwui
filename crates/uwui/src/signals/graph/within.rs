@@ -7,6 +7,7 @@ use super::nodes::{Kind, Node, Scope, node};
 use super::queue::Rank;
 use super::thread::replace_current;
 use super::{Graph, Id, Reader};
+use crate::tree::ElementId;
 
 /// What runs within the graph, and what it makes belongs to.
 #[derive(Clone, Copy)]
@@ -15,6 +16,9 @@ pub(super) struct Within {
     pub(super) reader: Reader,
     /// What it lies directly within, an observer or a scope; `Id::NONE` for nothing.
     pub(super) around: Id,
+    /// The element whose it is, by which a task started there finds its root and its window; none for the
+    /// interface's own scope.
+    pub(super) place: Option<ElementId>,
 }
 
 /// Puts back, as it goes, what ran before a call: by a panic too.

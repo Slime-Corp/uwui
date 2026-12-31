@@ -7,12 +7,13 @@
 #
 # On an output of 1920 by 1080 logical pixels, at 240 Hz where the compositor allows it, it lists the
 # compositor's protocols (`wayland-info`); runs the example at rest, typed into, and reads who draws its
-# bar and how its cursor is set; loses its device and its surface; copies and pastes between two of it;
-# writes in it through an input method that a test drives, where the compositor takes one; where uwui
-# draws the bar, moves, resizes, maximizes, restores, minimizes and closes the window by it; reads it and
-# uses it as a screen reader does; then reads the window's scale on an output at a fractional scale. What
-# it observes must match the compositor's column of docs/platforms.md, or it fails. Its report and logs go
-# to target/compositors/<compositor>/; drawn with lavapipe, on a session bus of its own.
+# bar and how its cursor is set; hides it while a timer of its own waits; loses its device and its
+# surface; copies and pastes between two of it; writes in it through an input method that a test
+# drives, where the compositor takes one; where uwui draws the bar, moves, resizes, maximizes, restores,
+# minimizes and closes the window by it; reads it and uses it as a screen reader does; then reads the
+# window's scale on an output at a fractional scale. What it observes must match the compositor's column
+# of docs/platforms.md, or it fails. Its report and logs go to target/compositors/<compositor>/; drawn
+# with lavapipe, on a session bus of its own.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -294,6 +295,12 @@ else
         *) observe "Period told" "$(awk -v nanos="$refresh" 'BEGIN { printf "%.3f ms", nanos / 1e6 }')" ;;
     esac
 fi
+# Its window minimized where the compositor does so, a timer ends and a thread's message comes: no frame.
+run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+    a_hidden_windows_tasks_run_without_a_frame \
+    2>"$report/application-hidden.log" | tee "$work/application-hidden.txt" ||
+    { cat "$report/application-hidden.log"; exit 1; }
+observe "Hidden" "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}hidden: //p' "$work/application-hidden.txt")"
 # Its device lost on purpose, then its surface, each drawn again; the fourth device lost ends it.
 run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
     the_application_draws_again_after_its_device_and_its_surface_are_lost \

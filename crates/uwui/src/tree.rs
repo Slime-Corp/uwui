@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
-use std::task::Waker;
 
 use crate::color::{Color, ColorDescription};
 
@@ -838,8 +837,6 @@ pub struct Ui {
     /// The clocks that the host gave roots ([`Ui::set_root_clock`]); a root that it gave none
     /// follows the host's.
     clocks: Vec<(ElementId, RootClock)>,
-    /// The host's waker ([`Ui::set_waker`]).
-    waker: Waker,
     /// What the user chose over every look ([`Ui::set_preferences`]).
     preferences: Preferences,
     /// The elements whose transition is under way.
@@ -895,7 +892,6 @@ impl Ui {
             window_frames: frame::Frames::default(),
             frames: Vec::new(),
             clocks: Vec::new(),
-            waker: Waker::noop().clone(),
             preferences: Preferences::default(),
             moving: Vec::new(),
             shown: motion::ShownStyles::default(),
@@ -1497,7 +1493,7 @@ impl Ui {
     /// (`docs/adr/0258-each-target-its-frame-and-its-time-a-change-asks-for-its-targets-frame.md`).
     pub fn frame(&mut self, target: TargetId) -> (DisplayList, FrameStats) {
         let t = target;
-        self.settle();
+        self.settle_for_frame(t);
         self.settle_fonts();
         if self.interaction.is_removed(t) {
             return (DisplayList::default(), FrameStats::default());
@@ -1664,13 +1660,15 @@ impl Ui {
 
     /// Whether `target` needs its next frame, though nothing else changes: it moves
     /// ([`Ui::animating`]); it holds a change that its frame would draw, made since its last frame
-    /// by the program, by an event, by a font registered or by another target's frame; or a builder of its must run again, a list showing rows that its builder has not built since it
-    /// scrolled or was laid out, which the program's next [`Ui::build`] runs. A program that draws
-    /// only when something changes asks for the next frame while it holds, and for one at
-    /// [`Ui::next_frame_due`].
+    /// by the program, by an event, by a font registered or by another target's frame; a task waits
+    /// for its frame, or a live value that it shows changed; or a builder of its must run again, a list
+    /// showing rows that its builder has not built since it scrolled or was laid out, which the program's
+    /// next [`Ui::build`] runs. A program that draws only when something changes asks for the next frame
+    /// while it holds, and for one at [`Ui::next_frame_due`].
     pub fn needs_frame(&self, target: TargetId) -> bool {
         self.animating(target)
             || self.lives.graph.waits()
+            || self.tasks_need_frame(target)
             || self.holds_change(target)
             || self.fonts.has_added()
             || self.asked.iter().any(|&id| {

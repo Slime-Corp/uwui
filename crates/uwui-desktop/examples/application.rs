@@ -52,6 +52,8 @@
 //!   moves at each frame: `spinning`. Frames then run until each window holds them.
 //! - `title <text>` gives the first window another title (`Window::set_title`): `naming the window`.
 //!   `notify <text>` shows a notification: `notifying`.
+//! - `wait <n>` changes the text of the bar's field after `n` milliseconds, as a task does, then as another
+//!   thread sends it a word: `waiting`, then `waited`, then `heard`.
 //! - `slow` makes each step last [`SLOW`] at least from then on, longer than a refresh at 20 Hz
 //!   and above, as a turn on a slow processor's GPU does: `slowing`.
 //! - `where <path>` finds the element at a path of the interface, the prompt's buttons and the
@@ -100,6 +102,7 @@ use uwui::declaration::{Actions, Declaration};
 use uwui::host::TargetId;
 use uwui::shortcuts::Shortcuts;
 use uwui::style::FlexDirection;
+use uwui::tasks::{channel, sleep, spawn};
 use uwui::tree::{Notification, NotificationKind, RootSettings, Ui};
 use uwui_desktop::{App, Asked, Close, Window, WindowSettings, Windows};
 
@@ -365,11 +368,10 @@ impl App for Application {
                 }
                 command if command.starts_with("notify ") => {
                     println!("notifying");
-                    ui.notify(Notification::new(
-                        NotificationKind::Information,
-                        &command["notify ".len()..],
-                    ));
+                    let text = &command["notify ".len()..];
+                    ui.notify(Notification::new(NotificationKind::Information, text));
                 }
+                command if command.starts_with("wait ") => self.wait(ui, &command["wait ".len()..]),
                 "preferences" => println!("{}", preferences::said(ui.preferences())),
                 "slow" => {
                     println!("slowing");
@@ -560,14 +562,39 @@ impl Application {
         println!("opened window {}", target.0);
     }
 
-    /// Has `ask` sent after `ASK_AFTER`, and the step woken to take it.
+    /// Has `ask` sent after `ASK_AFTER`, for the step that follows to take.
     fn ask_later(&self, ui: &Ui, ask: Ask) {
-        let (send, waker) = (self.asks.send.clone(), ui.waker().clone());
-        std::thread::spawn(move || {
-            std::thread::sleep(ASK_AFTER);
-            if send.send(ask).is_ok() {
-                waker.wake_by_ref();
-            }
+        let send = self.asks.send.clone();
+        ui.in_scope(|| {
+            spawn(async move {
+                sleep(ASK_AFTER).await;
+                // It fails once the application is gone, and nothing is left to ask of.
+                let _ = send.send(ask);
+            });
+        });
+    }
+
+    /// Changes what the bar's field shows once `time`, in milliseconds, has passed, then once another thread
+    /// says so.
+    fn wait(&self, ui: &Ui, time: &str) {
+        println!("waiting");
+        let (name, time) = (self.shown().name, time.trim().parse().unwrap_or(0));
+        ui.in_scope(|| {
+            spawn(async move {
+                sleep(Duration::from_millis(time)).await;
+                name.set("waited".to_owned());
+                println!("waited");
+                let (sender, heard) = channel(1);
+                std::thread::spawn(move || {
+                    // Once the program rests again, which the message then wakes.
+                    std::thread::sleep(Duration::from_millis(200));
+                    sender.send_blocking("heard")
+                });
+                while let Some(text) = heard.recv().await {
+                    name.set(text.to_owned());
+                    println!("{text}");
+                }
+            });
         });
     }
 

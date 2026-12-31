@@ -42,8 +42,9 @@ fn readings() -> (u64, u64) {
     (platform::host(), platform::running())
 }
 
-/// The host's clock now.
-pub(crate) fn now() -> Instant {
+/// The host's clock now, the same as [`Layer::now`](crate::Layer::now), from any thread.
+#[must_use]
+pub fn now() -> Instant {
     Instant::from_nanos(platform::host())
 }
 

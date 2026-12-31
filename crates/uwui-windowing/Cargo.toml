@@ -26,6 +26,8 @@ tracing.workspace = true
 uwui-types.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The zone where the person is, for the time of day: how far it is from UTC, by its own rules.
+libc.workspace = true
 # The loop's poll, its eventfd that a wake writes, its timerfd on CLOCK_BOOTTIME for deadlines, and
 # the kernel's notice of a resume, a timerfd on CLOCK_REALTIME; the host's clock; the machine's
 # name, which X11's window gives with its process; the pipes that the clipboard's text goes through
@@ -133,6 +135,7 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Shutdown",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",

@@ -57,6 +57,7 @@ impl Ui {
     /// suspended
     /// (`docs/adr/0315-a-resume-told-by-the-kernels-own-notice-and-given-to-the-program-as-an-action.md`).
     pub fn resumed(&mut self, suspended: std::time::Duration) {
+        self.lives.graph.tasks.civil.read_again();
         self.queue(None, ActionKind::Resumed { suspended });
     }
 
@@ -74,7 +75,7 @@ impl Ui {
     /// is taken on any target
     /// (`docs/adr/0257-targets-known-from-their-first-root-a-moved-root-below-its-new-targets-modal-root.md`).
     pub fn event(&mut self, event: Event<'_>) -> Answer {
-        self.now = self.now.max(event.time.at);
+        self.reach(event.time.at);
         let t = event.target;
         if let Input::ClipboardText { read, text } = event.input {
             return Answer::of(self.clipboard_answer(read, text));

@@ -41,6 +41,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | An agent let in by the person | Available | Not checked | Available | Available |
 | A report left by a crash | Available | Not checked | Available | Experimental (10) |
 | A program tested without a window | Available | Available | Available | Available |
+| Timers, and what other threads send | Available | Available | Available | Available |
 | Drawing without Vulkan or Direct3D 12 | Planned | Planned | Planned | — |
 
 1. What the system sends is translated by code that tests cover, but no test sends it to a window.
@@ -129,6 +130,10 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
   - Windows: `a_stop_that_panics_as_the_session_ends_is_a_crash`
 - **A program tested without a window**
   - Linux, Windows, macOS: `a_name_written_then_added_is_the_lists_last_row`
+- **Timers, and what other threads send**
+  - Linux: `a_hidden_windows_tasks_run_without_a_frame`
+  - Windows: `two_windows_rest_and_the_program_hears_a_wake_and_ctrl_break_once_its_first_closed`
+  - macOS: `each_window_opens_below_and_right_of_the_one_in_use_and_goes_alone`
 
 ## In each compositor
 
@@ -156,6 +161,7 @@ elsewhere.
 | Output's refresh | 240 Hz | 240 Hz | 60 Hz | 240 Hz | — none |
 | Presentation times | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | CLOCK_MONOTONIC | — none |
 | At rest | pass | pass | pass | pass | pass |
+| Hidden | a timer ends and a message comes without a frame | not run, the window still shows | a timer ends and a message comes without a frame | a timer ends and a message comes without a frame | not run, the window still shows |
 | Bar | the compositor's | the compositor's | the compositor's | uwui's, no protocol | — no window manager under Xvfb |
 | Bar's parts | not run, the compositor's | not run, the compositor's | not run, the compositor's | moved, resized by its margin, passed through beyond it, maximized, restored, minimized, closed | — the window manager's |
 | Frame | not run, the compositor's | not run, the compositor's | not run, the compositor's | margins, regions and alpha given | — the window manager's |
@@ -181,6 +187,8 @@ The rows:
 - **At rest**: an image presented and at rest after its start; the pointer put on the button *Add*, whose hover
   draws frames, and at rest again; then ended by SIGTERM through its closing. On X11, at rest too while
   `xdotool` clicks, scrolls and types Shift over the root window, far from the example's own.
+- **Hidden**: the example's window minimized, where the compositor does so; then a timer of its own ends and a thread's message
+  comes, each changing what it shows, and it gives the compositor no image.
 - **Bar**: whether the compositor took `zxdg_toplevel_decoration_v1`'s server side, in the example's log written
   with `WAYLAND_DEBUG=client`; else uwui draws the bar. Xvfb has no window manager, which would draw it on X11.
 - **Bar's parts**: where uwui draws the bar, its frame's shadow forced on lavapipe (`UWUI_FRAME_SHADOW=1`), the

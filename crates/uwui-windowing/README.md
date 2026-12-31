@@ -51,7 +51,8 @@ It becomes a crate that others use after uwui's 1.0, when the engine moves onto 
   panic or by the session's end on Windows and macOS, which calls `Handler::session_ends` instead and ends the
   process, checked on a fake platform; `anchor`, the
   platform's times of events placed on the host's clock by the fastest reception of a sliding
-  window ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md)); `wake`, the waker that
+  window ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md)); `time_of_day`,
+  the time of day in the person's zone, read from the system each time that it is asked; `wake`, the waker that
   turns the loop from any thread and the termination signals, SIGTERM, SIGINT and SIGHUP, and on
   Windows the console's Ctrl+C and Ctrl+Break, each turning it once however many come before it turns; a second signal, half a second or more after
   the first, ends the process at once with `EXIT_TERMINATED`, for a host that no longer ends

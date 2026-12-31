@@ -58,7 +58,8 @@
 //!
 //! What it simulates: a window at the size that its settings give, at the scale 1, in use as it opens,
 //! under a bar of the platform's; one that fills the display, of 1920 × 1080, where the application asks
-//! it; a clipboard of the test's own. What it leaves out: the system's answers to the other requests of a
+//! it; a clipboard of the test's own; the [time of day](uwui::clock::time_of_day), noon on the first of
+//! January 2026, UTC, as the test starts. What it leaves out: the system's answers to the other requests of a
 //! [`Window`](crate::Window), which do nothing; the crash directory, for a panic fails the test; and the
 //! agents' channel, though [`Windows`] tells an application that asked to listen that it does.
 //!
@@ -67,13 +68,15 @@
 //! by [`Tested::close`]; a test that fails leaves it, as [`run`](crate::run) does after a panic: its code
 //! runs no more.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::task::{Wake, Waker};
 use std::time::Duration;
 
 use uwui::display::DisplayList;
 use uwui::host::{Event, Input, ReadId, TargetId, TargetSize};
-use uwui::time::{EventTime, FrameShown, Instant};
+use uwui::time::{EventTime, FrameShown, Instant, TimeOfDay};
 use uwui::tree::Ui;
 use uwui_testing::Program;
 
@@ -89,6 +92,10 @@ const DISPLAY: [u32; 2] = [1920, 1080];
 
 /// The host's time as the application starts: above the clock's zero, as on any machine.
 const START: Instant = Instant::from_nanos(1_000_000_000);
+
+/// The time of day at which every test starts, the same on any machine: noon on the first of January 2026, UTC,
+/// since the start of 1970.
+const DAY: Duration = Duration::from_secs(1_767_268_800);
 
 /// Starts `app` without a window, in `look`, its first window as `window` says, and lets it come to
 /// rest, for a test to use as a person does.
@@ -122,6 +129,8 @@ pub struct Windowless<A: App> {
     clipboard: Option<String>,
     /// Whether the run ended and the application was stopped.
     ended: bool,
+    /// The time simulated, which the time of day follows.
+    now: Rc<Cell<Instant>>,
 }
 
 /// A window open.
@@ -178,7 +187,12 @@ impl<A: App> Windowless<A> {
     fn start(look: Look, window: WindowSettings, app: A) -> Result<Self, StartError> {
         let woken = Arc::new(Woken::default());
         let waker = Waker::from(Arc::clone(&woken));
-        let session = Session::new(look, Windows::new(window), app, waker, START)?;
+        let mut session = Session::new(look, Windows::new(window), app, waker, START)?;
+        let now = Rc::new(Cell::new(START));
+        let read = Rc::clone(&now);
+        session
+            .ui
+            .set_time_of_day(move || TimeOfDay::new(DAY + (read.get() - START), "UTC", 0));
         let mut program = Self {
             session: Unwound::new(session),
             preferences: Followed::default(),
@@ -187,6 +201,7 @@ impl<A: App> Windowless<A> {
             reads: Vec::new(),
             clipboard: None,
             ended: false,
+            now,
         };
         program.show(TargetId::MAIN, START);
         program.session.start(&mut program.preferences)?;
@@ -346,6 +361,7 @@ impl<A: App> Program for Windowless<A> {
             return;
         }
         self.woken.clear();
+        self.now.set(now);
         self.session.ui.set_now(now);
         for (target, read) in std::mem::take(&mut self.reads) {
             let text = self.clipboard.as_deref();
@@ -399,9 +415,7 @@ impl<A: App> Program for Windowless<A> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
     use std::error::Error;
-    use std::rc::Rc;
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::thread::JoinHandle;
 

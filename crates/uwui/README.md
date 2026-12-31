@@ -45,6 +45,11 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   handlers, `Element::on_press` and `Element::on_action`, take its actions. The tree holds the graph, and
   runs what waits before each frame (`Ui::settle`). The rules:
   [`docs/rules/state.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/state.md).
+- `tasks` runs what a program does over time on the interface's thread, between two frames: `spawn`, `sleep`, `next_frame`, and
+  the channels by which other threads send, `channel` and `latest`; `live` holds the values that move at each frame, which any
+  thread writes and an element reads as it is drawn; `clock` gives the present time and the time of day. The rules:
+  [`docs/rules/tasks.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/tasks.md) and
+  [`docs/rules/clock.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/clock.md).
 - `theme::StyleSheet` holds rules that select elements by kind, classes, key, states and ancestor
   and set a part of their style, a document of KDL, read by the code that `uwui-macros`'s derives
   generate, each number of its field's measure, a length, a duration or a number, and a text named

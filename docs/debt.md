@@ -465,10 +465,18 @@ names again first, since one of them may have settled it. Once answered, it goes
   Followed at [1.26](plan/1.26-visit-what-changed.md), which takes away the walks over the whole tree.
 - **A color of an infinite number, which code alone can give, turns black during a transition,** where the canvas shows the infinite as the brightest: `between`, in `crates/uwui/src/tree/motion.rs`.
   Found by the review of the encoded transitions; nobody gives such a color today.
-- **A wake that runs uwui's tasks without drawing waits for its executor** ([ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md)).
-  uwui asks only for its next frame due (`Ui::next_frame_due`), no wake: it has no tasks yet, and its timers, tooltips, submenus and notifications, all change the drawing, which waits for a frame.
-  Each wake of the host's waker asks SlimeEngine's host for a frame; a hidden window holds it as [ADR-0187](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0187-a-hidden-window-at-rest.md) says.
-  Followed at [1.6](plan/1.06-tasks-channels-live-values.md), which builds the executor of [ADR-0211](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0211-the-executor-and-other-threads-through-channels.md), the next wake and a wake that draws nothing.
+- **A window minimized under Mutter draws a few frames, some 3 s later:** its `xdg_toplevel` configure of one state then, `suspended` by its time, is an event of the window like another, which has it draw, and Mutter answers that image with the signals that it held.
+  uwui does not read that state, which says that nothing of the window shows. Seen on 2026-12-31, Mutter 51.1.
+- **SlimeEngine's host asks for a frame at each wake** ([ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md)).
+  uwui's own host runs the interface's tasks without a frame; the engine's gives neither its clock (`Ui::set_clock`) nor the time of day, and does not wait for `Ui::next_wake`: a timer there ends at the next frame.
+  Mended in the engine's repository, with its move onto uwui.
+- **A live value keeps its last number or the highest, not a short history,** which the drawing of a sound needs, and `Element::progress` alone shows one.
+  Followed at [1.8](plan/1.08-contract.md) and [1.9](plan/1.09-kinds-of-any-crate.md), by which a program writes the element that draws one.
+- **A root's clock that slows ends a task's timer a little late** where its host gives that clock at each frame, for frames that show later: 35 ms at most as it slows to a tenth,
+  each shown 33 ms ahead, and never early (`a_clock_that_slows_ends_a_timer_35_ms_late_at_most`). Each clock given is counted back from its frame, not along those still to show.
+  To take up with the first game's root on uwui: keep the clocks of the frames to come.
+- **No host listens for a change of the system's clock or zone:** a clock on screen mends itself at its next tick, a minute late at most ([the rule](rules/clock.md#not-built-yet)).
+- **A channel of another library, read in a task, knows nothing of the task's share of a frame:** one always ready holds the interface until it is empty. uwui's own stop; [the rule](rules/tasks.md#not-built-yet).
 - **Layers** ([ADR-0150](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0150-layers.md)).
   A menu's separators are boxes of the class `separator` that the look styles, not a kind of their own.
   A menu has no letters that jump to an item.

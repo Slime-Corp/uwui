@@ -558,6 +558,9 @@ if runs windowed; then
 fi
 
 if runs web; then
+    step "The core, compiled for the web, its tests of tasks among it"
+    CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p uwui --lib --test web --target $web -- -D warnings
+
     step "The renderer on WebGPU, compiled for the web, and for Linux, where it adds nothing"
     CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p uwui-render --features webgpu --all-targets --target $web -- -D warnings
     CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p uwui-render --features webgpu --all-targets -- -D warnings
@@ -571,7 +574,7 @@ if runs web; then
         exit 1
     fi
 
-    step "The renderer's tests in Chromium without a screen, on its WebGPU on the CPU, SwiftShader"
+    step "The core's tasks, and the renderer on its WebGPU on the CPU, SwiftShader, in Chromium without a screen"
     # The browser is in a shell of its own (flake.nix), which this enters unless it runs there.
     web_shell=()
     [ -n "${SLIME_WEB:-}" ] || web_shell=(nix develop --no-update-lock-file .#web --command)
@@ -580,7 +583,8 @@ if runs web; then
     "${web_shell[@]}" env -u WAYLAND_DISPLAY -u DISPLAY \
         -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME \
         HOME="$runtime/browser" TMPDIR="$runtime" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
-        cargo test --locked -p uwui-render --features webgpu --target $web --test canvas_webgpu --test drawing_webgpu
+        sh -c "cargo test --locked -p uwui --target $web --test web &&
+            cargo test --locked -p uwui-render --features webgpu --target $web --test canvas_webgpu --test drawing_webgpu"
 fi
 
 if runs lint || [ "$part" = docs ] || [ "$part" = --fast ]; then

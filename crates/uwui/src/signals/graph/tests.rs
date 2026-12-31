@@ -33,7 +33,7 @@ fn what_runs_again_and_again_takes_no_more_room() {
     let builder = graph.observer(None, Rank::Value, at);
     let mut seen = Vec::new();
     for _ in 0..50 {
-        graph.observe(builder, || {
+        graph.observe(builder, None, || {
             read(&graph, turn);
             for _ in 0..10 {
                 let made = graph.signal(value(1), at);
@@ -67,17 +67,17 @@ fn a_link_taken_from_the_middle_leaves_the_others_right() {
     let sources = [0; 3].map(|held| graph.within_root(|| graph.signal(value(held), at)));
     let readers = [(); 4].map(|()| graph.observer(None, Rank::Value, at));
     for reader in readers {
-        graph.observe(reader, || sources.map(|source| read(&graph, source)));
+        graph.observe(reader, None, || sources.map(|source| read(&graph, source)));
         // Read twice in a row, a source is followed once.
-        graph.observe(reader, || {
+        graph.observe(reader, None, || {
             for source in sources {
                 read(&graph, source);
                 read(&graph, source);
             }
         });
     }
-    graph.observe(readers[1], || read(&graph, sources[2]));
-    graph.observe(readers[0], || ());
+    graph.observe(readers[1], None, || read(&graph, sources[2]));
+    graph.observe(readers[0], None, || ());
     let slots = graph.slots.borrow();
     for source in sources {
         let held = node(&slots, source.id)
@@ -103,12 +103,12 @@ fn the_source_of_an_entry_goes_with_its_last_reader() {
     graph.within_root(|| graph.followed_entry(&entry, at, at));
     assert_eq!(entry.get(), None, "nothing follows it");
     let reader = graph.observer(None, Rank::Value, at);
-    graph.observe(reader, || graph.followed_entry(&entry, at, at));
+    graph.observe(reader, None, || graph.followed_entry(&entry, at, at));
     let made = entry.get().expect("made");
     assert!(graph.is_there(made));
-    graph.observe(reader, || ());
+    graph.observe(reader, None, || ());
     assert!(!graph.is_there(made));
-    graph.observe(reader, || graph.followed_entry(&entry, at, at));
+    graph.observe(reader, None, || graph.followed_entry(&entry, at, at));
     assert!(graph.is_there(entry.get().expect("made again")));
 }
 
@@ -117,11 +117,11 @@ fn what_stays_and_read_what_went_runs_again() {
     let at = Location::caller();
     let graph = Graph::new();
     let mut scope = None;
-    let gone = graph.within_scope(&mut scope, Reader::None, Id::NONE, || {
+    let gone = graph.within_scope(&mut scope, Reader::None, (Id::NONE, None), || {
         graph.signal(value(0), at)
     });
     let reader = graph.observer(None, Rank::Value, at);
-    graph.observe(reader, || read(&graph, gone));
+    graph.observe(reader, None, || read(&graph, gone));
     graph.leave(scope.expect("made"));
     assert!(graph.is_there(gone.id), "until all is still");
     graph.clear_left();
@@ -134,7 +134,7 @@ fn an_entry_that_only_a_builder_that_runs_once_read_takes_no_room() {
     let at = Location::caller();
     let graph = Graph::new();
     let entry = Cell::new(None);
-    graph.within_scope(&mut None, Reader::Once, Id::NONE, || {
+    graph.within_scope(&mut None, Reader::Once, (Id::NONE, None), || {
         graph.followed_entry(&entry, at, at);
     });
     assert_eq!((entry.get(), places(&graph).0), (None, 1));
@@ -149,15 +149,15 @@ fn observers_that_lie_within_each_other_s_views_still_run() {
     let [one, other] = observers;
     for (each, viewer) in [(one, other), (other, one)] {
         let view = graph.scope([Id::NONE, viewer], Vec::new());
-        graph.within_scope(&mut Some(view), Reader::None, Id::NONE, || {
+        graph.within_scope(&mut Some(view), Reader::None, (Id::NONE, None), || {
             graph.given_again(each);
         });
-        graph.set_work(each, Work::Effect(Rc::new(|_| {})));
+        graph.set_work(each, Work::Effect(Rc::new(|_| {}), None));
         graph.mark(each);
     }
     let mut ran = Vec::new();
     while let Some((observer, _)) = graph.next() {
-        graph.observe(observer, || ran.push(observer));
+        graph.observe(observer, None, || ran.push(observer));
     }
     assert_eq!(ran, observers);
     assert!(!graph.waits());

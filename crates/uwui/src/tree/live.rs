@@ -3,19 +3,25 @@
 //! runs them, between a change and the frame that shows it ([`Ui::settle`]).
 
 mod silent;
+mod tasks;
+mod values;
 
 use std::any::{Any, TypeId};
 use std::cell::Cell;
 use std::fmt;
 use std::panic::Location;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::task::Waker;
 
 use self::silent::Trial;
 use super::children::Changes;
 use super::{Children, Element, ElementId, Key, Kind, Tooltip, Ui};
 use crate::action::{Action, ActionKind};
 use crate::host::TargetId;
+use crate::live::LiveValue;
 use crate::signals::graph::{At, Graph, Id, Rank, Reader, Work};
+use crate::tasks::woken::ProgramWaker;
 
 /// How many times over the actions that handlers do themselves are given to handlers, before a program
 /// that would never end is told.
@@ -56,6 +62,11 @@ pub(super) enum Followed {
     Name(Rc<dyn Fn() -> String>),
     Tooltip(Rc<dyn Fn() -> String>),
     Placeholder(Rc<dyn Fn() -> String>),
+    /// One that follows no signal: it is read as the element is drawn.
+    Live {
+        value: LiveValue,
+        put: fn(&mut Kind, f32),
+    },
 }
 
 /// What runs as an action comes, given it.
@@ -111,6 +122,7 @@ impl Follow {
             Followed::Name(give) | Followed::Tooltip(give) | Followed::Placeholder(give) => {
                 Rc::as_ptr(give).cast()
             }
+            Followed::Live { value, .. } => value.place(),
         }
     }
 
@@ -127,6 +139,10 @@ impl Follow {
             Followed::Name(give) => element.name = Some(give()),
             Followed::Tooltip(give) => element.tooltip = Some(Tooltip::new("", give())),
             Followed::Placeholder(give) => element.placeholder = Some(give()),
+            Followed::Live { value, put } => {
+                // Described, not drawn: the change is still to be read, for all that show it.
+                put(&mut element.kind, value.get());
+            }
         }
     }
 }
@@ -194,16 +210,33 @@ pub(super) struct Lives {
     later: Vec<(ElementId, At, Builder)>,
     /// What the builder tried now gives, for nothing.
     pub(super) trial: Trial,
+    /// The live values that elements show.
+    shown: Vec<values::Shown>,
+    /// What the program wakes the host by ([`Ui::waker`]).
+    pub(super) waker: Waker,
 }
 
 impl Lives {
     pub(super) fn new() -> Self {
+        let graph = Graph::new();
+        let woken = Arc::clone(&graph.tasks.woken);
         Self {
-            graph: Graph::new(),
+            waker: Waker::from(Arc::new(ProgramWaker(woken))),
+            graph,
             departed: Vec::new(),
             later: Vec::new(),
             trial: Trial::default(),
+            shown: Vec::new(),
         }
+    }
+}
+
+/// An interface that settles, until this goes, by a panic too: what wakes it from then on asks the host again.
+struct Settling<'a>(&'a Graph);
+
+impl Drop for Settling<'_> {
+    fn drop(&mut self) {
+        self.0.tasks.rest();
     }
 }
 
@@ -237,7 +270,8 @@ impl Ui {
 
     /// Runs what waits until nothing does: the handlers of the actions that came, then what follows the
     /// signals that changed, the closures of elements, builders and effects, each once however many of
-    /// its signals changed. [`Ui::frame`] does so first; a host does so before it asks whether a frame is
+    /// its signals changed; then the [tasks](crate::tasks) woken, and what follows the signals that they
+    /// wrote. [`Ui::frame`] does so first; a host does so before it asks whether a frame is
     /// needed ([`Ui::needs_frame`]), so that a change that shows nothing draws nothing. Nothing happens
     /// within what the interface itself calls, a view, a handler.
     ///
@@ -250,13 +284,29 @@ impl Ui {
         if graph.runs_now() {
             return;
         }
+        let settling = Settling(&graph);
+        self.start_settling();
+        loop {
+            self.run_closures(&graph);
+            if !self.run_tasks() {
+                break;
+            }
+        }
+        self.try_later();
+        self.tell_read_once();
+        drop(settling);
+    }
+
+    /// Runs the handlers of the actions that came and what follows the signals that changed, until all is
+    /// still.
+    fn run_closures(&mut self, graph: &Rc<Graph>) {
         graph.settle();
         loop {
             self.run_handlers();
             self.mark_asked();
             if let Some((observer, work)) = graph.next() {
                 match work {
-                    Work::Effect(run) => graph.observe(observer, || run(self)),
+                    Work::Effect(run, place) => graph.observe(observer, place, || run(self)),
                     Work::Element(id) => self.run_again(id, observer),
                 }
             } else if !self.awaits_handler() {
@@ -268,8 +318,6 @@ impl Ui {
                 }
             }
         }
-        self.try_later();
-        self.tell_read_once();
     }
 
     /// Runs `build`, which gives `parent` its children, `once` or as [`Ui::build`] is asked again: what
@@ -297,7 +345,7 @@ impl Ui {
         self.built += 1;
         // One that runs again as its revision moves may move it by the very signals that it reads.
         let reader = if once { Reader::Once } else { Reader::None };
-        graph.within_scope(&mut run, reader, Id::NONE, || {
+        graph.within_scope(&mut run, reader, (Id::NONE, Some(parent)), || {
             let mut children = Children::new(self, parent, parent);
             build(&mut children);
             children.finish();
@@ -372,6 +420,9 @@ impl Ui {
         let mut watched = held
             .map(|held| std::mem::take(&mut held.values))
             .unwrap_or_default();
+        if let Some(before) = before {
+            self.hide_live(before, &watched);
+        }
         let Some(bound) = bound else {
             let graph = &self.lives.graph;
             for (observer, _) in watched.drain(..) {
@@ -380,6 +431,8 @@ impl Ui {
             return None;
         };
         let graph = Rc::clone(&self.lives.graph);
+        // None yet for one described the first time: `keep_watched` places what its closures make.
+        let place = before;
         let Bound { values, handlers } = *bound;
         let mut watched = watched.into_iter();
         let values: Vec<_> = values
@@ -387,7 +440,7 @@ impl Ui {
             .map(|follow| {
                 let before = watched.next().map(|(observer, _)| observer);
                 let observer = graph.observer(before, Rank::Value, follow.made);
-                graph.observe(observer, || follow.give(element));
+                graph.observe(observer, place, || follow.give(element));
                 (observer, follow)
             })
             .collect();
@@ -406,8 +459,12 @@ impl Ui {
             }
             return;
         };
-        for (observer, _) in &values {
+        for (observer, follow) in &values {
             self.lives.graph.set_work(*observer, Work::Element(id));
+            self.lives.graph.place(*observer, id);
+            if let Followed::Live { value, .. } = &follow.value {
+                self.show_live(id, value);
+            }
         }
         self.tell_vain_press(id, &handlers);
         let held = self.hold(id);
@@ -428,36 +485,38 @@ impl Ui {
         let Some((_, follow)) = watched.cloned() else {
             return;
         };
-        let graph = Rc::clone(&self.lives.graph);
+        let (graph, place) = (Rc::clone(&self.lives.graph), Some(id));
         let changes = match follow.value {
             Followed::Kind(give) => {
                 let mut kind = self.node(id).expect("held above").element.kind.clone();
-                graph.observe(observer, || give(&mut kind));
+                graph.observe(observer, place, || give(&mut kind));
                 self.follow_kind(id, kind);
                 return;
             }
             Followed::Class { name, holds, .. } => {
-                let holds = graph.observe(observer, || holds());
+                let holds = graph.observe(observer, place, || holds());
                 return self.follow_class(id, observer, &name, holds);
             }
             Followed::Name(give) => {
-                let name = Some(graph.observe(observer, || give()));
+                let name = Some(graph.observe(observer, place, || give()));
                 let element = &self.node(id).expect("held above").element;
                 (element.name != name).then_some((Changes::of_name(), Given::Name(name)))
             }
             Followed::Tooltip(give) => {
-                let text = graph.observe(observer, || give());
+                let text = graph.observe(observer, place, || give());
                 let tooltip = Some(Tooltip::new("", text));
                 let element = &self.node(id).expect("held above").element;
                 (element.tooltip != tooltip)
                     .then_some((Changes::of_name(), Given::Tooltip(tooltip)))
             }
             Followed::Placeholder(give) => {
-                let text = Some(graph.observe(observer, || give()));
+                let text = Some(graph.observe(observer, place, || give()));
                 let element = &self.node(id).expect("held above").element;
                 (element.placeholder != text)
                     .then_some((Changes::of_placeholder(), Given::Placeholder(text)))
             }
+            // It follows no signal: its window's frame reads it.
+            Followed::Live { .. } => None,
         };
         let Some((changes, given)) = changes else {
             return;
@@ -594,7 +653,7 @@ impl Ui {
         self.node_mut(id).expect("held above").rebuild = false;
         self.asked.retain(|&asked| asked != id);
         let graph = Rc::clone(&self.lives.graph);
-        graph.observe(observer, || {
+        graph.observe(observer, Some(id), || {
             let mut children = Children::new(self, id, id);
             builder(&mut children);
             children.finish();
@@ -683,7 +742,8 @@ impl Ui {
             scope = Some(graph.scope([self.giver(id), Id::NONE], Vec::new()));
             self.hold(id).scope = scope;
         }
-        let given = graph.within_scope(&mut scope, reader, graph.around(), || run(self));
+        let given =
+            graph.within_scope(&mut scope, reader, (graph.around(), Some(id)), || run(self));
         // The call may have had the element go, or show another page, and its scope with it: what the call made
         // since goes too.
         if let Some(scope) = scope
@@ -701,6 +761,7 @@ impl Ui {
         for id in values.chain(live).chain(held.run).chain(held.scope) {
             self.lives.graph.leave(id);
         }
+        self.hide_live(id, &held.values);
         if !held.handlers.is_empty() {
             self.lives.departed.push((id, held.handlers));
         }
@@ -849,6 +910,7 @@ impl Element {
                 let give = move |kind: &mut Kind| put(kind, value());
                 self.follow(Followed::Kind(Rc::new(give)));
             }
+            crate::signals::Value::Live(value, put) => self.follow(Followed::Live { value, put }),
         }
         self
     }
