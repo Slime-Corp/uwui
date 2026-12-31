@@ -116,3 +116,36 @@ impl<T> Drop for Apart<T> {
         }
     }
 }
+
+/// One thing of the program's that may be dropped anywhere, unwound past by a panic too: what it throws then
+/// goes no further.
+#[derive(Clone)]
+pub(crate) struct Contained<T>(Option<T>);
+
+impl<T> Contained<T> {
+    pub(crate) fn new(value: T) -> Self {
+        Self(Some(value))
+    }
+}
+
+impl<T> Deref for Contained<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.0.as_ref().expect("there until it is dropped")
+    }
+}
+
+impl<T> DerefMut for Contained<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.0.as_mut().expect("there until it is dropped")
+    }
+}
+
+impl<T> Drop for Contained<T> {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            Drops::default().let_go(self.0.take());
+        }
+    }
+}

@@ -9,6 +9,7 @@ use super::{
     MeaningCx, MeasureCx, Measured, MountCx, Refused, Room,
     trial::{called, of_act, of_event},
 };
+use crate::drops::Contained;
 
 /// The state of a behaviour, as the tree keeps it.
 pub(crate) type StateBox = Box<dyn Any>;
@@ -138,11 +139,11 @@ impl<B: Behaviour> Erased for B {
 /// A behaviour, whatever its type, as an element holds it
 /// ([`Element::behaviour`](crate::tree::Element::behaviour)).
 #[derive(Clone)]
-pub struct AnyBehaviour(pub(crate) Rc<dyn Erased>);
+pub struct AnyBehaviour(pub(crate) Contained<Rc<dyn Erased>>);
 
 impl AnyBehaviour {
     pub(crate) fn new(behaviour: impl Behaviour) -> Self {
-        Self(Rc::new(behaviour))
+        Self(Contained::new(Rc::new(behaviour)))
     }
 
     /// Its kind.
@@ -159,7 +160,7 @@ impl AnyBehaviour {
     /// another type than `B`.
     pub(crate) fn description_mut<B: Behaviour>(&mut self) -> Option<&mut B> {
         if Rc::get_mut(&mut self.0).is_none() {
-            self.0 = self.0.cloned();
+            self.0 = Contained::new(self.0.cloned());
         }
         Rc::get_mut(&mut self.0)?.as_any_mut().downcast_mut()
     }
@@ -172,7 +173,7 @@ impl AnyBehaviour {
 
 impl PartialEq for AnyBehaviour {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0) || self.0.same(&*other.0)
+        Rc::ptr_eq(&self.0, &other.0) || self.0.same(&**other.0)
     }
 }
 

@@ -31,7 +31,7 @@ own, does when a run fails, and what it leaves for who looks into it.
   program panic in turn.
 - **Each thing that the program gave goes in a catch of its own,** a state, a description, a signal's value, a closure, a task: one that panics as it goes keeps none from going, though the interface goes by a panic itself, or though others take their place. Several are kept in an `Apart`, never in a `Vec`, whose own drop meets the second panic as it unwinds for the first. `Ui::close` tells
   how many did, and the log where nothing calls it. An element removed as the interface lives goes so too, then the first panic goes on.
-- **A state never leaves the tree while a call runs,** `unmount` included, nor a description while it is given: dropped as a panic unwinds, either could throw a second one, at which Rust ends the process.
+- **A state never leaves the tree while a call runs,** `unmount` included, and a description stands in a `Contained`, wherever it is held: dropped as a panic unwinds, either could throw a second one, at which Rust ends the process.
 - **Not contained,** beside what [the contract with Yuna](yuna-failures.md#what-fails) names: a state that holds two values which both panic as they go; what a call that panics held itself, a closure that it was being given or a value of the task
   that it polled, where that panics again; a program built to abort at a panic, as on the web.
 

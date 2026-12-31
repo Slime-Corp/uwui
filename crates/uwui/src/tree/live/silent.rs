@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use super::{At, Builder, Handler};
 use crate::document::Fault;
+use crate::drops::Apart;
 use crate::problem::{Cause, Problem, Silent};
 use crate::signals::graph::ReadOnce;
 use crate::tree::{Children, Element, ElementId, Key, Kind, Ui, kind_name};
@@ -13,7 +14,7 @@ use crate::tree::{Children, Element, ElementId, Key, Kind, Ui, kind_name};
 pub(in crate::tree) struct Trial {
     /// Each child, by its path from the builder's element, in the order given; one with nothing for a list
     /// of children that ends.
-    pub(in crate::tree) given: Vec<(String, Option<Element>)>,
+    pub(in crate::tree) given: Apart<(String, Option<Element>)>,
     /// Whether all is as it is there.
     pub(in crate::tree) as_there: bool,
 }
@@ -21,7 +22,7 @@ pub(in crate::tree) struct Trial {
 impl Default for Trial {
     fn default() -> Self {
         Self {
-            given: Vec::new(),
+            given: Apart::default(),
             as_there: true,
         }
     }
@@ -144,7 +145,8 @@ impl Ui {
     /// build another thing captured a value that changed since, which nothing shows.
     pub(super) fn try_later(&mut self) {
         let graph = Rc::clone(&self.lives.graph);
-        for (id, made, builder) in std::mem::take(&mut self.lives.later) {
+        let later = std::mem::take(&mut self.lives.later);
+        for &(id, made, ref builder) in &later {
             let live = self.held(id).and_then(|held| held.live.as_ref());
             let Some(observer) = live.map(|live| live.observer) else {
                 continue;
@@ -161,7 +163,7 @@ impl Ui {
                 graph.tried(observer, || self.try_builder(id, builder));
                 std::mem::take(&mut self.lives.trial)
             };
-            let later = gives(&builder);
+            let later = gives(builder);
             if later.as_there {
                 continue;
             }

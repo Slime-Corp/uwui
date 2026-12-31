@@ -27,8 +27,8 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
   and panics, with the widget's path and the fix, where it gives something else. Off elsewhere: it costs every call at every frame.
 - **The calls that make the state and take a description read nothing of the world:** the style that they would find is not the one that the next frame gives, and neither runs again. The contexts of
   `mount` and `given` lack it; a signal read there is a [`Problem`](errors.md).
-- **A widget that shows its first description only is told, in tests:** it has no `given`, and a state made of the old description shows otherwise than one made of the new. Two states are made beside its own, where nothing that
-  they write or start counts. Refused: `given` asked of every widget, since most draw from their description alone; one that means to keep a first value writes it empty.
+- **A widget that shows its first description only is told, in tests:** it has no `given`, and a state made of the old description shows otherwise than one made of the new. States are made beside its own, where nothing that
+  they write or start counts; one that shows otherwise at each state made, by a number of its own, is let be. Refused: `given` asked of every widget, since most draw from their description alone; one that means to keep a first value writes it empty.
 
 ## Input, and who acts
 

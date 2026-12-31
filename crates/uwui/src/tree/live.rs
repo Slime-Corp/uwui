@@ -215,7 +215,7 @@ pub(super) struct Lives {
     /// The handlers of the elements that went, whose last actions may wait.
     departed: Vec<(ElementId, Apart<Handler>)>,
     /// The builders given again to children that keep their first, to be tried in a debug build.
-    later: Vec<(ElementId, At, Builder)>,
+    later: Apart<(ElementId, At, Builder)>,
     /// What the builder tried now gives, for nothing.
     pub(super) trial: Trial,
     /// The live values that elements show.
@@ -236,7 +236,7 @@ impl Lives {
             waker: Waker::from(Arc::new(ProgramWaker(woken))),
             graph,
             departed: Vec::new(),
-            later: Vec::new(),
+            later: Apart::default(),
             trial: Trial::default(),
             shown: Vec::new(),
             turns: 0,
@@ -583,7 +583,6 @@ impl Ui {
     /// Gives `id` the kind `kind`, the one that it had but for a value that it follows.
     fn follow_kind(&mut self, id: ElementId, kind: Kind) {
         let chosen = self.chosen(id);
-        self.hold_given(&kind);
         // The same value given again may replace what the person left since.
         self.give_value(id, &kind);
         let node = self.node(id).expect("an element there");
@@ -595,7 +594,6 @@ impl Ui {
             self.node_mut(id).expect("an element there").element.kind = kind;
             self.described(id, changes, meant);
         }
-        self.behaviours.given = None;
         if self.chosen(id) != chosen {
             self.mark_chosen(id);
             // What made a bar of tabs shows the panel of the one chosen.
@@ -647,8 +645,9 @@ impl Ui {
             self.update_rows(id);
             // One that captured nothing is the same.
             if cfg!(debug_assertions) && captures {
-                self.lives.later.retain(|(later, _, _)| *later != id);
+                let before = self.lives.take_later(id);
                 self.lives.later.push((id, made, builder));
+                drop(before);
             }
             return;
         }
@@ -716,7 +715,7 @@ impl Ui {
     pub(super) fn end_live(&mut self, id: ElementId) {
         if let Some(live) = self.held_mut(id).and_then(|held| held.live.take()) {
             self.lives.graph.leave(live.observer);
-            self.lives.later.retain(|(later, _, _)| *later != id);
+            drop(self.lives.take_later(id));
             // What asked it to run again asked no other.
             self.node_mut(id).expect("held above").rebuild = false;
             self.asked.retain(|&asked| asked != id);

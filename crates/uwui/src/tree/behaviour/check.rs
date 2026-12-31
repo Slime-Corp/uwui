@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::{Behaviours, Follows, Read};
 use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, MountCx, Room};
 use crate::document::Fault;
-use crate::drops::{Apart, Drops};
+use crate::drops::Drops;
 use crate::host::TargetId;
 use crate::input::Modifiers;
 use crate::problem::{Cause, Problem, Silent};
@@ -18,9 +18,8 @@ use crate::tree::{ElementId, Node, Ui, kind_name};
 impl Behaviours {
     /// Lets go of what a panic left in them.
     pub(in crate::tree) fn let_go(&mut self, drops: &mut Drops) {
-        drops.let_go(self.given.take());
         drops.let_go(self.aside.take());
-        std::mem::take(&mut self.unkept).let_go(drops);
+        drops.let_each_go(self.unkept.drain(..));
     }
 }
 
@@ -32,8 +31,9 @@ impl Ui {
     /// ([`Properties`](crate::behaviour::Properties)), found once it is not at rest, or as code
     /// writes it for a hover or a press. It tells too, as a [problem](Ui::problems), of one that has no
     /// [`given`](crate::behaviour::Behaviour::given) and shows something else of its first description than of a
-    /// later one: two states are made beside its own, whose calls change no signal and start nothing. For tests, which `uwui-testing` turns it on in; it costs every call at
-    /// every frame.
+    /// later one: states are made beside its own, whose calls change no signal and start nothing. One that shows
+    /// something else at each state made, a number of its own, is not told of. For tests, which `uwui-testing`
+    /// turns it on in; it costs every call at every frame.
     pub fn check_behaviours(&mut self, check: bool) {
         self.behaviours.check = check;
     }
@@ -124,11 +124,14 @@ impl Ui {
 
     /// Tells of the behaviours on `t` that show their first description though they were given another.
     fn tell_unkept(&mut self, t: TargetId) {
-        // They stay in the list while the calls of their widgets run, where a panic leaves them.
-        for at in 0..self.behaviours.unkept.len() {
-            let (id, before) = self.behaviours.unkept[at].clone();
-            if self.target_of(id) != Some(t) {
-                continue;
+        for (id, before) in std::mem::take(&mut self.behaviours.unkept) {
+            match self.target_of(id) {
+                Some(on) if on == t => {}
+                Some(_) => {
+                    self.behaviours.unkept.push((id, before));
+                    continue;
+                }
+                None => continue,
             }
             let Some(now) = self.node(id).and_then(|node| node.element.kind.behaviour()) else {
                 continue;
@@ -158,11 +161,6 @@ impl Ui {
             let tell = || Problem::in_code(made, fault);
             self.problems.tell(cause, persons, tell);
         }
-        let unkept = std::mem::take(&mut *self.behaviours.unkept);
-        let elsewhere = |(id, _): &(ElementId, _)| self.target_of(*id).is_some_and(|on| on != t);
-        let (wait, done): (Vec<_>, Vec<_>) = unkept.into_iter().partition(elsewhere);
-        self.behaviours.unkept = wait.into();
-        drop(Apart::from(done));
     }
 
     /// What `id` measures, draws and means by its description, from a state that `first` made and that nobody

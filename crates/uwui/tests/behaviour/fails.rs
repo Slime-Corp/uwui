@@ -701,3 +701,102 @@ fn a_panic_under_the_check_of_behaviours_closes_whole_too() {
         app.ui.frame(MAIN);
     });
 }
+
+/// What a panic unwinds past, or what lies in a list that goes, holds descriptions too: whichever is dropped
+/// second goes no further.
+#[test]
+fn a_description_dropped_as_another_unwinds_is_contained() {
+    hush();
+    // Another kind takes the place of the first, whose drop panics as the new one is on its way.
+    let mut app = App::empty();
+    let root = app.root;
+    app.ui.build(root, 0, |children| {
+        let first = Element::behaviour(Loose::<false>::new(0), |values| values);
+        children.add("loose", first, |_| {});
+    });
+    app.ui.frame(MAIN);
+    drops_again(app, |ui| {
+        ui.build(root, 1, |children| {
+            let other = Element::behaviour(Loose::<true>::new(1), |values| values);
+            children.add("loose", other, |_| {});
+        });
+    });
+    // A signal gives a description, then the next closure of the element panics.
+    let mut app = App::empty();
+    let number = app.ui.in_scope(|| Signal::new(0));
+    app.ui.view(app.root, |children| {
+        children.live("list", Element::container(), move |children| {
+            let number = number.get();
+            let widget = Element::behaviour(Loose::<true>::new(0), |values| {
+                values.give(
+                    move || number,
+                    |widget, number| *widget = Loose::new(number),
+                )
+            });
+            let named = widget.named(move || {
+                if number > 0 {
+                    throw("a name");
+                }
+                "Loose".to_owned()
+            });
+            children.add("loose", named, |_| {});
+        });
+    });
+    app.ui.frame(MAIN);
+    closes_after(app, "a name", |app| {
+        number.set(1);
+        app.ui.frame(MAIN);
+    });
+}
+
+/// Builders given again wait to be tried, and give elements then, in a debug build: they go whole too.
+#[test]
+fn what_waits_to_be_tried_goes_whole_though_it_panics() {
+    hush();
+    let give = |ui: &mut Ui, root, revision: u64, holds: bool| {
+        ui.build(root, revision, |children| {
+            for key in ["one", "other"] {
+                let fuse = holds.then(|| Fuse("drop of a builder given again"));
+                children.live(key, Element::container(), move |children| {
+                    let _ = &fuse;
+                    for at in 0..2 {
+                        let loose = Element::behaviour(Loose::<true>::new(at), |values| values);
+                        children.add(format!("loose {at}"), loose, |_| {});
+                    }
+                });
+            }
+        });
+    };
+    // Tried as the interface settles.
+    let new = || {
+        let mut app = App::empty();
+        give(&mut app.ui, app.root, 0, true);
+        app.ui.frame(MAIN);
+        give(&mut app.ui, app.root, 1, true);
+        app
+    };
+    drops_again(new(), |ui| ui.settle());
+    // Their elements gone before that, or given once more.
+    let app = new();
+    let root = app.root;
+    drops_again(app, |ui| ui.build(root, 2, |_| {}));
+    let app = new();
+    drops_again(app, |ui| give(ui, root, 2, false));
+}
+
+/// `run` drops several things that panic as they go: the first panic alone comes out, and the interface then
+/// closes.
+#[track_caller]
+fn drops_again(mut app: App, run: impl FnOnce(&mut Ui)) {
+    AGAIN.set(true);
+    THROWN.set(true);
+    let ran = catch_unwind(AssertUnwindSafe(|| run(&mut app.ui)));
+    let closed = catch_unwind(AssertUnwindSafe(|| app.ui.close()));
+    disarm();
+    if cfg!(debug_assertions) {
+        let what = ran.expect_err("it panics");
+        let what = what.downcast_ref::<String>().expect("a message");
+        assert!(what.starts_with("thrown again at "), "{what}");
+    }
+    closed.expect("closing panics never");
+}
