@@ -1,5 +1,7 @@
 //! The bus as a conversation sees it: what it sends, and whom it may believe.
 
+use std::task::Waker;
+
 use uwui_dbus::{
     BUS_INTERFACE, BUS_NAME, BUS_PATH, Body, Connection, ConnectionError, Kind, Message,
     NO_REPLY_EXPECTED, Variant,
@@ -23,6 +25,8 @@ pub struct Bus {
     rules: Vec<String>,
     /// The call that told the portals the program's identity: none where those that hold their name now were not told.
     registered: Option<u32>,
+    /// Woken as the read ends.
+    wakers: Vec<Waker>,
 }
 
 #[derive(Debug)]
@@ -42,6 +46,7 @@ impl Bus {
             services: Vec::new(),
             rules: Vec::new(),
             registered: None,
+            wakers: Vec::new(),
         }
     }
 
@@ -137,6 +142,28 @@ impl Bus {
                 Kind::Error => is_from_bus(message) || self.is_from(service, message),
                 _ => false,
             }
+    }
+
+    /// Wakes `waker` once the read under way ends, when the tie is free: a conversation that goes on tells so whoever waits for it
+    /// that something came.
+    pub fn wake_after(&mut self, waker: Waker) {
+        self.wakers.push(waker);
+    }
+
+    pub(super) fn wakers(&mut self) -> Vec<Waker> {
+        std::mem::take(&mut self.wakers)
+    }
+
+    /// Answers `call`, which is to an object that the program does not have.
+    pub(super) fn refuse(&mut self, call: &Message) {
+        if call.flags & NO_REPLY_EXPECTED != 0 {
+            return;
+        }
+        let name = "org.freedesktop.DBus.Error.UnknownObject";
+        let error = Message::error(call, name, "the program has no such object");
+        if let Err(error) = self.send(&error) {
+            tracing::debug!(%error, "a call to the program is not answered");
+        }
     }
 
     /// The name that the bus gave this program, `:1.42`, once it answered anything.

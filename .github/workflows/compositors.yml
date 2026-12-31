@@ -20,6 +20,7 @@ on:
       - "crates/uwui-windowing/**"
       - "crates/uwui-system/**"
       - "crates/uwui-file-dialogs/**"
+      - "crates/uwui-one-instance/**"
       - "crates/uwui-system-preferences/**"
       - "crates/uwui-dbus/**"
       - "crates/uwui-types/**"

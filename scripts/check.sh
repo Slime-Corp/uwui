@@ -398,8 +398,11 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "uwui-file-dialogs depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|agent|agent-channel|desktop|kdl|macros|mcp|render|testing|windowing|xml|x11)' \
         -p uwui-file-dialogs "${whole[@]}"
-    refuse "uwui-system depends on the crates of uwui's above" \
+    refuse "uwui-one-instance depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|render|testing|windowing|xml|x11)' \
+        -p uwui-one-instance "${whole[@]}"
+    refuse "uwui-system depends on the crates of uwui's above" \
+        'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|one-instance|render|testing|windowing|xml|x11)' \
         -p uwui-system "${whole[@]}"
     # The desktop host's platform layer knows neither the interface nor the GPU, and the host alone is
     # built on it.

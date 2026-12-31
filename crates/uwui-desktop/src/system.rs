@@ -90,8 +90,9 @@ impl Tied {
         }
     }
 
-    /// Once a turn's work is done: gives the application's `windows` the names that something awaits, each one's place on the
-    /// layer given by `on`, and keeps what the loop watches while it waits.
+    /// Once a turn's work is done, before its frames, where the run goes on: says what the program has to say to others, gives the
+    /// application's `windows` the names that something awaits, each one's place on the layer given by `on`, and keeps what the loop
+    /// watches while it waits.
     pub(crate) fn settle(
         &mut self,
         windows: &Windows,
@@ -101,6 +102,9 @@ impl Tied {
         self.name(windows, on, layer);
         #[cfg(target_os = "linux")]
         {
+            if let Some(system) = &self.system {
+                system.speak();
+            }
             self.watched = self.system.as_ref().and_then(System::watched);
         }
     }

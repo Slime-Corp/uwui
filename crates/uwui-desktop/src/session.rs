@@ -292,6 +292,9 @@ impl<A: App> Session<A> {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod once;
+
 #[cfg(test)]
 mod tests {
     use uwui::action::{Action, ActionKind, FieldValue, Origin};

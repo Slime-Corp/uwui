@@ -1,7 +1,7 @@
 # uwui-system
 
 What the crates that tie a program to its system share, one for each function, [`uwui-file-dialogs`](../uwui-file-dialogs/README.md)
-the first: the program's name for the system, and its one connection to the desktop.
+and [`uwui-one-instance`](../uwui-one-instance/README.md): the program's name for the system, and its one connection to the desktop.
 
 ## Role
 
@@ -17,7 +17,7 @@ the first: the program's name for the system, and its one connection to the desk
 ## Who turns it
 
 On Linux, the program's loop: it watches the socket that `System::watched` gives, and calls `System::read` when it is ready, or once
-`System::due` has passed, or one of its windows closes. On Windows, nothing is to be turned. uwui's desktop host does so for an
+`System::due` has passed, or one of its windows closes; then `System::speak`, once the turn's work is done and the program goes on. On Windows, nothing is to be turned. uwui's desktop host does so for an
 application, which gets its `System` by `Windows::system`; for another program, the example
 [`choose`](../uwui-file-dialogs/examples/choose.rs) shows how.
 

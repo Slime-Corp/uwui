@@ -61,6 +61,8 @@ fn wait<T>(system: &System, future: impl Future<Output = T>) -> T {
 fn sleep(system: &System) {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
+    // The turn's work is done, and the program goes on: another function of the system may have something to say.
+    system.speak();
     let due = system.due().and_then(|due| Timespec::try_from(due).ok());
     let waited = match system.watched() {
         Some((socket, writes)) => {

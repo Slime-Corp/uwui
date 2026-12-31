@@ -293,6 +293,13 @@ system_windows() {
         { cat "$report/application-front.log"; exit 1; }
     observe "Front" \
         "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}front: //p' "$work/application-front.txt")"
+    # The example started again by that other program.
+    run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+        another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front \
+        2>"$report/application-once.log" | tee "$work/application-once.txt" ||
+        { cat "$report/application-once.log"; exit 1; }
+    observe "One instance" \
+        "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}one instance: //p' "$work/application-once.txt")"
 }
 
 # Ends the run by what it observed against the table.
