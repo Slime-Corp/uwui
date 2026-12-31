@@ -689,7 +689,7 @@ impl Ui {
         let mut at = self.element_at(t, x, y);
         while let Some(id) = at {
             let node = self.node(id)?;
-            if node.element.drop_target && self.in_scope(id) {
+            if node.element.drop_target && self.reached_by_focus(id) {
                 let rect = node.rect;
                 let height = rect.height.max(f32::EPSILON);
                 return Some(Dragging {
@@ -717,7 +717,7 @@ impl Ui {
         let takes = self
             .node(target)
             .is_some_and(|node| node.element.drop_target);
-        let reached = |id| self.in_scope(id) && self.may_change(id);
+        let reached = |id| self.reached_by_focus(id) && self.may_change(id);
         if !draggable || !takes || !reached(source) || !reached(target) {
             return false;
         }
@@ -863,7 +863,7 @@ impl Ui {
     /// The surface under the pointer that takes it, if any.
     fn surface_under_pointer(&self, t: TargetId) -> Option<ElementId> {
         self.pointer_target(t, |kind| matches!(kind, Kind::Surface { .. }))
-            .filter(|&surface| self.in_scope(surface))
+            .filter(|&surface| self.reached_by_focus(surface))
     }
 
     /// `pointer`, in pixels of the screen, in logical pixels from the top left corner of
@@ -1212,7 +1212,7 @@ impl Ui {
             ActionKind::Press => {
                 let origin = self.interaction.origin;
                 let Some(id) = action.element.filter(|&id| {
-                    self.pressable(id) && self.in_scope(id) && self.takes_action(id, origin)
+                    self.pressable(id) && self.reached_by_focus(id) && self.takes_action(id, origin)
                 }) else {
                     return;
                 };
@@ -1291,14 +1291,6 @@ impl Ui {
         }
     }
 
-    /// The actions that the program has not taken yet, in the order they came, taken. Those on a
-    /// person's root are the host's ([`Ui::take_person_actions`]), never given here.
-    pub fn take_actions(&mut self) -> Vec<Action> {
-        self.drop_palette_actions();
-        self.settle_picker_actions();
-        std::mem::take(&mut self.interaction.actions)
-    }
-
     /// The element that holds the focus of the active target ([`Ui::active_target`]), which the
     /// keys reach.
     pub fn focus(&self) -> Option<ElementId> {
@@ -1355,7 +1347,7 @@ impl Ui {
     pub(super) fn focus_on(&mut self, t: TargetId, id: Option<ElementId>) {
         if let Some(id) = id
             && (!self.focusable(id)
-                || !self.in_scope(id)
+                || !self.reached_by_focus(id)
                 || self.in_frame(id)
                 || self.target_of(id) != Some(t)
                 || !self.agent_reaches(id))
@@ -1996,10 +1988,12 @@ impl Ui {
         let focus = self.interaction.of(t).focus;
         let scopes: Vec<ElementId> = match self.interaction.of(t).modals.last() {
             // Within the root of the focus, a layer above the modal root, or else the modal root.
-            Some(&Modal { root: modal, .. }) => match focus.filter(|&focus| self.in_scope(focus)) {
-                Some(focus) => self.root_of(focus).into_iter().collect(),
-                None => vec![modal],
-            },
+            Some(&Modal { root: modal, .. }) => {
+                match focus.filter(|&focus| self.reached_by_focus(focus)) {
+                    Some(focus) => self.root_of(focus).into_iter().collect(),
+                    None => vec![modal],
+                }
+            }
             None => match focus.and_then(|focus| self.root_of(focus)) {
                 Some(root) => vec![root],
                 // The window's frame is never reached by the keys; the person's roots, the mark,
@@ -2056,7 +2050,7 @@ impl Ui {
 
     /// Whether `id` lies in a root that no modal root above keeps the focus from: the top modal
     /// root of its target, or a root above it.
-    pub(super) fn in_scope(&self, id: ElementId) -> bool {
+    pub(super) fn reached_by_focus(&self, id: ElementId) -> bool {
         // Most interfaces hold no modal root: no walk to the root then.
         if !self.interaction.any_modal() || self.in_frame(id) {
             return true;

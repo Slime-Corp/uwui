@@ -143,10 +143,14 @@ impl<A: App> Session<A> {
     }
 
     /// The application's step, after the events that came and before the frames: it reads the person's `preferences` as
-    /// they are now, and those that it says they chose reach the interface at once, then a step of its own.
+    /// they are now, and those that it says they chose reach the interface at once, then a step of its own. Before it, the
+    /// handlers of the elements took their actions; after it, what follows the signals written ran again, so that a
+    /// change that shows nothing asks no frame.
     pub(crate) fn step(&mut self, preferences: &mut Followed) {
         preferences.tell(&mut self.ui, &mut self.windows);
+        self.ui.settle();
         self.app.step(&mut self.ui, &mut self.windows);
+        self.ui.settle();
         self.tell_after_the_step(preferences);
         self.settle_ending();
     }
@@ -242,22 +246,31 @@ impl<A: App> Session<A> {
             self.tell_after_the_step(preferences);
             serve(&mut self.ui, target);
             self.ui.remove_target(target);
+            // What a field there still held reaches its handler now: no step may come after.
+            self.ui.settle();
             closed.push(target);
         }
     }
 
-    /// Ends the run: the application's last call.
+    /// Ends the run: the application's last call, once the handlers took what came since its last step, what
+    /// was typed in a field that keeps the focus included.
     pub(crate) fn stop(&mut self) {
+        self.ui.commit_fields();
+        self.ui.settle();
         self.app.stop(&mut self.ui);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use uwui::action::{Action, ActionKind, FieldValue, Origin};
+    use uwui::host::{Event, Input};
+    use uwui::input::{ButtonState, Key, KeyCode, KeyEvent};
     use uwui::preferences::{ColorScheme, Preferences};
     use uwui::text::Fonts;
     use uwui::theme::StyleSheet;
-    use uwui::tree::RootSettings;
+    use uwui::time::{EventTime, Instant};
+    use uwui::tree::{Element, RootSettings};
 
     use super::*;
     use crate::app::WindowSettings;
@@ -519,6 +532,65 @@ mod tests {
                 "stop"
             ]
         );
+    }
+
+    #[test]
+    fn a_handler_takes_what_came_before_its_window_closed_and_before_the_run_ends() {
+        let mut app = Told {
+            opens_second: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        let pressed = std::rc::Rc::new(std::cell::Cell::new(0));
+        let typed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let main = session
+            .ui
+            .add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+        let roots = [session.app.second_root.expect("opened"), main];
+        for root in roots {
+            let pressed = std::rc::Rc::clone(&pressed);
+            let typed = std::rc::Rc::clone(&typed);
+            session.ui.view(root, move |children| {
+                let button = Element::button("Save").on_press(move |_| {
+                    pressed.set(pressed.get() + 1);
+                });
+                children.add("save", button, |_| {});
+                let field = Element::text_field("").on_action(move |_, action| {
+                    if let ActionKind::Committed(FieldValue::Text(text)) = &action.kind {
+                        typed.borrow_mut().push(text.clone());
+                    }
+                });
+                children.add("name", field, |_| {});
+            });
+        }
+        let write = |ui: &mut Ui, target, root| {
+            ui.set_focus(Some(ui.children(root)[1]));
+            let event = KeyEvent::new(
+                KeyCode::KeyA,
+                Key::Character("a".to_owned()),
+                ButtonState::Pressed,
+            )
+            .text("a".to_owned());
+            let time = EventTime::simulated(Instant::ZERO);
+            let _ = ui.event(Event::new(target, time, Input::Key(&event)));
+        };
+        let press = |ui: &mut Ui, root| {
+            let button = ui.children(root)[0];
+            ui.act(Action::new(Some(button), ActionKind::Press, Origin::Person));
+        };
+        session.ui.frame(TargetId(1));
+        write(&mut session.ui, TargetId(1), roots[0]);
+        press(&mut session.ui, roots[0]);
+        session.close_requested(Asked::Window(TargetId(1)));
+        session.close_windows(&mut Followed::default(), |_, _| {});
+        assert_eq!((pressed.get(), typed.borrow().len()), (1, 1));
+        session.ui.frame(TargetId::MAIN);
+        write(&mut session.ui, TargetId::MAIN, main);
+        press(&mut session.ui, main);
+        session.close_requested(Asked::Application);
+        session.stop();
+        assert_eq!(pressed.get(), 2);
+        assert_eq!(*typed.borrow(), ["a", "a"]);
     }
 
     /// Where the platform leads back to a program without a window, one that stays open is told

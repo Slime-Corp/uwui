@@ -81,7 +81,7 @@ crate `uwui-types`. The *host* is what runs the interface: [uwui's desktop host]
 ### With uwui's first stage
 
 - **A task's timer** ends when its clock, the host's or its root's, reaches its deadline; never while that root is paused. The
-  host wakes for it without a frame, in a hidden window too, as for [any task that wakes](state.md); a frame follows only if what
+  host wakes for it without a frame, in a hidden window too, as for [any task that wakes](tasks.md); a frame follows only if what
   it changes shows. A host promises only the first wake that its platform allows. Until then, uwui asks for frames alone.
   ([ADR-0227](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0227-the-time-that-motion-reads.md), [ADR-0251](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0251-the-engines-host-clock-and-its-times.md))
 - **What code reads:** `now()`, the host's present time; `shown_at(root)`, when that root's frame shows, or its next one; and

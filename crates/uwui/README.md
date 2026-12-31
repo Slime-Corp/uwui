@@ -38,6 +38,13 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   costs even when nothing changed (`docs/adr/0186-counters-and-ratios-in-ci.md`). Its elements
   (`tree::Element`) are boxes, labels, parts of images, buttons, boxes that scroll, lists that build
   and lay out only the rows that show, and fields of text and of numbers, each with its classes.
+- `signals` changes what an interface shows as a program's state changes. `Ui::view` runs a program's view
+  once; a closure given where a value goes runs again when a `Signal` that it read changes, and changes that
+  part of that element alone. `Memo` keeps a value worked out from others, `effect` acts outside the
+  elements, `SignalList` feeds a list by its changes, `Children::live` makes a child again, and an element's
+  handlers, `Element::on_press` and `Element::on_action`, take its actions. The tree holds the graph, and
+  runs what waits before each frame (`Ui::settle`). The rules:
+  [`docs/rules/state.md`](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/state.md).
 - `theme::StyleSheet` holds rules that select elements by kind, classes, key, states and ancestor
   and set a part of their style, a document of KDL, read by the code that `uwui-macros`'s derives
   generate, each number of its field's measure, a length, a duration or a number, and a text named

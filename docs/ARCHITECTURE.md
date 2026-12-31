@@ -41,11 +41,11 @@ A part depends on those above it in that list, never on those below, and there i
 
 ## Main flows
 
-- **A frame.** The host gives the window's events, then the time, and asks `Ui::frame`. The tree runs again the builders whose state
-  changed, styles and lays out what they touched, and gives a display list; `uwui-render` draws it into the window's image. Nothing
+- **A frame.** The host gives the window's events, then the time, and asks `Ui::frame`. The tree runs again the closures and the
+  builders that follow a [signal](rules/state.md) that changed, styles and lays out what they touched, and gives a display list; `uwui-render` draws it into the window's image. Nothing
   changed: no frame, and the loop sleeps.
 - **An input.** An event reaches the element under the pointer or in focus, which answers at once whether it took it. What the person did
-  becomes an *action*, which the program reads from a queue at its next turn, and which changes its state.
+  becomes an *action*, which its element's handler takes, or which the program reads from a queue at its next turn, and which writes its signals.
 - **A style.** Style sheets and themes are read from KDL, checked, then resolved for each element: its kind's defaults, the rules that name
   it, its own style written in code, its states.
 - **A preference of the system's.** The settings portal's signal wakes the host's loop, which watches its socket, or Windows' own word, on a thread of Windows'; the host completes what the

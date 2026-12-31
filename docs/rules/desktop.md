@@ -57,7 +57,8 @@ How an application on uwui alone is run in windows of its own, on Linux, Windows
   keep what the window held.
   ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md))
 - **The run ends with its last window,** whoever closed it. `App::stop` comes last, every window's elements still whole: no target goes
-  as the run ends.
+  as the run ends. What a field in use holds is committed before it, and its handler runs, as when its window closes: what was typed
+  last is not lost. Checked by `a_handler_takes_what_came_before_its_window_closed_and_before_the_run_ends`.
   ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md))
 - **On macOS alone, an application may stay open without a window,** where `App::stays_open` says so; it says no by default. The GPU's
   device goes with the last window. A click on its icon in the Dock calls `App::reopened`, which must open a window, or the click does
