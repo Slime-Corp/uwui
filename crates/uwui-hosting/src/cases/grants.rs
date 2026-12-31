@@ -47,6 +47,7 @@ where
     bed.host.run(PERIOD * 10);
     let left = (bed.host.counts().images, bed.held.count());
     assert_eq!(left, alone, "what it held is left");
+    assert_eq!(bed.host.counts().told, 0, "it closed as it was asked to");
     assert!(bed.host.shown(other).is_some());
     bed.end();
 }
@@ -177,6 +178,9 @@ where
             "{what}, then a press"
         );
         assert_eq!(bed.host.counts().told, 0, "{what}: nothing failed");
+        bed.host.lose_device();
+        bed.host.run(PERIOD * 10);
+        assert_eq!(bed.host.counts().told, 0, "{what}: no question was open");
         assert!(bed.host.is_open(target));
         bed.end();
     }

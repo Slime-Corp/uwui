@@ -27,6 +27,7 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 - **The person is told when an interface closes after a failure (owner):** a short message, in plain words, says what closed and that it may be opened again; the cause goes to
   the log. Several that close at once may share one. Yuna draws it without uwui, which has just failed. Closed because it was asked, nothing is told. Refused: the log alone,
   where a panel goes without a word.
+- **A fault refuses the question of its own interface;** one in `lend`, or a lost device, refuses them all.
 - **A question that a failure refuses is told too, though its interface stays open (owner):** the same short message says that nothing was granted, and that the program must ask again. A question whose
   interface closes with it has one message for both. Refused by the person, by a session that locks or by the end of the program, it is not told. Refused: the log alone, which would leave the refusal
   looking like the program's doing.

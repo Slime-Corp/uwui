@@ -507,10 +507,10 @@ impl<G: Guest + 'static> StandInHost<G> {
         for (target, weight) in to_blame {
             self.blame(target, weight);
         }
-        if *fault == Fault::DeviceLost {
-            self.refuse_failed(|_| true);
-        } else {
-            self.refuse_failed(|id| targets.iter().any(|target| target.id == id));
+        // Once the door is closed, the loss that closed it has refused what was open then.
+        if !closed {
+            let all = *fault == Fault::DeviceLost;
+            self.refuse_failed(|id| all || targets.iter().any(|target| target.id == id));
         }
     }
 

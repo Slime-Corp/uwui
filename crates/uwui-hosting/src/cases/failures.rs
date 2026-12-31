@@ -388,18 +388,28 @@ where
     G: GuestInCase,
 {
     let object = Fault::Driver("no pipeline".to_owned());
-    for (failure, beside) in [
-        (Failure::Fault(Fault::OutOfMemory), Verdict::Open),
-        (Failure::Fault(object), Verdict::Open),
-        (Failure::Swallow, Verdict::Open),
-        (Failure::Fault(Fault::DeviceLost), Verdict::Refused),
+    let draw = Moment::BeforeSubmission;
+    for (failure, moment, beside) in [
+        (Failure::Fault(Fault::OutOfMemory), draw, Verdict::Open),
+        (Failure::Fault(object.clone()), draw, Verdict::Open),
+        (Failure::Swallow, draw, Verdict::Open),
+        (Failure::Fault(Fault::DeviceLost), draw, Verdict::Refused),
+        (Failure::Fault(object), Moment::AsItPrepares, Verdict::Open),
     ] {
         let mut bed = Bed::<H, G>::new(way);
         let targets = [bed.open(), bed.open()];
+        let third = bed.open();
         for target in targets {
             bed.host.ask(target);
         }
-        bed.fail(targets[0], failure.clone(), Moment::BeforeSubmission);
+        bed.fail(targets[0], failure.clone(), moment);
+        if moment == Moment::AsItPrepares {
+            // It has no question: nothing is told of its fault, which has the device lent again.
+            bed.fail(third, failure.clone(), Moment::BeforeSubmission);
+            bed.host.run(PERIOD * 10);
+            // A host may prepare what is at rest only once it wants a frame.
+            bed.act(targets[0], Act::Change);
+        }
         bed.host.run(PERIOD * 10);
         let verdicts = targets.map(|target| bed.host.verdict(target));
         assert_eq!(
@@ -441,7 +451,8 @@ where
         assert!(!bed.host.is_open(target), "it stays open");
         assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
     }
-    assert!(bed.host.counts().told > 0, "they closed without a word");
+    let told = bed.host.counts().told;
+    assert!((1..=2).contains(&told), "told {told} times");
     bed.end();
 }
 
@@ -473,10 +484,14 @@ where
         bed.host.tell(failing, move |guest| {
             guest.api(failing, |guest| guest.refuse_memory(0, 1));
         });
+        for target in targets {
+            bed.host.ask(target);
+        }
         bed.fail(failing, Failure::Panic, Moment::AtOnce);
         bed.host.run(PERIOD * 20);
         for target in targets {
             assert!(bed.host.is_open(target), "refused once");
+            assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
         }
     }
     let events = bed.record.events();
@@ -656,8 +671,10 @@ where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
-    // Asked now: a device lost before would have refused it, and told of it.
-    bed.host.ask(target);
+    if bed.host.is_open(target) {
+        // Asked now: a device lost before would have refused it, and told of it.
+        bed.host.ask(target);
+    }
     let told = bed.host.counts().told;
     bed.host.set_limit(Duration::from_millis(50));
     run_until(bed, "the limit", |bed| bed.host.counts().told > told);
@@ -831,5 +848,24 @@ where
         )
     };
     assert!(events.iter().any(refused), "nothing refused the guest");
+    bed.end();
+}
+
+/// The device lost while the guest prepares an interface on it, then a question asked, before that call
+/// answers: what it answers is of the same loss, which refuses nothing twice.
+pub fn a_question_asked_after_a_loss_stays_open<H, G>()
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let gate = Gate::default();
+    let (mut bed, target) = stuck::<H, G>(&gate, Moment::AsItPrepares);
+    bed.host.lose_device();
+    bed.host.ask(target);
+    let drawn = bed.drawn(target);
+    gate.open();
+    run_until(&mut bed, "a frame", |bed| bed.drawn(target) > drawn);
+    assert_eq!(bed.host.verdict(target), Some(Verdict::Open));
+    assert_eq!(bed.host.counts().told, 0, "nothing was refused");
     bed.end();
 }
