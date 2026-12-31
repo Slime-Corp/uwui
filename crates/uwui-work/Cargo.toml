@@ -1,0 +1,15 @@
+[package]
+name = "uwui-work"
+description = "Heavy work for a program on uwui, done on the threads that it chooses, its result awaited by a task."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# A job awaited by a task of the interface, as a program does.
+uwui.workspace = true

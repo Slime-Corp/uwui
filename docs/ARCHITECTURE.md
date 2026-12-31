@@ -16,6 +16,7 @@ another. From the bottom up:
   program and an AI agent's tool, without input or output.
 - **The core:** `uwui`, the tree of elements, their styles, layout, text, input and meaning. It gives a *display list*, what a frame
   shows, and draws nothing. With its feature `unstable-agents`, it answers an agent about the interface.
+- **Heavy work:** `uwui-work`, by which a task of the interface awaits what another thread computes. It depends on nothing, and nothing on it: a program asks it.
 - **Testing:** `uwui-testing`, which drives a program without a window, as a person would, and reads it. A host opens its programs for it.
 - **Drawing:** `uwui-render`, which draws display lists on a device that its host lends, through Vulkan, Direct3D 12, Metal or the
   browser's WebGPU, each a feature.
@@ -47,6 +48,8 @@ A part depends on those above it in that list, never on those below, and there i
 - **A frame.** The host gives the window's events, then the time, and asks `Ui::frame`. The tree runs again the closures and the
   builders that follow a [signal](rules/state.md) that changed, styles and lays out what they touched, and gives a display list; `uwui-render` draws it into the window's image. Nothing
   changed: no frame, and the loop sleeps.
+- **A wake without a frame.** A timer ends, or another thread sends a message and wakes the host, which has the interface settle: its [tasks](rules/tasks.md) run, then the closures that follow what they wrote. A frame
+  follows only where that shows in a window that someone sees.
 - **An input.** An event reaches the element under the pointer or in focus, which answers at once whether it took it. What the person did
   becomes an *action*, which its element's handler takes, or which the program reads from a queue at its next turn, and which writes its signals.
 - **A style.** Style sheets and themes are read from KDL, checked, then resolved for each element: its kind's defaults, the rules that name

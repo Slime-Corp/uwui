@@ -2403,6 +2403,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwui-work"
+version = "0.6.0"
+dependencies = [
+ "uwui",
+]
+
+[[package]]
 name = "uwui-x11"
 version = "0.6.0"
 
