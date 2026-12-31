@@ -37,17 +37,19 @@ impl Pace {
     fn time(&self, now: Instant) -> i128 {
         let ahead = nanos(self.given - now) as f64 * self.before;
         let gone = nanos(now - self.given) as f64 * self.clock.speed;
-        i128::from(self.clock.time.as_nanos()) - ahead as i128 + gone as i128
+        i128::from(self.clock.time.as_nanos())
+            .saturating_sub(ahead as i128)
+            .saturating_add(gone as i128)
     }
 
     /// How long until it shows `at`, on the host's clock; none while it is paused short of it.
     fn until(&self, at: i128, now: Instant) -> Option<Duration> {
-        let left = at - self.time(now);
+        let left = at.saturating_sub(self.time(now));
         if left <= 0 {
             return Some(Duration::ZERO);
         }
         let turn = now.max(self.given);
-        let after = at - self.time(turn);
+        let after = at.saturating_sub(self.time(turn));
         let left = if after <= 0 {
             on_host(left, self.before)?
         } else {
@@ -65,7 +67,7 @@ impl Pace {
             self.clock.speed
         };
         // Paused, it was set there: now.
-        let since = on_host(self.time(now) - at, speed).unwrap_or(Duration::ZERO);
+        let since = on_host(self.time(now).saturating_sub(at), speed).unwrap_or(Duration::ZERO);
         Instant::ZERO + (now - Instant::ZERO).saturating_sub(since)
     }
 }
@@ -104,7 +106,7 @@ impl Timers {
         self.next += 1;
         let pace = root.and_then(|root| self.pace(root));
         let due = match pace {
-            Some(pace) => Due::Root(pace.time(now) + nanos(time)),
+            Some(pace) => Due::Root(pace.time(now).saturating_add(nanos(time))),
             None => Due::Host(now + time),
         };
         self.waiting.insert(id, Waiting { due, root, waker });
@@ -225,19 +227,29 @@ impl Timers {
         } else {
             self.left_on(root, now)
         };
+        let speed = match before.map(|at| &self.paces[at]) {
+            // Without one, it went as the host's.
+            None => 1.0,
+            // From what it shows now to what it is given, in the time between: the frame may be the first at
+            // another speed, or the last one given may not show yet.
+            Some(pace) if goes_on && now < shows => {
+                let gone = i128::from(clock.time.as_nanos()).saturating_sub(pace.time(now));
+                gone.max(0) as f64 / nanos(shows - now) as f64
+            }
+            Some(pace) => pace.clock.speed,
+        };
         let given = Pace {
             root,
             clock,
             given: shows,
-            // Without one, it went as the host's.
-            before: before.map_or(1.0, |at| self.paces[at].clock.speed),
+            before: speed,
         };
         let time = given.time(now);
         match before {
             Some(at) => self.paces[at] = given,
             None => self.paces.push(given),
         }
-        self.replace(left, |left| Due::Root(time + nanos(left)));
+        self.replace(left, |left| Due::Root(time.saturating_add(nanos(left))));
     }
 
     /// `root` is gone, and its clock: what still follows it, elsewhere, follows the host's.
@@ -261,7 +273,8 @@ impl Timers {
             .filter_map(|(&id, waiting)| match waiting.due {
                 Due::Host(at) => Some((id, at - now)),
                 Due::Root(at) => {
-                    let left = u64::try_from((at - pace?.time(now)).max(0)).unwrap_or(u64::MAX);
+                    let left = u64::try_from(at.saturating_sub(pace?.time(now)).max(0))
+                        .unwrap_or(u64::MAX);
                     Some((id, Duration::from_nanos(left)))
                 }
                 Due::Past => None,

@@ -1719,3 +1719,124 @@ fn a_message_wakes_the_host_after_its_clock_panicked_as_a_frame_started() {
     kept.take().expect("given").try_send(1).expect("room");
     assert_eq!(app.wakes(), 1);
 }
+
+/// A game paused at 50 and resumed at 500, for a frame that shows at 533: its clock goes on from 50 at 500, and
+/// shows 83 at 533. A timer due at 70 ends at 520.
+#[test]
+fn a_resume_given_for_a_frame_that_shows_later_ends_no_timer_early() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    clock_of(&mut app, 0, 0, 1.0);
+    noted_sleep(&mut app, &log, 70);
+    app.ui.settle();
+    clock.set(at(50));
+    clock_of(&mut app, 50, 50, 0.0);
+    app.ui.settle();
+    clock.set(at(500));
+    clock_of(&mut app, 533, 83, 1.0);
+    app.ui.settle();
+    assert_eq!(ends_at(&mut app, &clock, &log, 500), 520);
+}
+
+/// The pause of `a_pause_given_for_a_frame_that_shows_later_ends_no_timer_early`, and the frame after it, which
+/// starts before the first shows.
+#[test]
+fn a_pause_given_again_at_the_next_frame_ends_no_timer_early() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    clock_of(&mut app, 0, 0, 1.0);
+    noted_sleep(&mut app, &log, 100);
+    app.ui.settle();
+    clock.set(at(70));
+    clock_of(&mut app, 103, 103, 0.0);
+    app.ui.settle();
+    clock.set(at(87));
+    clock_of(&mut app, 120, 103, 0.0);
+    app.ui.settle();
+    let ended = ends_at(&mut app, &clock, &log, 87);
+    assert!(ended >= 100, "{ended}");
+}
+
+/// The greatest speed that `Ui::set_root_clock` takes.
+#[test]
+fn the_greatest_speed_never_panics() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    clock_of(&mut app, 0, 1, f64::MAX);
+    noted_sleep(&mut app, &log, 100);
+    app.ui.settle();
+    clock.set(at(10));
+    app.ui.settle();
+    assert!(!log.take().is_empty());
+}
+
+#[test]
+fn the_greatest_speed_for_a_frame_to_come_never_panics() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    clock_of(&mut app, 0, 1, f64::MAX);
+    clock_of(&mut app, 33, 1, 1.0);
+    noted_sleep(&mut app, &log, 100);
+    app.ui.settle();
+    clock.set(at(200));
+    app.ui.settle();
+    assert!(!log.take().is_empty());
+}
+
+/// Clocks whose speed changes at each frame, paused, set back, with frames to come: a host that follows
+/// `next_wake` always goes on, and wakes little.
+#[test]
+fn a_host_wakes_little_for_a_timer_whatever_its_clock() {
+    let mut seed = 11_u64;
+    let mut random = move |most: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % most
+    };
+    let mut most = 0;
+    for _ in 0..400 {
+        let log = Log::default();
+        let mut app = App::empty();
+        let clock = clocked(&mut app);
+        let speeds = [0.0, 0.1, 0.3, 1.0 / 3.0, 1.0, 1.7, 1e-6, 1e6];
+        let wait = random(100_000_000);
+        let noted = log.clone();
+        app.ui.view(app.root, move |_| {
+            spawn(async move {
+                sleep(Duration::from_nanos(wait)).await;
+                noted.note("ended");
+            });
+        });
+        app.ui.settle();
+        let mut now = 0;
+        for _ in 0..20 {
+            let shows = Instant::from_nanos(now + random(33_000_000));
+            app.ui.set_frame_shown(MAIN, FrameShown::simulated(shows));
+            let time = RootTime::from_nanos(random(200_000_000));
+            let clocks = RootClock::new(time, speeds[random(8) as usize]);
+            app.ui.set_root_clock(app.root, clocks);
+            app.ui.settle();
+            let end = now + 1 + random(20_000_000);
+            let mut wakes = 0;
+            while let Some(wake) = app.ui.next_wake().filter(|wake| wake.as_nanos() <= end) {
+                assert!(
+                    wake.as_nanos() > clock.get().as_nanos(),
+                    "a wake now, again"
+                );
+                clock.set(wake);
+                app.ui.settle();
+                wakes += 1;
+            }
+            most = most.max(wakes);
+            now = end;
+            clock.set(Instant::from_nanos(now));
+            app.ui.settle();
+        }
+    }
+    assert!(most <= 4, "{most}");
+}
