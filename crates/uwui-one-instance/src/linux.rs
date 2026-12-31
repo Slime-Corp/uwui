@@ -20,6 +20,7 @@ use uwui_dbus::{
 use uwui_system::linux::{Bus, Conversation};
 use uwui_system::{ActivationToken, Identity, System};
 
+use crate::start::{MARGIN, WAITING};
 use crate::{Alone, Claim, Patience, Start};
 
 const APPLICATION: &str = "org.freedesktop.Application";
@@ -31,14 +32,6 @@ const VERSION: u32 = 1;
 /// The arguments and the folder as the system has them, bytes, empty for no folder; then the moment, on the clock of the
 /// machine, from which the start no longer waits: taken later, it would be opened twice.
 type Given = (Vec<Vec<u8>>, Vec<u8>, u64);
-
-/// How long before a start stops waiting the first one stops taking it: far above what the rest of the program's step takes, after
-/// which the answer goes, and what it takes to come back.
-const MARGIN: Duration = Duration::from_secs(1);
-
-/// The most that the starts that wait for the program to take them cost, as [`Start::cost`] counts; one more is refused. A person
-/// who opens a thousand files at once stays far below.
-const WAITING: usize = 8 << 20;
 
 /// How many times a start asks again after a first that left, which a hostile program could do without end.
 const TRIES: u32 = 32;

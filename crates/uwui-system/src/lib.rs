@@ -7,6 +7,8 @@ mod identity;
 #[cfg(target_os = "linux")]
 pub mod linux;
 mod parent;
+#[cfg(windows)]
+pub mod windows;
 
 use std::rc::Rc;
 
@@ -19,7 +21,8 @@ pub use parent::{Parent, ParentWindow, WindowName};
 /// It stays on the thread that made it. It never waits, starts no thread and does nothing until it is asked. On Linux, the
 /// loop of the program turns it: it watches the socket that `System::watched` gives, and calls `System::read` when that is
 /// ready, at the time that `System::due` gives, and as one of its windows closes; then `System::speak` at each turn, once its work
-/// is done and it goes on. uwui's desktop host does so for an application.
+/// is done and it goes on. On Windows, it only calls `System::speak` so, and turns again where `System::due` says at once. uwui's
+/// desktop host does all this for an application.
 #[derive(Clone, Debug)]
 pub struct System(Rc<Inner>);
 
@@ -29,6 +32,8 @@ struct Inner {
     absent: bool,
     #[cfg(target_os = "linux")]
     session: std::cell::RefCell<linux::Session>,
+    #[cfg(windows)]
+    speakers: std::cell::RefCell<Vec<std::rc::Weak<dyn windows::Speaker>>>,
 }
 
 impl System {
@@ -38,6 +43,8 @@ impl System {
         Self(Rc::new(Inner {
             #[cfg(target_os = "linux")]
             session: linux::Session::new(&identity, None).into(),
+            #[cfg(windows)]
+            speakers: std::cell::RefCell::default(),
             absent: false,
             identity,
         }))
@@ -50,6 +57,8 @@ impl System {
         Self(Rc::new(Inner {
             #[cfg(target_os = "linux")]
             session: linux::Session::new(&identity, None).into(),
+            #[cfg(windows)]
+            speakers: std::cell::RefCell::default(),
             absent: true,
             identity,
         }))

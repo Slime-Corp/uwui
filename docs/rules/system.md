@@ -42,18 +42,20 @@ the tray [to come](../plan/system.md). What the system says of a person's prefer
 - **The desktop's portal is asked, never a desktop's own service,** so that a sandbox changes nothing. The program tells it its identity before any other call, once for each portal that takes the name.
 - **Any program of the session may write to this one.** So the bus alone is believed about who holds the portal's name, and that holder alone about the answer. A request's name holds 128 random bits.
 - **A call to an object that the program does not have is answered by an error,** since the program has a name that others call: who makes it would wait for nothing.
-- **Reading answers nobody for the program:** it says what it took by a call apart, `System::speak`, once its loop knows that it goes on, since the tie is also read as a window closes, which may end it.
-- **Who waits is woken once the tie is free,** never while it reads: a waker may look at it, to set its loop's next wait.
+- **A program answers others by a call apart, `System::speak`,** on Windows too, once its loop knows that it goes on: the tie is also read as a window closes, which may end it.
+- **Who waits is woken once the tie is free,** never while it reads: a waker may look at it.
 - **A portal that leaves ends what it was asked:** its window went with it. A question on its way as another takes its place ends too, by an error, though the second may show its window:
   nothing tells which of them got it. Refused: to wait for the second, which waits without end when the first had it.
 
 ## On Windows
 
 - **A window that chooses files has a thread of its own,** which ends with it: such a window holds the thread that shows it, and would stop every window of the program.
-- **It listens for the end of the program's window that it stands on,** and closes then: Windows leaves a window on the screen when its owner goes from another thread, whatever its documentation of
-  owned windows lets one think. Checked by `a_window_over_the_programs_is_owned_by_it_and_goes_with_it`.
+- **It listens for the end of the program's window that it stands on,** and closes then: Windows leaves a window on the screen when its owner goes from another thread. Checked by `a_window_over_the_programs_is_owned_by_it_and_goes_with_it`.
 - **It leaves the program's current folder alone,** which Windows' older dialogs change.
 - **A name proposed there names no variable:** the window puts a variable's value in the place of `%TEMP%`, which would lead to another folder.
+
+- **What another program sends comes to a window never shown,** in the crate that needs it, on that crate's own thread, which sleeps otherwise (owner): a program without uwui's windows is reached too, and one whose loop is busy.
+  Refused: a named pipe; that window in `uwui-windowing`.
 
 ## What comes back
 

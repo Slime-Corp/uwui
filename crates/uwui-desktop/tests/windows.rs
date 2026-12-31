@@ -260,6 +260,8 @@ mod common;
 #[cfg(feature = "agents")]
 #[path = "windows/file_dialog.rs"]
 mod file_dialog;
+#[path = "windows/once.rs"]
+mod once;
 #[path = "windows/preferences.rs"]
 mod preferences;
 #[path = "windows/screen_readers.rs"]
@@ -3997,6 +3999,16 @@ impl Cover {
             if translucent {
                 SetLayeredWindowAttributes(self.hwnd(), 0, 128, LWA_ALPHA);
             }
+        }
+    }
+
+    /// Has a press on it bring it to the front, as another program's window.
+    fn takes_the_front(&self) {
+        // SAFETY: the live cover's styles, whose thread reads the messages that the calls send.
+        unsafe {
+            let styles = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+            let still = WS_EX_NOACTIVATE as isize;
+            SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, styles & !still);
         }
     }
 

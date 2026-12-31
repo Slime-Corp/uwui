@@ -3,7 +3,7 @@
 **The owner decided on 2026-12-31:** the five steps below, one function after the other; a crate for each function, on a common one, where this framing advised a single crate; `unsafe` in the Windows part
 alone of the crate that needs it, from S1. The rest was drafted, then attacked by a second reader. What a step settles goes to [the page of rules](../rules/system.md), and this file goes with the last step.
 
-**Where it stands:** S1 and S2 are done. S3 is taken on 2026-12-31: [its rules](../rules/one-instance.md), its interface and Linux are done; Windows waits for the owner's word on the hidden window.
+**Where it stands:** S1, S2 and S3 are done: [the system's rules](../rules/system.md), [one instance's](../rules/one-instance.md). S4 is taken on 2026-12-31, and begins with [its questions to the owner](#asked-of-the-owner-when-its-step-comes).
 
 - **Goal.** A program on uwui chooses files, runs once, notifies and sits in the tray, in the same way on Linux and Windows, without a line for one system.
 - **Out of scope.** The adapter for tokio, dragging between programs, links, a start with the session, settings kept, a badge on the program's icon.
@@ -19,7 +19,7 @@ Each is merged alone, with Linux and Windows both: an interface shaped by one sy
 |---|---|---|---|---|
 | S1 | The common crate, a program's identity, and files chosen: open one or several, a folder, save | the portal `FileChooser`, the identity registered first, which the portal refuses later | `IFileOpenDialog`, `IFileSaveDialog`, on a thread that ends with the dialog | a program without uwui's core gets a path; a cancel, no portal and a hostile answer are told apart |
 | S2 | uwui's desktop host drives it, and brings a window to the front for a reason that comes from outside | a second socket in the loop; the activation token; the dialog over its window (`xdg_foreign`, X11's number) | the AppUserModelID; the dialog's owner | a menu's item of the example opens a dialog; a token from outside raises the window while another program has the keyboard, in Niri, KWin and Mutter; nothing wakes at rest, counted |
-| S3 | One instance | a name on the session's bus, `org.freedesktop.Application` | a locked file, and a message to a hidden window | a second start ends before it opens a file, a window or a GPU; the first comes to the front with what it was given; a first that is ending or hung loses no start |
+| S3 | One instance | a name on the session's bus, `org.freedesktop.Application` | a mutex of the session, and a message to a hidden window | a second start ends before it opens a file, a window or a GPU; the first comes to the front with what it was given; a first that is ending or hung loses no start |
 | S4 | Notifications: title, text, image, buttons, replaced, withdrawn | `org.freedesktop.Notifications` | toasts, first tried without an installer | a press names its notification and its button, and brings the window to the front; another program's notification wakes nothing for long |
 | S5 | The tray: an icon, a tooltip, a menu; a program that stays without a window while its icon shows | `StatusNotifierItem`, `com.canonical.dbusmenu` | `Shell_NotifyIconW`, a menu of the system's | the last window closed, the icon or a second start brings one back; the bar restarted, the icon returns |
 
@@ -27,13 +27,12 @@ S2, and what S3 to S5 ask of the host, touch `uwui-desktop` and `uwui-windowing`
 S3 comes before S4 and S5, which use its identity and its connection, and S5 its second way back. S5 changes [the rule](../rules/desktop.md#the-applications-windows) that ends a program with its last window.
 macOS waits for [the rest of macOS](../rules/platforms.md#after-the-10), Android for Stage 5, whose notifications are Kotlin's: there, each call answers at once that the system does not offer it.
 
-## What S3 begins with
+## What S4 begins with
 
-- **uwui's host turns `uwui-system`** (`src/system.rs` in `uwui-desktop`): what a crate asks through `System::converse` is read in the program's loop, and a name on the bus is one more conversation.
-- **The way to the front is there:** `Window::bring_to_front_with` takes an `ActivationToken`. The second start has one in `XDG_ACTIVATION_TOKEN`, or `DESKTOP_STARTUP_ID` on X11, which it hands to the first without
-  using it. On Windows, the second start, which the person used last, lends its right by `AllowSetForegroundWindow`.
-- **The second start ends before `uwui_desktop::run` opens anything:** the question comes before the run, where the host's loop does not turn yet.
-- **Asked of the owner first:** the hidden window on Windows, below.
+- **uwui's host turns `uwui-system`** (`src/system.rs` in `uwui-desktop`): on Linux, what a crate asks through `System::converse` is read in the program's loop; on both systems, `System::speak` lets a crate answer once the program goes on.
+- **The way to the front is there:** `Window::bring_to_front_with` takes an `ActivationToken`, which a notification pressed gives as a second start does.
+- **A window never shown is allowed** in the crate that needs it, on Windows (owner): `uwui-one-instance` has the first, on a thread of its own, whose code is the example to follow.
+- **Asked of the owner first:** S4's questions, below.
 
 ## What a program sees
 
@@ -41,7 +40,7 @@ macOS waits for [the rest of macOS](../rules/platforms.md#after-the-10), Android
 - **A dialog belongs to its window:** it closes with it, or when asked.
 - **On Linux, no thread:** the host watches the common crate's socket in its loop, as [the preferences'](../rules/preferences.md). A program that runs once joins the bus as it starts.
 - **On Windows, one thread,** from the first need of a hidden window: the icon, its menu, the toasts and the second start live there, since a menu of the system's holds the thread that shows it, and would
-  freeze every window. It sleeps in the system's wait. A thread asleep costs some 10 KB on Linux (64 idle threads of Rust's: 673 KB more); on Windows, to measure.
+  freeze every window. S3's has its own already; S5 says whether the tray's joins it. It sleeps in the system's wait. A thread asleep costs some 10 KB on Linux (64 idle threads of Rust's: 673 KB more); on Windows, to measure.
 - **An image is pixels,** 256 a side at most, for a notification and for the tray. Linux takes them in the message, which `uwui-dbus` bounds to 4 MiB; Windows wants a file, encoded, deleted as
   the toast goes, and at the next start for one left behind. Who encodes is chosen in S4.
 
@@ -70,7 +69,7 @@ question. No dialog opens for an agent's press. The log names what failed, never
 ## New for the project
 
 - No new library: `uwui-dbus`, and `windows` and `windows-sys` with more of their features. Refused: `rfd`, `notify-rust`, `ksni`, `tray-icon`: a second client of D-Bus or GTK, and executors or threads.
-- With S3, a window outside `uwui-windowing`, hidden, against a rule of `AGENTS.md`: the owner is asked then.
+- Windows never shown outside `uwui-windowing`, which the owner allowed on 2026-12-31.
 
 ## Asked of the owner when its step comes
 

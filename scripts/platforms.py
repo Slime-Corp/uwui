@@ -24,7 +24,7 @@ COLUMNS = {
     "Linux, Wayland": (("Linux", "Wayland"), [f"{DESKTOP}/rest.rs", WINDOWLESS]),
     "Linux, X11": (("Linux", "X11"), [f"{DESKTOP}/rest.rs", WINDOWLESS, f"{LAYER}/x11.rs", f"{LAYER}/x11_clipboard.rs"]),
     "Windows": (("Windows",), [f"{DESKTOP}/windows.rs", WINDOWLESS, f"{DESKTOP}/windows/preferences.rs",
-                             f"{DESKTOP}/windows/screen_readers.rs", f"{DESKTOP}/windows/file_dialog.rs", f"{LAYER}/tsf.rs"]),
+                             f"{DESKTOP}/windows/screen_readers.rs", f"{DESKTOP}/windows/file_dialog.rs", f"{DESKTOP}/windows/once.rs", f"{LAYER}/tsf.rs"]),
     "macOS": (("macOS",), [f"{DESKTOP}/macos.rs", WINDOWLESS]),
 }
 CELL = re.compile(r"^(.+?)(?: \((\d+)\))?$")

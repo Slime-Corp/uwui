@@ -797,7 +797,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   that needs it, Pluto most likely, as an answer given beforehand.
 - **A program that runs once and loses the session's bus takes no more starts** (`crates/uwui-one-instance/src/linux.rs`). It is told so, `Starts::next` gives none, and the next start is a first beside it. A bus that
   restarts ends most of a desktop's session with it: nothing is written until a person meets it.
-- **A start killed while it waits is taken all the same** (`crates/uwui-one-instance/src/linux.rs`), up to ten seconds later by a first that was busy: only a question to the bus at each start would tell. The person sees the
+- **A start killed while it waits is taken all the same** (`crates/uwui-one-instance/src/linux.rs`, `windows.rs`), up to ten seconds later by a first that was busy: only a question to the system at each start would tell. The person sees the
   window that they had asked for.
 - **A start is opened twice where the program's step that takes it then works for longer than the start still waits,** a second at least, or where the bus dies in that step (same file): it hears nothing, and runs too. Told at the
   taking, it would be lost by a program that ends in that step, which is worse.
