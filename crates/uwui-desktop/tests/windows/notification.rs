@@ -1,0 +1,170 @@
+//! The example's `tell`: a notification of Windows' that the person presses names its button, and brings the window to the front
+//! from behind another program's; one replaced keeps its place, and none outlives the example but for one killed, whose next start
+//! takes it back.
+
+use windows::UI::Notifications::{ToastNotificationManager, ToastNotificationMode};
+use windows::core::HSTRING;
+use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+use super::screen_readers::Client;
+use super::{
+    Cover, Duration, Example, FOREGROUND, Instant, Keys, SCAN_ESCAPE, SCAN_WINDOWS, bounds, click,
+    move_mouse, window_of, within,
+};
+
+/// The example's name for Windows.
+const NAME: &str = "dev.uwui.Application";
+
+/// Has the test turn off "do not disturb", which GitHub's machines have on and under which no banner shows.
+const SETS_QUIET: &str = "UWUI_TEST_SETS_DO_NOT_DISTURB";
+
+const SCAN_N: u16 = 0x31;
+
+/// How long Windows may take to show a program's first notification, its shell on two processors.
+const SHOWS: Duration = Duration::from_secs(30);
+
+/// How long a banner is looked for: a little longer than it shows.
+const BANNER: Duration = Duration::from_secs(8);
+
+fn disturbs() -> bool {
+    let mode = ToastNotificationManager::GetDefault().and_then(|mine| mine.NotificationMode());
+    mode.is_ok_and(|mode| mode == ToastNotificationMode::Unrestricted)
+}
+
+/// Whether banners show, once "do not disturb" is turned off where the test may.
+fn banners(client: &Client) -> bool {
+    if disturbs() {
+        return true;
+    }
+    if std::env::var_os(SETS_QUIET).is_none() {
+        println!(
+            "notification: \"do not disturb\" is on, and {SETS_QUIET} does not let the test turn it off"
+        );
+        return false;
+    }
+    let mut keys = Keys::default();
+    keys.press(SCAN_WINDOWS);
+    keys.tap(SCAN_N);
+    keys.release(SCAN_WINDOWS);
+    // Beside the bell, a text says the same in other letters.
+    let bell = client.on_screen(SHOWS, |name, _| name == "Do Not Disturb");
+    move_mouse(bell.expect("a bell"));
+    std::thread::sleep(Duration::from_millis(200));
+    click();
+    assert!(within(FOREGROUND, disturbs), "the bell changes nothing");
+    keys.tap(SCAN_ESCAPE);
+    true
+}
+
+/// The titles of the example's notifications that Windows holds.
+fn held() -> usize {
+    let held = ToastNotificationManager::History()
+        .and_then(|all| all.GetHistoryWithId(&HSTRING::from(NAME)))
+        .and_then(|all| all.Size())
+        .expect("Windows' history");
+    usize::try_from(held).expect("a few")
+}
+
+fn holds(count: usize) -> bool {
+    within(FOREGROUND, || held() == count)
+}
+
+/// The files of the example's images.
+fn images() -> usize {
+    let all = std::env::temp_dir().join(format!("uwui-notifications.{NAME}"));
+    let folders = std::fs::read_dir(all).into_iter().flatten().flatten();
+    let files = folders.flat_map(|each| std::fs::read_dir(each.path()).into_iter().flatten());
+    let images = files
+        .flatten()
+        .filter(|each| each.path().extension().is_some_and(|kind| kind == "bmp"));
+    images.count()
+}
+
+#[test]
+fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() {
+    let client = Client::new();
+    let shows = banners(&client);
+    let mut example = Example::start("notification", &["--commands"]);
+    let window = window_of(example.pid());
+    let next = |example: &Example| {
+        let line = example.lines.recv_timeout(SHOWS);
+        line.expect("the example says something")
+    };
+
+    let begun = Instant::now();
+    example.command("tell list Keep the list?", "telling of list");
+    assert_eq!(next(&example), "told of list");
+    println!(
+        "notification: Windows has the first in {:?}",
+        begun.elapsed()
+    );
+    assert!(holds(1), "Windows holds {}", held());
+    let begun = Instant::now();
+    example.command("tell list Remove the list?", "telling of list");
+    assert_eq!(next(&example), "told of list");
+    println!(
+        "notification: Windows has the next in {:?}",
+        begun.elapsed()
+    );
+    assert!(holds(1), "one replaced keeps its place: {}", held());
+    assert!(within(FOREGROUND, || images() == 1), "{} images", images());
+
+    if shows {
+        // Pressed while another program's window has the keyboard, over the example's.
+        let [left, top, right, bottom] = bounds(window);
+        let other = Cover::over([left + 40, top + 40, right, bottom]);
+        other.takes_the_front();
+        move_mouse([(left + right) / 2, (top + bottom) / 2]);
+        click();
+        // SAFETY: a plain read, here and below.
+        let front =
+            |wanted: HWND| within(FOREGROUND, || unsafe { GetForegroundWindow() } == wanted);
+        assert!(front(other.hwnd()), "the other window is not in front");
+        let pid = example.pid();
+        // A banner leaves after some seconds, which a busy machine takes to look over its screen: another comes then.
+        let mut button = Err(Vec::new());
+        for _ in 0..4 {
+            example.command("tell list Remove it?", "telling of list");
+            assert_eq!(next(&example), "told of list");
+            button = client.on_screen(BANNER, |name, process| name == "Remove" && process != pid);
+            if button.is_ok() {
+                break;
+            }
+        }
+        move_mouse(button.expect("a banner with the button"));
+        std::thread::sleep(Duration::from_millis(200));
+        click();
+        assert_eq!(next(&example), "pressed remove of list");
+        assert!(front(window), "the window stays behind");
+        println!("notification: a press on its button brings the window to the front");
+    } else {
+        example.command("untell list", "telling of list no more");
+    }
+    assert!(holds(0), "Windows still holds {}", held());
+    assert!(within(FOREGROUND, || images() == 0), "{} images", images());
+
+    // Its thread sleeps while one shows, and once none does.
+    example.command("tell other Still there?", "telling of other");
+    assert_eq!(next(&example), "told of other");
+    if let Err(error) = example.at_rest() {
+        panic!("while its notification shows, the example wakes at rest: {error}");
+    }
+    example.close();
+    let (success, rest) = example.ended();
+    assert!(success, "{rest:?}");
+    assert_eq!((held(), images()), (0, 0), "one outlives the example");
+
+    // Killed, it leaves its own, which the next start takes back with its image.
+    let mut killed = Example::start("notification-killed", &["--commands"]);
+    killed.command("tell left Anybody?", "telling of left");
+    assert_eq!(next(&killed), "told of left");
+    drop(killed);
+    assert_eq!((held(), images()), (1, 1), "the scene shows nothing");
+    let mut later = Example::start("notification-later", &["--commands"]);
+    later.command("tell mine Here", "telling of mine");
+    assert_eq!(next(&later), "told of mine");
+    assert_eq!((held(), images()), (1, 1), "what was left stays");
+    later.command("untell mine", "telling of mine no more");
+    assert!(holds(0), "Windows still holds {}", held());
+}

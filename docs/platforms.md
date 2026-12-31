@@ -40,7 +40,7 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | Files chosen in the system's own window | Available (11) | Available (11) | Available | Planned |
 | A window brought to the front by another program's word | Available (12) | Experimental (4) | Not checked | Planned |
 | One instance: a second start gives way to the first | Available (12) | Available | Available | Planned |
-| The system's notifications, their buttons, and the window that comes for a press | Available (12) | Planned | Planned | Planned |
+| The system's notifications, their buttons, and the window that comes for a press | Available (12) | Available | Planned | Planned |
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
 | A report left by a crash | Available | Not checked | Available | Experimental (10) |
@@ -137,7 +137,7 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
   - Linux: `another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front`
   - Windows: `another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front`
 - **The system's notifications, their buttons, and the window that comes for a press**
-  - Linux: `a_notification_pressed_names_its_button_and_brings_the_window_to_the_front`
+  - Linux, Windows: `a_notification_pressed_names_its_button_and_brings_the_window_to_the_front`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
   - macOS: `it_draws_again_after_its_device_and_its_surface_are_lost`
