@@ -9,7 +9,7 @@ A list shows a few rows of many. Which ones exist, what a row keeps as its data 
 - **A list builds and lays out only the rows that show,** each alone, at the list's width and at one height for all. A row's key is its number, which places it. A new list shows its rows from the frame after its first
   layout, since its height says how many there are.
 - **A long list is a child made again,** `Children::live`, or goes in a slot. Its frames then cost what it shows, and a change in its rows lays nothing else out again. A list made with its panel builds the whole panel again whenever other rows show.
-- **Two equal keys stop nothing.** The second is shown under its key and its rank, `song-2`; a `Problem`, in every build, names the key, the list and the line of the code that gives it. Refused: an error, which a debug build
+- **Two equal keys stop nothing.** The second is shown under its key and its rank, `song#2`, a key that no program gives, so that no other row's state goes to it; a `Problem`, in every build, names the key, the list and the line of the code that gives it. Refused: an error, which a debug build
   alone finds late, and which in every build stops a program for a fault of its data. What the second keeps follows its rank until the program mends its keys.
 
 ## Not built yet

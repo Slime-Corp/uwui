@@ -468,7 +468,7 @@ impl Ui {
             if node.element.has_class("notification") {
                 return match node.key {
                     super::Key::Index(number) => Some(NotificationId(number)),
-                    super::Key::Name(_) => None,
+                    _ => None,
                 };
             }
             at = node.parent;

@@ -3,7 +3,6 @@
 //! (`docs/adr/0132-the-engines-ui-framework.md`, `docs/adr/0140-the-tree-of-elements.md`).
 
 use std::collections::HashMap;
-use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -54,6 +53,7 @@ mod guarded_layer_tests;
 mod host;
 mod image;
 mod interact;
+mod key;
 mod layer;
 mod live;
 mod meaning;
@@ -89,6 +89,8 @@ pub use field::MASK;
 pub use field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 pub use interact::Dragging;
 use interact::Interaction;
+pub use key::Key;
+use key::named;
 pub use layer::{Along, Layer, Place, Side};
 #[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
@@ -134,52 +136,6 @@ impl ElementId {
     #[cfg(feature = "unstable-agents")]
     pub(crate) fn from_parts((index, generation): (u32, u32)) -> Self {
         Self { index, generation }
-    }
-}
-
-/// What names an element among its siblings, which whoever builds it gives: a name, or a number,
-/// as the rows of a list are named by theirs. Keys are unique among siblings: a second child of one key is
-/// [named by its rank](Children::add) too. The keys from a root down to an element are its path, which names
-/// it for agents, tests and saved layouts.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum Key {
-    /// A name.
-    Name(Arc<str>),
-    /// A number.
-    Index(u64),
-}
-
-impl From<&str> for Key {
-    fn from(name: &str) -> Self {
-        Self::Name(name.into())
-    }
-}
-
-impl From<String> for Key {
-    fn from(name: String) -> Self {
-        Self::Name(name.into())
-    }
-}
-
-impl From<u64> for Key {
-    fn from(index: u64) -> Self {
-        Self::Index(index)
-    }
-}
-
-impl From<usize> for Key {
-    fn from(index: usize) -> Self {
-        Self::Index(index as u64)
-    }
-}
-
-impl fmt::Display for Key {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Name(name) => formatter.write_str(name),
-            Self::Index(index) => write!(formatter, "#{index}"),
-        }
     }
 }
 
@@ -2141,18 +2097,6 @@ impl Node {
             self.layout.content_box_width(),
             self.layout.content_box_height(),
         )
-    }
-}
-
-/// Whether `text` names `key`, as a rule names a key: a name as it is, a number after `#`.
-fn named(key: &Key, text: &str) -> bool {
-    match key {
-        Key::Name(name) => **name == *text,
-        Key::Index(index) => {
-            text.strip_prefix('#')
-                .and_then(|digits| digits.parse::<u64>().ok())
-                == Some(*index)
-        }
     }
 }
 

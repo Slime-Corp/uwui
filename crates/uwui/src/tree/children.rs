@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::panic::Location;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::live::Builder;
 use super::{Element, ElementId, Key, Kind, Node, TargetId, Ui, class, field, fonts};
@@ -55,7 +56,7 @@ impl<'a> Children<'a> {
     /// Adds the child `element` under `key`, its own children given by `children`: the child of
     /// that key and kind built before, kept, or a new one.
     ///
-    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song-2`, and
+    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song#2`, and
     /// is [told](Ui::problems).
     #[track_caller]
     pub fn add(
@@ -84,7 +85,7 @@ impl<'a> Children<'a> {
     /// [`Children::live`] gave it before: what they read went with what gave them. They read no signal made
     /// by the builder that adds the slot, which goes as it runs again.
     ///
-    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song-2`, and
+    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song#2`, and
     /// is [told](Ui::problems).
     #[track_caller]
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
@@ -122,7 +123,7 @@ impl<'a> Children<'a> {
     /// anything: its children stay, and what [`Children::once`] keeps, but the signals that it made itself
     /// start again.
     ///
-    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song-2`, and
+    /// Where a sibling given before has the same key, this one goes under the key and its rank, `song#2`, and
     /// is [told](Ui::problems).
     #[track_caller]
     pub fn live(
@@ -212,17 +213,21 @@ impl<'a> Children<'a> {
     }
 
     /// What the child given at `made` under `key`, which a sibling has, is named instead: the key and its rank
-    /// among those of one key, or the next that is free. A program's data may repeat a key: nothing stops for it.
+    /// among those of one key. A program's data may repeat a key: nothing stops for it.
     fn key_of_rank(&mut self, key: Key, made: At) -> Key {
         if !self.tries() {
             self.ui.tell_same_key(self.parent, &key, made);
         }
         // Counted, so that a long list of one key takes no longer than another.
         let times = self.repeated.entry(key.clone()).or_insert(1);
+        let key = Arc::new(key);
         loop {
             *times += 1;
-            // Never the next number, which is likely another sibling's.
-            let ranked = Key::from(format!("{key}-{times}"));
+            let ranked = Key::Repeated {
+                key: Arc::clone(&key),
+                rank: *times,
+            };
+            // A program may give one that it read of a path.
             if self.keys.insert(ranked.clone()) {
                 return ranked;
             }

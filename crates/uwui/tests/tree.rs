@@ -1,6 +1,8 @@
 //! The tree of elements built, laid out by flexbox and grid, built again and drawn into a display
 //! list, without a GPU, its texts in the Latin test font of `tests/fonts`.
 
+use std::time::{Duration, Instant};
+
 use uwui::Rect;
 use uwui::color::Color;
 use uwui::display::Primitive;
@@ -274,7 +276,7 @@ fn siblings_of_one_key_are_shown_by_their_ranks_and_told_once() {
     let mut ui = ui();
     give_size(&mut ui, 400.0, 300.0, 1.0);
     let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
-    // A program's data, which repeats one that its rank would name, and a number.
+    // A program's data, which repeats a name and a number.
     let songs = [
         Key::from("song"),
         Key::from("song-2"),
@@ -299,10 +301,13 @@ fn siblings_of_one_key_are_shown_by_their_ranks_and_told_once() {
     let keys: Vec<&str> = first.iter().map(|(key, _)| key.as_str()).collect();
     assert_eq!(
         keys,
-        ["song", "song-2", "song-3", "song-4", "#6", "#6-2", "#7"]
+        ["song", "song-2", "song#2", "song#3", "#6", "#6#2", "#7"]
     );
-    // Given again, each is itself.
+    // Given again, each is itself, and a path names it.
     assert_eq!(shown(&mut ui, 1, &songs), first);
+    for (key, id) in &first {
+        assert_eq!(ui.element_by_path(&format!("main/{key}")), Some(*id));
+    }
     let told: Vec<String> = ui.problems().map(ToString::to_string).collect();
     let [told] = &told[..] else {
         panic!("one line of the code, told once: {told:#?}");
@@ -315,6 +320,33 @@ fn siblings_of_one_key_are_shown_by_their_ranks_and_told_once() {
     // Once the first of a key goes, the next takes its place.
     let after = shown(&mut ui, 2, &songs[1..]);
     assert_eq!(after[1].0, "song");
+}
+
+/// A name that looks like the one that uwui writes for a second child is another child's all the same.
+#[test]
+fn a_repeated_key_takes_nothing_from_a_sibling_of_a_key_of_its_own() {
+    let mut ui = ui();
+    give_size(&mut ui, 400.0, 300.0, 1.0);
+    let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+    let give = |ui: &mut Ui, revision: u64, songs: &[&str]| -> Vec<ElementId> {
+        ui.build(root, revision, |children| {
+            for song in songs {
+                children.add(*song, Element::text_field(""), |_| {});
+            }
+        });
+        ui.frame(TargetId::MAIN);
+        ui.children(root).to_vec()
+    };
+    for own in ["song-2", "song#2"] {
+        let before = give(&mut ui, 0, &["song", own]);
+        assert!(ui.restore_typed(before[1], "typed in its own"));
+        let after = give(&mut ui, 1, &["song", "song", own]);
+        assert_eq!([after[0], after[2]], [before[0], before[1]], "{own}");
+        assert_eq!(ui.field_text(after[1]), Some(""), "{own}");
+        // Where both are written alike, the path is that of the one whose name it is.
+        assert_eq!(ui.element_by_path(&format!("main/{own}")), Some(after[2]));
+        give(&mut ui, 2, &[]);
+    }
 }
 
 #[test]
@@ -346,14 +378,23 @@ fn each_way_to_give_a_child_tells_where_a_key_is_given_twice() {
 
 #[test]
 fn a_long_list_of_one_key_takes_no_longer_than_another() {
-    let mut ui = ui();
-    let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
-    ui.build(root, 0, |children| {
-        for _ in 0..20_000 {
-            children.add("", Element::container(), |_| {});
-        }
-    });
-    assert_eq!(ui.children(root).len(), 20_000);
+    const LONG: usize = 6_000;
+    let took = |key: fn(usize) -> Key| {
+        let mut ui = ui();
+        let root = ui.add_root("main", root(LayoutDirection::LeftToRight), |s| s);
+        let before = Instant::now();
+        ui.build(root, 0, |children| {
+            for at in 0..LONG {
+                children.add(key(at), Element::container(), |_| {});
+            }
+        });
+        assert_eq!(ui.children(root).len(), LONG);
+        before.elapsed()
+    };
+    let (apart, of_one) = (took(Key::from), took(|_| Key::from("song")));
+    // Looked for among all those before, each would take thousands of times as long, whatever the machine.
+    let most = 20 * apart + Duration::from_millis(500);
+    assert!(of_one < most, "{of_one:?}, and {apart:?} of keys apart");
 }
 
 #[test]

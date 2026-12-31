@@ -116,8 +116,8 @@ impl Ui {
         }
         (2..)
             .map(|count: u64| match &key {
-                Key::Name(name) => Key::from(format!("{name}-{count}")),
                 Key::Index(index) => Key::Index(index + count - 1),
+                named => Key::from(format!("{named}-{count}")),
             })
             .find(|variant| !held(variant))
             .expect("a variant is free past every root")
