@@ -1,6 +1,6 @@
 # Signals
 
-Concerns: `crates/uwui/src/signals.rs`, `crates/uwui/src/signals`, `crates/uwui/src/tree/live.rs`, `crates/uwui/src/tree/children.rs`
+Concerns: `crates/uwui/src/signals.rs`, `crates/uwui/src/signals`, `crates/uwui/src/tree/live.rs`, `crates/uwui/src/tree/live`, `crates/uwui/src/tree/children.rs`
 
 How an application's state changes its interface. The code is `uwui::signals`.
 
