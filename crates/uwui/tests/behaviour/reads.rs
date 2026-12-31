@@ -395,7 +395,8 @@ fn a_token_read_that_no_list_declared_is_told_where_it_is_read() {
     let [told] = &told[..] else {
         panic!("one token, told once: {told:?}");
     };
-    assert!(told.contains("behaviour/reads.rs:"), "{told}");
+    // Whose path Windows writes with other bars.
+    assert!(told.contains("reads.rs:"), "{told}");
     assert!(
         told.contains("no list declares the token `tried_glow`, a color: its fallback is taken"),
         "{told}"
