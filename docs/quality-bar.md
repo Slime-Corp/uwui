@@ -118,12 +118,13 @@ Zed's file, Zed 1.25.3 itself:
   when the owner says that it is at rest
   ([ADR-0335](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0335-budgets-kept-on-the-rx-6900-xt-checked-on-the-measuring-machine-through-ratios-measured-on-the-engines-own-benchmarks.md)); a display at 3840 × 2160 and 240 Hz:
   4.17 ms a frame. Frames follow the display, 60 to 240 a second and beyond.
-- The desktop's lowest, at the 1.0: the owner's very modest laptop, not measured yet: an
+- The desktop's lowest, at the 1.0: the owner's very modest laptop, never measured, which no longer starts (2026-12-31).
+  [Which machine takes its place](debt.md#decisions-left-open) is not decided. The laptop is an
   HP Laptop 17-ca2xxx, an AMD Athlon Silver 3050U (Zen, 2 cores at 1.4 to 3.2 GHz, 1 MiB of L2
   and 4 MiB of L3 cache) and its integrated Radeon (Vega) on amdgpu, 4 GiB of DDR4 on one module,
   a single channel at 2,400 MT/s, its second slot empty, 3.25 GiB of it left to programs; Ethernet,
   Wi-Fi and an ELAN touchpad; NixOS 26.11, Linux 7.1.5, the compositor niri. Its display's size and
-  rate, its storage and its Vulkan driver are not yet known. [Its measure](#on-the-lowest-machine) waits for the owner.
+  rate, its storage and its Vulkan driver are not known. [Its measure](#on-the-lowest-machine) waits for the machine that takes its place.
 - Phones: an entry-level Android 14 phone, of the class of a Helio G99, 4 GB, a screen at 90 Hz,
   not measured; the owner's Pixel measures phones.
 - The modest tier: the class of an RTX 3060 or an RX 6600, half the RX 6900 XT's GPU, 1920 × 1080; no machine
@@ -139,7 +140,7 @@ Zed's file, Zed 1.25.3 itself:
 
 ### On the lowest machine
 
-To be run by the owner on the very modest laptop, by the time that [the plan](PLAN.md) says; no agent measures there. An indicator that moves among an interface's elements, on the prototype of the element's
+To be run on the machine that takes the laptop's place. An indicator that moves among an interface's elements, on the prototype of the element's
 contract, in a clone of SlimeEngine, at the last commit of a branch since deleted, on battery for the power:
 
 ```sh
