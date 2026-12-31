@@ -13,8 +13,9 @@
 //! ```
 //!
 //! A test fails too on what the program runs on with and that no call told it ([`Ui::problems`]): a token
-//! that no list declares, a text whose style names no font that is there, a shortcut that runs nothing. Each
-//! is told where it is written, then what to write instead; there is no other way to silence one.
+//! that no list declares, a text whose style names no font that is there, a shortcut that runs nothing, a class
+//! that no rule names, two children of one key, a widget that ignores each new description. Each is told
+//! where it is written, then what to write instead; there is no other way to silence one.
 //!
 //! And on a [widget](uwui::behaviour) whose drawing, size or meaning changes by what tells of no change, a
 //! clock, a cell, a static: each frame of a test makes these calls again, and compares.
@@ -39,6 +40,7 @@ mod tree;
 
 use std::time::Duration;
 
+use uwui::declaration::Asks;
 use uwui::host::{Event, Input, TargetId};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
 use uwui::shortcuts;
@@ -50,6 +52,15 @@ pub use kit::{Kit, Tried, Way};
 pub use picture::Picture;
 pub use report::REPORT_ENV_VAR;
 pub use uwui::tree::Role;
+
+/// The names of the actions of `ui` that the person alone runs.
+fn kept_from_agents(ui: &Ui) -> Vec<String> {
+    let kept = ui
+        .actions()
+        .iter()
+        .filter(|action| action.asks() == Asks::Person);
+    kept.map(|action| action.name().to_owned()).collect()
+}
 
 /// The time between two frames of what moves, as on a display at 60 Hz.
 const FRAME: Duration = Duration::from_nanos(16_666_667);
@@ -215,6 +226,17 @@ impl<P: Program> Tested<P> {
     /// what holds it: its role, its name, then what it holds and its states.
     pub fn tree(&self) -> String {
         tree::text(self.program.ui(), &self.program.windows())
+    }
+
+    /// The names of the declared actions that no agent may run, which are the person's alone, in the order of
+    /// their declaration: for a test that holds a program to those that it means to keep so. One forgotten,
+    /// without its [`Declaration::for_agents`](uwui::declaration::Declaration::for_agents), is among them.
+    ///
+    /// ```ignore
+    /// assert_eq!(app.actions_kept_from_agents(), ["account.pay"]);
+    /// ```
+    pub fn actions_kept_from_agents(&self) -> Vec<String> {
+        kept_from_agents(self.ui())
     }
 
     /// What the window of `target` shows.

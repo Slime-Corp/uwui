@@ -27,8 +27,9 @@ fn a_name_added_is_listed() {
 
 - `Tested` drives a program: it gives the interface the pointer, the wheel and the keys, where a person would, and lets simulated
   time pass until nothing moves. A press on what is covered, out of sight or disabled fails, as a person's would.
+- It lists the declared [actions](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/actions.md) that no agent may run, for a program to see what it forgot to open.
 - It fails on what the program runs on with and that no call told it, `Ui::problems`: a token that no list declares, a text whose
-  style names no font that is there, a shortcut that runs nothing.
+  style names no font that is there, a shortcut that runs nothing, a class that no rule names, two children of one key, a widget that ignores each new description.
 - Every failure is told at the test's own line, in the form of all of uwui's errors: what is wrong, then `  fix: ` and what to do.
 - A test that fails writes the interface as text on the standard error, and the path of each window's picture, a PNG in
   `uwui-tests` in Cargo's target directory, or else in the temporary one. `UWUI_TEST_REPORT=1 cargo test -- --nocapture` has those that pass write them too.
@@ -50,7 +51,7 @@ fn the_knob_keeps_an_agent_out() {
 
 ## Entry points
 
-- `Tested`: `find`, `shows`, `hides`, `press_keys`, `wait`, `wait_to_show`, `close`, `tree`, `picture`.
+- `Tested`: `find`, `shows`, `hides`, `press_keys`, `wait`, `wait_to_show`, `close`, `tree`, `picture`, `actions_kept_from_agents`.
 - `Found`, what `find` gives: `press`, `write`, `hover`, `scroll`, `meaning`, and `find` below it.
 - `Kit`, `Way` and `Tried`, for who writes a widget.
 - `Program`, what a host implements to have its programs tested: `uwui-desktop` does.

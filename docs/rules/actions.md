@@ -1,6 +1,6 @@
 # Actions declared once
 
-Concerns: `crates/uwui/src/declaration.rs`, `crates/uwui/src/action.rs`, `crates/uwui/src/agents/actions.rs`, `crates/uwui-agent/src/actions.rs`, `crates/uwui-mcp/src/actions.rs`
+Concerns: `crates/uwui-testing/src/lib.rs`, `crates/uwui/src/declaration.rs`, `crates/uwui/src/action.rs`, `crates/uwui/src/agents/actions.rs`, `crates/uwui-agent/src/actions.rs`, `crates/uwui-mcp/src/actions.rs`
 
 An *action* is something that a program can do and that has a name, `file.save`. How a program declares one, and who runs it.
 
@@ -44,6 +44,10 @@ An *action* is something that a program can do and that has a name, `file.save`.
 - **An action on what the window shows says so** (`Declaration::in_the_window`), and a run without a window refuses it. Refused: an
   interface built unseen for it, whose effects nobody would see.
 
+- **What no agent may run is listed by the tests,** so that a program sees what it forgot to open: `Tested::actions_kept_from_agents`, which its own test holds to the
+  actions that it means to keep, and the report of a test that fails. Refused: a failure for each, since keeping one is a choice. Checked by
+  `the_actions_that_no_agent_may_run_are_listed`.
+
 ## Undo, and what cannot run now
 
 - **Undo and the history are the program's.** The declaration only names the action that undoes and the one that redoes; running them is
@@ -74,8 +78,6 @@ The systems that the declaration was read against are in
 
 - **An element declares actions of its own,** a surface first, with uwui's [Stage 1](stages.md). Until then an element's actions are [its
   kind's](widgets.md), and what a program draws itself is reached by its declared actions.
-- **An action that no agent may ask for is listed by the tests,** so that a program sees what it forgot to open. Stage 1 brings it. Until
-  then it stays the person's, in silence.
 - **A label and a description become messages to translate** once uwui has its model of text. Until then they are plain text, in one
   language.
 - **The systems' own agents reach the actions,** by an adapter to Android's AppFunctions, Apple's App Intents or Windows' registry. None
