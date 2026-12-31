@@ -48,7 +48,7 @@ Traps:
 - **No crate of SlimeEngine's,** nor wgpu: uwui knows none of its users.
 - **The core runs without a window, a GPU, a clock or a thread of its own.** Its host gives it the events, the times and the size, and calls it.
 - **Only `uwui-windowing` names a platform's windows and input,** and only `uwui-render` and `uwui-desktop`'s `gpu/` a graphics interface, each in one module; `uwui-agent-channel` names a system's
-  sockets and pipes, and `uwui-accesskit` its screen readers. A program on uwui writes no line for one system.
+  sockets and pipes, and `uwui-accesskit` its screen readers. A window never shown, by which Windows reaches a program, is allowed in the crate on `uwui-system` that needs it (owner). A program on uwui writes no line for one system.
 - **No line for one maker of GPUs:** ask the device what it can do.
 - **Nothing at rest:** no frame, no wake-up, no polling while nothing changes.
 - Dependencies between crates go one way, as [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#who-may-depend-on-whom) says; `scripts/check.sh` holds it.

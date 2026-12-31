@@ -84,6 +84,11 @@ fn sleep(system: &System) {
 
 /// Sleeps until another start wakes this thread.
 #[cfg(not(target_os = "linux"))]
-fn sleep(_: &System) {
+fn sleep(system: &System) {
+    // What it took is answered: it goes on.
+    #[cfg(windows)]
+    system.speak();
+    #[cfg(not(windows))]
+    let _ = system;
     thread::park();
 }

@@ -26,6 +26,17 @@ crates that ask something of the system share is on [its page](system.md).
 - **The name on the bus is held without a queue and never given up to who asks.** The object and the calls are those of `org.freedesktop.Application`,
   so that a desktop's launcher opens files with the program that runs; what a start of uwui's adds is one entry, `uwui-start`, among theirs.
 
+## On Windows
+
+- **A mutex of the session says who is the first,** `Local\uwui-one-instance.<the program's name>`, which the first one's thread holds: Windows gives it to the next start as the first ends, however it does. So each session
+  of a person's has its own first, as a window cannot come to the front in another. Refused: a locked file, which nobody can wait for without asking again and again, and which another session holds too.
+- **The first hears the others by [a window never shown](system.md#on-windows),** on a thread of its own, so that a start is heard while the program is busy; it is answered by two events of its own, *taken* and *gone*, and it waits
+  for the first one's process too, which tells nothing as it is killed.
+- **The start lends its right to come to the front,** `AllowSetForegroundWindow`, before it gives anything: no token goes with it.
+- **Nothing proves that the window is the first one's:** Windows tells nobody who holds a mutex. A program of the session that would take the starts could as well replace the program. What it sends is distrusted all the same: the events
+  that the first sets bear its own prefix, and no message ends its window or its thread but its own.
+- **A first with more rights, as an administrator's, takes no start from below:** Windows refuses it, and the start is told `Refused`.
+
 ## Not built yet
 
-- **Windows,** with [S3](../plan/system.md): until then each start there is `Alone`.
+- **macOS,** which runs a program once by itself where it is opened from the Finder: each start there is `Alone`.

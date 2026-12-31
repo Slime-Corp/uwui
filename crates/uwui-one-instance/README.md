@@ -29,20 +29,20 @@ while let Some(start) = starts.next().await {
 
 ## What each system does
 
-| Linux | Windows, macOS |
-|---|---|
-| the program's name on the session's bus, and [`org.freedesktop.Application`](https://specifications.freedesktop.org/desktop-entry-spec/latest/dbus.html), by which a desktop's launcher opens files with it too | nothing yet: the answer is `Alone(Unavailable)` |
+| Linux | Windows | macOS |
+|---|---|---|
+| the program's name on the session's bus, and [`org.freedesktop.Application`](https://specifications.freedesktop.org/desktop-entry-spec/latest/dbus.html), by which a desktop's launcher opens files with it too | a mutex of the session, and a window never shown, on a thread of its own, that hears the others | nothing yet: the answer is `Alone(Unavailable)` |
 
 ## Dependencies
 
 `uwui-system` and `thiserror`; on Linux, `uwui-dbus`, `rustix`, for a wait before the program has a loop and the clock that both starts read,
-and `tracing`.
+and `tracing`; on Windows, `windows-sys` and `tracing`.
 
 ## What it must not do
 
 - Run or open what another start gives: it is data, which any program of the person's session may send.
 - Say that a start was taken before the program took it.
-- Wait without end, start a thread on Linux, or wake a program at rest.
+- Wait without end, start a thread on Linux, or wake a program at rest. On Windows, its one thread sleeps in the system's wait.
 - Write in the log what a start was given.
 
 The rules that a change must respect are on [their page](../../docs/rules/one-instance.md).
@@ -50,5 +50,6 @@ The rules that a change must respect are on [their page](../../docs/rules/one-in
 ## Tests
 
 `cargo test -p uwui-one-instance`: on Linux, starts that meet on a `dbus-daemon` of the test's own, forty at once, a first that ends, hangs or
-reads another version, and hostile callers. The whole, with windows, is in [`uwui-desktop`'s `rest`](../uwui-desktop/tests/rest.rs). By hand, the
+reads another version, and hostile callers; on Windows, the same through its own means, a first of another process killed among them. The whole, with windows, is in `uwui-desktop`'s
+[`rest`](../uwui-desktop/tests/rest.rs) and [`windows`](../uwui-desktop/tests/windows/once.rs). By hand, the
 example [`once`](examples/once.rs).

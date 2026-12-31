@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use uwui::host::TargetId;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 use uwui_system::System;
 use uwui_system::WindowName;
 use uwui_windowing::{Happened, Layer, WindowId};
@@ -25,11 +25,12 @@ pub(crate) const PREFERENCES: usize = 0;
 #[cfg(target_os = "linux")]
 pub(crate) const SYSTEM: usize = 1;
 
-/// Linux's bus alone is read within the loop: elsewhere, each window of the system's wakes who waits for it.
+/// Linux's bus alone is read within the loop: elsewhere, each window of the system's wakes who waits for it. On both Linux and
+/// Windows, the loop has the program answer those of the system that wait for it.
 #[derive(Default)]
 pub(crate) struct Tied {
     /// None before the application starts, and for a program whose name is not one that a system takes.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     system: Option<System>,
     /// The socket to watch until the next turn, and whether for writing too: held here, since the tie may leave its own
     /// at any call.
@@ -40,12 +41,13 @@ pub(crate) struct Tied {
 impl Tied {
     /// The tie of the program whose `windows` these are.
     pub(crate) fn of(windows: &Windows) -> Self {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         return Self {
             system: windows.system().ok(),
+            #[cfg(target_os = "linux")]
             watched: None,
         };
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", windows)))]
         {
             let _ = windows;
             Self {}
@@ -100,24 +102,25 @@ impl Tied {
         layer: &mut Layer<'_>,
     ) {
         self.name(windows, on, layer);
+        #[cfg(any(target_os = "linux", windows))]
+        if let Some(system) = &self.system {
+            system.speak();
+        }
         #[cfg(target_os = "linux")]
         {
-            if let Some(system) = &self.system {
-                system.speak();
-            }
             self.watched = self.system.as_ref().and_then(System::watched);
         }
     }
 
     /// How long from now to the next turn that the tie needs and nothing else asks.
     #[cfg_attr(
-        not(target_os = "linux"),
-        expect(clippy::unused_self, reason = "Linux's bus alone asks one")
+        not(any(target_os = "linux", windows)),
+        expect(clippy::unused_self, reason = "nothing there asks one")
     )]
     pub(crate) fn due(&self) -> Option<Duration> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         return self.system.as_ref().and_then(System::due);
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", windows)))]
         None
     }
 

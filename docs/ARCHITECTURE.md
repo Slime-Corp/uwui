@@ -41,7 +41,7 @@ A part depends on those above it in that list, never on those below, and there i
 - The core depends on neither the libraries of windows nor those of the GPU, its tests included.
 - `uwui-components` knows `uwui` alone, and the core knows no component.
 - `uwui-system-preferences` knows of uwui's crates `uwui-types` and `uwui-dbus` alone, so that SlimeEngine's host reads it too.
-- `uwui-system`, `uwui-file-dialogs` and `uwui-one-instance` know neither uwui's interface, nor its windows, nor its GPU.
+- `uwui-system`, `uwui-file-dialogs` and `uwui-one-instance` know neither uwui's interface, nor its windows, nor its GPU. On Windows, a window that is never shown is their own.
 - `uwui-hosting` knows `uwui-types` alone: neither uwui nor a binding to Vulkan.
 - `uwui-windowing` knows neither `uwui` nor the GPU, and `uwui-desktop` alone is built on it.
 - `uwui-desktop` speaks to a system through its layer only, but for the GPU, each graphics interface within one module of `src/gpu/`.
