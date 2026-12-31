@@ -710,6 +710,13 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
 - **A focused field shorter than its line moves its text at every other frame.**
   The field scrolls to keep its caret in view (`crates/uwui/src/tree/field.rs`, `settle_field`), and a line taller than the field never fits: U1's review found it on fields drawn at random.
   Whether the look has a field so short was not checked. Followed at [1.16](plan/1.16-field-rules.md).
+- **[Who caused a change](rules/causes.md) is told wrong in three rare cases,** found by the last review of 1.7, which was closed without them, no ordinary program meeting them.
+  A press that waits in a channel is answered as the person's by `Receiver::each` though an agent started its loop, or let it go on, since: the dialog comes at the agent's moment, under the person's next key
+  (`crates/uwui/src/signals/graph/cause.rs`, `handles`). It takes a receiver kept apart from the page whose loop reads it.
+  What an agent shortens in a section during the 200 ms in which the person opens it shows the rows below in the program's name (`crates/uwui/src/tree/motion.rs`, `end_reveal`).
+  A section that an agent opens in a list's row has the next rows that show there named as the agent's, once: the item below settles it.
+- **A section that opens over a transition in a row of a list has its window draw every frame.** At rest too, until the root is laid out whole: `lay_out_list` never measures its height
+  (`crates/uwui/src/layout.rs`, `measure_reveals`), and the transition does not end. Older than 1.7, which found it. Followed at [1.17](plan/1.17-one-list.md).
 - **An agent that scrolls a list commits what a person is typing in one of its rows.**
   While a person types, an agent may still scroll (`crates/uwui/src/agents.rs`); the list then drops the row that left, whose field commits the half-typed text (`crates/uwui/src/tree.rs`, `free_subtree`).
   Read, not run, by E1a's reviews. The person's own scroll does the same.

@@ -159,8 +159,8 @@ pub(super) fn received<T>(read: Read<T>) -> Option<T> {
     }
 }
 
-/// Has `handle` take the message `read`, under its cause where that is less trusted than what runs now;
-/// whether it was one, and not the end.
+/// Has `handle` take the message `read`: as the person's where they asked for it, else under its cause where that
+/// is less trusted than what runs now. Whether it was one, and not the end.
 pub(super) fn handled<T>(read: Read<T>, handle: impl FnOnce(T)) -> bool {
     match read {
         Ok((by, message)) => {
