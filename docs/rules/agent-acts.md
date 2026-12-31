@@ -83,7 +83,6 @@ All of it comes with uwui's [Stage 1](stages.md), but the mark of what was read;
   The refusal says why, and an agent may wait for the end of the typing rather than ask again.
 - **An agent acts on what it read:** each answer carries a mark, which the request gives back; if the element changed since, the act is
   refused. This comes [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left).
-- **A kit of tests for the author of any widget** tries each rule by each way in, by an agent and by the person, with [1.10](../plan/1.10-kit-of-tests.md).
 
 ## See also
 

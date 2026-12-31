@@ -84,6 +84,10 @@ mod context;
 mod erased;
 mod properties;
 mod reads;
+#[cfg(feature = "test-input")]
+pub mod trial;
+#[cfg(not(feature = "test-input"))]
+mod trial;
 
 pub use crate::tree::Values;
 pub use context::{

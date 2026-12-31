@@ -33,10 +33,26 @@ fn a_name_added_is_listed() {
 - A test that fails writes the interface as text on the standard error, and the path of each window's picture, a PNG in
   `uwui-tests` in Cargo's target directory, or else in the temporary one. `UWUI_TEST_REPORT=1 cargo test -- --nocapture` has those that pass write them too.
 
+## A widget of one's own
+
+`Kit` tries a [widget](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/behaviour.md) that a program writes, or one of uwui's, by each `Way` that an act of the person's or of an agent's reaches it: guarded,
+disabled, taken away as the person holds it, then with each of its calls panicking in turn. It gives what each way made the widget tell, for the test to say what is
+expected.
+
+```rust,ignore
+#[test]
+fn the_knob_keeps_an_agent_out() {
+    let tried = Kit::new(interface, || knob(50.0)).value("70").run();
+    let clicked = tried.iter().find(|each| each.way == Way::Click).expect("tried");
+    assert!(clicked.told.is_empty());
+}
+```
+
 ## Entry points
 
 - `Tested`: `find`, `shows`, `hides`, `press_keys`, `wait`, `wait_to_show`, `close`, `tree`, `picture`.
 - `Found`, what `find` gives: `press`, `write`, `hover`, `scroll`, `meaning`, and `find` below it.
+- `Kit`, `Way` and `Tried`, for who writes a widget.
 - `Program`, what a host implements to have its programs tested: `uwui-desktop` does.
 
 ## Tests

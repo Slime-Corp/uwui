@@ -30,6 +30,7 @@
 #![warn(clippy::exhaustive_enums)]
 
 mod find;
+mod kit;
 mod picture;
 mod report;
 #[cfg(test)]
@@ -45,6 +46,7 @@ use uwui::time::{EventTime, Instant};
 use uwui::tree::Ui;
 
 pub use find::Found;
+pub use kit::{Kit, Tried, Way};
 pub use picture::Picture;
 pub use report::REPORT_ENV_VAR;
 pub use uwui::tree::Role;

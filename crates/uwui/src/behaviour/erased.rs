@@ -7,6 +7,7 @@ use std::rc::Rc;
 use super::{
     Act, ActCx, Behaviour, DrawCx, Event, GivenCx, Handled, InputCx, KindSpec, LaidCx, Lent,
     MeaningCx, MeasureCx, Measured, MountCx, Refused, Room,
+    trial::{called, of_act, of_event},
 };
 
 /// The state of a behaviour, as the tree keeps it.
@@ -74,27 +75,34 @@ impl<B: Behaviour> Erased for B {
     }
 
     fn mount(&self, cx: &mut MountCx<'_>) -> StateBox {
+        called(|| "mount");
         Box::new(Behaviour::mount(self, cx))
     }
 
     fn given(&self, state: &mut dyn Any, written: &mut bool, cx: &mut GivenCx<'_>) {
         Behaviour::given(self, &mut lent::<B>(state, written), cx);
+        called(|| "given");
     }
 
     fn measure(&self, state: &dyn Any, room: Room, cx: &mut MeasureCx<'_>) -> Measured {
-        Behaviour::measure(self, read::<B>(state), room, cx)
+        let measured = Behaviour::measure(self, read::<B>(state), room, cx);
+        called(|| "measure");
+        measured
     }
 
     fn laid_out(&self, state: &mut dyn Any, written: &mut bool, cx: &mut LaidCx<'_>) {
         Behaviour::laid_out(self, &mut lent::<B>(state, written), cx);
+        called(|| "laid_out");
     }
 
     fn draw(&self, state: &dyn Any, cx: &mut DrawCx<'_>) {
         Behaviour::draw(self, read::<B>(state), cx);
+        called(|| "draw");
     }
 
     fn meaning(&self, state: &dyn Any, cx: &mut MeaningCx<'_>) {
         Behaviour::meaning(self, read::<B>(state), cx);
+        called(|| "meaning");
     }
 
     fn input(
@@ -104,7 +112,9 @@ impl<B: Behaviour> Erased for B {
         event: &Event<'_>,
         cx: &mut InputCx<'_>,
     ) -> Handled {
-        Behaviour::input(self, &mut lent::<B>(state, written), event, cx)
+        let handled = Behaviour::input(self, &mut lent::<B>(state, written), event, cx);
+        called(|| of_event(event));
+        handled
     }
 
     fn act(
@@ -114,11 +124,14 @@ impl<B: Behaviour> Erased for B {
         act: &Act<'_>,
         cx: &mut ActCx<'_>,
     ) -> Result<(), Refused> {
-        Behaviour::act(self, &mut lent::<B>(state, written), act, cx)
+        let done = Behaviour::act(self, &mut lent::<B>(state, written), act, cx);
+        called(|| of_act(act));
+        done
     }
 
     fn unmount(&self, state: &mut dyn Any, cx: &mut ActCx<'_>) {
         Behaviour::unmount(self, &mut lent::<B>(state, &mut false), cx);
+        called(|| "unmount");
     }
 }
 
