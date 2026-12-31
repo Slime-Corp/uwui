@@ -272,6 +272,7 @@ impl Writing {
 
 #[cfg(test)]
 mod tests {
+    use rustix::event::{Timespec, poll};
     use rustix::pipe::{PipeFlags, pipe_with};
 
     use super::*;
@@ -291,6 +292,24 @@ mod tests {
         (transfers, theirs)
     }
 
+    /// The other program leaves: `theirs` is closed, and the one transfer under way sees it. Another test that
+    /// starts a program at that moment holds a copy of every pipe for a while, until that program begins.
+    fn leaves(theirs: OwnedFd, transfers: &Transfers) {
+        drop(theirs);
+        let readings = transfers.readings.iter().map(|each| &each.pipe);
+        let pipe = readings
+            .chain(transfers.writings.iter().map(|each| &each.pipe))
+            .next()
+            .expect("a transfer under way");
+        // Nothing asked for: the other end's leaving is told all the same.
+        let mut left = [PollFd::new(pipe, PollFlags::empty())];
+        let at_most = Timespec {
+            tv_sec: 10,
+            tv_nsec: 0,
+        };
+        assert_eq!(poll(&mut left, Some(&at_most)), Ok(1), "the end is told");
+    }
+
     fn after(seconds: u64) -> Instant {
         START + Duration::from_secs(seconds)
     }
@@ -306,7 +325,7 @@ mod tests {
         write(&theirs, b"\xa9").expect("written");
         transfers.advance(after(2));
         assert!(!transfers.answered(), "its end has not come");
-        drop(theirs);
+        leaves(theirs, &transfers);
         transfers.advance(after(3));
         assert_eq!(
             transfers.take_answers(),
@@ -319,7 +338,7 @@ mod tests {
     #[test]
     fn an_end_without_a_byte_is_no_text() {
         let (mut transfers, theirs) = reading();
-        drop(theirs);
+        leaves(theirs, &transfers);
         transfers.advance(START);
         assert_eq!(transfers.take_answers(), [(ClipboardRead(1), None)]);
     }
@@ -396,7 +415,7 @@ mod tests {
 
         let (theirs, ours) = pipe();
         transfers.write(text, ours, START);
-        drop(theirs);
+        leaves(theirs, &transfers);
         transfers.advance(START);
         assert!(!transfers.writes());
     }
