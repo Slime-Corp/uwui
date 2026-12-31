@@ -296,7 +296,7 @@ fn an_interface_given_no_theme_takes_the_fallbacks_and_is_warned_of_nothing() {
     let mut ui = Ui::new(Fonts::new());
     ui.set_style(&[], &[]).expect("nothing to refuse");
     let roles = ui.tokens.clone();
-    assert_eq!(roles, TokenValues::fallbacks(&theme::core_tokens()));
+    assert_eq!(*roles, TokenValues::fallbacks(&theme::core_tokens()));
     // The colors that the components drew before they took them from roles.
     let grey = Color::linear(0.3, 0.3, 0.3);
     let blue = Color::linear(0.2, 0.4, 0.9);

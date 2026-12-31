@@ -11,7 +11,7 @@ Wayland, X11, Windows and macOS.
 
 - Gives an application one call, `run(look, window, app)`, which never returns
   ([ADR-0226](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md)):
-  the look first, its fonts, style sheets and themes; the first window's settings; the
+  the look first, `uwui::theme::Look`, whose light or dark follows the person's preferences; the first window's settings; the
   application, an `App`, whose `start` builds its roots and may fail, whose `step` runs after the
   events and before the frames, whose `close_requested` keeps a window, or the whole program, open
   or lets it close, whose `window_closed` tells it each window that closes during the run, before
@@ -208,7 +208,7 @@ application with a token of its own.
 - `run(look, window, app)`, its exit statuses `EXIT_HOST_FAILED`, `EXIT_START_FAILED`,
   `EXIT_PANICKED` and `EXIT_TERMINATED`; its rustdoc says where the crash directory lies and what
   it holds.
-- `App`, `Asked`, `Close`; `Look`; `WindowSettings`, how a window opens and the application's
+- `App`, `Asked`, `Close`; `WindowSettings`, how a window opens and the application's
   version; `Windows`, the application's windows, which `open` opens; `Window`, a window's target,
   its state and the application's requests, `bring_to_front`, `bring_to_front_with` a token from outside and
   `request_attention` among them, `as_parent`, for a window of the system's to stand on it,

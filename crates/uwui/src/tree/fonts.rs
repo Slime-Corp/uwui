@@ -23,7 +23,7 @@ impl Ui {
         self.problems.fonts_changed();
         self.texts = TextCache::new(TEXT_CACHE_BUDGET);
         self.style_all_again();
-        self.behaviours_fonts_changed();
+        self.behaviours_ask_again();
         for root in self.roots.clone() {
             self.mark_all(root);
             // A reader is told where each character of a field lies.

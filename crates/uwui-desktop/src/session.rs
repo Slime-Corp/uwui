@@ -6,24 +6,20 @@ use std::error::Error;
 use std::ops::{Deref, DerefMut};
 use std::task::Waker;
 
-use uwui::DocumentErrors;
-use uwui::behaviour::KindError;
 use uwui::host::TargetId;
+use uwui::theme::{Look, LookError};
 use uwui::time::{FrameShown, FrameSource, Instant};
 use uwui::tree::Ui;
 
-use crate::app::{App, Asked, Close, Look, Windows};
+use crate::app::{App, Asked, Close, Windows};
 use crate::preferences::Followed;
 
 /// Why an application did not start.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum StartError {
-    /// Its look's documents do not read.
-    #[error("{0}")]
-    Look(DocumentErrors),
-    /// Two of its look's kinds have one name.
+    /// Its look is refused.
     #[error(transparent)]
-    Kinds(KindError),
+    Look(LookError),
     /// Its [`App::start`] failed.
     #[error(transparent)]
     App(Box<dyn Error>),
@@ -33,8 +29,8 @@ impl StartError {
     /// What did not go, which the cause that its `Display` gives follows.
     pub(crate) fn what(&self) -> &'static str {
         match self {
-            Self::Look(_) => "the application's look does not read",
-            Self::Kinds(_) => "the application's look is refused",
+            Self::Look(LookError::Documents(_)) => "the application's look does not read",
+            Self::Look(_) => "the application's look is refused",
             Self::App(_) => "the application cannot start",
         }
     }
@@ -113,18 +109,9 @@ impl<A: App> Session<A> {
         now: Instant,
     ) -> Result<Self, StartError> {
         let app = Unwound::new(app);
-        let Look {
-            fonts,
-            kinds,
-            sheets,
-            themes,
-        } = look;
-        let mut ui = Ui::new(fonts);
         // The frame that uwui draws where the platform draws no bar reads its tokens from the look.
-        ui.declare_tokens(&uwui::host::WINDOW_TOKENS)
-            .expect("the frame's tokens are named apart from the core's roles");
-        ui.declare_kinds(&kinds).map_err(StartError::Kinds)?;
-        ui.set_style(&sheets, &themes).map_err(StartError::Look)?;
+        let look = look.tokens(uwui::host::WINDOW_TOKENS);
+        let mut ui = Ui::in_look(look).map_err(StartError::Look)?;
         ui.set_waker(waker);
         // What the application adds as it starts, a notification, waits from the host's time,
         // not from the clock's zero.
@@ -302,7 +289,6 @@ mod tests {
     use uwui::host::{Event, Input};
     use uwui::input::{ButtonState, Key, KeyCode, KeyEvent};
     use uwui::preferences::{ColorScheme, Preferences};
-    use uwui::text::Fonts;
     use uwui::theme::StyleSheet;
     use uwui::time::{EventTime, Instant};
     use uwui::tree::{Element, RootSettings};
@@ -392,12 +378,7 @@ mod tests {
     }
 
     fn look() -> Look {
-        Look {
-            fonts: Fonts::new(),
-            kinds: Vec::new(),
-            sheets: Vec::new(),
-            themes: Vec::new(),
-        }
+        Look::new()
     }
 
     fn windows() -> Windows {
@@ -453,9 +434,7 @@ mod tests {
     #[test]
     fn a_look_that_does_not_read_fails_the_start_before_the_application() {
         let mut app = Told::default();
-        let mut look = look();
-        look.sheets
-            .push(StyleSheet::from_text("broken.style.kdl", "button {"));
+        let look = look().sheet(StyleSheet::from_text("broken.style.kdl", "button {"));
         let error = Session::new(
             look,
             windows(),
@@ -465,7 +444,7 @@ mod tests {
         )
         .err()
         .expect("the look does not read");
-        assert!(matches!(error, StartError::Look(_)));
+        assert!(matches!(error, StartError::Look(LookError::Documents(_))));
         assert!(app.calls.is_empty());
     }
 
@@ -474,13 +453,12 @@ mod tests {
         static KNOB: KindSpec = KindSpec::new("mixer.knob");
         static ANOTHER: KindSpec = KindSpec::new("mixer.knob");
         let mut app = Told::default();
-        let mut look = look();
-        look.kinds = vec![&KNOB, &ANOTHER];
+        let look = look().kinds(&[&KNOB, &ANOTHER]);
         let now = Instant::from_nanos(7);
         let error = Session::new(look, windows(), &mut app, Waker::noop().clone(), now)
             .err()
             .expect("two knobs");
-        assert!(matches!(error, StartError::Kinds(_)));
+        assert!(matches!(error, StartError::Look(LookError::Kinds(_))));
         let told = format!("{}: {error}", error.what());
         assert!(
             told.starts_with("the application's look is refused: ")

@@ -53,8 +53,8 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 - **A program whose own tokens should follow** gives its own themes for each density and for high contrast, or gives them the
   look's values by name in its theme: `mixer_knob_gap $space_m`.
 - **Durations and plain numbers never change with density.**
-- **The program chooses the look's themes itself,** of colours, high contrast among them, and of density: nothing reads light or dark nor contrast in
-  `Preferences` but the program, until the look is a value.
+- **The interface chooses among [the look's](themes.md#a-look) values** for light, for dark and for more contrast, at once as the preference changes. The system's accent is not followed.
+- **The program chooses the density,** a theme that it adds to its look.
 
 ## Less motion, less transparency
 
@@ -65,8 +65,6 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 
 They come at uwui's [Stage 1](stages.md), unless a rule says otherwise.
 
-- **Light or dark, more contrast:** the interface chooses the look's set of values itself, once the look is [a value](themes.md). Without a preference of
-  light or dark, it takes the one that the look's author chose. The system's accent is not followed.
 - **Forced colours,** Windows' contrast themes and the web's `forced-colors`, come [beside Pluto](../ROADMAP.md#beside-pluto-what-stage-1-left), and join `Preferences`
   with the first code that reads them: the system gives a few colours by role, for text and
   its background, selected text and its background, disabled text, links, a button's face and its text.

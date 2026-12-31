@@ -36,12 +36,23 @@ pub struct Fonts {
     faces: Vec<Face>,
     /// The families registered, by name, in the order registered.
     registered: Vec<String>,
+    /// The bytes of those registered by looks, each once whatever the looks that give it.
+    of_looks: Vec<FontBytes>,
     /// With the system's fonts, the families that their fallback found.
     found: Option<Found>,
     /// The families named in a stack that these fonts do not have, warned of once.
     unknown: HashSet<String>,
     /// Whether one was registered since [`Fonts::take_added`].
     added: bool,
+}
+
+/// The bytes of a file of fonts, shared.
+pub(crate) type FontBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+/// Whether `one` and `other` hold the same, told at once for the same place in memory.
+fn same_bytes(one: &FontBytes, other: &FontBytes) -> bool {
+    let (one, other) = ((**one).as_ref(), (**other).as_ref());
+    std::ptr::eq(one, other) || one == other
 }
 
 /// For a writing system and a language, the family that the system's fallback drew its characters
@@ -157,6 +168,7 @@ impl Fonts {
             layouts: LayoutContext::new(),
             faces: Vec::new(),
             registered: Vec::new(),
+            of_looks: Vec::new(),
             found: system.then(HashMap::new),
             unknown: HashSet::new(),
             added: false,
@@ -174,10 +186,43 @@ impl Fonts {
         &mut self,
         bytes: impl AsRef<[u8]> + Send + Sync + 'static,
     ) -> Result<Vec<String>, FontError> {
+        self.register_shared(Arc::new(bytes))
+    }
+
+    /// Registers the fonts that each of `files` holds, but those of a file that a look gave already, by its bytes:
+    /// a program may make its look again to change it, whose file is then the one given before, kept once. None is
+    /// registered if one holds no font.
+    pub(crate) fn register_of_look<'a>(
+        &mut self,
+        files: impl Iterator<Item = &'a mut FontBytes>,
+    ) -> Result<(), FontError> {
+        let mut new: Vec<FontBytes> = Vec::new();
+        for file in files {
+            let mut known = self.of_looks.iter().chain(&new);
+            match known.find(|known| same_bytes(known, file)) {
+                Some(known) => *file = Arc::clone(known),
+                None => new.push(Arc::clone(file)),
+            }
+        }
+        // One alone that holds no font is told as it is registered, and changes nothing.
+        if new.len() > 1 {
+            let mut tried = Self::new();
+            for file in &new {
+                tried.register_shared(Arc::clone(file))?;
+            }
+        }
+        for file in &new {
+            self.register_shared(Arc::clone(file))?;
+        }
+        self.of_looks.extend(new);
+        Ok(())
+    }
+
+    fn register_shared(&mut self, bytes: FontBytes) -> Result<Vec<String>, FontError> {
         let registered = self
             .context
             .collection
-            .register_fonts(Blob::new(Arc::new(bytes)), None);
+            .register_fonts(Blob::new(bytes), None);
         if registered.is_empty() {
             return Err(FontError::NoFont);
         }

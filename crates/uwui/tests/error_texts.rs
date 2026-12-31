@@ -93,6 +93,12 @@ fn a_style_sheet_s() {
              fix: leave it out, or select a kind that reads it",
         ),
         (
+            "add {\n    select kind=Button {\n        states Hovered\n    }\n    layout {\n        size 20 20\n    }\n}\n",
+            "app.style.kdl:6:9: a rule for the state `Hovered` sets `layout.size`, which lays the element out: \
+             one that shrinks under the pointer would leave it and come back without end\n  \
+             fix: set it in a rule that names neither `Hovered` nor `Pressed`",
+        ),
+        (
             "add {\n    layout wrap=true\n}\n",
             "app.style.kdl:2:17: the keyword `true` without its `#`\n  \
              fix: write `#true`, or `\"true\"` for a text",

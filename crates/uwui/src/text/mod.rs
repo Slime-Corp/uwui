@@ -33,6 +33,7 @@ mod raster;
 mod style;
 
 pub use cache::{TEXT_CACHE_BUDGET, TextCache};
+pub(crate) use fonts::FontBytes;
 pub use fonts::{FontError, FontId, Fonts};
 pub use layout::{Affinity, Glyph, GlyphRun, PlacedGlyph, TextLayout, TextLine, TextPosition};
 pub use raster::{

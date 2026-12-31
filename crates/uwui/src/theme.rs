@@ -133,9 +133,8 @@ use std::fmt;
 use crate::color::{Color, Oklch};
 use uwui_macros::Identifiers;
 
-use crate::behaviour::{KindSpec, PropertySpec};
+use crate::behaviour::{KindSpec, PartSpec, Parts, PropertySpec};
 use crate::document::{DocumentError, DocumentErrors, Fault, Format};
-use crate::problem::Problem;
 use crate::style::{PropertyValues, Style, StyleDeclaration};
 
 /// A style sheet: rules that select elements and set a part of their style, in the order they are
@@ -212,18 +211,46 @@ impl Theme {
 /// What a rule selects: elements of a kind, holding classes, of a key, in states, inside an
 /// ancestor of a kind or a class. A rule selects an element that every condition it gives holds
 /// for.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct Selector {
     /// The kind of element.
     pub(crate) kind: Option<KindRef>,
+    /// The part of that kind which the rule styles; none for the element itself.
+    pub(crate) part: Option<&'static str>,
     /// Classes that the element holds, all of them.
     pub(crate) classes: Vec<String>,
     /// The element's key among its siblings, a name, or a number written `#3`.
     pub(crate) key: Option<String>,
     /// States that the element is in, all of them.
     pub(crate) states: Vec<StateName>,
+    /// States that its kind has of its own, a bit for each, all of them.
+    pub(crate) own_states: u32,
     /// An ancestor that the element lies inside, at any depth.
     pub(crate) inside: Option<Ancestor>,
+}
+
+/// Without a part nor states of its kind's own where it names none, as most do.
+impl fmt::Debug for Selector {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = f.debug_struct("Selector");
+        shown.field("kind", &self.kind);
+        if let Some(part) = self.part {
+            shown.field("part", &part);
+        }
+        shown.field("classes", &self.classes);
+        shown.field("key", &self.key).field("states", &self.states);
+        if self.own_states != 0 {
+            shown.field("own_states", &self.own_states);
+        }
+        shown.field("inside", &self.inside).finish()
+    }
+}
+
+impl Selector {
+    /// Whether it asks for a state.
+    pub(crate) fn has_states(&self) -> bool {
+        !self.states.is_empty() || self.own_states != 0
+    }
 }
 
 /// The kinds of elements, as a rule names them.
@@ -342,6 +369,14 @@ impl KindRef {
         }
     }
 
+    /// The named pieces that draw it.
+    pub(crate) fn parts(self) -> &'static [PartSpec] {
+        match self {
+            Self::Own(_) => &[],
+            Self::Declared(kind) => kind.parts,
+        }
+    }
+
     /// The fields of a style that it reads, each color with the role that it takes ([`read_by`]).
     fn leaves(self) -> impl Iterator<Item = (&'static str, Option<Token<Color>>)> {
         let (own, declared) = match self {
@@ -355,12 +390,17 @@ impl KindRef {
 
 #[cfg(test)]
 pub(crate) mod documents_tests;
+mod lacking;
+pub(crate) mod look;
+pub(crate) mod rules;
 pub(crate) mod sheet;
 mod token;
 pub(crate) mod values;
 #[cfg(test)]
 mod verdicts_tests;
 
+pub(crate) use lacking::{Lacking, Styling};
+pub use look::{Look, LookError};
 pub use token::{
     AnyToken, Duration, Fallback, Length, Number, Token, TokenError, TokenKind, TokenOr, Tokens,
 };
@@ -678,64 +718,6 @@ pub(crate) struct Rule {
     pub(crate) declarations: Vec<StyleDeclaration>,
 }
 
-/// What an interface is styled with: its rules, and the tokens that the themes lacked.
-pub(crate) struct Styling {
-    /// The rules of the style sheets, their themes' values in them.
-    pub(crate) rules: Vec<Rule>,
-    /// The tokens that the themes do not give, which took their fallbacks: the colors of the prompt and
-    /// the mark that they give without giving them all, then those that they lack, in the order
-    /// declared. None where there is no theme: an interface without one is drawn in the fallbacks by
-    /// choice.
-    pub(crate) lacking: Vec<Lacking>,
-}
-
-#[cfg(test)]
-impl Styling {
-    /// The names of the tokens that the themes lack, as the fixtures write them.
-    pub(crate) fn lacking_names(&self) -> Vec<&'static str> {
-        self.lacking.iter().map(|each| each.token.name).collect()
-    }
-}
-
-/// A token that took its fallback, the themes giving none that counts.
-pub(crate) struct Lacking {
-    pub(crate) token: Erased,
-    /// Whether the themes give it, a color of the prompt and the mark, without giving the others.
-    left: bool,
-    /// Where a theme gives it, or else the block where one would: the theme's place in the stack, and
-    /// the byte.
-    place: Option<(usize, usize)>,
-}
-
-impl Lacking {
-    /// What is wrong, in the one of `themes` that is to give it.
-    pub(crate) fn problem(&self, themes: &[Theme]) -> Problem {
-        let (name, kind) = (self.token.name, self.token.kind.name());
-        let fault = if self.left {
-            Fault::new(
-                format!(
-                    "the themes give `{name}` and not every color of the prompt and the mark: the \
-                     fallback of each is taken, so that they stay legible together"
-                ),
-                "give them all, or none",
-            )
-        } else {
-            Fault::new(
-                format!("no theme gives the token `{name}`, a {kind}: its fallback is taken"),
-                format!("give `{name}` a value in the block `{kind}`"),
-            )
-        };
-        // Without a block for it, at the start of the theme that goes over the others.
-        let (theme, offset) = self
-            .place
-            .unwrap_or_else(|| (themes.len().saturating_sub(1), 0));
-        match themes.get(theme) {
-            Some(theme) => DocumentError::at(&theme.name, &theme.text, offset, fault).into(),
-            None => Problem::new(fault),
-        }
-    }
-}
-
 /// What is wrong with a style that an element writes for `state`, the pointer's, its kind one that the
 /// pointer never reaches.
 pub(crate) fn vain_state(kind: KindRef, state: StateName) -> Fault {
@@ -756,7 +738,7 @@ pub(crate) fn vain_state(kind: KindRef, state: StateName) -> Fault {
 /// declared, else its own fallback. The colors of the prompt and the mark are given together or
 /// not at all: where the themes lack one, each takes its fallback.
 ///
-/// A rule names the core's kinds and those of `declared_kinds`.
+/// A rule names the core's kinds and those of `declared_kinds`, and the pieces of `parts`.
 ///
 /// The themes are read first, by [`values`], then the sheets, by [`sheet`], each error gathered
 /// (`docs/adr/0241-every-document-of-uwui-in-kdl-read-by-its-own-reader.md`).
@@ -765,6 +747,7 @@ pub(crate) fn read(
     themes: &[Theme],
     declared: &[Erased],
     declared_kinds: impl IntoIterator<Item = &'static KindSpec>,
+    parts: &[&'static Parts],
     tokens: &mut TokenValues,
 ) -> Result<Styling, DocumentErrors> {
     let texts: Vec<(&str, &str)> = themes
@@ -835,7 +818,7 @@ pub(crate) fn read(
             &style_sheet.name,
             &style_sheet.text,
             &values,
-            &kinds,
+            (&kinds, parts),
             &mut errors,
         ));
     }

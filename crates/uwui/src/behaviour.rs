@@ -82,6 +82,8 @@ use crate::theme::{Erased, ErasedFallback, Token};
 
 mod context;
 mod erased;
+mod part;
+mod pieces;
 mod properties;
 mod reads;
 #[cfg(feature = "test-input")]
@@ -93,12 +95,16 @@ pub use crate::tree::Values;
 pub use context::{
     ActCx, Boxed, DrawCx, GivenCx, InputCx, LaidCx, LayOut, MeaningCx, MeasureCx, MountCx, World,
 };
-pub(crate) use context::{Ask, Core, Drawn, Meant};
+pub(crate) use context::{Ask, Core, Drawn, Held, Meant};
 pub use erased::AnyBehaviour;
 pub(crate) use erased::StateBox;
+pub use part::PartSpec;
+pub(crate) use part::{PartStyle, PartStyles, PartsShown};
+pub(crate) use pieces::{Group, own_piece_takes};
+pub use pieces::{Parts, Piece};
 pub(crate) use properties::MOST_PROPERTIES;
 pub use properties::{Properties, Property, PropertyReader, PropertySpec};
-pub(crate) use reads::{Facts, Reads};
+pub(crate) use reads::{Facts, Reads, with_bit};
 
 /// A widget's code for one element. The value is its description, which the program gives at each build;
 /// the state is what the tree keeps for it.
@@ -126,7 +132,7 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
     /// one that means to, a first value alone, writes it empty.
     fn given(&self, state: &mut Lent<'_, Self::State>, cx: &mut GivenCx<'_>) {
         let _ = state;
-        cx.0.kept_nothing = true;
+        cx.0.held.kept_nothing = true;
     }
 
     /// The size of its content in `room`, without its padding.
@@ -193,6 +199,9 @@ pub struct KindSpec {
     pub(crate) sets_value: bool,
     pub(crate) leaves: &'static [StyleLeaf],
     pub(crate) properties: &'static [PropertySpec],
+    pub(crate) states: &'static [&'static str],
+    pub(crate) parts: &'static [PartSpec],
+    pub(crate) slots: &'static [&'static str],
     /// Where it is written, by which two of one name are told apart.
     pub(crate) made: &'static Location<'static>,
 }
@@ -222,6 +231,9 @@ impl KindSpec {
             sets_value: false,
             leaves: &[],
             properties: &[],
+            states: &[],
+            parts: &[],
+            slots: &[],
             made: Location::caller(),
         }
     }
@@ -296,6 +308,140 @@ impl KindSpec {
         self
     }
 
+    /// It has states of its own, beside those that every element may be in: a meter that is `loud`, a field that
+    /// is `refused`. Its widget says when each holds (`set_state`, of the contexts that may), and a rule that
+    /// names the kind selects by them, `states loud`.
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: for more than 32 states, one given
+    /// twice, or a name that is not a lowercase letter, then lowercase letters, digits or `_`.
+    #[must_use]
+    pub const fn states(mut self, states: &'static [&'static str]) -> Self {
+        assert!(
+            states.len() <= u32::BITS as usize,
+            "a kind has 32 states of its own at most"
+        );
+        let mut at = 0;
+        while at < states.len() {
+            assert!(
+                is_states_name(states[at]),
+                "a state of a kind's own is named in lowercase letters, digits and `_`, a letter first"
+            );
+            let mut other = at + 1;
+            while other < states.len() {
+                assert!(
+                    !same(states[at], states[other]),
+                    "a state of a kind's own is given twice"
+                );
+                other += 1;
+            }
+            at += 1;
+        }
+        self.states = states;
+        self
+    }
+
+    /// The named pieces that draw it, which a style sheet reaches one by one, and which a look may take the
+    /// place of ([`Parts`]).
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: if a part is given twice, or has the
+    /// name of a slot.
+    #[must_use]
+    pub const fn parts(mut self, parts: &'static [PartSpec]) -> Self {
+        let mut at = 0;
+        while at < parts.len() {
+            assert!(
+                !is_among(parts[at].name, self.slots),
+                "a part has the name of a slot"
+            );
+            let mut other = at + 1;
+            while other < parts.len() {
+                assert!(
+                    !same(parts[at].name, parts[other].name),
+                    "a part is given twice"
+                );
+                other += 1;
+            }
+            at += 1;
+        }
+        self.parts = parts;
+        self
+    }
+
+    /// The places where the program puts content of its own: a button's icon and its label. A slot takes one
+    /// element, the child of the widget that has its name for key, `children.add("icon", …)`, laid out among the
+    /// others by the style of the widget, and drawn over what draws it. Its widget reads where it lies
+    /// ([`Boxed::slot`]); a child of any other key is laid out too, and [told](crate::tree::Ui::problems).
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: if a slot is given twice, has the name
+    /// of a part, or one that is not a lowercase letter, then lowercase letters, digits or `_`.
+    #[must_use]
+    pub const fn slots(mut self, slots: &'static [&'static str]) -> Self {
+        let mut at = 0;
+        while at < slots.len() {
+            assert!(
+                is_states_name(slots[at]),
+                "a slot is named in lowercase letters, digits and `_`, a letter first"
+            );
+            assert!(!self.has_part(slots[at]), "a slot has the name of a part");
+            let mut other = at + 1;
+            while other < slots.len() {
+                assert!(!same(slots[at], slots[other]), "a slot is given twice");
+                other += 1;
+            }
+            at += 1;
+        }
+        self.slots = slots;
+        self
+    }
+
+    /// Whether it has a part `name`.
+    pub(crate) const fn has_part(&self, name: &str) -> bool {
+        let mut at = 0;
+        while at < self.parts.len() {
+            if same(self.parts[at].name, name) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    /// Whether it has a slot `name`.
+    pub(crate) const fn has_slot(&self, name: &str) -> bool {
+        is_among(name, self.slots)
+    }
+
+    /// Its part `name`.
+    #[track_caller]
+    pub(crate) fn part(&self, name: &str) -> &'static PartSpec {
+        let part = self.parts.iter().find(|part| part.name == name);
+        part.unwrap_or_else(|| {
+            panic!(
+                "`{}` has no part `{name}`: `KindSpec::parts` gives its own",
+                self.name
+            )
+        })
+    }
+
+    /// The bit of its own state `name`.
+    #[track_caller]
+    pub(crate) fn state_bit(&self, name: &str) -> u32 {
+        let place = self.states.iter().position(|state| *state == name);
+        let Some(place) = place else {
+            panic!(
+                "`{}` has no state `{name}`: `KindSpec::states` gives its own",
+                self.name
+            );
+        };
+        1 << place
+    }
+
     /// Whether `other` is this kind: the same name, written at the same place, and all else the same, by which
     /// two made of one `const` differ.
     pub(crate) fn is(&self, other: &Self) -> bool {
@@ -306,6 +452,14 @@ impl KindSpec {
             || (self.name == other.name && self.made == other.made)
                 && takes(self) == takes(other)
                 && own(self) == own(other)
+                && self.states == other.states
+                && self.slots == other.slots
+                && self.parts.len() == other.parts.len()
+                && self
+                    .parts
+                    .iter()
+                    .zip(other.parts)
+                    .all(|(part, other)| part.is(other))
                 && (self.leaves.iter().map(leaf)).eq(other.leaves.iter().map(leaf))
     }
 
@@ -354,6 +508,22 @@ pub(crate) const fn is_kinds_name(name: &str) -> bool {
         at += 1;
     }
     points == 1 && !starts
+}
+
+/// Whether a kind may give a state of its own, or a part, the name `name`: none begins as a state of every
+/// kind does, with a capital.
+pub(crate) const fn is_states_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        let after = at > 0 && (byte.is_ascii_digit() || byte == b'_');
+        if !(byte.is_ascii_lowercase() || after) {
+            return false;
+        }
+        at += 1;
+    }
+    at > 0
 }
 
 /// Why an interface refuses the kinds of a crate ([`Ui::declare_kinds`](crate::tree::Ui::declare_kinds)).

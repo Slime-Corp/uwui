@@ -9,10 +9,10 @@
 //!
 //! use uwui::action::ActionKind;
 //! use uwui::host::TargetId;
-//! use uwui::text::Fonts;
+//! use uwui::theme::Look;
 //! use uwui::tree::{Element, ElementId, RootSettings, Ui};
 //! use uwui_desktop::testing::{self, Role};
-//! use uwui_desktop::{App, Look, WindowSettings, Windows};
+//! use uwui_desktop::{App, WindowSettings, Windows};
 //!
 //! #[derive(Default)]
 //! struct Counter {
@@ -49,12 +49,7 @@
 //!     }
 //! }
 //!
-//! let look = Look {
-//!     fonts: Fonts::with_system_fonts(),
-//!     kinds: Vec::new(),
-//!     sheets: Vec::new(),
-//!     themes: Vec::new(),
-//! };
+//! let look = Look::new().with_system_fonts();
 //! let window = WindowSettings::new("Counter", "org.example.Counter");
 //! let mut app = testing::open(look, window, Counter::default());
 //! app.find(Role::Button, "Add").press();
@@ -81,13 +76,14 @@ use std::time::Duration;
 
 use uwui::display::DisplayList;
 use uwui::host::{Event, Input, ReadId, TargetId, TargetSize};
+use uwui::theme::Look;
 use uwui::time::{EventTime, FrameShown, Instant, TimeOfDay};
 use uwui::tree::Ui;
 use uwui_testing::Program;
 
 pub use uwui_testing::{Found, Picture, REPORT_ENV_VAR, Role, Tested, Window};
 
-use crate::app::{App, Asked, Look, WindowSettings, Windows};
+use crate::app::{App, Asked, WindowSettings, Windows};
 use crate::gpu;
 use crate::preferences::Followed;
 use crate::session::{Session, StartError, Unwound};
@@ -112,8 +108,7 @@ const DAY: Duration = Duration::from_secs(1_767_268_800);
 pub fn open<A: App>(look: Look, window: WindowSettings, app: A) -> Tested<Windowless<A>> {
     match Windowless::start(look, window, app) {
         Ok(program) => Tested::new(program, START),
-        Err(StartError::Look(errors)) => panic!("the application's look does not read:\n{errors}"),
-        Err(StartError::Kinds(error)) => panic!("the application's look is refused:\n{error}"),
+        Err(error @ StartError::Look(_)) => panic!("{}:\n{error}", error.what()),
         Err(StartError::App(error)) => panic!(
             "the application cannot start: {error}\n  fix: give the test what `App::start` asks for, or \
              mend what it refuses"
@@ -426,7 +421,6 @@ mod tests {
     use std::thread::JoinHandle;
 
     use uwui::preferences::{ColorScheme, Preferences};
-    use uwui::text::Fonts;
     use uwui::tree::{Element, ElementId, RootSettings};
 
     use super::*;
@@ -468,12 +462,7 @@ mod tests {
     }
 
     fn look() -> Look {
-        Look {
-            fonts: Fonts::with_system_fonts(),
-            kinds: Vec::new(),
-            sheets: Vec::new(),
-            themes: Vec::new(),
-        }
+        Look::new().with_system_fonts()
     }
 
     type Thread = Arc<Mutex<Option<JoinHandle<()>>>>;

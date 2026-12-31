@@ -1,34 +1,14 @@
-//! The application's side of the host: its look, its windows' settings and requests, and the calls
+//! The application's side of the host: its windows' settings and requests, and the calls
 //! that the host makes of it (`docs/adr/0270-uwuis-desktop-host-on-a-windowing-layer-of-its-own-cut-by-platform-m6d7-cut-in-six.md`,
 //! `docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`).
 
 use std::error::Error;
 
-use uwui::behaviour::KindSpec;
 use uwui::host::TargetId;
 use uwui::preferences::Preferences;
-use uwui::text::Fonts;
-use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::Ui;
 use uwui_system::{ActivationToken, Identity, IdentityError, Parent, ParentWindow, System};
 use uwui_windowing::Activation;
-
-/// What an application draws in (`docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md`):
-/// its fonts, the kinds of its widgets, then its style sheets and its themes, in their order, which the
-/// host gives the interface before [`App::start`]. An application that declares tokens of its own declares them
-/// in `start` and sets its style again ([`Ui::set_style`]).
-pub struct Look {
-    /// The fonts that the interface lays its text out with.
-    pub fonts: Fonts,
-    /// The kinds that the style sheets may name beside the core's: those of each crate of widgets that the
-    /// application draws on, `uwui_components::KINDS` among them. Two of one name, and the application does
-    /// not start.
-    pub kinds: Vec<&'static KindSpec>,
-    /// The style sheets, the last one's rules winning.
-    pub sheets: Vec<StyleSheet>,
-    /// The themes, stacked in their order.
-    pub themes: Vec<Theme>,
-}
 
 /// How a window opens: its title, its identity, its size, its minimum size and whether it fills
 /// the screen; and, for the first window, the application's version, which its crash reports name.
