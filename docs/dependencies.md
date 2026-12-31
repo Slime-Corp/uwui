@@ -102,6 +102,11 @@ No tool checks a font's license: the change that adds a font records it here
 | Parts of Noto Sans, Noto Sans Arabic, Hebrew, Devanagari and Thai, Noto Sans CJK JP and SC, and Noto Color Emoji, in [`crates/uwui/tests/fonts`](../crates/uwui/tests/fonts/README.md) | uwui's tests, those of `uwui-render`, `uwui-accesskit` and `uwui-desktop` among them, and its benchmarks of text; shipped with no program of uwui's | The Noto releases of 2026-10-01 (Noto Sans), 2.004 (Noto CJK) and 2.051 (Noto Emoji), cut down to the characters of the tests' texts by [`scripts/subset-fonts.sh`](../scripts/subset-fonts.sh) (M6b.2) | OFL-1.1, one license file per font |
 | Geist and Geist Mono, the variable fonts of their upright faces, in [`crates/uwui/tests/look`](../crates/uwui/tests/look/README.md) | uwui's tests, and its desktop host's `application` example, which embeds them: a build of it that is published carries their license beside it | Geist's release 1.7.0, as the NixOS package `geist-font` 1.7.0 holds it, unchanged; its license from Geist's repository at the tag `1.7.0`, which the package lacks (M6b.7a) | OFL-1.1, one license file for both, which reserves no name |
 
+## Icons
+
+[The mock-up of uwui's look](design/look/DESIGN.md) draws its icons after [Lucide's](https://lucide.dev), some of them redrawn. They are in `docs/design/look/parts.js`,
+under the ISC license, and the MIT license for those that come from Feather, [beside them](design/look/LICENSE-lucide). No crate holds them.
+
 ## Computations from outside
 
 The canvas's shadows (`crates/uwui-render/src/canvas.wgsl`, `canvas.rs`) follow the approximation that Raph Levien
