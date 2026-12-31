@@ -37,7 +37,7 @@ struct PersonRoot {
     from: Option<Instant>,
     /// Whether its last frame showed its controls disabled, a prompt's that waits.
     shown_waiting: bool,
-    /// The controls that wait with it, disabled until then.
+    /// The controls that wait with it.
     greyed: Vec<ElementId>,
     /// Its elements that take a right away from an agent, which the window's focus does not make
     /// wait.
@@ -807,23 +807,15 @@ impl Ui {
     }
 
     /// Has the controls of the prompt at `at` among the roots, its buttons, its segments and the widgets that
-    /// take a press, wait or not, as `waits` says: disabled, but for those that are already, which stay so.
+    /// take a press, wait or not, as `waits` says.
     fn grey_controls(&mut self, at: usize, waits: bool) {
-        let root = self.persons.roots[at].root;
-        let greyed = &mut self.persons.roots[at].greyed;
-        let disabled = |mut state: super::ElementState, disabled| {
-            state.disabled = disabled;
-            state
-        };
         if !waits {
-            for id in std::mem::take(greyed) {
-                if let Some(state) = self.state(id) {
-                    self.set_state(id, disabled(state, false));
-                }
+            for id in std::mem::take(&mut self.persons.roots[at].greyed) {
+                self.change_state(id, |state| state.waits = false);
             }
             return;
         }
-        let mut stack = vec![root];
+        let mut stack = vec![self.persons.roots[at].root];
         while let Some(id) = stack.pop() {
             stack.extend_from_slice(self.children(id));
             let Some(node) = self.node(id) else {
@@ -833,9 +825,8 @@ impl Ui {
                 super::Kind::Button { .. } | super::Kind::Segment { .. } => true,
                 kind => kind.behaviour().is_some_and(|own| own.kind().press),
             };
-            if pressed && !node.state.disabled {
-                let state = disabled(node.state, true);
-                self.set_state(id, state);
+            if pressed && !node.state.waits {
+                self.change_state(id, |state| state.waits = true);
                 self.persons.roots[at].greyed.push(id);
             }
         }

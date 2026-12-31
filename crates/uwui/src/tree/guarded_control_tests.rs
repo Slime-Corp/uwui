@@ -11,7 +11,10 @@ use uwui_agent::Fault;
 use uwui_agent::interface::{Action as AgentAction, Request};
 use uwui_agent::page::Page;
 
-use super::{Along, Element, ElementId, Layer, PERSON_ROOT_DELAY, Place, RootSettings, Side, Ui};
+use super::{
+    Along, Element, ElementId, ElementState, Layer, PERSON_ROOT_DELAY, Place, RootSettings, Side,
+    Ui,
+};
 use crate::action::{Action, ActionKind, FieldValue, Origin};
 use crate::display::ImageKey;
 use crate::host::{Person as _, TargetId, TargetSize};
@@ -784,17 +787,28 @@ fn a_prompt_greys_a_widget_written_outside_uwui_for_its_half_second() {
         };
         children.add("allow", allow.style(sized), |_| {});
         children.add("later", Element::button("Later"), |_| {});
+        children.add("never", Element::button("Never"), |_| {});
     });
-    let (allow, later) = (shown.at("prompt/allow"), shown.at("prompt/later"));
+    let [allow, later, never] =
+        ["allow", "later", "never"].map(|key| shown.at(&format!("prompt/{key}")));
     let state = shown.ui.state(later).expect("there");
     shown.ui.set_state(later, state.disabled(true));
     shown.frame();
-    let disabled = |shown: &Shown, id| shown.ui.state(id).expect("there").disabled;
+    let disabled = |shown: &Shown, id| shown.ui.state(id).expect("there").shows_disabled();
     assert!(disabled(&shown, allow), "as it shows");
+    // Another, that its host disables meanwhile.
+    let state = shown.ui.state(never).expect("there");
+    shown.ui.set_state(never, state.disabled(true));
+    // A state made anew says nothing of the wait.
+    shown.ui.set_state(allow, ElementState::default());
+    assert!(disabled(&shown, allow), "it waits still");
     shown.wait();
     assert!(!disabled(&shown, allow), "once it stood");
-    // What its host disabled stays so, then and after.
-    assert!(disabled(&shown, later), "its host's");
+    // What its host disabled stays so, before, meanwhile and after.
+    assert!(
+        disabled(&shown, later) && disabled(&shown, never),
+        "its host's"
+    );
     let state = shown.ui.state(allow).expect("there");
     shown.ui.set_state(allow, state.disabled(true));
     shown.frame();

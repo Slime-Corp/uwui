@@ -493,6 +493,7 @@ impl State {
             pressed,
             disabled: _,
             unavailable: _,
+            waits: _,
             focused,
             // Whether the focus shows is the look's, not what the element means.
             focus_visible: _,

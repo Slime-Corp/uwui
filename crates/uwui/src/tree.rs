@@ -1231,18 +1231,18 @@ impl Ui {
         &self.preferences
     }
 
-    /// Sets the state of `id`, which rules select elements by: its style is made again. Whether it
-    /// holds the focus, and whether its focus shows, stay as they were, the focus's
-    /// ([`Ui::set_focus`]), and so does whether its action cannot run
-    /// ([`Ui::set_unavailable`]); whether it is hovered or pressed, which the input sets too, holds until
-    /// the input next changes it: a look that the program chooses is a class. A disabled element loses the focus at the next [`Ui::frame`].
-    /// Nothing happens for an id that names nothing.
+    /// Sets the state of `id`, which rules select elements by: its style is made again. What the interface alone
+    /// sets stays as it was: the focus and whether it shows ([`Ui::set_focus`]), whether its action cannot run
+    /// ([`Ui::set_unavailable`]), whether its prompt has it wait. Hovered and pressed, which the input sets too,
+    /// hold until it next changes them: a look that the program chooses is a class. A disabled element loses the
+    /// focus at the next [`Ui::frame`]. Nothing happens for an id that names nothing.
     pub fn set_state(&mut self, id: ElementId, state: ElementState) {
         if let Some(node) = self.node_mut(id) {
             let state = ElementState {
                 focused: node.state.focused,
                 focus_visible: node.state.focus_visible,
                 unavailable: node.state.unavailable,
+                waits: node.state.waits,
                 ..state
             };
             if node.state == state {
