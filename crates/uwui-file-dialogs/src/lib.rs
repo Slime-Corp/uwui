@@ -1,0 +1,175 @@
+#![doc = include_str!("../README.md")]
+// A public enumeration may gain cases, and a public structure fields, without breaking a program.
+#![warn(clippy::exhaustive_enums, clippy::exhaustive_structs)]
+
+mod answer;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(not(any(target_os = "linux", windows)))]
+mod none;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(windows)]
+use self::windows as platform;
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(not(any(target_os = "linux", windows)))]
+use none as platform;
+
+use std::error::Error;
+use std::path::PathBuf;
+
+use uwui_system::System;
+
+pub use answer::Answer;
+use answer::{Promise, promise};
+
+/// A window of the system's that lets a person choose files, a folder, or where to save.
+///
+/// ```no_run
+/// # async fn attach(system: &uwui_system::System) -> Result<(), uwui_file_dialogs::FileDialogError> {
+/// use uwui_file_dialogs::FileDialog;
+///
+/// if let Some(files) = FileDialog::new().title("Attach").open_several(system).await? {
+///     println!("{} files", files.len());
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone, Debug, Default)]
+pub struct FileDialog {
+    title: Option<String>,
+    folder: Option<PathBuf>,
+}
+
+/// What a window lets a person choose.
+#[derive(Clone, Debug, PartialEq)]
+enum Asked {
+    File,
+    Files,
+    Folder,
+    /// Where to save, under a name to begin with.
+    Save(Option<String>),
+}
+
+/// Why nothing tells what a person chose.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum FileDialogError {
+    /// The system has no such window: on Linux, a desktop without a portal that chooses files; and macOS, Android and the web,
+    /// on which this crate shows none yet.
+    #[error("the system offers no window that chooses files")]
+    Unavailable,
+    /// What showed the window ended before the person chose.
+    #[error("what showed the window that chooses files ended before the answer")]
+    Gone,
+    /// The answer is not one that names files of this computer.
+    #[error("the window that chooses files gave an answer that does not read")]
+    Unreadable,
+    /// The system refused.
+    #[error("the system shows no window that chooses files")]
+    Refused(#[source] Box<dyn Error + Send + Sync>),
+}
+
+impl FileDialog {
+    /// A window with the system's own title, which opens where the system chooses.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Titles the window, for what the program does with the choice.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        // No system takes the character that ends a text.
+        self.title = Some(title.into().replace('\0', ""));
+        self
+    }
+
+    /// Opens the window in `folder`, an absolute path. The system may choose another, and does where it is not there.
+    #[must_use]
+    pub fn folder(mut self, folder: impl Into<PathBuf>) -> Self {
+        self.folder = Some(folder.into());
+        self
+    }
+
+    /// Shows it, for the person to choose a file that is there.
+    pub fn open(self, system: &System) -> Answer<PathBuf> {
+        self.ask(system, Asked::File, only)
+    }
+
+    /// Shows it, for the person to choose one or several files that are there.
+    pub fn open_several(self, system: &System) -> Answer<Vec<PathBuf>> {
+        self.ask(system, Asked::Files, |files| {
+            (!files.is_empty()).then_some(files)
+        })
+    }
+
+    /// Shows it, for the person to choose a folder.
+    pub fn open_folder(self, system: &System) -> Answer<PathBuf> {
+        self.ask(system, Asked::Folder, only)
+    }
+
+    /// Shows it, for the person to choose where to save, under `name` to begin with. Nothing is written: the program does, and
+    /// the system asks the person before it gives the name of a file that is there.
+    ///
+    /// `name` may come from anyone: what stands before its last `/` or `\` is left out, with the characters that show nothing.
+    pub fn save(self, system: &System, name: &str) -> Answer<PathBuf> {
+        self.ask(system, Asked::Save(file_name(name)), only)
+    }
+
+    fn ask<T>(
+        self,
+        system: &System,
+        asked: Asked,
+        take: fn(Vec<PathBuf>) -> Option<T>,
+    ) -> Answer<T> {
+        let (promise, answer) = promise(FileDialogError::Unavailable, take);
+        platform::show(system, self, asked, promise);
+        answer
+    }
+}
+
+/// The one file of an answer that must have one.
+fn only(files: Vec<PathBuf>) -> Option<PathBuf> {
+    <[PathBuf; 1]>::try_from(files).ok().map(|[file]| file)
+}
+
+/// The name of a file that `name` ends with, for a person to begin with; none where nothing is left.
+fn file_name(name: &str) -> Option<String> {
+    let last = name.rsplit(['/', '\\']).next()?;
+    let shown: String = last.chars().filter(|each| !hidden(*each)).collect();
+    let shown = shown.trim();
+    (!matches!(shown, "" | "." | "..")).then(|| shown.to_owned())
+}
+
+/// Whether `character` shows nothing, or turns the order of those around it: `photo\u{202e}gpj.exe` shows as `photoexe.jpg`.
+fn hidden(character: char) -> bool {
+    character.is_control()
+        || matches!(character, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_to_save_under_leads_to_no_other_folder_and_hides_nothing() {
+        for (given, shown) in [
+            ("report.pdf", Some("report.pdf")),
+            ("Ma liste, été.txt", Some("Ma liste, été.txt")),
+            ("../../.bashrc", Some(".bashrc")),
+            ("C:\\Windows\\system.ini", Some("system.ini")),
+            ("photo\u{202e}gpj.exe", Some("photogpj.exe")),
+            ("a\0b\n.txt", Some("ab.txt")),
+            ("", None),
+            ("folder/", None),
+            ("..", None),
+            (" . ", None),
+            ("\u{200b}", None),
+        ] {
+            assert_eq!(file_name(given).as_deref(), shown, "{given:?}");
+        }
+    }
+}

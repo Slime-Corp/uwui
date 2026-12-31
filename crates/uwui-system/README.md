@@ -1,0 +1,35 @@
+# uwui-system
+
+What the crates that tie a program to its system share, one for each function, [`uwui-file-dialogs`](../uwui-file-dialogs/README.md)
+the first: the program's name for the system, and its one connection to the desktop.
+
+## Role
+
+- `Identity` is the name by which a system knows a program, `org.example.Notes`, checked.
+- `System` is a program's tie: made once, with the identity, then lent to each of these crates. It does nothing until one asks something.
+- On Linux, `linux::Bus` is the bus of the person's session, joined at the first need, and `linux::Conversation` what one of these
+  crates asks there, until it is answered. The bus alone is believed about who holds a service's name, and that holder alone about
+  what the service says.
+
+## Who turns it
+
+On Linux, the program's loop: it watches the socket that `System::watched` gives, and calls `System::read` when it is ready, or once
+`System::due` has passed. On Windows, nothing is to be turned. uwui's desktop host does not do so yet; the example
+[`choose`](../uwui-file-dialogs/examples/choose.rs) shows how.
+
+## Dependencies
+
+`thiserror`; on Linux, `uwui-dbus`, the client of the bus, and `tracing`.
+
+## What it must not do
+
+- Wait, start a thread, or wake a program for nothing.
+- Know uwui's interface, its windows or its GPU: a program without them uses these crates too.
+- Know what the crates built on it ask: a notification, a file.
+
+The rules that a change must respect are on [their page](../../docs/rules/system.md).
+
+## Tests
+
+`src/linux/tests` runs it against a real `dbus-daemon` that each test starts for itself, never the person's, with a portal that the
+tests play: silent, passed off by another program, gone and back.

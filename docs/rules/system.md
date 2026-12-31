@@ -1,0 +1,48 @@
+# What a program asks of its system
+
+Concerns: `crates/uwui-system`, `crates/uwui-file-dialogs`
+
+The functions of the system that a program asks beside its interface: files chosen in the system's own window today; one instance, notifications and
+the tray [to come](../plan/system.md). What the system says of a person's preferences is on [another page](preferences.md).
+
+## The crates
+
+- **A crate for each function, on a common one, `uwui-system`** (owner): a program builds only what it asks. The common one holds what they share, the
+  program's identity and its connection, and knows none of them.
+- **They know neither uwui's interface, nor its windows, nor its GPU,** so that an engine or a program without uwui uses them too. `scripts/check.sh` holds it.
+- **One identity, given once,** `org.example.Notes`: the desktop's portals, the desktop file and, later, the bus's name and Windows' AppUserModelID must agree, and a system that finds
+  them different says nothing. A program under trial takes another than the person's.
+- **`unsafe` stays in the Windows part of the crate that needs it** (owner), since COM has no safe form: each call says why it is sound, and is tried on Windows in CI. Refused: `rfd`,
+  `notify-rust`, `ksni` and `tray-icon`, which bring a second client of D-Bus, GTK, or executors.
+
+## A question and its answer
+
+- **A question gives a future,** which any executor runs. The window shows at the call, not at the first poll: a program that awaits it late would otherwise ask late.
+- **A person who chooses nothing is no error.** `None` says that the window was closed; an error, that nobody could choose. GTK's portal says "ended in another way", and not
+  "cancelled", when the person presses Escape: both are `None`.
+- **A future dropped gives up the answer alone,** and leaves the window: one asked from a menu's item would go with the menu, and the portal, up to 1.22.2, may leave open a dialog closed too early.
+- **A system that has no such function says so at once,** by `Unavailable`, so that a program shows its own way or none. Nothing is imitated.
+
+## On Linux
+
+- **One connection to the session's bus for all of them,** joined at the first question. The program's loop turns it: no thread, no wait, nothing at rest. A busy bus is tried again for about a second, then the
+  question is given up.
+- **The desktop's portal is asked, never a desktop's own service,** so that a sandbox changes nothing. The program tells it its identity before any other call, once for each portal that takes the name.
+- **Any program of the session may write to this one.** So the bus alone is believed about who holds the portal's name, and that holder alone about the answer. A request's name holds 128 random bits.
+- **A portal that leaves ends what it was asked:** its window went with it.
+
+## On Windows
+
+- **A window that chooses files has a thread of its own,** which ends with it: such a window holds the thread that shows it, and would stop every window of the program.
+- **It leaves the program's current folder alone,** which Windows' older dialogs change.
+
+## What comes back
+
+- **A path is one of this computer, whole, or an error:** `file://` alone, without a host but `localhost`, its bytes decoded, no zero nor written `/` among them. One bad path refuses the whole answer: a program
+  told of nine files out of ten would believe that it has them all.
+- **A name proposed to save under may come from outside,** from a web page or a message: it leads to no other folder and holds no character that hides or turns the others.
+- **Nothing is read, written nor opened by these crates,** and the log never holds a path.
+
+## Not built yet
+
+- **uwui's desktop host turns them, and gives its window for the system's to stand on,** with [S2](../plan/system.md). Until then the program's own loop does, and the system places its window alone.

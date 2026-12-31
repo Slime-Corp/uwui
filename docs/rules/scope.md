@@ -87,7 +87,7 @@ to them.
   canvas, and a view drawn by its own shader. ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md),
   [ADR-0356](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0356-one-base-look-in-uwui-every-other-look-its-programs.md))
 - **It asks for the rest, each a feature or a crate:** the renderer on the CPU; the hosts of a shell, of a compositor, and of
-  login and lock screens; video and HDR; one crate for the system's integrations; the adapter for tokio, which runs heavy
+  login and lock screens; video and HDR; the system's integrations, [a crate for each](system.md); the adapter for tokio, which runs heavy
   work; extensions; updates. [What uwui offers](offer.md) says what they are.
   ([ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 
