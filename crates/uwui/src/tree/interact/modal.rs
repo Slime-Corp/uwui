@@ -5,7 +5,8 @@ use std::rc::Rc;
 use super::{Focused, alive};
 use crate::action::Origin;
 use crate::host::TargetId;
-use crate::tree::{ElementId, Ui};
+use crate::signals::graph::{By, Graph};
+use crate::tree::{ElementId, Kind, Ui};
 
 /// A modal root open on a target.
 #[derive(Clone, Copy)]
@@ -15,13 +16,35 @@ pub(super) struct Modal {
     by: Origin,
     /// The focus that it took, given back when it closes.
     before: Option<Focused>,
-    /// The moment that it opened at.
-    opened: u32,
-    /// Whether a frame showed it.
-    shown: bool,
+    opened: Opened,
     /// Whether an agent changed what it holds since it opened: what it brought, or left first, takes no focus
     /// of itself.
     changed: bool,
+}
+
+/// Since when a root that gives its first element the focus is open.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::tree) struct Opened {
+    /// The moment that it opened at.
+    at: u32,
+    /// Whether a frame showed all that it holds. A layer gives the focus once, as soon as it holds anything: one
+    /// that shows is over.
+    shown: bool,
+}
+
+impl Opened {
+    pub(in crate::tree) fn now(graph: &Graph) -> Self {
+        Self {
+            at: graph.opens(),
+            shown: false,
+        }
+    }
+
+    /// Whether what `graph` runs now is an agent's hand in it: by what an agent did since it opened; or, once
+    /// the person sees it and may be about to press, by the agent's older values too.
+    fn is_changed_by_an_agent(self, graph: &Graph) -> bool {
+        graph.an_agent_acts() && (self.shown || graph.an_agent_acts_since(self.at))
+    }
 }
 
 impl Ui {
@@ -32,8 +55,7 @@ impl Ui {
             root,
             by,
             before: None,
-            opened: self.lives.graph.opens(),
-            shown: false,
+            opened: Opened::now(&self.lives.graph),
             changed: false,
         });
     }
@@ -94,21 +116,13 @@ impl Ui {
         Some(modal)
     }
 
-    /// What `id` holds, or how it looks, changed. By what an agent did since: where the root that holds it, a
-    /// layer that has just opened or a modal one, was to give its first element the focus, it no longer does
-    /// so of itself, or what the agent brought there would fall under the person's next key.
+    /// What `id` holds, or how it looks, changed. By an agent's hand: where the root that holds it, a layer that
+    /// has just opened or a modal one, was to give its first element the focus, it no longer does so of itself,
+    /// or what the agent brought there would fall under the person's next key. A text changes nothing of it.
     pub(in crate::tree) fn note_agents_change(&mut self, id: ElementId) {
-        self.note_agents(id, false);
-    }
-
-    /// The same for the children of `id`: of what the program brings in a dialog that shows already, by what
-    /// an agent wrote before it opened, too.
-    pub(in crate::tree) fn note_agents_children(&mut self, id: ElementId) {
-        self.note_agents(id, true);
-    }
-
-    fn note_agents(&mut self, id: ElementId, children: bool) {
-        if !self.lives.graph.an_agent_acts() {
+        if !self.lives.graph.an_agent_acts()
+            || (self.node(id)).is_none_or(|node| matches!(node.element.kind, Kind::Label(_)))
+        {
             return;
         }
         let Some(root) = self.root_of(id) else {
@@ -116,20 +130,62 @@ impl Ui {
         };
         let graph = Rc::clone(&self.lives.graph);
         if let Some(held) = self.node_mut(root).and_then(|node| node.layer.as_mut())
-            && (held.waits_since()).is_some_and(|opened| graph.an_agent_acts_since(opened))
+            && held.opened.is_changed_by_an_agent(&graph)
         {
             held.takes_no_focus();
         }
         let Some(t) = self.target_of(root) else {
             return;
         };
+        let (by, record) = (graph.acts_now(), self.frame_record(t));
+        record.agents = Some(record.agents.map_or(by, |before| before.least(by)));
         if self.interaction.knows(t) {
             let modals = &mut self.interaction.of_mut(t).modals;
             if let Some(modal) = modals.iter_mut().find(|modal| modal.root == root)
-                && ((children && modal.shown) || graph.an_agent_acts_since(modal.opened))
+                && modal.opened.is_changed_by_an_agent(&graph)
             {
                 modal.changed = true;
             }
+        }
+    }
+
+    /// The cause of what agents changed on `t` since its last frame, where they changed anything.
+    pub(in crate::tree) fn agents_changed(&mut self, t: TargetId) -> Option<By> {
+        self.frame_record(t).agents
+    }
+
+    /// Asks for the rows that `lists`, which a frame laid out, now show: the frame's own work, not what the host
+    /// does in answer to whom it heard.
+    pub(in crate::tree) fn update_lists(&mut self, lists: Vec<ElementId>) {
+        self.as_caused_by(By::PROGRAM, |ui| {
+            for list in lists {
+                ui.update_rows(list);
+            }
+        });
+    }
+
+    /// Drops the focus of `t` that its element can no longer hold. What the person had typed there is theirs,
+    /// but what the program does of it comes of who changed the element.
+    pub(super) fn settle_focus(&mut self, t: TargetId) {
+        if let Some(focus) = self.interaction.of(t).focus
+            && !self.focusable(focus)
+        {
+            let before = self.interaction.actions.len();
+            self.focus_on(t, None);
+            if let Some(by) = self.agents_changed(t) {
+                self.come_of(before, by);
+            }
+        }
+    }
+
+    /// A frame of `t` showed its modal roots, but the rows that a list there has just asked for.
+    pub(in crate::tree) fn showed(&mut self, t: TargetId) {
+        if !self.interaction.knows(t) {
+            return;
+        }
+        let asking: Vec<_> = self.asked.iter().map(|&id| self.root_of(id)).collect();
+        for modal in &mut self.interaction.of_mut(t).modals {
+            modal.opened.shown |= !asking.contains(&Some(modal.root));
         }
     }
 
@@ -144,9 +200,6 @@ impl Ui {
         // pressed as it shows answers nothing.
         if !inside && !modal.changed && !self.is_persons(modal.root) {
             self.focus_first_of(t, modal.root, modal.by);
-        }
-        for modal in &mut self.interaction.of_mut(t).modals {
-            modal.shown = true;
         }
     }
 }

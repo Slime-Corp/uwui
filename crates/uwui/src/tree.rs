@@ -1064,6 +1064,7 @@ impl Ui {
             self.children_changed(parent);
         } else {
             let drawn_on = node.drawn_on;
+            self.note_agents_change(id);
             self.top_changed_on(drawn_on);
             // The roots above it take the numbers below theirs, which their elements' paths begin
             // with.
@@ -1574,9 +1575,7 @@ impl Ui {
         // What takes a right away from an agent waits again where this frame moved it.
         self.person_roots_laid_out(t);
         let let_go = self.guards_laid_out(t);
-        for list in lists {
-            self.update_rows(list);
-        }
+        self.update_lists(lists);
         for root in self.roots.clone() {
             if self.root_target(root) == t {
                 let (painted, visited) = paint::paint(self, root);
@@ -2148,7 +2147,7 @@ impl Ui {
     /// and the elements that mean something nearest below the one above it that does.
     fn children_changed(&mut self, parent: ElementId) {
         self.mark_meaning_up(parent);
-        self.note_agents_children(parent);
+        self.note_agents_change(parent);
         if self.row_pixels(parent).is_some() {
             self.relay(parent);
         } else {

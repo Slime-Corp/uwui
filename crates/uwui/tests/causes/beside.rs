@@ -5,7 +5,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use uwui::action::Origin;
 use uwui::host::{Event, Input, Person as _, TargetId};
 use uwui::input::{Key, NamedKey};
 use uwui::signals::{Signal, cause, effect};
@@ -16,13 +15,8 @@ use uwui::tree::{Along, Element, Layer, Place, RootSettings, Side};
 
 use super::{
     AGENT, App, FRAME, MINUTE, NOTHING, PERSON, PROGRAM, SECOND, THEIRS, button, dialog, key,
-    open_dialog, sized, typed, typing_app, with_dialog,
+    open_dialog, sized, starts, typed, typing_app, with_dialog,
 };
-
-/// Starts `task` by an act of `by`'s.
-fn starts(app: &mut App, by: Origin, task: impl Future<Output = ()> + 'static) {
-    app.ui.as_origin(by, |ui| ui.in_scope(|| spawn(task)));
-}
 
 // The tasks of the person's.
 
@@ -298,6 +292,7 @@ fn a_channel_that_an_agent_s_work_ends_ends_when_it_does() {
     for (name, way) in ways {
         let by_a_press = name == "a press";
         let (mut app, open) = with_dialog();
+        let written = app.signal(false);
         let (sender, receiver) = channel::<()>(4);
         let (end, ends) = std::sync::mpsc::channel();
         let mut sender = Some(sender);
@@ -306,6 +301,7 @@ fn a_channel_that_an_agent_s_work_ends_ends_when_it_does() {
             app.ui
                 .as_origin(AGENT, |ui| ui.in_scope(|| way(sender, ends)));
         }
+        app.caused_by(AGENT, || written.set(true));
         app.after(SECOND);
         // The person asks for it, and waits.
         starts(&mut app, PERSON, async move {

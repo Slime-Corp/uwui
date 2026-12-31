@@ -43,7 +43,7 @@ What an application does over time, and how other threads take part, beside [sig
 
 ## What they cost
 
-On a busy Ryzen 7 7800X3D (2026-12-31), medians: a wake beside 1,000 tasks that wait, 0.1 µs; the wake that reads 10,000 messages, 0.77 ms; a number sent by another thread, in the display list 62 µs later; the frame after a live value changed, 1 µs, 8 allocations. A task that waits holds 251
+On a busy Ryzen 7 7800X3D (2026-12-31), medians: a wake beside 1,000 tasks that wait, 0.1 µs; the wake that reads 10,000 messages, 0.76 ms; a number sent by another thread, in the display list 62 µs later; the frame after a live value changed, 1 µs, 8 allocations. A task that waits holds 251
 bytes; one that sleeps once, then ends, takes 3 allocations. CI counts them, by the benchmark [`ui.tasks`](../../benches/README.md).
 
 ## Not built yet

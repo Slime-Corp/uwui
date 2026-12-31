@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use super::nodes::{Kind, Memo, Node, node, node_mut};
-use super::thread::{acting, fold_graphs, is_alone, replace_acting};
+use super::thread::{acting, fold_graphs, is_alone, replace_acting, round_ends};
 use super::{Graph, Id};
 use crate::action::Origin;
 use crate::host::TargetId;
@@ -39,8 +39,8 @@ impl Cause {
     }
 }
 
-/// Who wrote a value, and when: at which *moment*, a count of the tasks that the person's acts started, of
-/// the times that they typed and of the dialogs and layers that opened.
+/// Who wrote a value, and when: at which *moment*. The next one comes as the person asks something, starts a
+/// task, opens a dialog, once an agent wrote in this one, and each time that they type.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Written {
     pub(crate) by: Cause,
@@ -87,14 +87,17 @@ fn no_earlier(at: u32, other: u32) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct By {
     pub(super) cause: Cause,
-    /// Whose it is too once it is no longer the person's, but the program's: who made what runs again and
-    /// again, and who wrote what was read while that was theirs to ask.
+    /// For the person, whose it is once it is no longer theirs, but the program's: who made what runs again
+    /// and again, and who wrote what was read while that was theirs to ask. The person's for any other cause.
     otherwise: Cause,
     /// When the task that it comes of began; none for an act of the moment.
     began: Option<u32>,
 }
 
 impl By {
+    /// The program's, now.
+    pub(crate) const PROGRAM: Self = Self::now(Cause::PROGRAM);
+
     const fn now(cause: Cause) -> Self {
         Self {
             cause,
@@ -109,11 +112,12 @@ impl By {
             (Some(one), Some(other)) if no_earlier(one, other) => Some(other),
             (one, other) => one.or(other),
         };
-        let otherwise = self.otherwise.least(other.otherwise);
-        let mut cause = self.cause.least(other.cause);
-        if cause == Cause::PROGRAM {
-            cause = cause.least(otherwise);
-        }
+        let cause = self.cause.least(other.cause);
+        let otherwise = if cause == Cause::PERSON {
+            self.otherwise.least(other.otherwise)
+        } else {
+            Cause::PERSON
+        };
         Self {
             cause,
             otherwise,
@@ -121,13 +125,17 @@ impl By {
         }
     }
 
-    pub(crate) fn is_program(self) -> bool {
-        self.cause == Cause::PROGRAM
+    /// The same, but no longer the person's.
+    fn no_longer_theirs(self) -> Self {
+        Self {
+            cause: self.cause.least(Cause::PROGRAM).least(self.otherwise),
+            otherwise: Cause::PERSON,
+            ..self
+        }
     }
 
-    /// Whether an agent had a hand in it, though it be the person's.
-    fn is_an_agents(self) -> bool {
-        self.cause.is_agent() || self.otherwise.is_agent()
+    pub(crate) fn is_program(self) -> bool {
+        self.cause == Cause::PROGRAM
     }
 }
 
@@ -165,9 +173,17 @@ impl Stamp {
         } else {
             (self.graph, self.at)
         };
+        let persons = self.persons && other.persons;
+        let who = |stamp: Self| {
+            if stamp.persons && !persons {
+                Origin::Person
+            } else {
+                stamp.origin
+            }
+        };
         Self {
-            persons: self.persons && other.persons,
-            origin: self.origin.least(other.origin),
+            persons,
+            origin: who(self).least(who(other)),
             graph,
             at,
         }
@@ -178,8 +194,6 @@ impl Stamp {
 #[derive(Clone, Copy, Debug)]
 struct Running {
     by: By,
-    /// The last moment of what it read, for a memo.
-    read: Option<u32>,
     /// Whether nothing named the cause: the host's own code runs.
     unnamed: bool,
     /// When the last of the agents' values that it read was written, where they alone make it an agent's.
@@ -190,7 +204,7 @@ impl Running {
     /// It goes on as no more trusted than `by`.
     fn lower(&mut self, by: By) {
         self.by = self.by.least(by);
-        if by.is_an_agents() {
+        if by.cause.is_agent() {
             self.values = None;
         }
     }
@@ -242,13 +256,11 @@ pub(super) struct Causes {
     since_asked: Lately,
     /// When an agent last wrote anything.
     agents_wrote: Cell<Option<u32>>,
-    /// The targets drawn in this round of frames, which ends as one of them is drawn again.
-    drawn: RefCell<Vec<TargetId>>,
     /// The least trusted cause of what took away what still may be read.
     left: Cell<Option<By>>,
     moment: Cell<u32>,
-    /// When the person last typed.
-    typed: Cell<u32>,
+    /// When the person last typed; none until they do.
+    typed: Cell<Option<u32>>,
     /// The sessions of the agents that caused anything, which a [`Cause`] names by their place: eight bytes
     /// each, for as long as the interface.
     agents: RefCell<Vec<u64>>,
@@ -277,7 +289,7 @@ impl Acts {
     /// Whose what this ran is from now on: what it read may have lowered it.
     pub(super) fn by(&self) -> By {
         let running = self.graph.causes.running.get();
-        running.map_or(By::now(Cause::PROGRAM), |running| running.by)
+        running.map_or(By::PROGRAM, |running| running.by)
     }
 }
 
@@ -313,16 +325,12 @@ impl Causes {
         let Some(mut running) = self.running.get() else {
             return;
         };
-        if let Some(read) = running.read
-            && no_earlier(written.at, read)
-        {
-            running.read = Some(written.at);
-        }
         // What the person asks of a value is theirs, whoever wrote it, but in what a task of theirs does,
-        // which goes on without them, one written since.
-        let theirs = running.by.cause == Cause::PERSON
-            && !(running.by.began).is_some_and(|began| no_earlier(written.at, began));
-        if theirs {
+        // which goes on without them, one that an agent wrote since.
+        let since = |began| no_earlier(written.at, began);
+        if running.by.cause == Cause::PERSON
+            && !(written.by.is_agent() && running.by.began.is_some_and(since))
+        {
             running.by.otherwise = running.by.otherwise.least(written.by);
         } else {
             running.by = running.by.least(By::now(written.by));
@@ -343,9 +351,19 @@ impl Causes {
         self.since_asked.note(by);
     }
 
-    /// The next moment, now.
-    fn next_moment(&self) -> u32 {
-        self.moment.set(self.moment.get().wrapping_add(1));
+    /// The moment of what is asked now, which all that an agent wrote before comes before.
+    fn asked_now(&self) -> u32 {
+        let moment = self.moment.get();
+        if self.agents_wrote.get() == Some(moment) {
+            moment.wrapping_add(1)
+        } else {
+            moment
+        }
+    }
+
+    /// The same, for what the person asks: what an agent writes from now on comes since.
+    fn asks(&self) -> u32 {
+        self.moment.set(self.asked_now());
         self.moment.get()
     }
 
@@ -419,7 +437,7 @@ pub(crate) fn ends(by: Stamp) -> Stamp {
             ..by
         },
         |(graph, by)| Stamp {
-            at: graph.causes.moment.get(),
+            at: graph.now_by(by.cause),
             ..graph.stamp(by)
         },
     )
@@ -441,9 +459,8 @@ impl Graph {
     fn running(&self, by: By) -> Running {
         Running {
             by,
-            read: None,
             unnamed: false,
-            values: (!by.is_an_agents()).then(|| self.causes.oldest()),
+            values: (!by.cause.is_agent()).then(|| self.causes.oldest()),
         }
     }
 
@@ -486,36 +503,34 @@ impl Graph {
         if let Some(written) = causes.written.take() {
             lower(&causes.turn, written);
         }
-        let turn = causes.turn.get().unwrap_or(By::now(Cause::PROGRAM));
+        let mut turn = causes.turn.get().unwrap_or(By::PROGRAM);
         let made_by = match node(&self.slots.borrow(), observer).map(|node| &node.kind) {
             Some(Kind::Observer(observer)) => observer.by,
             _ => Cause::PERSON,
         };
-        let made = By {
-            otherwise: made_by,
-            ..By::now(Cause::PERSON)
-        };
-        self.acts_by(turn.least(made))
+        if turn.cause == Cause::PERSON {
+            turn.otherwise = turn.otherwise.least(made_by);
+        } else {
+            turn = turn.least(By::now(made_by));
+        }
+        self.acts_by(turn)
     }
 
     /// What a task does from now on, that `by` caused as it last left. What comes after the person typed
     /// again answers them no more.
     pub(super) fn goes_on(&self, by: By) -> By {
         let typed = self.causes.typed.get();
-        let late = |began| typed != began && no_earlier(typed, began);
-        if by.began.is_some_and(late) {
-            by.least(By::now(Cause::PROGRAM))
-        } else {
-            by
+        match (typed, by.began) {
+            (Some(typed), Some(began)) if typed != began && no_earlier(typed, began) => {
+                by.no_longer_theirs()
+            }
+            _ => by,
         }
     }
 
     /// A memo is worked out: for the program itself, but for what it reads.
     pub(super) fn acts_in_memo(self: &Rc<Self>) -> Acts {
-        self.run_as(Running {
-            read: Some(self.causes.oldest()),
-            ..self.running(By::now(Cause::PROGRAM))
-        })
+        self.acts_by(By::PROGRAM)
     }
 
     fn run_as(self: &Rc<Self>, running: Running) -> Acts {
@@ -578,7 +593,7 @@ impl Graph {
 
     /// Something opens, at the moment that this gives: what was written before comes before it.
     pub(crate) fn opens(&self) -> u32 {
-        self.causes.next_moment()
+        self.causes.asks()
     }
 
     /// The same as [`acts_now`](Self::acts_now), for one who knows no graph.
@@ -601,7 +616,7 @@ impl Graph {
             let own = std::ptr::eq(Rc::as_ptr(&graph), self);
             Some(if own { by } else { self.across(&graph, by) })
         };
-        (self.runs_by().or_else(heard)).unwrap_or(By::now(Cause::PROGRAM))
+        (self.runs_by().or_else(heard)).unwrap_or(By::PROGRAM)
     }
 
     /// What runs now met what `stamp` caused, a message of its: it goes on as no more trusted.
@@ -652,11 +667,18 @@ impl Graph {
 
     /// That something is written now, by what runs.
     pub(crate) fn written_now(&self) -> Written {
-        let (by, at) = (self.writer().cause, self.causes.moment.get());
+        let by = self.writer().cause;
+        let at = self.now_by(by);
+        Written { by, at }
+    }
+
+    /// The moment of what `by` does now.
+    fn now_by(&self, by: Cause) -> u32 {
+        let at = self.causes.moment.get();
         if by.is_agent() {
             self.causes.agents_wrote.set(Some(at));
         }
-        Written { by, at }
+        at
     }
 
     /// Something waits because of what runs now.
@@ -752,14 +774,15 @@ impl Graph {
         }
     }
 
-    /// The memo `memo` was worked out by what `acts` ran.
+    /// The memo `memo` was worked out by what `acts` ran: an agent's by the values that it read, it is as old
+    /// as the last of them.
     pub(super) fn worked_out(memo: &mut Memo, acts: &Acts) {
-        let running = acts.graph.causes.running.get();
-        if let Some(Running {
-            by, read: Some(at), ..
-        }) = running
-        {
-            memo.written = Written { by: by.cause, at };
+        let causes = &acts.graph.causes;
+        if let Some(Running { by, values, .. }) = causes.running.get() {
+            memo.written = Written {
+                by: by.cause,
+                at: values.unwrap_or(causes.moment.get()),
+            };
         }
     }
 
@@ -776,14 +799,9 @@ impl Graph {
         let Some(waiting) = waiting.into_iter().flatten().reduce(By::least) else {
             return false;
         };
-        // Of two that the person asked at two moments, the older has no right to what an agent wrote since.
-        let older = waiting
-            .least(by)
-            .began
-            .filter(|_| waiting.began != by.began);
-        let wrote = causes.agents_wrote.get();
-        let between = older.is_some_and(|older| wrote.is_some_and(|at| no_earlier(at, older)));
-        waiting.cause != by.cause || (between && by.cause == Cause::PERSON)
+        // Of two that the person asked at two moments, the older has no right to what an agent wrote between.
+        let asked = |by: By| by.began.unwrap_or(causes.asked_now());
+        waiting.cause != by.cause || (by.cause == Cause::PERSON && asked(waiting) != asked(by))
     }
 
     /// Nothing waits: what was written is from now on what was written before.
@@ -811,11 +829,20 @@ impl Graph {
 
     /// Whose a task that starts now is.
     pub(super) fn begins(&self) -> By {
-        let by = self.writer();
+        self.asked(self.writer())
+    }
+
+    /// `by`, for what waits: it began now, unless it did before.
+    fn asked(&self, by: By) -> By {
         By {
             began: Some(self.since(by)),
             ..by
         }
+    }
+
+    /// Who [acts now](Self::acts_now), for what waits for its answer.
+    pub(crate) fn asks_now(&self) -> By {
+        self.asked(self.acts_now())
     }
 
     /// Since when `by` holds: what a task goes on with began as it did.
@@ -823,7 +850,7 @@ impl Graph {
         by.began.unwrap_or_else(|| {
             // One of another's keeps its cause whenever what it reads was written.
             if by.cause == Cause::PERSON {
-                self.causes.next_moment()
+                self.causes.asks()
             } else {
                 self.causes.moment.get()
             }
@@ -832,8 +859,9 @@ impl Graph {
 
     /// The person typed: what they started before answers them no more.
     pub(crate) fn person_typed(&self) {
-        let now = self.causes.next_moment();
-        self.causes.typed.set(now);
+        let now = self.causes.moment.get().wrapping_add(1);
+        self.causes.moment.set(now);
+        self.causes.typed.set(Some(now));
     }
 
     // What the host's own code answers.
@@ -844,21 +872,23 @@ impl Graph {
         let causes = &self.causes;
         let since = causes.since_asked.take();
         if let Some(taken) = by.reduce(By::least) {
-            let heard = since.map_or(taken, |since| since.least(taken));
+            // It answers them from when they were asked, though an older task wrote too.
+            let heard = By {
+                began: taken.began,
+                ..since.map_or(taken, |since| since.least(taken))
+            };
             causes.heard.set(Some(heard));
         }
     }
 
-    /// `target` was drawn. Once it was twice, each window that moves was since: what the program heard before
-    /// is over.
+    /// `target` was drawn. Once it was twice, each window of the thread that moves was since: what the program
+    /// heard before in any of its interfaces is over.
     pub(crate) fn drew(&self, target: TargetId) {
-        let causes = &self.causes;
-        let mut drawn = causes.drawn.borrow_mut();
-        if drawn.contains(&target) {
-            drawn.clear();
-            causes.heard.ages();
-            causes.since_asked.ages();
+        if round_ends(self.number, target) {
+            fold_graphs((), |(), graph| {
+                graph.causes.heard.ages();
+                graph.causes.since_asked.ages();
+            });
         }
-        drawn.push(target);
     }
 }

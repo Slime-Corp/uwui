@@ -13,7 +13,7 @@ use uwui::tree::{Element, RootSettings, Ui};
 
 use super::{
     AGENT, App, FRAME, MINUTE, NOTHING, PERSON, PROGRAM, SECOND, THEIRS, button, dialog, key,
-    open_dialog, sized, typed, with_dialog,
+    open_dialog, sized, starts, typed, typing_app, with_dialog,
 };
 
 /// An interface of two buttons that no handler takes.
@@ -383,22 +383,21 @@ fn a_task_of_the_person_s_takes_an_agent_s_value_of_another_interface_as_the_age
 }
 
 /// An agent acts in one interface on the channel of the other, whose task is the person's: what it sends is
-/// its own, and so is the end. What the person sends from there is no act of theirs here.
+/// its own, and so is the end. What the person sends from there may be older than what they typed here.
 #[test]
 fn a_channel_between_two_interfaces_carries_who_acted_not_when() {
-    for (by, sends, expected) in [
-        (AGENT, true, AGENT),
-        (AGENT, false, AGENT),
-        (PERSON, true, PROGRAM),
+    for (by, sends, types, expected) in [
+        (AGENT, true, false, AGENT),
+        (AGENT, false, false, AGENT),
+        (PERSON, true, false, PERSON),
+        (PERSON, true, true, PROGRAM),
     ] {
-        let mut app = App::new(|_| {});
+        let mut app = typing_app();
+        if types {
+            typed(&mut app.ui, "a");
+        }
         let seen = Rc::new(RefCell::new(Vec::new()));
         let log = Rc::clone(&seen);
-        // The moments of this one go on: those of the other would be old here.
-        for _ in 0..5 {
-            app.ui
-                .as_origin(PERSON, |ui| ui.in_scope(|| spawn(async {})));
-        }
         let sender = app.ui.as_origin(PERSON, |ui| {
             ui.in_scope(|| {
                 let (sender, receiver) = channel::<()>(4);
@@ -411,12 +410,22 @@ fn a_channel_between_two_interfaces_carries_who_acted_not_when() {
         });
         app.after(FRAME);
         let mut other = App::new(|_| {});
+        // The moments of that one went on: they would be to come here.
+        let count = other.signal(0);
+        for each in 0..5 {
+            other.caused_by(AGENT, || count.set(each));
+            starts(&mut other, PERSON, async {});
+        }
         other.caused_by(by, move || {
             if sends {
                 sender.try_send(()).expect("room");
             }
         });
         app.after(FRAME);
-        assert_eq!(*seen.borrow(), [expected], "by {by:?}, sent: {sends}");
+        assert_eq!(
+            *seen.borrow(),
+            [expected],
+            "by {by:?}, sent: {sends}, typed: {types}"
+        );
     }
 }

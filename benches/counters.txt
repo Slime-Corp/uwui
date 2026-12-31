@@ -75,7 +75,7 @@ ui.tree.list.100k	elements visited by the search under the pointer, a frame scro
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
 ui.tree.look	allocations of a frame of the transition	90137
-ui.tree.look	allocations of the first frame at twice the size of text	678138
+ui.tree.look	allocations of the first frame at twice the size of text	678137
 ui.tree.look	allocations of the frame after the size of text changed	678049
 ui.tree.look	allocations of the frame of the change	102680
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	103657

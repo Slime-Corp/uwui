@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use super::{ElementId, Ui};
 use crate::host::{TargetId, TargetSize};
+use crate::signals::graph::By;
 use crate::time::{FrameShown, Instant, RootClock, RootTime};
 
 /// What the interface keeps of a target's frames: the time given for the next, whether the target
@@ -23,6 +24,9 @@ pub(super) struct TargetFrame {
     at: Instant,
     /// Whether it holds a change that its next frame would draw.
     pub(super) changed: bool,
+    /// The cause of what agents changed there since its last frame, texts apart; none where they changed nothing.
+    /// What a frame does of itself, a layer closed as its opener went, a field left as it was disabled, comes of it.
+    pub(super) agents: Option<By>,
     /// The size that its host last gave; none until it gives one.
     pub(super) given: Option<TargetSize>,
     /// The size that its roots were last laid out at, which the given one becomes at its next
@@ -107,6 +111,7 @@ impl Ui {
                     shown: None,
                     at: Instant::ZERO,
                     changed: false,
+                    agents: None,
                     given: None,
                     laid_out: TargetSize::UNGIVEN,
                     round: 0,
@@ -153,8 +158,10 @@ impl Ui {
     /// Notes that `target`'s frame drew what it held.
     pub(crate) fn drew(&mut self, target: TargetId) {
         self.lives.graph.drew(target);
+        self.showed(target);
         if let Some(record) = self.frames.iter_mut().find(|each| each.target == target) {
             record.changed = false;
+            record.agents = None;
         }
     }
 

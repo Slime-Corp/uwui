@@ -17,7 +17,9 @@ use uwui::text::Fonts;
 use uwui::time::{EventTime, FrameShown, Instant};
 use uwui::tree::{Along, Children, Element, ElementId, Layer, Place, RootSettings, Side, Ui};
 
+mod asked;
 mod beside;
+mod frames;
 mod later;
 mod outside;
 mod random;
@@ -100,6 +102,11 @@ impl App {
             .filter(|action| (action.element, &action.kind) == (Some(send), &ActionKind::Press));
         (focused, pressed.count())
     }
+}
+
+/// Starts `task` by an act of `by`'s.
+fn starts(app: &mut App, by: Origin, task: impl Future<Output = ()> + 'static) {
+    app.ui.as_origin(by, |ui| ui.in_scope(|| spawn(task)));
 }
 
 fn key(logical: Key, text: Option<&str>) -> KeyEvent {

@@ -4,8 +4,8 @@ Concerns: `crates/uwui/src/agents.rs`, `crates/uwui/src/agents`, `crates/uwui/sr
 
 What the interface refuses an *agent*, an AI that works through tools and that the person [let in](agent-rights.md), so that it never
 answers in their place nor takes away what they are doing. In doubt, it may do less. The interface refuses, not each program: one
-would forget. A screen reader acts for the person: only what holds for
-a person's press holds for its own.
+would forget. A screen reader acts for the person, and is held only as
+the person's own press is.
 
 ## Who did it
 
@@ -14,7 +14,7 @@ a person's press holds for its own.
   program that names one in `Ui::set_focus` in answer to an agent, in the agent's name. Checked by `nothing_that_an_agent_opens_takes_the_focus` and
   `a_dialog_that_an_agent_opened_takes_no_focus_whatever_woke_it`.
 - **Nor does what an agent changed in the person's dialog, or in a menu that has just opened:** a dialog gives its first element the focus whenever nothing in it holds it, but never again once an
-  agent changed it, or its elements changed on an agent's older value; the person goes there by a key. A focused button whose text alone an agent changes is for `Element::guarded`. Checked by
+  agent changed it, texts apart, or, once shown, an agent's older value did; the person goes there by a key. A focused button whose text alone an agent changes is for `Element::guarded`. Checked by
   `what_an_agent_changes_in_the_person_s_dialog_takes_no_focus` and `what_an_agent_s_older_value_brings_takes_the_focus_only_as_the_dialog_opens`.
 - **A field that an agent has go commits what the person had typed as theirs,** but what the program does of it comes of the agent's act. Checked by
   `what_a_field_commits_as_an_agent_has_it_go_opens_nothing_under_the_person_s_key`.

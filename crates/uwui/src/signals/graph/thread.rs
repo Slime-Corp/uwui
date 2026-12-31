@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use super::Graph;
+use crate::host::TargetId;
 
 // `RefCell::default`, which is no `const`: clippy asks for `const` again on Android where it is written.
 thread_local! {
@@ -13,6 +14,8 @@ thread_local! {
     static CURRENT: RefCell<Option<Rc<Graph>>> = RefCell::default();
     /// The graph of the interface in which something runs under a cause, the program's or not.
     static ACTING: RefCell<Option<Rc<Graph>>> = RefCell::default();
+    /// The targets drawn in this round of frames, each with its graph's number: it ends as one is drawn again.
+    static DRAWN: RefCell<Vec<(u32, TargetId)>> = RefCell::default();
 }
 
 // A function reloaded in development would read an empty copy of its own of a thread's local that it
@@ -118,4 +121,19 @@ pub(crate) fn acting() -> Option<Rc<Graph>> {
         .try_with(|acting| acting.borrow().clone())
         .ok()
         .flatten()
+}
+
+/// `target`, of the graph numbered `number`, was drawn: whether a round of frames ends, and another begins.
+#[inline(never)]
+pub(super) fn round_ends(number: u32, target: TargetId) -> bool {
+    let drew = |drawn: &RefCell<Vec<(u32, TargetId)>>| {
+        let mut drawn = drawn.borrow_mut();
+        let again = drawn.contains(&(number, target));
+        if again {
+            drawn.clear();
+        }
+        drawn.push((number, target));
+        again
+    };
+    DRAWN.try_with(drew).unwrap_or(false)
 }

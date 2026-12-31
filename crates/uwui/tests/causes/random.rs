@@ -47,9 +47,6 @@ struct Model {
     person_acted: Rc<Cell<bool>>,
     /// The step in which began the last of the person's tasks that wrote in it.
     persons_task_began: Rc<Cell<u32>>,
-    /// Whether anything of the person's that an agent made, or that read an agent's value, wrote in it: theirs,
-    /// but the agent's for what answers the program too.
-    asked_on_agents: Rc<Cell<bool>>,
 }
 
 impl Model {
@@ -75,18 +72,11 @@ impl Model {
             "{name} ran as {cause:?} in step {step}, met {met}, on {read:?}"
         );
         assert!(
-            !cause.is_agent()
-                || met
-                || before
-                || self.agent_acted.get()
-                || (name == "an effect" && self.asked_on_agents.get()),
+            !cause.is_agent() || met || before || self.agent_acted.get(),
             "{name} ran as {cause:?} in step {step} though no agent had a hand in it: {read:?}"
         );
         if cause.is_agent() {
             self.agent_acted.set(true);
-        }
-        if before && cause == PERSON {
-            self.asked_on_agents.set(true);
         }
         Held {
             number: read.iter().map(|held| held.number).sum::<u64>() % 1000 + 1,
@@ -127,9 +117,6 @@ fn copies(model: &Model, sources: &[Source], to: Signal<Held>, made_by_agent: bo
         let other = if one.number % 2 == 0 { second } else { third };
         let read = [one, other.get()];
         let met = made_by_agent && cause() != PERSON;
-        if made_by_agent {
-            model.asked_on_agents.set(true);
-        }
         let written = model.ran("an effect", cause(), met, &read);
         to.set(written);
     });
@@ -158,9 +145,6 @@ fn follows(model: &Model, all: &Rc<[Source]>, to: Signal<Held>, began: u32, mut 
             if cause() == PERSON {
                 let last = model.persons_task_began.get().max(began);
                 model.persons_task_began.set(last);
-                model
-                    .asked_on_agents
-                    .set(model.asked_on_agents.get() || seen);
             }
             to.set(model.ran(name, cause(), met, &read));
             met |= cause().is_agent();
@@ -181,7 +165,6 @@ fn programs_drawn_at_random_never_take_an_agent_s_hand_for_another_s() {
             tasks_ran: Rc::default(),
             person_acted: Rc::default(),
             persons_task_began: Rc::default(),
-            asked_on_agents: Rc::default(),
         };
         let mut app = App::new(|_| {});
         let signals = [(); 4].map(|()| app.signal(Held::default()));
@@ -217,7 +200,6 @@ fn programs_drawn_at_random_never_take_an_agent_s_hand_for_another_s() {
             model.tasks_ran.set(false);
             model.person_acted.set(false);
             model.persons_task_began.set(0);
-            model.asked_on_agents.set(false);
             for _ in 0..=model.random.below(3) {
                 let by = model.random.origin();
                 model

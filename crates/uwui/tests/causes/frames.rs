@@ -1,0 +1,387 @@
+//! What a frame does of itself, a layer closed, a field left, a first element given the focus, and whose hand
+//! it follows.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use uwui::action::ActionKind;
+use uwui::host::TargetId;
+use uwui::signals::{Memo, Signal, effect};
+use uwui::style::Dimension;
+use uwui::tasks::{channel, sleep, spawn};
+use uwui::tree::{Along, Children, Element, ElementState, Layer, Place, RootSettings, Side, Ui};
+
+use super::{
+    AGENT, App, FRAME, MINUTE, NOTHING, PERSON, PROGRAM, SECOND, THEIRS, button, dialog, sized,
+    starts, typed,
+};
+
+/// Opens a modal dialog of the person's that `view` fills.
+fn dialog_of_the_person_s(app: &mut App, view: impl FnOnce(&mut Children<'_>)) {
+    app.ui.as_origin(PERSON, |ui| {
+        let settings = RootSettings::on(TargetId::MAIN).modal();
+        let dialog = ui.add_root("dialog", settings, |s| s);
+        ui.view(dialog, view);
+    });
+}
+
+/// A dialog to choose among what an agent wrote long before gives its first row the focus, a list's too, whose
+/// rows come after its first frame.
+#[test]
+fn a_dialog_that_lists_what_an_agent_wrote_before_gives_its_first_row_the_focus() {
+    for list in [false, true] {
+        for by in [PROGRAM, AGENT] {
+            let mut app = App::new(|_| {});
+            let names = app.signal(Vec::new());
+            app.caused_by(by, || names.set(vec!["one", "two"]));
+            app.after(MINUTE);
+            app.ui.take_actions();
+            dialog_of_the_person_s(&mut app, |children| {
+                let element = if list {
+                    Element::list(move || names.get().len(), 40.0).style(|s| {
+                        s.width(Dimension::Pixels(200.0))
+                            .height(Dimension::Pixels(200.0))
+                    })
+                } else {
+                    Element::container()
+                };
+                children.live("part", element, move |part| {
+                    let names = names.get();
+                    let rows = if list { part.rows() } else { 0..names.len() };
+                    for row in rows {
+                        part.add(row, button(names[row]), |_| {});
+                    }
+                });
+            });
+            for _ in 0..3 {
+                app.after(FRAME);
+            }
+            let rows = app.ui.children(app.id("dialog/part")).to_vec();
+            assert_eq!(rows.len(), 2);
+            let first = rows.first().copied();
+            assert_eq!(app.ui.focus(), first, "in a list: {list}, by {by:?}");
+        }
+    }
+}
+
+/// Nor does it matter to such a list that an agent has just changed something else in the window.
+#[test]
+fn a_dialog_opened_as_an_agent_changed_the_page_gives_its_first_row_the_focus() {
+    let mut app = App::new(|_| {});
+    let count = app.signal(1_usize);
+    let main = app.id("main");
+    app.ui.view(main, |children| {
+        children.live("messages", Element::container(), move |part| {
+            for message in 0..count.get() {
+                part.add(message, button("Copy"), |_| {});
+            }
+        });
+    });
+    dialog_of_the_person_s(&mut app, |children| {
+        let element = Element::list(3, 40.0).style(|s| {
+            s.width(Dimension::Pixels(200.0))
+                .height(Dimension::Pixels(200.0))
+        });
+        children.live("part", element, |part| {
+            for row in part.rows() {
+                part.add(row, button("Choose"), |_| {});
+            }
+        });
+    });
+    app.caused_by(AGENT, || count.update(|count| *count += 1));
+    for _ in 0..3 {
+        app.after(FRAME);
+    }
+    let first = app.ui.children(app.id("dialog/part")).first().copied();
+    assert!(first.is_some());
+    assert_eq!(app.ui.focus(), first);
+}
+
+/// In a dialog that the person sees, a button that the program enables on an agent's older value is as one that it
+/// brings: neither falls under their next key.
+#[test]
+fn a_button_enabled_on_an_agent_s_older_value_takes_no_focus() {
+    for by in [PROGRAM, AGENT] {
+        let mut app = App::new(|_| {});
+        let (asked, ready) = (app.signal(false), app.signal(false));
+        app.caused_by(by, || asked.set(true));
+        app.after(MINUTE);
+        app.ui.take_actions();
+        dialog_of_the_person_s(&mut app, |children| {
+            let erase = children.add("erase", button("Erase"), |_| {});
+            effect(move |ui| {
+                let enabled = ready.get() && asked.get();
+                ui.set_state(erase, ElementState::default().disabled(!enabled));
+            });
+        });
+        app.after(SECOND);
+        app.after(SECOND);
+        assert_eq!(app.ui.focus(), None);
+        app.caused_by(PROGRAM, || ready.set(true));
+        app.after(FRAME);
+        app.after(FRAME);
+        let erase = app.id("dialog/erase");
+        assert_eq!(
+            app.ui.focus() == Some(erase),
+            by == PROGRAM,
+            "asked by {by:?}"
+        );
+    }
+}
+
+/// A line that joins an agent's old title and the program's progress, told by a memo or an effect: a text that
+/// changes takes the focus from no button that comes.
+#[test]
+fn a_text_that_changes_on_an_agent_s_older_value_leaves_the_dialog_its_focus() {
+    for by_a_memo in [false, true] {
+        let mut app = App::new(|_| {});
+        let (title, progress, done) = (app.signal(0), app.signal(0), app.signal(false));
+        app.caused_by(AGENT, || title.set(1));
+        app.after(MINUTE);
+        app.ui.take_actions();
+        dialog_of_the_person_s(&mut app, |children| {
+            let joined = move || format!("{} {}", title.get(), progress.get());
+            let shown = if by_a_memo {
+                let line = Memo::new(joined);
+                Element::label(move || line.get())
+            } else {
+                let line = Signal::new(String::new());
+                effect(move |_| line.set(joined()));
+                Element::label(move || line.get())
+            };
+            children.add("title", shown, |_| {});
+            children.live("part", Element::container(), move |part| {
+                if done.get() {
+                    part.add("ok", button("OK"), |_| {});
+                }
+            });
+        });
+        app.after(FRAME);
+        app.caused_by(PROGRAM, || progress.set(1));
+        app.after(SECOND);
+        app.caused_by(PROGRAM, || done.set(true));
+        app.after(FRAME);
+        app.after(FRAME);
+        let ok = app.id("dialog/part/ok");
+        assert_eq!(app.ui.focus(), Some(ok), "by a memo: {by_a_memo}");
+    }
+}
+
+/// The layer that the person edits in closes as its opener goes: who had the opener go dismissed it, whatever the
+/// person did meanwhile, and ended what its buttons held.
+#[test]
+fn a_layer_closed_as_its_opener_goes_is_dismissed_by_who_had_it_go() {
+    for by in [PERSON, AGENT] {
+        for by_its_sender in [false, true] {
+            let kept = Rc::new(Cell::new(None));
+            let given = Rc::clone(&kept);
+            let mut app = App::new(|children| {
+                let (open, shown) = (Signal::new(false), Signal::new(true));
+                dialog(open);
+                let (sender, receiver) = channel::<()>(1);
+                given.set(Some((open, sender)));
+                spawn(async move {
+                    receiver.recv().await;
+                    open.set(by_its_sender);
+                });
+                children.live("page", Element::container(), move |page| {
+                    if shown.get() {
+                        page.add("more", button("More"), |_| {});
+                    }
+                });
+                let close = button("Close").on_press(move |_| shown.set(false));
+                children.add("close", close, |_| {});
+                children.add("other", button("Other"), |_| {});
+            });
+            let (open, sender) = kept.take().expect("made");
+            let element = app.id("main/page/more");
+            app.ui.as_origin(PERSON, |ui: &mut Ui| {
+                let place = Place::Beside {
+                    element,
+                    side: Side::Below,
+                    along: Along::Start,
+                };
+                let layer = ui.open_layer("layer", Layer::new(place).dismiss(), |s| s);
+                ui.view(layer, |children| {
+                    let ask = button("Ask").on_press(move |_| {
+                        let _ = sender.try_send(());
+                    });
+                    children.add("ask", ask, |_| {});
+                });
+            });
+            app.after(FRAME);
+            app.press(by, "main/close");
+            app.ui.settle();
+            app.press(PERSON, "main/other");
+            app.ui.take_actions();
+            let mut told = None;
+            for _ in 0..4 {
+                app.after(FRAME);
+                for action in app.ui.take_actions() {
+                    if action.kind == ActionKind::Dismissed {
+                        told = Some(action.origin);
+                        open.update(|open| *open |= !by_its_sender);
+                    }
+                }
+            }
+            assert_eq!(told, Some(by));
+            let expected = if by == AGENT { NOTHING } else { THEIRS };
+            let by_what = if by_its_sender {
+                "its sender"
+            } else {
+                "its end"
+            };
+            assert_eq!(
+                app.next_key(),
+                expected,
+                "gone by {by:?}, told by {by_what}"
+            );
+        }
+    }
+}
+
+/// The same of a layer whose opener went with a whole root, and of an agent that changed something else before.
+#[test]
+fn a_layer_over_a_root_that_goes_is_dismissed_by_who_took_the_root_away() {
+    for (before, by) in [(PERSON, AGENT), (AGENT, PERSON)] {
+        let mut app = App::new(|_| {});
+        let panel = (app.ui).add_root("panel", RootSettings::on(TargetId::MAIN), |s| s);
+        app.ui.view(panel, |children| {
+            children.add("more", button("More"), |_| {});
+        });
+        let place = Place::Beside {
+            element: app.id("panel/more"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        app.ui.as_origin(PERSON, |ui| {
+            ui.open_layer("layer", Layer::new(place).dismiss(), |s| s);
+        });
+        let main = app.id("main");
+        let changes = |ui: &mut Ui| {
+            ui.view(main, |children| {
+                children.add("other", button("Other"), |_| {});
+            });
+        };
+        app.ui.as_origin(before, changes);
+        app.after(FRAME);
+        app.ui.take_actions();
+        app.ui.as_origin(by, |ui| ui.remove(panel));
+        app.after(FRAME);
+        let told: Vec<_> = (app.ui.take_actions().iter())
+            .map(|action| (action.kind.clone(), action.origin))
+            .collect();
+        assert_eq!(told, [(ActionKind::Dismissed, by)]);
+    }
+}
+
+/// A menu that shows empty for a while, then is given an item by the program on an agent's older value.
+#[test]
+fn a_menu_that_the_person_sees_gives_no_focus_to_what_an_agent_s_older_value_brings() {
+    for by in [PROGRAM, AGENT] {
+        let mut app = App::new(|children| {
+            children.add("menu", button("Menu"), |_| {});
+        });
+        let (named, ready) = (app.signal(false), app.signal(false));
+        app.caused_by(by, || named.set(true));
+        app.after(MINUTE);
+        app.ui.take_actions();
+        let place = Place::Beside {
+            element: app.id("main/menu"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let layer = app.ui.as_origin(PERSON, |ui: &mut Ui| {
+            ui.open_layer("opened", Layer::new(place).dismiss(), |s| s)
+        });
+        app.ui.in_scope(|| {
+            effect(move |ui| {
+                if ready.get() && named.get() {
+                    ui.view(layer, |children| {
+                        children.add("erase", button("Erase"), |_| {});
+                    });
+                }
+            });
+        });
+        app.after(SECOND);
+        app.after(SECOND);
+        app.caused_by(PROGRAM, || ready.set(true));
+        app.after(FRAME);
+        app.after(FRAME);
+        let erase = app.id("opened/erase");
+        assert_eq!(
+            app.ui.focus() == Some(erase),
+            by == PROGRAM,
+            "named by {by:?}"
+        );
+    }
+}
+
+/// What an agent asked a while ago disables the field that the person types in: the text is theirs, but what the
+/// program does of it comes of the agent.
+#[test]
+fn a_field_that_an_agent_s_task_disables_opens_nothing_under_the_person_s_key() {
+    for (by, expected) in [(PROGRAM, THEIRS), (AGENT, NOTHING)] {
+        let kept = Rc::new(Cell::new(None));
+        let given = Rc::clone(&kept);
+        let mut app = App::new(|children| {
+            let (open, locked) = (Signal::new(false), Signal::new(false));
+            given.set(Some(locked));
+            dialog(open);
+            let field = Element::text_field("")
+                .style(sized)
+                .on_action(move |_, action| {
+                    if matches!(action.kind, ActionKind::Committed(_)) {
+                        assert_eq!(action.origin, PERSON);
+                        open.set(true);
+                    }
+                });
+            let field = children.add("field", field, |_| {});
+            effect(move |ui| {
+                ui.set_state(field, ElementState::default().disabled(locked.get()));
+            });
+        });
+        let locked = kept.take().expect("made");
+        starts(&mut app, by, async move {
+            sleep(MINUTE).await;
+            locked.set(true);
+        });
+        app.after(SECOND);
+        app.ui.set_focus(Some(app.id("main/field")));
+        typed(&mut app.ui, "a");
+        app.after(MINUTE);
+        for _ in 0..4 {
+            app.after(FRAME);
+        }
+        assert_eq!(app.next_key(), expected, "locked by {by:?}");
+    }
+}
+
+/// An agent scrolls the list of the person's dialog, and the row that held the focus goes.
+#[test]
+fn an_agent_that_scrolls_the_person_s_dialog_puts_no_row_under_their_key() {
+    let mut app = App::new(|_| {});
+    dialog_of_the_person_s(&mut app, |children| {
+        let element = Element::list(100, 40.0).style(|s| {
+            s.width(Dimension::Pixels(200.0))
+                .height(Dimension::Pixels(200.0))
+        });
+        children.live("part", element, move |part| {
+            for row in part.rows() {
+                part.add(row, button("Erase"), |_| {});
+            }
+        });
+    });
+    for _ in 0..3 {
+        app.after(FRAME);
+    }
+    let first = app.ui.focus();
+    assert!(first.is_some());
+    let list = app.id("dialog/part");
+    (app.ui).as_origin(AGENT, |ui| ui.scroll_to(list, [0.0, 2000.0]));
+    for _ in 0..4 {
+        app.after(FRAME);
+    }
+    let now = app.ui.focus();
+    assert!(now.is_none() || now == first, "{now:?}");
+}

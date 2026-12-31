@@ -22,6 +22,7 @@ use crate::host::TargetId;
 use crate::shortcuts::{self, Binding, Platform, Shortcuts};
 use crate::style::Display;
 use modal::Modal;
+pub(super) use modal::Opened;
 
 mod modal;
 
@@ -2328,11 +2329,7 @@ impl Ui {
         if !self.interaction.knows(t) {
             return;
         }
-        if let Some(focus) = self.interaction.of(t).focus
-            && !self.focusable(focus)
-        {
-            self.focus_on(t, None);
-        }
+        self.settle_focus(t);
         self.settle_modal(t);
         if std::mem::take(&mut self.interaction.of_mut(t).moved) {
             self.hover(t);

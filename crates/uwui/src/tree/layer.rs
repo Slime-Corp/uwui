@@ -3,6 +3,7 @@
 //! the user leaves them, a press outside them and outside what opened them, or Escape; and that
 //! give the focus back to what held it as they close.
 
+use super::interact::Opened;
 use super::size::RootBox;
 use super::{Element, ElementId, Key, Kind, RootSettings, Ui, Visits};
 use crate::Rect;
@@ -135,8 +136,7 @@ pub(crate) struct Held {
     /// Whether its first element that takes the focus takes it once built: it opened by the
     /// keyboard, an agent or the program.
     focus_first: bool,
-    /// The moment that it opened at.
-    opened: u32,
+    pub(super) opened: Opened,
     /// Whether the interface opened it for itself: a tooltip, the palette of commands, the sheet of
     /// shortcuts or the notifications, whose closing tells no one.
     pub(crate) quiet: bool,
@@ -145,11 +145,6 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// Since when its first element waits to take the focus, once built.
-    pub(super) fn waits_since(&self) -> Option<u32> {
-        self.focus_first.then_some(self.opened)
-    }
-
     /// Its first element does not take the focus.
     pub(super) fn takes_no_focus(&mut self) {
         self.focus_first = false;
@@ -210,7 +205,7 @@ impl Ui {
             .unwrap_or(RootSettings::on(self.interaction.active()));
         let t = settings.target;
         let before = self.focused(t);
-        let (by, opened) = (self.acting(), self.lives.graph.opens());
+        let (by, opened) = (self.acting(), Opened::now(&self.lives.graph));
         // A floating panel stands beside the work rather than over it: F6 reaches it.
         let focus_first =
             !self.interaction.of(t).by_pointer && !matches!(layer.place, Place::Floating { .. });
@@ -406,7 +401,11 @@ impl Ui {
                 .filter(|&base| base != root)
                 .and_then(|base| self.node(base)?.root);
             let Some(base) = base else {
-                self.close_layer(root, true);
+                // Its anchor went by an agent's hand, where one changed something there.
+                match self.agents_changed(self.root_target(root)) {
+                    Some(by) => self.as_caused_by(by, |ui| ui.close_layer(root, true)),
+                    None => self.close_layer(root, true),
+                }
                 continue;
             };
             let Some(settings) = self.node(root).and_then(|node| node.root) else {

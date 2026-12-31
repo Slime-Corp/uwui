@@ -138,7 +138,7 @@ impl Ui {
     /// A read dropped past the 16 that wait at most reaches the program with no text; one that the
     /// host never answers waits until newer reads push it out.
     pub fn read_clipboard(&mut self) -> ReadId {
-        let asker = Asker::Program(self.as_host(|ui| ui.lives.graph.acts_now()));
+        let asker = Asker::Program(self.as_host(|ui| ui.lives.graph.asks_now()));
         self.ask_read(asker, self.interaction.active())
     }
 

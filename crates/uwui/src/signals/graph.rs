@@ -246,13 +246,13 @@ impl Graph {
     }
 
     /// The element that holds `id`, an observer or a scope, is given again, by what runs now: `id` lies
-    /// within it from now on. One that an agent made is then who gives it again's, never the reverse.
+    /// within it from now on. Given again by the person, it is theirs, whoever made it.
     pub(crate) fn given_again(&self, id: Id) {
         let (around, by) = (self.around(), self.writer().cause);
         match node_mut(&mut self.slots.borrow_mut(), id).map(|node| &mut node.kind) {
             Some(Kind::Observer(observer)) => {
                 observer.around = around;
-                if observer.by.is_agent() {
+                if by == cause::Cause::PERSON {
                     observer.by = by;
                 }
             }
@@ -899,6 +899,8 @@ impl Graph {
         if acts.is_some() && !widowed.is_empty() {
             self.note();
         }
+        // What went with it, a memo's, left because of it too.
+        self.left_is_gone();
         self.mark_all(widowed);
     }
 
