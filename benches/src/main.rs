@@ -16,6 +16,7 @@ mod kdl;
 mod look;
 mod measure;
 mod signals;
+mod tasks;
 mod text;
 mod tree;
 
@@ -86,6 +87,12 @@ const BENCHMARKS: &[Benchmark] = &[
         about: "signals: the memory of each, a screen of 40 songs that opens and closes, one label changed",
         counts: true,
         run: signals::signals,
+    },
+    Benchmark {
+        name: "ui.tasks",
+        about: "tasks: the memory of each, 1,000 that wait, 10,000 messages read, a live value, another thread's message",
+        counts: true,
+        run: tasks::tasks,
     },
 ];
 
