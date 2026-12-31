@@ -122,8 +122,11 @@ mod win32_keys;
 mod win32_text;
 
 mod clock;
+pub use clock::now;
 #[cfg(windows)]
 pub use clock::performance_count;
+mod time_of_day;
+pub use time_of_day::time_of_day;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "linux")]
