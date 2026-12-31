@@ -7,6 +7,9 @@ the first: the program's name for the system, and its one connection to the desk
 
 - `Identity` is the name by which a system knows a program, `org.example.Notes`, checked.
 - `System` is a program's tie: made once, with the identity, then lent to each of these crates. It does nothing until one asks something.
+- `ParentWindow` is one of the program's windows, held by the host that opened it, and `Parent` the same for a window of the system's
+  to stand on: named for the system once one asks, and told closed.
+- `ActivationToken` is what lets a window come to the front for a reason from outside.
 - On Linux, `linux::Bus` is the bus of the person's session, joined at the first need, and `linux::Conversation` what one of these
   crates asks there, until it is answered. The bus alone is believed about who holds a service's name, and that holder alone about
   what the service says.
@@ -14,7 +17,8 @@ the first: the program's name for the system, and its one connection to the desk
 ## Who turns it
 
 On Linux, the program's loop: it watches the socket that `System::watched` gives, and calls `System::read` when it is ready, or once
-`System::due` has passed. On Windows, nothing is to be turned. uwui's desktop host does not do so yet; the example
+`System::due` has passed, or one of its windows closes. On Windows, nothing is to be turned. uwui's desktop host does so for an
+application, which gets its `System` by `Windows::system`; for another program, the example
 [`choose`](../uwui-file-dialogs/examples/choose.rs) shows how.
 
 ## Dependencies
