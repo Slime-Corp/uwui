@@ -193,6 +193,7 @@ impl Ui {
     /// `to` draws `root` from now on, and no more `from`: what agents changed there shows in its frame.
     pub(super) fn draw_on_other(&mut self, root: ElementId, from: TargetId, to: TargetId) {
         self.draw_on(root, to);
+        self.finish_motions_of(root);
         let agents = &mut self.frame_record(from).agents;
         let noted = agents.iter().position(|&(each, _)| each == root);
         if let Some((_, by)) = noted.map(|at| agents.swap_remove(at)) {

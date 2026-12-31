@@ -15,7 +15,7 @@ refused
 --- sheet
 r0 {
 select {
-states Pressed Pressed
+states FocusVisible FocusVisible
 inside class=toolbar
 }
 layout justify=Start basis=4 {
@@ -25,7 +25,7 @@ row span=2
 }
 +++ read
 lacking []
-rule 1 Selector { kind: None, classes: [], key: None, states: [Pressed, Pressed], inside: Some(Ancestor { kind: None, class: Some("toolbar") }) }
+rule 1 Selector { kind: None, classes: [], key: None, states: [FocusVisible, FocusVisible], inside: Some(Ancestor { kind: None, class: Some("toolbar") }) }
   Layout(Justify(Start))
   Layout(MaxSize(0, Share(0.5)))
   Layout(MaxSize(1, Pixels(12.0)))
@@ -36,7 +36,7 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [Pressed, Pressed]
 r0 {
 select key=4 {
 classes
-states Pressed
+states FocusVisible
 inside class=toolbar
 }
 layout direction=Column justify=End shrink=$sn0 {
@@ -75,7 +75,7 @@ icons down="\u{E06C}" right="a b" search="tnum"
 }
 +++ read
 lacking []
-rule 1 Selector { kind: None, classes: [], key: Some("#4"), states: [Pressed], inside: Some(Ancestor { kind: None, class: Some("toolbar") }) }
+rule 1 Selector { kind: None, classes: [], key: Some("#4"), states: [FocusVisible], inside: Some(Ancestor { kind: None, class: Some("toolbar") }) }
   Layout(Direction(Column))
   Layout(Justify(End))
   Layout(Padding(End(1000.0)))
@@ -219,7 +219,7 @@ transition easing=EaseOut
 r1 {
 select {
 classes
-states Hovered
+states Focused
 }
 layout display=None justify=SpaceAround align_items=Stretch align_self=Center grow=0 {
 margin end=4 top=(px)12 bottom=2.5
@@ -235,7 +235,7 @@ transition
 lacking []
 rule 1 Selector { kind: Some(Button), classes: ["a-b"], key: None, states: [], inside: None }
   Transition(Easing(EaseOut))
-rule 2 Selector { kind: None, classes: [], key: None, states: [Hovered], inside: None }
+rule 2 Selector { kind: None, classes: [], key: None, states: [Focused], inside: None }
   Layout(Display(None))
   Layout(Justify(SpaceAround))
   Layout(AlignItems(Stretch))
@@ -314,7 +314,7 @@ control mark="#b26d2d"
 }
 r1 {
 select {
-states Hovered
+states Focused
 }
 layout align_items=Center grow=$sn0 shrink=1 basis=(%)0.7
 control radius=$sl1 track="lighten($sc0, 0.1)" fill="#8cfb525c" mark="#b0ef7f0d"
@@ -355,7 +355,7 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Text(Style(Direction(Auto)))
   Text(Style(Features(["Geist"])))
   Control(Mark(Color { r: 0.44520125, g: 0.15292616, b: 0.026241222, a: 1.0 }))
-rule 2 Selector { kind: None, classes: [], key: None, states: [Hovered], inside: None }
+rule 2 Selector { kind: None, classes: [], key: None, states: [Focused], inside: None }
   Layout(AlignItems(Center))
   Layout(Grow(0.75))
   Layout(Shrink(1.0))
@@ -447,7 +447,7 @@ control track="lighten($sc0, 0.1)"
 }
 r3 {
 select {
-states Pressed
+states FocusVisible
 }
 layout display=None wrap=#false align_self=#null shrink=1 {
 gap 12 (px)1e3
@@ -476,7 +476,7 @@ rule 2 Selector { kind: None, classes: [], key: None, states: [], inside: None }
 rule 3 Selector { kind: None, classes: ["a-b", "x"], key: None, states: [], inside: Some(Ancestor { kind: None, class: Some("toolbar") }) }
   Text(Color(Color { r: 0.19461781, g: 0.001214108, b: 0.020288562, a: 1.0 }))
   Control(Track(Color { r: 0.043517604, g: 0.10608946, b: 0.20647857, a: 1.0 }))
-rule 4 Selector { kind: None, classes: [], key: None, states: [Pressed], inside: None }
+rule 4 Selector { kind: None, classes: [], key: None, states: [FocusVisible], inside: None }
   Layout(Display(None))
   Layout(Wrap(false))
   Layout(AlignSelf(None))
@@ -503,7 +503,7 @@ control radius=(px)12 track="#b5599f"
 }
 r2 {
 select {
-states Hovered
+states Focused
 }
 paint background="lighten($sc0, 0.1)" border_width=1 border="lighten($sc0, 0.1)" backdrop="#0745fe77" {
 radii (px)2.5 $sl1 1 (px)12
@@ -528,7 +528,7 @@ rule 1 Selector { kind: Some(Menu), classes: ["panel"], key: Some("tabs"), state
 rule 2 Selector { kind: None, classes: [], key: None, states: [], inside: Some(Ancestor { kind: Some(Label), class: None }) }
   Control(Radius(12.0))
   Control(Track(Color { r: 0.46207705, g: 0.09989874, b: 0.3467041, a: 1.0 }))
-rule 3 Selector { kind: None, classes: [], key: None, states: [Hovered], inside: None }
+rule 3 Selector { kind: None, classes: [], key: None, states: [Focused], inside: None }
   Paint(Background(Color { r: 0.043517604, g: 0.10608946, b: 0.20647857, a: 1.0 }))
   Paint(BorderWidth(1.0))
   Paint(Border(Color { r: 0.043517604, g: 0.10608946, b: 0.20647857, a: 1.0 }))
@@ -818,7 +818,7 @@ features Geist
 }
 r3 {
 select {
-states Hovered FocusVisible
+states Focused FocusVisible
 }
 layout align_self=End shrink=1.25 {
 size Auto (%)50
@@ -861,7 +861,7 @@ rule 3 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Text(Style(Locale(Some("a b"))))
   Text(Style(Features(["Geist"])))
   Text(Selection(Color { r: 0.77582234, g: 0.22696589, b: 0.30946895, a: 0.67058825 }))
-rule 4 Selector { kind: None, classes: [], key: None, states: [Hovered, FocusVisible], inside: None }
+rule 4 Selector { kind: None, classes: [], key: None, states: [Focused, FocusVisible], inside: None }
   Layout(AlignSelf(Some(End)))
   Layout(Size(0, Auto))
   Layout(Size(1, Share(0.5)))
@@ -956,7 +956,7 @@ transition easing=EaseOut
 r1 {
 select {
 classes panel a-b
-states FocusVisible Pressed
+states FocusVisible FocusVisible
 }
 layout display=Grid wrap=#true grow=-2 {
 min_size Auto 0
@@ -989,7 +989,7 @@ rule 1 Selector { kind: None, classes: ["panel"], key: Some("tabs"), states: [],
   Control(Track(Color { r: 0.04231141, g: 0.19461781, b: 0.001821162, a: 1.0 }))
   Control(Mark(Color { r: 0.14412849, g: 0.2917707, b: 0.014443844, a: 0.69803923 }))
   Transition(Easing(EaseOut))
-rule 2 Selector { kind: None, classes: ["panel", "a-b"], key: None, states: [FocusVisible, Pressed], inside: None }
+rule 2 Selector { kind: None, classes: ["panel", "a-b"], key: None, states: [FocusVisible, FocusVisible], inside: None }
   Layout(Display(Grid))
   Layout(Wrap(true))
   Layout(MinSize(0, Auto))
@@ -1306,7 +1306,7 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
 --- sheet
 r0 {
 select kind=Container {
-states Pressed FocusVisible
+states FocusVisible FocusVisible
 }
 layout direction=ColumnReverse justify=SpaceEvenly {
 gap (px)1e3 $sl1
@@ -1324,7 +1324,7 @@ icons
 }
 +++ read
 lacking []
-rule 1 Selector { kind: Some(Container), classes: [], key: None, states: [Pressed, FocusVisible], inside: None }
+rule 1 Selector { kind: Some(Container), classes: [], key: None, states: [FocusVisible, FocusVisible], inside: None }
   Layout(Direction(ColumnReverse))
   Layout(Justify(SpaceEvenly))
   Layout(Gap(0, 1000.0))
@@ -1599,7 +1599,7 @@ select
 }
 r1 {
 select {
-states FocusVisible Hovered
+states FocusVisible Focused
 }
 layout wrap=#true justify=SpaceAround grow=$sn0 {
 gap 12 (px)1
@@ -1619,7 +1619,7 @@ select kind=Menu
 r3 {
 select key=tabs {
 classes
-states FocusVisible Hovered
+states FocusVisible Focused
 }
 text color="#f5898aa3" {
 style alignment=Justify direction=LeftToRight
@@ -1629,7 +1629,7 @@ control size=4 fill="lighten($sc0, 0.1)"
 +++ read
 lacking []
 rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
-rule 2 Selector { kind: None, classes: [], key: None, states: [FocusVisible, Hovered], inside: None }
+rule 2 Selector { kind: None, classes: [], key: None, states: [FocusVisible, Focused], inside: None }
   Layout(Wrap(true))
   Layout(Justify(SpaceAround))
   Layout(Gap(0, 12.0))
@@ -1647,7 +1647,7 @@ rule 2 Selector { kind: None, classes: [], key: None, states: [FocusVisible, Hov
   Layout(Row(Span(3)))
   Control(Size(4.0))
 rule 3 Selector { kind: Some(Menu), classes: [], key: None, states: [], inside: None }
-rule 4 Selector { kind: None, classes: [], key: Some("tabs"), states: [FocusVisible, Hovered], inside: None }
+rule 4 Selector { kind: None, classes: [], key: Some("tabs"), states: [FocusVisible, Focused], inside: None }
   Text(Style(Alignment(Justify)))
   Text(Style(Direction(LeftToRight)))
   Text(Color(Color { r: 0.9130987, g: 0.25015837, b: 0.25415218, a: 0.6392157 }))
@@ -1675,7 +1675,7 @@ rule 1 Selector { kind: None, classes: ["a-b", "x"], key: None, states: [], insi
 --- sheet
 r0 {
 select {
-states Hovered
+states Focused
 }
 layout display=None direction=Row justify=SpaceAround align_items=End align_self=End shrink=$sn0 {
 padding bottom=12
@@ -1706,7 +1706,7 @@ transition
 }
 +++ read
 lacking []
-rule 1 Selector { kind: None, classes: [], key: None, states: [Hovered], inside: None }
+rule 1 Selector { kind: None, classes: [], key: None, states: [Focused], inside: None }
   Layout(Display(None))
   Layout(Direction(Row))
   Layout(Justify(SpaceAround))
@@ -2003,7 +2003,7 @@ refused
 r0 {
 select key=tabs {
 classes x x
-states Pressed Hovered
+states FocusVisible Focused
 inside kind=Label
 }
 layout direction=RowReverse shrink=$sn0 basis=(%)7.5 {
@@ -2017,7 +2017,7 @@ icons search="tnum"
 }
 +++ read
 lacking []
-rule 1 Selector { kind: None, classes: ["x", "x"], key: Some("tabs"), states: [Pressed, Hovered], inside: Some(Ancestor { kind: Some(Label), class: None }) }
+rule 1 Selector { kind: None, classes: ["x", "x"], key: Some("tabs"), states: [FocusVisible, Focused], inside: Some(Ancestor { kind: Some(Label), class: None }) }
   Layout(Direction(RowReverse))
   Layout(Gap(0, 2.5))
   Layout(Gap(1, 2.5))
@@ -2029,7 +2029,7 @@ rule 1 Selector { kind: None, classes: ["x", "x"], key: Some("tabs"), states: [P
 --- sheet
 r0 {
 select kind=Label {
-states Pressed
+states FocusVisible
 }
 layout justify=SpaceBetween {
 max_size 2.5 (%)0
@@ -2055,7 +2055,7 @@ paint border_width=(px)4 border="#4c21b3" backdrop="#2846e8"
 }
 +++ read
 lacking []
-rule 1 Selector { kind: Some(Label), classes: [], key: None, states: [Pressed], inside: None }
+rule 1 Selector { kind: Some(Label), classes: [], key: None, states: [FocusVisible], inside: None }
   Layout(Justify(SpaceBetween))
   Layout(MaxSize(0, Pixels(2.5)))
   Layout(MaxSize(1, Share(0.0)))
@@ -2188,7 +2188,7 @@ transition duration=(s)0.2 easing=EaseOut
 }
 r1 {
 select {
-states Pressed Hovered
+states FocusVisible Focused
 }
 layout justify=SpaceEvenly grow=-2 {
 min_size (%)33 1e3
@@ -2200,7 +2200,7 @@ lacking []
 rule 1 Selector { kind: None, classes: [], key: None, states: [FocusVisible], inside: None }
   Transition(Duration(0.2))
   Transition(Easing(EaseOut))
-rule 2 Selector { kind: None, classes: [], key: None, states: [Pressed, Hovered], inside: None }
+rule 2 Selector { kind: None, classes: [], key: None, states: [FocusVisible, Focused], inside: None }
   Layout(Justify(SpaceEvenly))
   Layout(MinSize(0, Share(0.33)))
   Layout(MinSize(1, Pixels(1000.0)))
@@ -2295,7 +2295,7 @@ rule 3 Selector { kind: None, classes: [], key: Some("tabs"), states: [], inside
 r0 {
 select kind=Menu key=1 {
 classes
-states Pressed FocusVisible
+states FocusVisible FocusVisible
 }
 layout display=Grid justify=SpaceAround grow=0 basis=$sl1 {
 size (%)100 $sl1
@@ -2308,7 +2308,7 @@ transition easing=EaseInOut
 }
 +++ read
 lacking []
-rule 1 Selector { kind: Some(Menu), classes: [], key: Some("#1"), states: [Pressed, FocusVisible], inside: None }
+rule 1 Selector { kind: Some(Menu), classes: [], key: Some("#1"), states: [FocusVisible, FocusVisible], inside: None }
   Layout(Display(Grid))
   Layout(Justify(SpaceAround))
   Layout(Size(0, Share(1.0)))
@@ -2366,7 +2366,7 @@ offset (px)1e3 $sl1
 }
 r1 {
 select {
-states Pressed
+states FocusVisible
 }
 paint {
 radii 2.5 (px)2.5 $sl1 12
@@ -2400,7 +2400,7 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Paint(Radii(2, 2.5))
   Paint(Radii(3, 6.0))
   Paint(Shadow(Some(Shadow { color: Color { r: 0.5209957, g: 0.27889434, b: 0.02121901, a: 0.5647059 }, offset: [1000.0, -2.5], blur: 0.0, spread: 0.0 })))
-rule 2 Selector { kind: None, classes: [], key: None, states: [Pressed], inside: None }
+rule 2 Selector { kind: None, classes: [], key: None, states: [FocusVisible], inside: None }
   Paint(Radii(0, 2.5))
   Paint(Radii(1, 2.5))
   Paint(Radii(2, -2.5))
@@ -2607,7 +2607,7 @@ transition duration=(s)1.5
 }
 r1 {
 select key=0 {
-states FocusVisible Hovered
+states FocusVisible Focused
 }
 layout justify=Start {
 margin end=12 top=$sl0
@@ -2622,7 +2622,7 @@ transition
 lacking []
 rule 1 Selector { kind: Some(Menu), classes: [], key: Some("tabs"), states: [], inside: None }
   Transition(Duration(1.5))
-rule 2 Selector { kind: None, classes: [], key: Some("#0"), states: [FocusVisible, Hovered], inside: None }
+rule 2 Selector { kind: None, classes: [], key: Some("#0"), states: [FocusVisible, Focused], inside: None }
   Layout(Justify(Start))
   Layout(Margin(End(12.0)))
   Layout(Margin(Top(6.0)))
@@ -2831,7 +2831,7 @@ icons font=Geist tick="\u{E06C}" clear="tnum"
 r1 {
 select key=tabs {
 classes a-b
-states Hovered Hovered
+states Focused Focused
 }
 layout display=Flex justify=Center align_items=Center align_self=Start grow=-2 shrink=1.25 basis=Auto {
 gap 1e3 0
@@ -2851,7 +2851,7 @@ rule 1 Selector { kind: None, classes: ["a-b"], key: Some("tabs"), states: [], i
   Icons(Font("Geist"))
   Icons(Tick("\u{e06c}"))
   Icons(Clear("tnum"))
-rule 2 Selector { kind: None, classes: ["a-b"], key: Some("tabs"), states: [Hovered, Hovered], inside: None }
+rule 2 Selector { kind: None, classes: ["a-b"], key: Some("tabs"), states: [Focused, Focused], inside: None }
   Layout(Display(Flex))
   Layout(Justify(Center))
   Layout(AlignItems(Center))
@@ -2871,7 +2871,7 @@ rule 2 Selector { kind: None, classes: ["a-b"], key: Some("tabs"), states: [Hove
 r0 {
 select {
 classes x a-b
-states Pressed Hovered
+states FocusVisible Focused
 }
 layout wrap=#false grow=1 {
 padding start=$sl1 top=4 bottom=-3
@@ -2889,7 +2889,7 @@ transition duration=(s)1.5
 }
 +++ read
 lacking []
-rule 1 Selector { kind: None, classes: ["x", "a-b"], key: None, states: [Pressed, Hovered], inside: None }
+rule 1 Selector { kind: None, classes: ["x", "a-b"], key: None, states: [FocusVisible, Focused], inside: None }
   Layout(Wrap(false))
   Layout(Padding(Start(-2.5)))
   Layout(Padding(Top(4.0)))
@@ -3070,7 +3070,7 @@ select
 r1 {
 select {
 classes panel
-states Hovered FocusVisible
+states Focused FocusVisible
 }
 paint border_width=$sl0 {
 radii 12 -3 $sl0 (px)-3
@@ -3091,7 +3091,7 @@ text
 +++ read
 lacking []
 rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
-rule 2 Selector { kind: None, classes: ["panel"], key: None, states: [Hovered, FocusVisible], inside: None }
+rule 2 Selector { kind: None, classes: ["panel"], key: None, states: [Focused, FocusVisible], inside: None }
   Paint(BorderWidth(6.0))
   Paint(Radii(0, 12.0))
   Paint(Radii(1, -3.0))
@@ -3244,7 +3244,7 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: Some(A
 r0 {
 select {
 classes a-b x
-states Hovered FocusVisible
+states Focused FocusVisible
 inside kind=Menu
 }
 paint background="lighten($sc0, 0.1)" border_width=0 border="#46bdd5"
@@ -3265,7 +3265,7 @@ control mark="#a9bf7b"
 }
 +++ read
 lacking []
-rule 1 Selector { kind: None, classes: ["a-b", "x"], key: None, states: [Hovered, FocusVisible], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
+rule 1 Selector { kind: None, classes: ["a-b", "x"], key: None, states: [Focused, FocusVisible], inside: Some(Ancestor { kind: Some(Menu), class: None }) }
   Paint(Background(Color { r: 0.043517604, g: 0.10608946, b: 0.20647857, a: 1.0 }))
   Paint(BorderWidth(0.0))
   Paint(Border(Color { r: 0.06124607, g: 0.50888145, b: 0.66538733, a: 1.0 }))
@@ -3491,7 +3491,7 @@ icons right="\u{E06C}"
 }
 r3 {
 select {
-states Hovered Pressed
+states Focused FocusVisible
 }
 layout wrap=#true justify=Center {
 padding bottom=(px)4
@@ -3515,7 +3515,7 @@ rule 2 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Control(Fill(Color { r: 0.112130076, g: 0.1788038, b: 0.26998198, a: 1.0 }))
 rule 3 Selector { kind: None, classes: [], key: Some("tabs"), states: [Pressed], inside: None }
   Icons(Right("\u{e06c}"))
-rule 4 Selector { kind: None, classes: [], key: None, states: [Hovered, Pressed], inside: None }
+rule 4 Selector { kind: None, classes: [], key: None, states: [Focused, FocusVisible], inside: None }
   Layout(Wrap(true))
   Layout(Justify(Center))
   Layout(Padding(Bottom(4.0)))
@@ -3770,7 +3770,7 @@ transition easing=Linear
 r2 {
 select {
 classes
-states Pressed
+states FocusVisible
 }
 text color=$sc0 {
 style {
@@ -3791,7 +3791,7 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Control(Mark(Color { r: 0.16513222, g: 0.00303527, b: 0.19461781, a: 1.0 }))
 rule 2 Selector { kind: Some(Button), classes: ["a-b", "x"], key: Some("#1"), states: [], inside: None }
   Transition(Easing(Linear))
-rule 3 Selector { kind: None, classes: [], key: None, states: [Pressed], inside: None }
+rule 3 Selector { kind: None, classes: [], key: None, states: [FocusVisible], inside: None }
   Text(Style(Fonts([])))
   Text(Color(Color { r: 0.014443844, g: 0.051269468, b: 0.11697067, a: 1.0 }))
   Control(Size(2.5))
@@ -3873,7 +3873,7 @@ control size=(px)2.5 track=$sc1 mark="#bb3ec7"
 }
 r2 {
 select {
-states Pressed FocusVisible
+states FocusVisible FocusVisible
 }
 control size=(px)12 radius=1
 icons font="tnum" tick="tnum" clear="tnum"
@@ -3908,7 +3908,7 @@ rule 2 Selector { kind: None, classes: [], key: Some("#3"), states: [], inside: 
   Control(Size(2.5))
   Control(Track(Color { r: 0.112130076, g: 0.1788038, b: 0.26998198, a: 1.0 }))
   Control(Mark(Color { r: 0.49693304, g: 0.048171822, b: 0.5711249, a: 1.0 }))
-rule 3 Selector { kind: None, classes: [], key: None, states: [Pressed, FocusVisible], inside: None }
+rule 3 Selector { kind: None, classes: [], key: None, states: [FocusVisible, FocusVisible], inside: None }
   Control(Size(12.0))
   Control(Radius(1.0))
   Icons(Font("tnum"))
@@ -3995,7 +3995,7 @@ rule 1 Selector { kind: Some(Container), classes: [], key: None, states: [], ins
 r0 {
 select key=3 {
 classes panel
-states Pressed Pressed
+states FocusVisible FocusVisible
 }
 layout direction=Row wrap=#false justify=Start basis=(%)100 {
 columns (fr)1
@@ -4012,7 +4012,7 @@ control
 }
 +++ read
 lacking []
-rule 1 Selector { kind: None, classes: ["panel"], key: Some("#3"), states: [Pressed, Pressed], inside: None }
+rule 1 Selector { kind: None, classes: ["panel"], key: Some("#3"), states: [FocusVisible, FocusVisible], inside: None }
   Layout(Direction(Row))
   Layout(Wrap(false))
   Layout(Justify(Start))
@@ -4097,7 +4097,7 @@ rule 1 Selector { kind: Some(Label), classes: [], key: None, states: [], inside:
 --- sheet
 r0 {
 select kind=Menu {
-states Hovered Hovered
+states Focused Focused
 }
 paint border_width=12
 text
@@ -4108,7 +4108,7 @@ icons
 }
 r2 {
 select key=4 {
-states Pressed FocusVisible
+states FocusVisible FocusVisible
 inside class=toolbar
 }
 layout direction=Row align_self=#null grow=1 {
@@ -4119,10 +4119,10 @@ control
 }
 +++ read
 lacking []
-rule 1 Selector { kind: Some(Menu), classes: [], key: None, states: [Hovered, Hovered], inside: None }
+rule 1 Selector { kind: Some(Menu), classes: [], key: None, states: [Focused, Focused], inside: None }
   Paint(BorderWidth(12.0))
 rule 2 Selector { kind: Some(Label), classes: [], key: None, states: [], inside: None }
-rule 3 Selector { kind: None, classes: [], key: Some("#4"), states: [Pressed, FocusVisible], inside: Some(Ancestor { kind: None, class: Some("toolbar") }) }
+rule 3 Selector { kind: None, classes: [], key: Some("#4"), states: [FocusVisible, FocusVisible], inside: Some(Ancestor { kind: None, class: Some("toolbar") }) }
   Layout(Direction(Row))
   Layout(AlignSelf(None))
   Layout(Grow(1.0))
@@ -4413,7 +4413,7 @@ transition
 r1 {
 select {
 classes a-b panel
-states Pressed
+states FocusVisible
 }
 layout wrap=#false align_self=Stretch shrink=500 basis=(%)12.5 {
 margin bottom=1e3
@@ -4430,7 +4430,7 @@ rule 1 Selector { kind: None, classes: [], key: None, states: [], inside: None }
   Layout(Size(1, Share(0.007)))
   Layout(Grow(0.5))
   Layout(Rows([Pixels(2.5)]))
-rule 2 Selector { kind: None, classes: ["a-b", "panel"], key: None, states: [Pressed], inside: None }
+rule 2 Selector { kind: None, classes: ["a-b", "panel"], key: None, states: [FocusVisible], inside: None }
   Layout(Wrap(false))
   Layout(AlignSelf(Some(Stretch)))
   Layout(Margin(Bottom(1000.0)))
@@ -4522,7 +4522,7 @@ states Pressed Hovered
 r1 {
 select {
 classes
-states Pressed Pressed
+states FocusVisible FocusVisible
 }
 layout display=Flex direction=RowReverse wrap=#false justify=Start grow=0 shrink=$sn0 {
 gap 0 4
@@ -4536,7 +4536,7 @@ control track="lighten($sc0, 0.1)" mark="#09b55014"
 +++ read
 lacking []
 rule 1 Selector { kind: None, classes: [], key: Some("#2"), states: [Pressed, Hovered], inside: None }
-rule 2 Selector { kind: None, classes: [], key: None, states: [Pressed, Pressed], inside: None }
+rule 2 Selector { kind: None, classes: [], key: None, states: [FocusVisible, FocusVisible], inside: None }
   Layout(Display(Flex))
   Layout(Direction(RowReverse))
   Layout(Wrap(false))

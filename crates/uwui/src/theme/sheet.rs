@@ -8,15 +8,18 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use crate::behaviour::is_kinds_name;
+use crate::behaviour::{Parts, own_piece_takes};
 use crate::color::Color;
 use uwui_kdl::{Entry, Node, Value as Kdl};
 
 pub(crate) use super::values::Refusal;
 use super::values::{self, Group, ThemeValue, Values, number, shown, theme_name};
-use super::{Ancestor, KindRef, Rule, Selector, StateName, StyleSheet, reads};
-use crate::document::{DocumentError, DocumentErrors, Fault, closest, one_of};
-use crate::style::{Dimension, Shadow, Style, Track};
+use super::{KindRef, Rule, Selector, StateName, StyleSheet, reads};
+use crate::document::{DocumentError, DocumentErrors, Fault, one_of};
+use crate::style::{Dimension, Shadow, Style, StyleDeclaration, Track};
+use selectors::read_selector;
+
+mod selectors;
 
 /// What a number of a style measures, as the derive marks its field: what a value written there,
 /// or named, must be.
@@ -36,6 +39,8 @@ pub(crate) struct Reading<'a> {
     pub(crate) values: &'a Values,
     /// The kinds that a selector names.
     kinds: &'a [(&'a str, KindRef)],
+    /// What a look draws kinds with, whose pieces a selector names too.
+    parts: &'a [&'static Parts],
     /// The kind that the rule being read selects.
     pub(crate) selected: Selected,
     name: &'a str,
@@ -134,13 +139,14 @@ pub(crate) trait Field: Sized {
 }
 
 /// Reads the rules of the style sheet `text`, named `name` in its errors, the themes' values that
-/// they name from `values`, the kinds that its selectors name among `kinds`, each error kept in `errors`; none from a sheet of a later version than
+/// they name from `values`, the kinds that its selectors name among `kinds`, and their pieces among those of a
+/// look's `parts` too, each error kept in `errors`; none from a sheet of a later version than
 /// [`StyleSheet::VERSION`].
 pub(crate) fn read(
     name: &str,
     text: &str,
     values: &Values,
-    kinds: &[(&str, KindRef)],
+    (kinds, parts): (&[(&str, KindRef)], &[&'static Parts]),
     errors: &mut DocumentErrors,
 ) -> Vec<Rule> {
     let document = match uwui_kdl::read(text) {
@@ -156,6 +162,7 @@ pub(crate) fn read(
     let mut reading = Reading {
         values,
         kinds,
+        parts,
         selected: Selected::Any,
         name,
         text,
@@ -192,22 +199,92 @@ pub(crate) fn read(
             declarations.push(declaration);
             places.push(at);
         });
-        if let Some(kind) = selector.kind {
-            for (declaration, &at) in declarations.iter().zip(&places) {
-                if !reads(kind, declaration) {
-                    let path = declaration.path();
-                    let message = format!("a `{kind:?}` never reads `{path}`, which its rule sets");
-                    let fix = "leave it out, or select a kind that reads it";
-                    reading.fail((at, Fault::new(message, fix)));
-                }
-            }
-        }
+        refuse_unread(&selector, &declarations, &places, &mut reading);
+        refuse_moving(&selector, &declarations, &places, &mut reading);
         rules.push(Rule {
             selector,
             declarations,
         });
     }
     rules
+}
+
+/// Refuses what the rule of `selector` sets, each of `declarations` at its place, and that the kind that it
+/// names never reads, or its part.
+fn refuse_unread(
+    selector: &Selector,
+    declarations: &[StyleDeclaration],
+    places: &[usize],
+    reading: &mut Reading<'_>,
+) {
+    let Some(kind) = selector.kind else {
+        return;
+    };
+    let part = kind
+        .parts()
+        .iter()
+        .find(|part| selector.part == Some(part.name));
+    for (declaration, &at) in declarations.iter().zip(places) {
+        let path = declaration.path();
+        let (what, fix) = match (part, selector.part) {
+            (Some(part), _) if part.takes(&path) => continue,
+            (Some(part), _) => (
+                format!("the part `{}` of a `{kind:?}`", part.name),
+                "leave it out, or set it for the element itself, without `part`",
+            ),
+            (None, Some(_)) if own_piece_takes(&path) => continue,
+            (None, Some(piece)) => (
+                format!("the piece `{piece}` that the look gives a `{kind:?}`"),
+                "leave it out: a box of the look's own has a paint, a transition, a size and margins",
+            ),
+            (None, None) if reads(kind, declaration) => continue,
+            (None, None) => (
+                format!("a `{kind:?}`"),
+                "leave it out, or select a kind that reads it",
+            ),
+        };
+        let message = format!("{what} never reads `{path}`, which its rule sets");
+        reading.fail((at, Fault::new(message, fix)));
+    }
+}
+
+/// Refuses what the rule of `selector` sets for a state of the pointer and that lays out: one that shrinks
+/// under the pointer would leave it, and come back without end.
+fn refuse_moving(
+    selector: &Selector,
+    declarations: &[StyleDeclaration],
+    places: &[usize],
+    reading: &mut Reading<'_>,
+) {
+    let pointer = [StateName::Hovered, StateName::Pressed];
+    let Some(state) = selector.states.iter().find(|state| pointer.contains(state)) else {
+        return;
+    };
+    if let (Some(kind), Some(part)) = (selector.kind, selector.part)
+        && kind.parts().iter().all(|each| each.name != part)
+    {
+        // A box of the look's own, whose size changes nothing of the widget's.
+        return;
+    }
+    let mut told = None;
+    for (declaration, &at) in declarations.iter().zip(places) {
+        // Once for an array, which declares each of its elements.
+        let moves = if selector.part.is_some() {
+            declaration.moves_its_widget()
+        } else {
+            declaration.moves_the_box()
+        };
+        if moves && told.replace(at) != Some(at) {
+            let path = declaration.path();
+            let path = path.split('[').next().unwrap_or(&path);
+            let message = format!(
+                "a rule for the state `{state:?}` sets `{path}`, which lays the element out: one that shrinks \
+                 under the pointer would leave it and come back without end"
+            );
+            let fix = "set it in a rule that names neither `Hovered` nor `Pressed`";
+            reading.fail((at, Fault::new(message, fix)));
+        }
+    }
 }
 
 /// The line of the byte `offset` of `text`.
@@ -797,200 +874,4 @@ pub(crate) fn identifier<T: Copy>(
                 ),
             )
         })
-}
-
-/// The kind of `kinds` that `entry` names. One that a crate would declare is told as such: forgetting to is
-/// likelier than a wrong letter.
-fn read_kind(entry: &Entry<'_, '_>, kinds: &[(&str, KindRef)]) -> Result<KindRef, Refusal> {
-    identifier(entry, kinds).map_err(|refusal| {
-        let name = match entry.value() {
-            Kdl::String(string) if entry.annotation().is_none() => string.text(),
-            _ => return refusal,
-        };
-        if !is_kinds_name(&name) {
-            return refusal;
-        }
-        let declare = "give the kinds of its crate to `Ui::declare_kinds`, or to the look of the host, before \
-                       the sheet";
-        let fix = match closest(&name, kinds.iter().map(|&(known, _)| known)) {
-            Some(known) => format!("write `{known}`, or {declare}"),
-            None => declare.to_owned(),
-        };
-        let message = format!("no crate declares the kind `{name}`");
-        (entry.span().start, Fault::new(message, fix))
-    })
-}
-
-/// The name of a class or a key that `entry` writes in a selector. A theme's value is named where a
-/// value goes, never in a name: a name that starts with `$` is refused, without an escape, so that
-/// a name written as a value is written, `classes $panel`, is not taken as a class that selects
-/// nothing.
-fn selector_text(entry: &Entry<'_, '_>) -> Result<String, Refusal> {
-    let at = entry.span().start;
-    let Kdl::String(string) = entry.value() else {
-        return Err((
-            at,
-            Fault::new(
-                format!("{} is no name", shown(entry)),
-                "write a name, in quotes where KDL does not take it bare",
-            ),
-        ));
-    };
-    if entry.annotation().is_some() {
-        return Err((
-            at,
-            Fault::new(
-                "a name takes no type",
-                "leave the parentheses before it out",
-            ),
-        ));
-    }
-    let text = string.text();
-    if text.starts_with('$') {
-        return Err((
-            at,
-            Fault::new(
-                format!("`{text}` starts with `$`, which names a theme's value, never a name"),
-                format!("write `{}`", text.trim_start_matches('$')),
-            ),
-        ));
-    }
-    Ok(text.into_owned())
-}
-
-/// The selector that `node`, a rule's `select`, writes: `kind=Button key=tabs`, `classes a b`,
-/// `states Hovered`, `inside kind=Menu class=toolbar`. A numbered key is a whole number, `key=3`.
-fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Selector {
-    const FIELDS: &[(&str, bool)] = &[
-        ("kind", false),
-        ("classes", true),
-        ("key", false),
-        ("states", true),
-        ("inside", true),
-    ];
-    let mut selector = Selector::default();
-    fields(
-        node,
-        reading,
-        FIELDS,
-        &[],
-        &mut |index, item, reading| match (index, item) {
-            (0, Item::Property(entry)) => match read_kind(&entry, reading.kinds) {
-                Ok(kind) => {
-                    selector.kind = Some(kind);
-                    reading.selected = Selected::Kind(kind);
-                }
-                Err(fault) => {
-                    reading.selected = Selected::Unknown;
-                    reading.fail(fault);
-                }
-            },
-            (1, Item::Node(node)) => {
-                let mut classes = Vec::new();
-                if let Some(entries) = selector_arguments(&node, reading) {
-                    for entry in entries {
-                        match selector_text(&entry) {
-                            Ok(class) => classes.push(class),
-                            Err(fault) => reading.fail(fault),
-                        }
-                    }
-                }
-                selector.classes = classes;
-            }
-            (2, Item::Property(entry)) => match key(&entry) {
-                Ok(key) => selector.key = Some(key),
-                Err(fault) => reading.fail(fault),
-            },
-            (3, Item::Node(node)) => {
-                if let Some(states) = arguments::<StateName>(&node, Measure::Length, reading) {
-                    selector.states = states;
-                }
-            }
-            (_, Item::Node(node)) => selector.inside = Some(read_ancestor(&node, reading)),
-            (_, Item::Property(_)) => unreachable!("`fields` gives each field in its form"),
-        },
-    );
-    selector
-}
-
-/// The entries of `node`, a list of names in a selector, checked as a list of values is.
-fn selector_arguments<'d, 't>(
-    node: &Node<'d, 't>,
-    reading: &mut Reading<'_>,
-) -> Option<Vec<Entry<'d, 't>>> {
-    let name = node.name().text();
-    if node.annotation().is_some() || node.children().len() > 0 {
-        reading.fail((
-            node.span().start,
-            Fault::new(
-                format!("`{name}` holds its names as arguments alone"),
-                format!("write them after it, `{name} one two`"),
-            ),
-        ));
-        return None;
-    }
-    let mut entries = Vec::new();
-    for entry in node.entries() {
-        if entry.name().is_some() {
-            reading.fail((
-                entry.span().start,
-                Fault::new(
-                    format!("`{name}` holds its names as arguments, not properties"),
-                    "write the name alone, without `name=`",
-                ),
-            ));
-            return None;
-        }
-        entries.push(entry);
-    }
-    Some(entries)
-}
-
-/// A selector's key as the cascade names it: a name as it is, a number after `#`; a numbered key
-/// is written as a whole number, `key=3`, and a name never starts with `#`.
-fn key(entry: &Entry<'_, '_>) -> Result<String, Refusal> {
-    let at = entry.span().start;
-    if let Kdl::Number(number) = entry.value() {
-        return match (number.to_i64(), entry.annotation()) {
-            (Some(index), None) if index >= 0 => Ok(format!("#{index}")),
-            _ => Err((
-                at,
-                Fault::new(
-                    format!("{} is no numbered key", shown(entry)),
-                    "write a whole number from 0, `key=3`",
-                ),
-            )),
-        };
-    }
-    let key = selector_text(entry)?;
-    if key.starts_with('#') {
-        return Err((
-            at,
-            Fault::new(
-                format!("`{key}` starts with `#`, which no key's name does"),
-                "write a numbered key as a number, `key=3`",
-            ),
-        ));
-    }
-    Ok(key)
-}
-
-/// The ancestor that `node`, a selector's `inside`, asks for: `inside kind=Menu class=toolbar`.
-fn read_ancestor(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> Ancestor {
-    const FIELDS: &[(&str, bool)] = &[("kind", false), ("class", false)];
-    let mut ancestor = Ancestor::default();
-    fields(node, reading, FIELDS, &[], &mut |index, item, reading| {
-        let Item::Property(entry) = item else {
-            return;
-        };
-        let read = if index == 0 {
-            read_kind(&entry, reading.kinds).map(|kind| ancestor.kind = Some(kind))
-        } else {
-            selector_text(&entry).map(|class| ancestor.class = Some(class))
-        };
-        if let Err(fault) = read {
-            reading.fail(fault);
-        }
-    });
-    ancestor
 }

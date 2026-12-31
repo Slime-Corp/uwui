@@ -50,6 +50,21 @@ pub struct Style {
     pub(crate) own: PropertyValues,
 }
 
+impl StyleDeclaration {
+    /// Whether what it sets may change the size or the place of a box, which a state of the pointer never does.
+    pub(crate) fn moves_the_box(&self) -> bool {
+        match self {
+            Self::Own(set) => set.property.lays_out,
+            _ => self.lays_out(),
+        }
+    }
+
+    /// The same of what it sets of a part of a widget, whose border lies in the box that its widget gives it.
+    pub(crate) fn moves_its_widget(&self) -> bool {
+        !matches!(self, Self::Paint(_)) && self.moves_the_box()
+    }
+}
+
 /// The glyphs of a font of icons that controls draw, each a text of one character of `font`, empty
 /// for the shape that a control draws without it: a check box's square mark, a section's minus and
 /// plus, a bar for a chevron, a disc for a magnifier or a cross. They take the size of the control's part and its mark's color.
@@ -411,6 +426,30 @@ impl Default for PaintStyle {
             opacity: 1.0,
             backdrop: Color::TRANSPARENT,
         }
+    }
+}
+
+impl PaintStyle {
+    /// A box filled with `background`.
+    pub fn filled(background: Color) -> Self {
+        Self {
+            background,
+            ..Self::default()
+        }
+    }
+
+    /// Its corners rounded by `radius`, in logical pixels.
+    #[must_use]
+    pub fn rounded(mut self, radius: f32) -> Self {
+        self.radii = [radius; 4];
+        self
+    }
+
+    /// A border of `color`, `width` logical pixels wide, inside its edges.
+    #[must_use]
+    pub fn bordered(mut self, width: f32, color: Color) -> Self {
+        (self.border_width, self.border) = (width, color);
+        self
     }
 }
 

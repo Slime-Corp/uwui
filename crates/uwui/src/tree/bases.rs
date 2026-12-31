@@ -38,6 +38,16 @@ impl Ui {
     /// [`KindError::DeclaredTwice`] if two kinds have one name, of this list or of one before: none of its
     /// kinds is declared.
     pub fn declare_kinds(&mut self, kinds: &[&'static KindSpec]) -> Result<(), KindError> {
+        self.check_kinds(kinds)?;
+        for kind in kinds {
+            let at = self.know_kind(kind);
+            self.behaviours.kinds[at].declared = true;
+        }
+        Ok(())
+    }
+
+    /// Whether `kinds` can be declared beside those that are.
+    pub(super) fn check_kinds(&self, kinds: &[&'static KindSpec]) -> Result<(), KindError> {
         for (at, kind) in kinds.iter().enumerate() {
             let mut before = self
                 .behaviours
@@ -50,10 +60,6 @@ impl Ui {
                     second: kind.made,
                 });
             }
-        }
-        for kind in kinds {
-            let at = self.know_kind(kind);
-            self.behaviours.kinds[at].declared = true;
         }
         Ok(())
     }

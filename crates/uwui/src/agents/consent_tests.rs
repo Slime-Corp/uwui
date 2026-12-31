@@ -1343,6 +1343,7 @@ fn rules_of_the_program() -> Vec<String> {
     let paints = [
         r##"paint background="#FF0000""##,
         r##"paint border_width=4 border="#FF0000""##,
+        r##"paint border="#FF0000""##,
         r##"paint { radii 30 30 30 30 }"##,
         r##"paint { shadow color="#FF0000" blur=0 spread=300 { offset 0 0 } }"##,
         "paint opacity=0",
@@ -1373,11 +1374,16 @@ fn rules_of_the_program() -> Vec<String> {
         .flat_map(|selected| {
             paints
                 .iter()
+                // What lays out is refused for a state of the pointer, wherever it is.
+                .filter(|paint| {
+                    let pointer = selected.contains("Hovered") || selected.contains("Pressed");
+                    !(pointer && (paint.contains("layout") || paint.contains("border_width")))
+                })
                 .map(move |paint| format!("rule {{ select{selected}; {paint} }}"))
         })
         .collect();
     rules.push(
-        r##"rule { select kind=Button { states Hovered }; text { style { fonts "Geist Mono" } } }"##
+        r##"rule { select kind=Button { states FocusVisible }; text { style { fonts "Geist Mono" } } }"##
             .to_owned(),
     );
     rules.push(r##"rule { select kind=Container; paint backdrop="#FF0000" }"##.to_owned());

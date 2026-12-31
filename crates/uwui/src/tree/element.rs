@@ -4,13 +4,12 @@ use std::panic::Location;
 use std::rc::Rc;
 
 use super::live::{Bound, Followed, Handler};
-use super::{
-    ChoiceOption, Class, ItemMark, Kind, OwnStyle, Role, StyleBuilder, Tooltip, Ui, Units,
-};
+use super::{ChoiceOption, Class, ItemMark, Kind, Role, StyleBuilder, Tooltip, Ui, Units};
 use crate::action::Action;
 use crate::color::Color;
 use crate::declaration::Call;
 use crate::signals::{Given, Value};
+use crate::style::OwnStyle;
 
 /// An element as a builder describes it: what it is, its classes and its style. The tree keeps
 /// the element it built before for the same key and kind, and redoes of it only what changed.

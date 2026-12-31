@@ -60,8 +60,8 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 8. A test reads the window and acts in it as a screen reader does, through the system's own service: AT-SPI
    on Linux, UI Automation on Windows. No test runs Orca, Narrator or another screen reader itself.
 9. On Linux, read from the desktop's settings portal; the tests answer in its place, and no desktop's own portal was tried. The
-   size of text comes from GNOME alone, less transparency from none. Windows says them all. The interface follows the size of text, less motion and
-   less transparency; light or dark and contrast reach the program, which chooses its look by them.
+   size of text comes from GNOME alone, less transparency from none. Windows says them all. The interface follows them all, light or dark and
+   contrast where its look [gives values for each](rules/themes.md#a-look).
 10. A test checks how the program ends after a panic, not the report that it leaves.
 11. Asked of the desktop's portal; the tests answer in its place. GTK's own was tried by hand. The window stands over the program's
     where the compositor lets one program name its window to another, which Yuna does not yet.

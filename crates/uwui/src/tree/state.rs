@@ -30,6 +30,11 @@ pub struct ElementState {
     pub expanded: bool,
     /// It is the chosen tab of its bar.
     pub selected: bool,
+    /// Those that its kind has of its own and that hold ([`KindSpec::states`]), a bit for each: its widget says
+    /// which.
+    ///
+    /// [`KindSpec::states`]: crate::behaviour::KindSpec::states
+    pub(crate) own: u32,
 }
 
 impl ElementState {

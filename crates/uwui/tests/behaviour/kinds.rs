@@ -356,6 +356,12 @@ fn what_a_sheet_writes_wrongly_of_a_kind_is_refused_at_its_line() {
             "app.style.kdl:3:13: a `mixer.dial` never reads `control.size`, which its rule sets\n  \
              fix: leave it out, or select a kind that reads it",
         ),
+        (
+            "a {\n    select kind=mixer.dial { states Hovered; }\n    own lit=\"#ffffff\" size=40\n}\n",
+            "app.style.kdl:3:23: a rule for the state `Hovered` sets `own.size`, which lays the element out: one \
+             that shrinks under the pointer would leave it and come back without end\n  \
+             fix: set it in a rule that names neither `Hovered` nor `Pressed`",
+        ),
     ];
     let mut app = styled("");
     for (sheet, text) in cases {

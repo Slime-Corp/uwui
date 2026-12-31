@@ -7,7 +7,8 @@
 //! took it, a number past an `f32`, a share that makes a color no finite number, a value given
 //! wrongly then given again, a theme's value of another kind than its field's, a negative duration,
 //! a name that starts with `$`, a key written `"#3"`, and what it takes that the reflected one
-//! refused, a text named by a theme: `tests/themes.rs` and `tests/sheets.rs` test each refusal.
+//! refused, a text named by a theme; and where a rule for a state of the pointer laid out, which came to be
+//! refused later, another state took its place: `tests/themes.rs` and `tests/sheets.rs` test each refusal.
 //! The random sheets set every leaf of a style.
 
 use std::fmt::Write as _;
@@ -116,7 +117,7 @@ fn random_stacks_of_themes_read_as_the_fixture_records() {
             }
         }
         let mut tokens = TokenValues::default();
-        let read = super::read(&sheets, &themes, &declared, [], &mut tokens);
+        let read = super::read(&sheets, &themes, &declared, [], &[], &mut tokens);
         let verdict = verdict(read, &declared, &tokens);
         refused += usize::from(verdict == "refused\n");
         largest = largest.max(verdicts_tests::check(
@@ -152,6 +153,7 @@ fn random_style_sheets_read_as_the_fixture_records() {
             &theme,
             &[],
             [],
+            &[],
             &mut tokens,
         );
         if let Ok(styling) = &read {

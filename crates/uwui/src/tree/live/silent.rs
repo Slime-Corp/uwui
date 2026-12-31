@@ -127,6 +127,28 @@ impl Ui {
         self.problems = problems;
     }
 
+    /// Tells that `parent`, a widget with slots, is given at `made` a child of `key`, which names none.
+    pub(in crate::tree) fn tell_no_slot(&mut self, parent: ElementId, key: &Key, made: At) {
+        let behaviour = self
+            .node(parent)
+            .and_then(|node| node.element.kind.behaviour());
+        let Some(kind) = behaviour.map(|behaviour| behaviour.kind()) else {
+            return;
+        };
+        if kind.slots.is_empty() || kind.slots.iter().any(|slot| key.is_named(slot)) {
+            return;
+        }
+        let slots: Vec<String> = kind.slots.iter().map(|slot| format!("`{slot}`")).collect();
+        let fault = Fault::new(
+            format!(
+                "`{}` has no slot `{key}`: this child lies among those of its slots, and nothing is drawn for it",
+                kind.name()
+            ),
+            format!("give it the key of one of them, {}", slots.join(", ")),
+        );
+        self.tell_silent(Silent::NoSlot, made, fault);
+    }
+
     /// Tells of the signals that builders that run once read.
     pub(super) fn tell_read_once(&mut self) {
         for ReadOnce { made, at } in self.lives.graph.take_read_once() {

@@ -8,10 +8,11 @@ use uwui::behaviour::{
 use uwui::color::Color;
 use uwui::host::{Person as _, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
+use uwui::preferences::Preferences;
 use uwui::signals::Signal as Held;
 use uwui::style::{Dimension, StyleBuilder};
 use uwui::text::TextBounds;
-use uwui::theme::StyleSheet;
+use uwui::theme::{self, Fallback, Length, StyleSheet, Theme, Tokens};
 use uwui::tree::{Element, LayoutDirection, Role, RootSettings};
 
 use super::{App, Log, MAIN};
@@ -34,12 +35,14 @@ enum Fact {
     Checked,
     Box,
     Signal,
+    Token,
+    LessMotion,
     Nothing,
 }
 
 use Fact::*;
 
-const FACTS: [Fact; 16] = [
+const FACTS: [Fact; 18] = [
     TextStyle,
     TextLook,
     Control,
@@ -55,6 +58,8 @@ const FACTS: [Fact; 16] = [
     Checked,
     Box,
     Signal,
+    Token,
+    LessMotion,
     Nothing,
 ];
 
@@ -71,6 +76,10 @@ struct Probe {
     /// What the program describes.
     described: u32,
 }
+
+const GLOW: theme::Token<Color> = theme::Token::new("tried_glow", Fallback::Srgb(0x10_20_30));
+const GAP: theme::Token<Length> = theme::Token::new("tried_gap", Fallback::Value(3.0));
+const TOKENS: Tokens = Tokens::new(&[&GLOW, &GAP]);
 
 static PROBE: KindSpec = KindSpec::new("tried.probe").press().own::<ProbeLook>();
 
@@ -101,6 +110,8 @@ impl Probe {
             Disabled => drop(cx.disabled()),
             Checked => drop(cx.checked()),
             Signal => drop(self.signal.get()),
+            Token => drop(cx.token(&GLOW)),
+            LessMotion => drop(cx.reduced_motion()),
             Box | Nothing => {}
         }
     }
@@ -172,7 +183,7 @@ fn widget(probe: &Probe) -> Element {
     })
 }
 
-const HAPPENS: [Happens; 14] = [
+const HAPPENS: [Happens; 17] = [
     (
         "another size of text",
         |app, probe| style(app, probe, |s| s.font_size(20.0)),
@@ -247,6 +258,24 @@ const HAPPENS: [Happens; 14] = [
         |app, probe| style(app, probe, |s| s.width(Dimension::Pixels(80.0))),
         &[Box],
     ),
+    (
+        "a theme that gives its token another value",
+        |app, _| themed(app, "color {\n    tried_glow \"#ff0000\"\n}\n"),
+        &[Token],
+    ),
+    (
+        "a theme that gives another token another value",
+        |app, _| themed(app, "length {\n    tried_gap 9\n}\n"),
+        &[],
+    ),
+    (
+        "less motion asked for",
+        |app, _| {
+            app.ui
+                .set_preferences(Preferences::default().reduced_motion(true));
+        },
+        &[LessMotion],
+    ),
     ("another signal", |_, probe| probe.signal.set(7), &[Signal]),
     (
         "a press",
@@ -271,6 +300,7 @@ const HAPPENS: [Happens; 14] = [
 /// left to make.
 fn shown(call: &'static str, fact: Fact) -> (App, Probe) {
     let mut app = App::empty();
+    app.ui.declare_tokens(&TOKENS).expect("new names");
     let probe = app.ui.in_scope(|| Probe {
         log: Log::default(),
         call,
@@ -336,6 +366,41 @@ fn a_call_is_made_again_once_what_it_read_changed_and_no_other_is() {
             }
         }
     }
+}
+
+/// Gives the interface the theme `text`, and no sheet.
+fn themed(app: &mut App, text: &str) {
+    let theme = Theme::from_text("tried.theme.kdl", text);
+    app.ui.set_style(&[], &[theme]).expect("a theme");
+}
+
+#[test]
+fn a_token_read_that_no_list_declared_is_told_where_it_is_read() {
+    let mut app = App::empty();
+    let probe = |call| Probe {
+        log: Log::default(),
+        call,
+        fact: Token,
+        signal: Held::new(0),
+        described: 0,
+    };
+    for call in CALLS {
+        let widget = app.ui.in_scope(|| widget(&probe(call)));
+        app.give(widget);
+        app.frame();
+        app.ui.meaning_of(app.widget());
+        app.frame();
+    }
+    let told: Vec<String> = app.ui.problems().map(ToString::to_string).collect();
+    let [told] = &told[..] else {
+        panic!("one token, told once: {told:?}");
+    };
+    // Whose path Windows writes with other bars.
+    assert!(told.contains("reads.rs:"), "{told}");
+    assert!(
+        told.contains("no list declares the token `tried_glow`, a color: its fallback is taken"),
+        "{told}"
+    );
 }
 
 #[test]

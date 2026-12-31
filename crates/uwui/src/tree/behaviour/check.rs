@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::{Behaviours, Follows, Read};
-use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, MountCx, Room};
+use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, Held, MountCx, Room, with_bit};
 use crate::document::Fault;
 use crate::drops::Drops;
 use crate::host::TargetId;
@@ -89,7 +89,8 @@ impl Ui {
             .map(|&(room, measured, _)| (room, measured))
             .collect();
         if let Some(kept) = kept {
-            let (again, read) = self.draw(id, facts.clone(), None)?;
+            // What it paints otherwise, a part shows at once then, where its transition would hide it.
+            let (again, read, _) = self.draw(id, facts.clone(), None, true)?;
             self.let_go_of(read);
             if format!("{again:?}") != kept {
                 return Some("draws something else");
@@ -172,18 +173,20 @@ impl Ui {
         graph.tried(Id::NONE, || {
             let origin = self.acting();
             let modifiers = Modifiers::default();
-            let core = Core::new(
-                &mut self.fonts,
-                &mut self.texts,
-                facts.clone(),
-                modifiers,
-                origin,
-            );
-            let mut cx = MountCx(core);
-            let state = first.0.mount(&mut cx);
-            for ask in cx.0.asks {
-                if let Ask::Checked(checked) = ask {
-                    facts.state.checked = checked;
+            let mut held = Held::new(facts.clone(), modifiers, origin);
+            let core = Core {
+                fonts: &mut self.fonts,
+                texts: &mut self.texts,
+                held: &mut held,
+            };
+            let state = first.0.mount(&mut MountCx(core));
+            for ask in held.asks {
+                match ask {
+                    Ask::Checked(checked) => facts.state.checked = checked,
+                    Ask::State(bit, holds) => {
+                        facts.state.own = with_bit(facts.state.own, bit, holds);
+                    }
+                    Ask::Tell(_) => {}
                 }
             }
             let living = |ui: &mut Self, state| {
@@ -208,7 +211,7 @@ impl Ui {
         let (measured, read) = self.measure(id, Room::Most, facts.clone(), None)?;
         self.let_go_of(read);
         self.lay_out(id, facts.clone(), Follows::Now)?;
-        let (drawn, read) = self.draw(id, facts.clone(), None)?;
+        let (drawn, read, _) = self.draw(id, facts.clone(), None, true)?;
         self.let_go_of(read);
         let (meant, read) = self.mean(id, facts.clone(), None)?;
         self.let_go_of(read);

@@ -61,7 +61,7 @@ fn primitives(
     let element = &node.element;
     let paint = node.style.paint;
     let mut boxes = Vec::new();
-    box_primitives(&paint, rect, scale, direction, &mut boxes);
+    box_primitives(&paint, rect, scale, direction, |drawn| boxes.push(drawn));
     let mut primitives: Vec<(Primitive, Option<Rect>)> = boxes
         .into_iter()
         .map(|primitive| (primitive, None))
@@ -202,15 +202,15 @@ fn primitives(
     primitives
 }
 
-/// The shadow and the box that `paint` draws for a box at `rect`, its lengths in logical pixels
-/// turned into pixels of the screen and its corners mirrored for a root laid out from right to
+/// Gives `add` the shadow and the box that `paint` draws for a box at `rect`, its lengths in logical
+/// pixels turned into pixels of the screen and its corners mirrored for a root laid out from right to
 /// left.
-fn box_primitives(
+pub(crate) fn box_primitives(
     paint: &PaintStyle,
     rect: Rect,
     scale: f32,
     direction: LayoutDirection,
-    primitives: &mut Vec<Primitive>,
+    mut add: impl FnMut(Primitive),
 ) {
     // The canvas's corners: top left, top right, bottom right, bottom left.
     let [top_start, top_end, bottom_end, bottom_start] = paint.radii.map(|radius| radius * scale);
@@ -223,7 +223,7 @@ fn box_primitives(
             LayoutDirection::LeftToRight => shadow.offset[0],
             LayoutDirection::RightToLeft => -shadow.offset[0],
         };
-        primitives.push(Primitive::Shadow(ShadowPrimitive {
+        add(Primitive::Shadow(ShadowPrimitive {
             rect,
             radii,
             color: shadow.color,
@@ -237,7 +237,7 @@ fn box_primitives(
     }
     let border = paint.border_width > 0.0 && paint.border.alpha() > 0.0;
     if paint.background.alpha() > 0.0 || border {
-        primitives.push(Primitive::Box(BoxPrimitive {
+        add(Primitive::Box(BoxPrimitive {
             rect,
             radii,
             fill: paint.background,

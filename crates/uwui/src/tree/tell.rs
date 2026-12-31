@@ -4,18 +4,20 @@
 use std::panic::Location;
 use std::sync::Arc;
 
-use super::{ElementId, StateName, Style, Ui, kind_name, state_bit};
+use super::{ElementId, StateName, Style, Ui, kind_name};
 use crate::behaviour::PropertySpec;
 use crate::document::Fault;
 use crate::problem::{Cause, Problem, Silent};
+use crate::style::state_bit;
 use crate::theme::{self, Erased, KindRef};
 
 impl Ui {
     /// What is wrong in the program, that no call told it and that it runs on with, in the order found:
     /// a token that no list declared, a text whose style names no font that is there, a shortcut that runs
-    /// nothing, a property that a style sets and its element lacks, two kinds of one name, two children of one key, a class that nothing names. Each is
-    /// logged as it is found, as a warning, and a test on `uwui-testing` fails on it. One that the look, the fonts, the
-    /// actions or the shortcuts given next mend goes. The first 64 are kept.
+    /// nothing, a property that a style sets and its element lacks, two kinds of one name, two children of one
+    /// key, a child of no slot of a widget that has some, a class that nothing names. Each is logged as it is
+    /// found, as a warning, and a test on `uwui-testing` fails on it. One that the look, the fonts, the actions or
+    /// the shortcuts given next mend goes. The first 64 are kept.
     pub fn problems(&self) -> impl Iterator<Item = &Problem> {
         self.problems.standing()
     }
@@ -132,7 +134,8 @@ impl Ui {
         }
     }
 
-    fn tell_lacking(&mut self, kind: KindRef, style: &Style, persons: bool) {
+    /// Tells that there is no font of `style`, that of an element of `kind` or of one of its parts.
+    pub(super) fn tell_lacking(&mut self, kind: KindRef, style: &Style, persons: bool) {
         let stack = &style.text.style.fonts;
         let tell = || Problem::new(self.fonts.draws_nothing(kind, stack));
         self.problems

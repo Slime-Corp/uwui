@@ -419,7 +419,7 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
             continue;
         };
         visited += 1;
-        node.changed.layout = false;
+        node.placed();
         let layout = node.layout;
         let (left, top) = (x + layout.location.x, y + layout.location.y);
         let mut rect = Rect::new(left, top, layout.size.width, layout.size.height);
@@ -504,17 +504,23 @@ fn place(ui: &mut Ui, start: (ElementId, f32, f32, Option<Rect>), settings: Root
             place_rows(ui, id, row_pixels, scroll[1]);
         }
     }
-    for (id, root) in moved {
+    mark_moved(ui, &moved);
+    for section in titled {
+        ui.mark_paint(section);
+    }
+    visited
+}
+
+/// Marks what the interface means changed for each element of `moved`, which moved or whose cut changed, all
+/// that it holds with a root.
+fn mark_moved(ui: &mut Ui, moved: &[(ElementId, bool)]) {
+    for &(id, root) in moved {
         if root {
             ui.mark_place_below(id);
         } else {
             ui.mark_place(id);
         }
     }
-    for section in titled {
-        ui.mark_paint(section);
-    }
-    visited
 }
 
 /// Puts each row of the list `list` at its place in it, from its number: rows of `row_pixels`

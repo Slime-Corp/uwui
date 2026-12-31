@@ -4,24 +4,23 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::color::{Color, ColorDescription};
 
-use crate::DocumentErrors;
 use crate::Rect;
 use crate::behaviour::AnyBehaviour;
 use crate::display::{DisplayList, ImageKey, ImageKind, Primitive};
 use crate::host::TargetId;
 use crate::layout;
 use crate::paint;
-use crate::preferences::{Preferences, TextSize};
-use crate::problem::{Cause, Problems};
-use crate::style::{Display, OWN_STATES, OwnStyle, Style, StyleBuilder, state_bit};
+use crate::preferences::Preferences;
+use crate::problem::Problems;
+use crate::style::{Style, StyleBuilder};
 use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache};
-use crate::theme::{
-    self, Erased, KindName, Rule, StateName, StyleSheet, Theme, TokenError, TokenValues, Tokens,
-};
+use crate::theme::rules::Rules;
+use crate::theme::{self, Erased, KindName, StateName, TokenValues};
 use crate::time::{FrameShown, Instant, RootClock};
 
 mod bases;
@@ -56,6 +55,7 @@ mod interact;
 mod key;
 mod layer;
 mod live;
+mod look;
 mod meaning;
 mod menu;
 mod motion;
@@ -66,11 +66,15 @@ mod person;
 mod questions;
 #[cfg(test)]
 mod reads_tests;
+mod restyle;
 #[cfg(test)]
 mod roles_tests;
 mod root;
 mod scroll_bar;
 mod search;
+mod select;
+#[cfg(test)]
+mod select_tests;
 mod size;
 pub(crate) use size::RootBox;
 mod state;
@@ -84,13 +88,13 @@ pub(crate) use boxes::Boxes;
 pub use children::Children;
 pub use choice::ChoiceOption;
 pub use class::Class;
+pub(crate) use clock::{Clock, Moment};
 pub use element::Element;
 pub use field::MASK;
 pub use field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 pub use interact::Dragging;
 use interact::Interaction;
 pub use key::Key;
-use key::named;
 pub use layer::{Along, Layer, Place, Side};
 #[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
@@ -98,6 +102,7 @@ pub use meaning::{
     ElementAction, MEANING_READERS, Meaning, MeaningChanges, MeaningNode, MeaningReader, Role,
     ValueRange,
 };
+pub(crate) use motion::{Motion, Shown};
 pub use notify::{Notification, NotificationId, NotificationKind};
 pub use person::PERSON_ROOT_DELAY;
 pub use root::{LayoutDirection, RootSettings};
@@ -740,8 +745,10 @@ pub struct Ui {
     scrolled: Vec<ElementId>,
     /// The elements whose style is to be made again.
     restyled: Vec<ElementId>,
-    /// The rules of the style sheets that style the elements, their theme's values in them.
-    rules: Vec<Rule>,
+    /// What it is dressed in, read for each scheme that its look gives.
+    look: look::Dressed,
+    /// The rules of the style sheets that style the elements, the values of the themes shown in them.
+    rules: Rc<Rules>,
     /// What a person's input reached, and the actions that wait for the program.
     interaction: Interaction,
     /// The clipboard as the host serves it: what waits to be written, the reads awaited.
@@ -750,10 +757,7 @@ pub struct Ui {
     /// (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`).
     declared: Vec<Erased>,
     /// The value of each token declared, which own styles and each kind's defaults take.
-    tokens: TokenValues,
-    /// The table that the next [`Ui::set_style`] reads the tokens into, the one before kept for its
-    /// room, so that reading them again allocates nothing.
-    spare_tokens: TokenValues,
+    tokens: Rc<TokenValues>,
     /// The styles that elements start from, under every rule: one for each set of kinds whose
     /// defaults are the same.
     bases: Vec<Style>,
@@ -765,7 +769,7 @@ pub struct Ui {
     problems: Problems,
     /// The styles made, by the rules that select their elements, then the base that they start
     /// from and the elements' own styles.
-    styles: HashMap<Vec<u32>, Vec<Made>>,
+    styles: HashMap<Vec<u32>, Vec<restyle::Made>>,
     /// The rules that select the element being styled, a list kept to be filled again.
     selected: Vec<u32>,
     /// The number that the next element, or run of a field's text, is given: from 1, so that 0
@@ -831,10 +835,10 @@ impl Ui {
             restyled: Vec::new(),
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
-            rules: Vec::new(),
-            tokens: TokenValues::fallbacks(&declared),
+            look: look::Dressed::default(),
+            rules: Rc::default(),
+            tokens: Rc::new(TokenValues::fallbacks(&declared)),
             declared,
-            spare_tokens: TokenValues::default(),
             bases: Vec::new(),
             base_of: [0; KindName::ALL.len()],
             behaviours: behaviour::Behaviours::default(),
@@ -1091,149 +1095,9 @@ impl Ui {
         self.node_mut(parent).expect("built above").built = Some(revision);
     }
 
-    /// Styles the elements with the rules of `sheets`, in their order and the order of their
-    /// files, their names given the values of `themes`, stacked: of the themes that give a name, the
-    /// last gives its value, and the values that name it follow it. Every element's style is made
-    /// again at the next [`Ui::frame`]. Each *token* that the interface declared
-    /// ([`Ui::declare_tokens`]), the core's *roles* among them ([`theme`]), is read here once, in
-    /// its kind (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`); a token
-    /// that the themes lack takes its fallback, the values that an interface given no theme draws
-    /// in, with a warning once for each token, given only when themes are given. An element's style
-    /// starts from its kind's defaults, whose colors are the roles' values
-    /// (`docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md`). A rule that selects an element sets
-    /// the fields of its style that it gives; a later rule, those it gives in turn; then the
-    /// element's own style ([`Element::style`]), in the *mask order*
-    /// (`docs/adr/0231-an-elements-own-style-written-in-code.md`): its base sets each field that
-    /// it writes, but where the last rule that set it names a state, then its states that hold
-    /// set theirs, in the order hovered, focused, focus shown, pressed, checked, expanded,
-    /// selected, disabled; last, the user's size of text scales the text's size
-    /// ([`Ui::set_preferences`]). A color, a list and an option are each one field; an array's elements
-    /// are each one. The styles made are kept and shared, for up to 64 of a kind's defaults, an
-    /// element's own style and its own states that hold, that the same rules select: past them,
-    /// the style of such an element is made again each time, more slowly.
-    ///
-    /// # Errors
-    ///
-    /// [`DocumentErrors`], each error at its line, the errors of every document gathered: if a
-    /// theme or a style sheet is of a later version of its format than this crate reads
-    /// ([`Theme::VERSION`](crate::theme::Theme::VERSION),
-    /// [`StyleSheet::VERSION`](crate::theme::StyleSheet::VERSION)), which the error keeps
-    /// ([`DocumentError::later`](crate::DocumentError::later)), or writes its version wrongly; if
-    /// a theme is not a document of KDL, gives a value outside its groups or not of its group's
-    /// kind, gives a name twice, or in another group than a theme below it gave it, writes
-    /// `#null`, a duration without its unit or negative, a unit on a name, a number that is not
-    /// finite or past an `f32`, names a value that no theme gives or of another kind, a chain of
-    /// names that comes back to itself or passes its bound, or a color function unknown, given what
-    /// it does not take, nested past its bound or computing a color that is no finite number; if a
-    /// theme gives a declared token a value of another group; if a style
-    /// sheet is not a document of its types, names a value that no theme gives or of a kind that its
-    /// field does not hold, sets some of a color's channels and not all, or a rule that names a kind
-    /// sets what that kind does not read ([`theme`]): the interface keeps the style it had.
-    pub fn set_style(
-        &mut self,
-        sheets: &[StyleSheet],
-        themes: &[Theme],
-    ) -> Result<(), DocumentErrors> {
-        let styling = theme::read(
-            sheets,
-            themes,
-            &self.declared,
-            self.behaviours.declared(),
-            &mut self.spare_tokens,
-        )?;
-        self.rules = styling.rules;
-        std::mem::swap(&mut self.tokens, &mut self.spare_tokens);
-        self.problems.look_changed();
-        for lacking in styling.lacking {
-            let cause = Cause::Lacking(lacking.token.name);
-            self.problems.tell(cause, false, || lacking.problem(themes));
-        }
-        self.make_bases();
-        self.style_all_again();
-        // The frame's tokens give the windows' shapes.
-        self.reshape_frames();
-        Ok(())
-    }
-
-    /// Declares the tokens of `tokens`, a crate's list, which [`Ui::set_style`] then reads in their
-    /// kinds from the themes that it takes, from its next call
-    /// (`docs/adr/0238-tokens-typed-named-in-code-declared-by-each-crate.md`): a program declares
-    /// each list once, before it gives its themes; until then, its tokens take their fallbacks. The
-    /// core's roles are always declared. A token declared again, of the same name, kind and
-    /// fallback, is the same token, and declared once. A token that an own style names and that no
-    /// list declared takes its fallback, the themes unread, with one warning: its list was not
-    /// declared.
-    ///
-    /// # Errors
-    ///
-    /// [`TokenError::DeclaredTwice`] if the list declares a name that a token of another kind or
-    /// another fallback already holds, the core's roles among them, or holds such a name twice;
-    /// [`TokenError::FallbackCycle`] if a token's fallbacks come back to it, which tokens written as
-    /// `static` allow: none of its tokens is declared.
-    pub fn declare_tokens(&mut self, tokens: &Tokens) -> Result<(), TokenError> {
-        let mut added: Vec<Erased> = Vec::new();
-        for token in tokens.each() {
-            match self
-                .declared
-                .iter()
-                .chain(&added)
-                .find(|declared| declared.name == token.name)
-            {
-                Some(declared) if declared.same(&token) => {}
-                Some(_) => return Err(TokenError::DeclaredTwice { name: token.name }),
-                None if token.falls_back_in_a_cycle() => {
-                    return Err(TokenError::FallbackCycle { name: token.name });
-                }
-                None => added.push(token),
-            }
-        }
-        self.declared.extend(added);
-        Ok(())
-    }
-
-    /// Applies what the user chose over every look.
-    ///
-    /// - The size of text scales every text's size, whether a rule or the element's own style gave
-    ///   it, after the own states, the fourth step of the mask order ([`Ui::set_style`]). A text
-    ///   whose first font is its style's font of icons (`icons.font`) keeps its size, so that icons
-    ///   stay in their boxes; a control's marks take its control's size. A list's rows grow by
-    ///   the curve's ratio at the list's own size of text, each whole in pixels of the screen.
-    ///   Other lengths stay: a box of fixed size that holds a text should take a least size instead.
-    ///   A change of it styles every element again at the next [`Ui::frame`].
-    /// - Less motion ends every transition at once, those under way too, as `prefers-reduced-motion`.
-    /// - Less transparency makes every window's frame solid, without margins, shadow or rounded
-    ///   corners ([`Ui::window_shape`]), as `prefers-reduced-transparency` asks of a web page.
-    pub fn set_preferences(&mut self, preferences: Preferences) {
-        // Text at 100 % is drawn as where nothing is said.
-        let unsaid = TextSize::factor(1.0).ok();
-        let drawn = |given: &Preferences| given.text_size.clone().or(unsaid.clone());
-        let text_changed = drawn(&preferences) != drawn(&self.preferences);
-        let transparency_changed =
-            preferences.reduced_transparency != self.preferences.reduced_transparency;
-        self.preferences = preferences;
-        if transparency_changed {
-            self.reshape_frames();
-        }
-        if self.preferences.reduced_motion == Some(true) {
-            for id in std::mem::take(&mut self.moving) {
-                self.finish_motion(id);
-            }
-        }
-        if text_changed {
-            // No text of the size before is asked for again, and those kept would leave no room for the next.
-            self.texts = TextCache::new(TEXT_CACHE_BUDGET);
-            self.style_all_again();
-        }
-    }
-
-    /// What the user chose over every look ([`Ui::set_preferences`]).
-    pub fn preferences(&self) -> &Preferences {
-        &self.preferences
-    }
-
     /// Sets the state of `id`, which rules select elements by: its style is made again. What the interface alone
     /// sets stays as it was: the focus and whether it shows ([`Ui::set_focus`]), whether its action cannot run
-    /// ([`Ui::set_unavailable`]), whether its prompt has it wait. Hovered and pressed, which the input sets too,
+    /// ([`Ui::set_unavailable`]), whether its prompt has it wait, the states of its kind's own. Hovered and pressed, which the input sets too,
     /// hold until it next changes them: a look that the program chooses is a class. A disabled element loses the
     /// focus at the next [`Ui::frame`]. Nothing happens for an id that names nothing.
     pub fn set_state(&mut self, id: ElementId, state: ElementState) {
@@ -1243,6 +1107,7 @@ impl Ui {
                 focus_visible: node.state.focus_visible,
                 unavailable: node.state.unavailable,
                 waits: node.state.waits,
+                own: node.state.own,
                 ..state
             };
             if node.state == state {
@@ -1731,187 +1596,6 @@ impl Ui {
         }
     }
 
-    /// Marks the style of every element made again, what they shared forgotten.
-    fn style_all_again(&mut self) {
-        self.styles.clear();
-        for root in self.roots.clone() {
-            self.mark_style_subtree(root);
-        }
-    }
-
-    /// Marks the style of `id` and of every element below it made again: rules may select them by
-    /// an ancestor.
-    fn mark_style_subtree(&mut self, id: ElementId) {
-        let mut stack = vec![id];
-        while let Some(id) = stack.pop() {
-            self.mark_style(id);
-            if let Some(node) = self.node(id) {
-                stack.extend(node.children.iter().copied());
-            }
-        }
-    }
-
-    /// Makes the style of `id` again from the rules that select it and its element's own, and marks
-    /// it laid out or drawn again as the style changed; `false` for an id that names nothing.
-    fn restyle(&mut self, id: ElementId) -> bool {
-        if self.node(id).is_none() {
-            return false;
-        }
-        let persons = self.is_persons(id);
-        // The rules that select it, gathered in a list kept from one element to the next, so that
-        // styling an element allocates nothing when its style was made before.
-        let mut selected = std::mem::take(&mut self.selected);
-        selected.clear();
-        selected.extend(
-            (0..self.rules.len())
-                .filter(|&rule| self.selects(&self.rules[rule], id))
-                .map(|rule| rule as u32),
-        );
-        let node = self.node(id).expect("styled above");
-        let base = self.base_place(kind_name(&node.element.kind));
-        let held = own_states_held(node);
-        self.tell_of_element(id, persons);
-        let own = &self.node(id).expect("styled above").element.style;
-        // Elements of one own style, of kinds of one base, in the same own states, that the same
-        // rules select share what they make; those of a person's root, few, share nothing.
-        let made = self
-            .styles
-            .get(selected.as_slice())
-            .filter(|_| !persons)
-            .and_then(|made| {
-                made.iter()
-                    .find(|made| made.base == base && made.held == held && made.own.same(own))
-            })
-            .map(|made| (Arc::clone(&made.style), made.text_ratio, made.fontless));
-        let (mut style, text_ratio, fontless) = match made {
-            Some(made) => made,
-            None => {
-                let own = own.clone();
-                self.tell_undeclared(own.tokens(), persons);
-                let (style, text_ratio) = self.compose(base, &selected, &own, held, persons);
-                let style = Arc::new(style);
-                let fontless = self.fonts.lack(&style.text.style.fonts);
-                if !persons {
-                    let made = self.styles.entry(selected.clone()).or_default();
-                    if made.len() < STYLES_PER_RULES {
-                        made.push(Made {
-                            base,
-                            held,
-                            own,
-                            style: Arc::clone(&style),
-                            text_ratio,
-                            fontless,
-                        });
-                    }
-                }
-                (style, text_ratio, fontless)
-            }
-        };
-        if fontless {
-            self.tell_no_font(id, &style, persons);
-        }
-        self.selected = selected;
-        // What a folded section holds is not laid out, drawn nor reached, as an element of no
-        // display: its style says so, which every walk of the tree reads.
-        if self.folded(id) && style.layout.display != Display::None {
-            let mut hidden = (*style).clone();
-            hidden.layout.display = Display::None;
-            style = Arc::new(hidden);
-        }
-        let node = self.node_mut(id).expect("styled above");
-        node.changed.style = false;
-        if node.text_ratio != text_ratio {
-            node.text_ratio = text_ratio;
-            // A list's rows take the ratio of its text.
-            if matches!(node.element.kind, Kind::List { .. }) {
-                self.mark_layout(id);
-            }
-        }
-        let node = self.node_mut(id).expect("styled above");
-        // The states that answer a person, kept at every styling, so that a later change of
-        // another state is not taken for theirs.
-        let person = person_states(&node.state);
-        let by_person = person != node.person_states;
-        node.person_states = person;
-        let target = Arc::clone(node.target());
-        if *target != *style {
-            // The border's width cuts what scrolls inside, and a control's size lays out its
-            // marks: placed again with a layout.
-            let layout = target.layout != style.layout
-                || target.text.style != style.text.style
-                || target.paint.border_width != style.paint.border_width
-                || target.control.size != style.control.size;
-            let shown = target.layout.display != style.layout.display;
-            let first = !node.styled;
-            node.styled = true;
-            node.changed.paint = true;
-            self.show_style(id, style, first, by_person);
-            if layout {
-                self.mark_layout(id);
-            }
-            // A field's text is laid out in its style; an element hidden or shown again takes
-            // what it holds out of the meaning, or puts it back.
-            self.mark_meaning(id);
-            if shown {
-                self.mark_meaning_below(id);
-                self.mark_meaning_above(id);
-            }
-        } else {
-            node.styled = true;
-            if node.motion.is_none() {
-                node.style = style;
-            }
-        }
-        self.touch(id);
-        true
-    }
-
-    /// Whether `rule` selects `id`.
-    fn selects(&self, rule: &Rule, id: ElementId) -> bool {
-        let Some(node) = self.node(id) else {
-            return false;
-        };
-        let selector = &rule.selector;
-        let kind = kind_name(&node.element.kind);
-        if selector.kind.is_some_and(|wanted| wanted != kind)
-            || !selector
-                .classes
-                .iter()
-                .all(|class| node.element.has_class(class))
-            || selector
-                .key
-                .as_ref()
-                .is_some_and(|key| !named(&node.key, key))
-            || !selector
-                .states
-                .iter()
-                .all(|&state| holds(&node.state, state))
-        {
-            return false;
-        }
-        let Some(ancestor) = &selector.inside else {
-            return true;
-        };
-        let mut at = node.parent;
-        while let Some(id) = at {
-            let Some(node) = self.node(id) else {
-                return false;
-            };
-            if ancestor
-                .kind
-                .is_none_or(|wanted| wanted == kind_name(&node.element.kind))
-                && ancestor
-                    .class
-                    .as_ref()
-                    .is_none_or(|class| node.element.has_class(class))
-            {
-                return true;
-            }
-            at = node.parent;
-        }
-        false
-    }
-
     /// Marks `id` laid out again, with its ancestors, up to its root, or up to the list it is a
     /// row of: a list lays out its rows alone.
     pub(crate) fn mark_layout(&mut self, id: ElementId) {
@@ -2100,46 +1784,6 @@ impl Node {
     }
 }
 
-/// A style made, kept for the elements that the same rules select, of a kind of the same base, of
-/// the same own style, in the same own states, which share it.
-#[derive(Debug)]
-struct Made {
-    /// The place in `Ui::bases` of the base that it started from.
-    base: u16,
-    /// The own states that held, of those that the own style writes.
-    held: u8,
-    /// The elements' own style.
-    own: OwnStyle,
-    style: Arc<Style>,
-    /// What the user's size of text multiplied its text by.
-    text_ratio: f32,
-    /// Whether its fonts draw nothing.
-    fontless: bool,
-}
-
-/// The states of `states` that answer a person, `Hovered`, `Pressed` and `FocusVisible`, by their
-/// bits: a transition that one of them starts follows the host's clock
-/// (`docs/adr/0227-the-time-that-motion-reads.md`).
-fn person_states(states: &ElementState) -> u8 {
-    [
-        StateName::Hovered,
-        StateName::Pressed,
-        StateName::FocusVisible,
-    ]
-    .into_iter()
-    .filter(|&state| holds(states, state))
-    .fold(0, |bits, state| bits | state_bit(state))
-}
-
-/// The own states that hold for `node`, of those that its own style writes, a bit for each.
-fn own_states_held(node: &Node) -> u8 {
-    OWN_STATES
-        .iter()
-        .filter(|&&state| holds(&node.state, state))
-        .fold(0, |held, &state| held | state_bit(state))
-        & node.element.style.states()
-}
-
 /// Whether `state` holds in `states`.
 fn holds(states: &ElementState, state: StateName) -> bool {
     match state {
@@ -2153,8 +1797,3 @@ fn holds(states: &ElementState, state: StateName) -> bool {
         StateName::Selected => states.selected,
     }
 }
-
-/// The styles made that are kept for one set of rules, past which an element's style that the
-/// others are not is made again each time: what elements of styles of their own, sized each its
-/// way, would otherwise keep.
-const STYLES_PER_RULES: usize = 64;
