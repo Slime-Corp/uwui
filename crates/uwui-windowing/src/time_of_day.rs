@@ -47,7 +47,10 @@ mod platform {
 
     fn name() -> String {
         let link = || std::fs::read_link("/etc/localtime").ok();
-        let set = std::env::var("TZ").ok().filter(|zone| !zone.is_empty());
+        let set = std::env::var("TZ").ok().map(|zone| {
+            // To the C library, the zone set and empty is UTC.
+            if zone.is_empty() { "UTC".into() } else { zone }
+        });
         let named = set.or_else(|| link()?.into_os_string().into_string().ok());
         super::zone_named(&named.unwrap_or_default()).to_owned()
     }
@@ -142,12 +145,22 @@ mod tests {
     fn the_offset_is_the_one_of_the_zone_that_the_program_is_in() {
         const ASKED: &str = "UWUI_TEST_OFFSET";
         if let Ok(offset) = std::env::var(ASKED) {
-            assert_eq!(time_of_day().offset.to_string(), offset);
+            let time = time_of_day();
+            assert_eq!(time.offset.to_string(), offset);
+            if std::env::var("TZ").is_ok_and(|zone| zone.is_empty()) {
+                assert_eq!(time.zone, "UTC");
+            }
             return;
         }
         let name = "time_of_day::tests::the_offset_is_the_one_of_the_zone_that_the_program_is_in";
         // Rules written in full, which need no file of the system's.
-        for (zone, offset) in [("XYZ-5:30", "19800"), ("ABC+9:30", "-34200"), ("UTC0", "0")] {
+        let zones = [
+            ("XYZ-5:30", "19800"),
+            ("ABC+9:30", "-34200"),
+            ("UTC0", "0"),
+            ("", "0"),
+        ];
+        for (zone, offset) in zones {
             let status = std::process::Command::new(std::env::current_exe().expect("this test"))
                 .args([name, "--exact"])
                 .env("TZ", zone)
