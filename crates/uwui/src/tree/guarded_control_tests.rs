@@ -783,11 +783,20 @@ fn a_prompt_greys_a_widget_written_outside_uwui_for_its_half_second() {
                 .height(Dimension::Pixels(40.0))
         };
         children.add("allow", allow.style(sized), |_| {});
+        children.add("later", Element::button("Later"), |_| {});
     });
+    let (allow, later) = (shown.at("prompt/allow"), shown.at("prompt/later"));
+    let state = shown.ui.state(later).expect("there");
+    shown.ui.set_state(later, state.disabled(true));
     shown.frame();
-    let allow = shown.at("prompt/allow");
-    let disabled = |shown: &Shown| shown.ui.state(allow).expect("there").disabled;
-    assert!(disabled(&shown), "as it shows");
+    let disabled = |shown: &Shown, id| shown.ui.state(id).expect("there").disabled;
+    assert!(disabled(&shown, allow), "as it shows");
     shown.wait();
-    assert!(!disabled(&shown), "once it stood");
+    assert!(!disabled(&shown, allow), "once it stood");
+    // What its host disabled stays so, then and after.
+    assert!(disabled(&shown, later), "its host's");
+    let state = shown.ui.state(allow).expect("there");
+    shown.ui.set_state(allow, state.disabled(true));
+    shown.frame();
+    assert!(disabled(&shown, allow), "disabled since");
 }
