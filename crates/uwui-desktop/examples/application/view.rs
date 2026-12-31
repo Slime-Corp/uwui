@@ -4,7 +4,9 @@ use uwui::action::{ActionKind, FieldValue};
 use uwui::host::TargetId;
 use uwui::signals::{Signal, SignalList};
 use uwui::style::{Align, Dimension, FlexDirection, Justify, Sides, StyleBuilder};
-use uwui::tree::{Children, Element, ElementId, Role, RootSettings, Ui};
+use uwui::tree::{
+    Along, Children, Element, ElementId, ItemMark, Layer, Place, Role, RootSettings, Side, Ui,
+};
 
 /// The height of the list's rows, in logical pixels.
 const ROW: f32 = 28.0;
@@ -26,6 +28,12 @@ pub struct Shown {
     pub dialog: Signal<Option<ElementId>>,
     /// The windows whose button *Close* was pressed, which the step closes.
     pub closing: Signal<Vec<TargetId>>,
+    /// The menu of the button *File*, once it opened: gone since, where the person left it.
+    pub file_menu: Signal<Option<ElementId>>,
+    /// Whether *Open…* was pressed, which the step answers.
+    pub file_asked: Signal<bool>,
+    /// Why the system chose no file, which the step says in a notification.
+    pub refused: Signal<Option<String>>,
     /// Whether *Agents* was pressed, which the step answers.
     #[cfg(feature = "agents")]
     pub agents_asked: Signal<bool>,
@@ -42,6 +50,9 @@ impl Shown {
             fields: Signal::new(false),
             dialog: Signal::new(None),
             closing: Signal::new(Vec::new()),
+            file_menu: Signal::new(None),
+            file_asked: Signal::new(false),
+            refused: Signal::new(None),
             #[cfg(feature = "agents")]
             agents_asked: Signal::new(false),
         })
@@ -56,6 +67,29 @@ impl Shown {
         let root = ui.add_root("dialog", settings, |s| s.direction(FlexDirection::Column));
         ui.view(root, |children| dialog(children, self));
         self.dialog.set(Some(root));
+    }
+
+    /// Opens the menu of `button`, or closes it where it is open.
+    fn toggle_file_menu(self, ui: &mut Ui, button: ElementId) {
+        if let Some(open) = self.file_menu.get().filter(|&menu| ui.rect(menu).is_some()) {
+            ui.remove(open);
+            return;
+        }
+        let place = Place::Beside {
+            element: button,
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let layer = ui.open_layer("file menu", Layer::new(place).dismiss(), |s| s);
+        ui.view(layer, |children| {
+            let menu = Element::menu().style(|s| s.direction(FlexDirection::Column));
+            children.add("items", menu.named("File"), |children| {
+                let open = Element::menu_item("Open…", "", ItemMark::None)
+                    .on_press(move |_| self.file_asked.set(true));
+                children.add("open", open, |_| {});
+            });
+        });
+        self.file_menu.set(Some(layer));
     }
 
     /// Closes the dialog, if it is open: the focus goes back to what held it.
@@ -148,6 +182,15 @@ fn bar(children: &mut Children<'_>, shown: Shown, added: Signal<usize>) {
             });
             children.add("agents", agents, |_| {});
         }
+        // Its menu asks for one of the system's windows, over this one.
+        let file = Element::button("File")
+            .style(|s| sized(s, 64.0, 28.0))
+            .on_action(move |ui, action| {
+                if let (ActionKind::Press, Some(button)) = (&action.kind, action.element) {
+                    shown.toggle_file_menu(ui, button);
+                }
+            });
+        children.add("file", file, |_| {});
         if shown.spinning.get() {
             progress(children);
         }

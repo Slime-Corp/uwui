@@ -27,12 +27,15 @@ uwui-dbus.workspace = true
 [target.'cfg(windows)'.dependencies]
 # A folder that Windows does not find.
 tracing.workspace = true
-# Windows' own windows that choose files: COM's interfaces, and the apartment that they live in.
+# Windows' own windows that choose files: COM's interfaces, the apartment that they live in, and whether the program's window
+# under one is still there.
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_Com",
+    "Win32_UI_Accessibility",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
@@ -41,4 +44,4 @@ rustix = { workspace = true, features = ["event"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The test plays the person: it finds the window, writes a name in it and presses its button.
-windows = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
+windows = { workspace = true, features = ["Win32_Graphics_Gdi"] }

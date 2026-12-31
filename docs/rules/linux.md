@@ -57,7 +57,7 @@ both share.
   ([ADR-0273](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0273-m6d7a2-cut-in-three-waylands-keyboard-cursor-scale-and-activation.md))
 - **A window comes to the front by a token,** through `xdg_activation_v1`. The launcher's, `XDG_ACTIVATION_TOKEN`, activates it as it
   opens. `Window::bring_to_front` asks one with the person's last input, `request_attention` without, which compositors show as a window
-  that asks for attention. Without the protocol, both do nothing, and the log says so once.
+  that asks for attention; `bring_to_front_with` gives [the one that came from outside](system.md#the-programs-windows), as it is. Without the protocol, both do nothing, and the log says so once.
   ([ADR-0273](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0273-m6d7a2-cut-in-three-waylands-keyboard-cursor-scale-and-activation.md))
 
 ## X11

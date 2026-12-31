@@ -87,6 +87,7 @@
     reason = "Win32's calls, through windows-sys, and TSF's, through windows"
 )]
 
+mod activation;
 mod clipboard;
 mod cover;
 mod frame;
@@ -128,17 +129,16 @@ use windows_sys::Win32::UI::HiDpi::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO,
-    FlashWindowEx, GWLP_USERDATA, GetQueueStatus, GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE,
-    IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, KillTimer,
-    LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE,
-    PeekMessageW, PostMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW,
-    SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME,
-    SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOZORDER, SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
-    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, USER_TIMER_MINIMUM,
-    UnregisterClassW, WM_APP, WM_CANCELMODE, WM_GETOBJECT, WM_NCCREATE, WM_NCDESTROY,
-    WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, GWLP_USERDATA, GetQueueStatus,
+    GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE, IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS,
+    IDC_SIZENWSE, IDC_SIZEWE, KillTimer, LoadCursorW, MSG, MWMO_INPUTAVAILABLE,
+    MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT,
+    QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE,
+    SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
+    USER_TIMER_MINIMUM, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_GETOBJECT, WM_NCCREATE,
+    WM_NCDESTROY, WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 use self::clipboard::Clipboard;
@@ -1351,22 +1351,7 @@ impl running::Platform for View<'_> {
         let Some(window) = self.0.window(window) else {
             return;
         };
-        let hwnd = window.hwnd();
-        // Windows may refuse the front to a program that the person did not last use: it asks
-        // for attention then.
-        // SAFETY: the live window.
-        if activation == Activation::Front && unsafe { SetForegroundWindow(hwnd) } != 0 {
-            return;
-        }
-        let flash = FLASHWINFO {
-            cbSize: u32::try_from(size_of::<FLASHWINFO>()).unwrap_or(u32::MAX),
-            hwnd,
-            dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG,
-            uCount: 0,
-            dwTimeout: 0,
-        };
-        // SAFETY: a live structure whose size its field says, of the live window.
-        unsafe { FlashWindowEx(&raw const flash) };
+        activation::activate(window.hwnd(), &activation);
     }
 
     fn set_cursor(&mut self, window: WindowId, shape: CursorShape) {
@@ -1474,6 +1459,9 @@ impl Platform {
             // SAFETY: a live description whose class name lives during the call. A class
             // registered already by an earlier run in the process answers zero, and serves.
             unsafe { RegisterClassExW(&raw const description) };
+        }
+        if !opening.app_id.is_empty() {
+            activation::name_process(&opening.app_id);
         }
         let run = Rc::new(Run::new(instance));
         // Owned first, so that what follows is undone however it ends.

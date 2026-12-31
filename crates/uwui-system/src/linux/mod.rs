@@ -44,6 +44,14 @@ pub trait Conversation {
     /// The program that held the name `service`, which it [follows](Bus::follow), left the bus, or gave the name up:
     /// whether the conversation is over.
     fn left(&mut self, service: &str, bus: &mut Bus) -> bool;
+
+    /// Whether the conversation is over by the program's own doing, as the window that it is about closed, which it then tells
+    /// the desktop on `bus`; none while it waits for one too busy, and did not begin. Asked before it begins, and at each
+    /// [`System::read`].
+    fn is_given_up(&mut self, bus: Option<&mut Bus>) -> bool {
+        let _ = bus;
+        false
+    }
 }
 
 /// The program's one connection to the bus of the person's session.
@@ -81,6 +89,7 @@ impl System {
     pub fn on(identity: Identity, address: Address) -> Self {
         Self(Rc::new(crate::Inner {
             session: Session::new(&identity, Some(address)).into(),
+            absent: false,
             identity,
         }))
     }
@@ -104,8 +113,9 @@ impl System {
         }
     }
 
-    /// Reads what came since the last call, and gives it to whoever awaits it. The program's loop calls it as the socket is
-    /// ready, and as the time due comes; at another time, it finds nothing.
+    /// Reads what came since the last call, and gives it to whoever awaits it; and ends what the program gave up. The program's
+    /// loop calls it as the socket is ready, as the time due comes, and as one of its windows closes; at another time, it finds
+    /// nothing.
     pub fn read(&self) {
         // What ended is dropped once the session is free: whoever learns so may ask something else.
         let over = self.0.session.borrow_mut().read();
@@ -113,8 +123,11 @@ impl System {
     }
 
     /// Asks something of the desktop: `conversation` begins at once, or once a bus too busy takes the connection. Without a
-    /// bus, it is dropped.
+    /// bus, or without a system ([`System::absent`]), it is dropped.
     pub fn converse(&self, conversation: impl Conversation + 'static) {
+        if self.is_absent() {
+            return;
+        }
         let conversation = Box::new(conversation);
         let over = self.0.session.borrow_mut().converse(conversation);
         drop(over);
@@ -197,6 +210,20 @@ impl Session {
     }
 
     fn read(&mut self) -> Over {
+        let mut over = Over::new();
+        if let State::Busy { waiting, .. } = &mut self.state {
+            // Whether or not the next try is due, which may find the bus as busy.
+            over.extend(waiting.extract_if(.., |each| each.is_given_up(None)));
+            if waiting.is_empty() {
+                self.state = State::Apart;
+            }
+        }
+        over.extend(self.exchange());
+        over
+    }
+
+    /// Reads what came, or tries the bus again where that is due: the conversations that ended.
+    fn exchange(&mut self) -> Over {
         match &mut self.state {
             State::Apart => Over::new(),
             State::Busy { at, .. } if *at > Instant::now() => Over::new(),
@@ -238,6 +265,10 @@ impl Joined {
     fn begin(&mut self, waiting: Vec<Box<dyn Conversation>>) -> Over {
         let mut over = Over::new();
         for mut conversation in waiting {
+            if conversation.is_given_up(Some(&mut self.bus)) {
+                over.push(conversation);
+                continue;
+            }
             match conversation.begin(&mut self.bus) {
                 Ok(()) => self.conversations.push(conversation),
                 Err(error) => {
@@ -261,6 +292,8 @@ impl Joined {
                 ends || conversation.hear(&message, bus)
             }));
         }
+        let bus = &mut self.bus;
+        over.extend((self.conversations).extract_if(.., |each| each.is_given_up(Some(&mut *bus))));
         self.bus.flush();
         over
     }

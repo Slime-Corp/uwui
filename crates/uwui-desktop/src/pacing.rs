@@ -116,6 +116,12 @@ const ON_TIME_TO_NARROW: u32 = 240;
 /// in time where [`Judge::Shown`] judges them: so many that one shown late by chance does not.
 const PROMPT_ENOUGH: usize = 4;
 
+/// The variable of the environment that has Windows' frames drawn just in time, set to a value
+/// neither empty nor `0`, their pacing told by DXGI's statistics: they start on the signal
+/// otherwise, until a measure on a graphics card says which is better
+/// (`docs/adr/0341-windows-images-times-from-dxgis-statistics-borrowed-from-wgpu-just-in-time-asked-until-measured.md`).
+const JUST_IN_TIME: &str = "UWUI_JUST_IN_TIME";
+
 /// What tells whether a frame drawn just in time missed the refresh that it aimed at.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Judge {
@@ -124,6 +130,23 @@ pub(crate) enum Judge {
     Signal,
     /// The refresh at which its image showed, where the signal is the display's own.
     Shown,
+}
+
+impl Judge {
+    /// What judges the frames drawn just in time: the images that DXGI's statistics tell shown where the
+    /// environment asks such frames of Windows ([`JUST_IN_TIME`]), told in the log; else the signal, as
+    /// on every other platform, whose layer tells what paces them.
+    pub(crate) fn asked() -> Self {
+        let asked = cfg!(windows)
+            && std::env::var_os(JUST_IN_TIME)
+                .is_some_and(|value| !value.is_empty() && value != "0");
+        if asked {
+            tracing::info!("{JUST_IN_TIME} is set: frames are drawn just in time");
+            Self::Shown
+        } else {
+            Self::Signal
+        }
+    }
 }
 
 /// What the host does next.

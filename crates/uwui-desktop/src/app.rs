@@ -10,6 +10,7 @@ use uwui::preferences::Preferences;
 use uwui::text::Fonts;
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::Ui;
+use uwui_system::{ActivationToken, Identity, IdentityError, Parent, ParentWindow, System};
 use uwui_windowing::Activation;
 
 /// What an application draws in (`docs/adr/0226-an-application-started-in-one-call-each-root-given-its-look.md`):
@@ -48,9 +49,10 @@ impl WindowSettings {
     /// The identity names the application to the system, which groups its windows and finds its
     /// icon and its name by it: on Wayland, the window's app id, on X11 its class, which matches
     /// the application's desktop file, by reverse domain name by convention, `org.example.Notes`;
-    /// Windows groups the windows by their program, and takes none.
+    /// on Windows, the first window's is the whole program's, its AppUserModelID.
     /// It names the
-    /// application's crash directory too ([`run`](crate::run)).
+    /// application's crash directory too ([`run`](crate::run)), and the first window's is the name by which the program asks
+    /// its system for what it needs ([`Windows::system`]).
     pub fn new(title: impl Into<String>, app_id: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -111,12 +113,14 @@ pub struct Window {
     min_size: Option<[u32; 2]>,
     fullscreen: bool,
     closing: bool,
+    /// The window as the system's own stand on it: dropped with it, which they learn so.
+    pub(crate) system: ParentWindow,
     /// The requests made since the host last took them.
     requests: Requests,
 }
 
 /// The requests that the application made since the host last took them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Requests {
     /// The title changed.
     pub(crate) title: bool,
@@ -156,6 +160,7 @@ impl Window {
             min_size,
             fullscreen: false,
             closing: false,
+            system: ParentWindow::new(),
             requests: Requests {
                 fullscreen: fullscreen.then_some(true),
                 ..Requests::default()
@@ -245,6 +250,23 @@ impl Window {
     /// application comes in front.
     pub fn bring_to_front(&mut self) {
         self.requests.activation = Some(Activation::Front);
+    }
+
+    /// Asks the system to bring the window to the front and give it the focus, for a reason from outside the program, with the
+    /// `token` that came with it: a notification that the person pressed, or another start of the program. With it, the
+    /// window comes though another program has the keyboard, which [`bring_to_front`](Self::bring_to_front) may not do; the
+    /// system chooses still. Without one, and on Windows and macOS, which have none, it is as `bring_to_front`.
+    pub fn bring_to_front_with(&mut self, token: &ActivationToken) {
+        self.requests.activation = Some(match token.text() {
+            Some(token) => Activation::FrontBy(token.to_owned()),
+            None => Activation::Front,
+        });
+    }
+
+    /// The window, for one of the system's to stand on, as the one that chooses files (`uwui-file-dialogs`): above it, and
+    /// closed with it.
+    pub fn as_parent(&self) -> Parent {
+        self.system.parent()
     }
 
     /// Asks the system to show that the window wants the person's attention, as its entry in a
@@ -360,6 +382,7 @@ pub struct Windows {
     /// What the person chose in the application, and whether it was set since the host last took it.
     preferences: Preferences,
     preferences_chosen: bool,
+    system: Result<System, IdentityError>,
     /// Whether the application asked the host to listen for agents, or to stop, since the host
     /// last took it.
     #[cfg(feature = "agents")]
@@ -370,9 +393,21 @@ pub struct Windows {
 }
 
 impl Windows {
-    /// The windows of a run, its first `first` on [`TargetId::MAIN`].
+    /// The windows of a run, its first `first` on [`TargetId::MAIN`], whose program has no system to ask, as a test's.
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn new(first: WindowSettings) -> Self {
+        Self::tied(first, System::absent)
+    }
+
+    /// The windows of a run, its first `first` on [`TargetId::MAIN`], whose program asks its system for what it needs, named by
+    /// that window's identity.
+    pub(crate) fn on_the_system(first: WindowSettings) -> Self {
+        Self::tied(first, System::new)
+    }
+
+    fn tied(first: WindowSettings, tie: impl FnOnce(Identity) -> System) -> Self {
         Self {
+            system: Identity::new(first.app_id.as_str()).map(tie),
             windows: vec![Window::new(TargetId::MAIN, first)],
             opening: Vec::new(),
             next: TargetId::MAIN.0 + 1,
@@ -399,6 +434,17 @@ impl Windows {
     /// What the person chose in the application, as [`Windows::set_preferences`] last set it.
     pub fn preferences(&self) -> &Preferences {
         &self.preferences
+    }
+
+    /// The program's tie to its system, which the crates that ask something of it take, `uwui-file-dialogs` the first: named by
+    /// the first window's identity ([`WindowSettings::new`]), and the same at each call. The host turns it. In a test's
+    /// program (`uwui_desktop::testing`), it has no system: whatever is asked is answered at once that it offers nothing.
+    ///
+    /// # Errors
+    ///
+    /// When that identity is no name that a system takes, as [`Identity::new`] says.
+    pub fn system(&self) -> Result<System, IdentityError> {
+        self.system.clone()
     }
 
     /// Whether the application set what the person chose since the last call.

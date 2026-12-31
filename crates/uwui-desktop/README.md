@@ -210,14 +210,16 @@ application with a token of its own.
   it holds.
 - `App`, `Asked`, `Close`; `Look`; `WindowSettings`, how a window opens and the application's
   version; `Windows`, the application's windows, which `open` opens; `Window`, a window's target,
-  its state and the application's requests, `bring_to_front` and `request_attention` among them,
+  its state and the application's requests, `bring_to_front`, `bring_to_front_with` a token from outside and
+  `request_attention` among them, `as_parent`, for a window of the system's to stand on it,
   and the doors of the tests `lose_device` and `lose_surface`.
+- `Windows::system`, the program's tie to its system, which [`uwui-file-dialogs`](../uwui-file-dialogs/README.md) takes and this host turns.
 - With the feature `agents`, off by default: `Windows::listen_for_agents`, which the application
   calls for a command of the person's, never by itself nor for an agent's press, and
   `Windows::listens_for_agents`.
 - With the feature `testing`, for an application's tests: `testing::open`, which runs it without a window, for
   [`uwui-testing`](https://github.com/Slime-Corp/uwui/blob/main/crates/uwui-testing/README.md) to use as a person does.
-- `examples/application.rs`: buttons, a field, a list and a dialog, at rest between inputs, which
+- `examples/application.rs`: buttons, a menu whose item chooses a file in the system's own window, a field, a list and a dialog, at rest between inputs, which
   writes `resumed after <seconds> s` when the system resumes; `F11` fills the display and leaves
   it, `F8` and `F9` ask for the front and for attention five seconds later, so that another
   program can be brought forward first, each written as the window asks, with the window's size
@@ -225,7 +227,7 @@ application with a token of its own.
   endless bar of progress (`spin`), each step made longer than a refresh (`slow`), another window
   opened (`window`) and a window closed
   (`close <n>`), its first window filling the display, maximized, minimized or brought back
-  (`fill`, `unfill`, `maximize`, `restore`, `minimize`, `front`), the application staying open
+  (`fill`, `unfill`, `maximize`, `restore`, `minimize`, `front`, `front with <token>`), the application staying open
   without a window (`stay`), an element's place by its path, the prompt's buttons among them
   (`where <path>`), a text copied or the clipboard read by the program (`copy <text>`,
   `copy lines <n>`, `paste`, `paste after <text>`, which copies it in the same step, `quit with
@@ -308,14 +310,16 @@ example, where `VK_ADD_LAYER_PATH` names its folder. The last:
 the blank window's first image in its trace, then its end on SIGTERM with status 0. Those runs reach no
 session bus. One more gives the example a bus of its own and a settings portal that the test plays: the
 desktop's preferences on its screen, each change drawn, at rest between them, the bar's buttons where
-the desktop places them, and the last values kept for a second run whose portal never answers. `scripts/screen-reader-check.sh` gives the example one of its own, with AT-SPI,
+the desktop places them, and the last values kept for a second run whose portal never answers. Two more, for what comes from [the system](../../docs/rules/system.md): the
+menu's item asks a portal that the test plays for its window, over the example's and closed with it; and another program, which has the
+keyboard, gives a token that brings the example to the front. `scripts/screen-reader-check.sh` gives the example one of its own, with AT-SPI,
 and reads and uses it as a screen reader does; its header says what it holds. Each run has a
 state directory of its own, never the user's. `scripts/check.sh windowed` runs them in a headless
 Yuna, whose seat's virtual pointer and keyboard click and type as a person, and
 `scripts/compositors.sh` the first three, the losses' during a resize, the two of several windows, the
-clipboard's and the preferences' in Yuna, sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
+clipboard's, the preferences' and the system's two in Yuna, sway, KWin and Mutter, the third on an output at 1.5; the bar's and the frame's in all four too,
 which run where uwui draws them, under Mutter alone (ADR-0326, ADR-0337); and the first two, the losses'
-during a resize, the two of several windows, the clipboard's and the preferences' under Xvfb, where the window's images' presentations are not told
+during a resize, the two of several windows, the clipboard's, the preferences' and the file's under Xvfb, where the window's images' presentations are not told
 ([`compositors.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/compositors.md)). `scripts/check.sh lint` checks that its tree
 holds no engine crate, that no other crate of the workspace depends
 on it, that `uwui` pulls no windowing library nor the GPU's, and that its platform layer pulls neither

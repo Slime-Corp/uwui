@@ -3,7 +3,7 @@
 **The owner decided on 2026-12-31:** the five steps below, one function after the other; a crate for each function, on a common one, where this framing advised a single crate; `unsafe` in the Windows part
 alone of the crate that needs it, from S1. The rest was drafted, then attacked by a second reader. What a step settles goes to [the page of rules](../rules/system.md), and this file goes with the last step.
 
-**Where it stands:** S1 is done. S2 is next, once 1.8 is merged, in a branch of its own.
+**Where it stands:** S1 and S2 are done. S3 is taken on 2026-12-31: nothing of it is written.
 
 - **Goal.** A program on uwui chooses files, runs once, notifies and sits in the tray, in the same way on Linux and Windows, without a line for one system.
 - **Out of scope.** The adapter for tokio, dragging between programs, links, a start with the session, settings kept, a badge on the program's icon.
@@ -23,9 +23,17 @@ Each is merged alone, with Linux and Windows both: an interface shaped by one sy
 | S4 | Notifications: title, text, image, buttons, replaced, withdrawn | `org.freedesktop.Notifications` | toasts, first tried without an installer | a press names its notification and its button, and brings the window to the front; another program's notification wakes nothing for long |
 | S5 | The tray: an icon, a tooltip, a menu; a program that stays without a window while its icon shows | `StatusNotifierItem`, `com.canonical.dbusmenu` | `Shell_NotifyIconW`, a menu of the system's | the last window closed, the icon or a second start brings one back; the bar restarted, the icon returns |
 
-S2, and what S3 to S5 ask of the host, touch `uwui-desktop` and `uwui-windowing`: after 1.8 is merged, its session told before.
+S2, and what S3 to S5 ask of the host, touch `uwui-desktop` and `uwui-windowing`: the session of the milestone under way in Stage 1 is told before.
 S3 comes before S4 and S5, which use its identity and its connection, and S5 its second way back. S5 changes [the rule](../rules/desktop.md#the-applications-windows) that ends a program with its last window.
 macOS waits for [the rest of macOS](../rules/platforms.md#after-the-10), Android for Stage 5, whose notifications are Kotlin's: there, each call answers at once that the system does not offer it.
+
+## What S3 begins with
+
+- **uwui's host turns `uwui-system`** (`src/system.rs` in `uwui-desktop`): what a crate asks through `System::converse` is read in the program's loop, and a name on the bus is one more conversation.
+- **The way to the front is there:** `Window::bring_to_front_with` takes an `ActivationToken`. The second start has one in `XDG_ACTIVATION_TOKEN`, or `DESKTOP_STARTUP_ID` on X11, which it hands to the first without
+  using it. On Windows, the second start, which the person used last, lends its right by `AllowSetForegroundWindow`.
+- **The second start ends before `uwui_desktop::run` opens anything:** the question comes before the run, where the host's loop does not turn yet.
+- **Asked of the owner first:** the hidden window on Windows, below.
 
 ## What a program sees
 
@@ -78,7 +86,7 @@ question. No dialog opens for an agent's press. The log names what failed, never
 
 ## Read, not tried
 
-Everything above but S1. Sources, read on 2026-12-31: the interfaces of [xdg-desktop-portal](https://github.com/flatpak/xdg-desktop-portal/tree/main/data), the
+Everything above but S1 and S2. Sources, read on 2026-12-31: the interfaces of [xdg-desktop-portal](https://github.com/flatpak/xdg-desktop-portal/tree/main/data), the
 [notifications](https://specifications.freedesktop.org/notification/latest-single/), the [tray](https://www.freedesktop.org/wiki/Specifications/StatusNotifierItem/), the sources of
 [Niri](https://github.com/YaLTeR/niri/blob/main/src/handlers/mod.rs), which refuses a token made from an old press, and of KDE's, GNOME's and mako's servers, and Microsoft's pages of
 [toasts](https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastnotificationmanager.createtoastnotifier) and of each function named.

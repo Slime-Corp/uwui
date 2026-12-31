@@ -41,6 +41,8 @@ uwui-accesskit.workspace = true
 uwui-agent = { workspace = true, optional = true }
 # The listener that agents attach to, with the feature `agents` (ADR-0321).
 uwui-agent-channel = { workspace = true, optional = true }
+# The program's tie to its system, which the host turns for the crates that ask something of it.
+uwui-system.workspace = true
 # What the system says of the person's preferences, and the desktop's order of a window's buttons.
 uwui-system-preferences.workspace = true
 # What a test does to a program and reads of it, with the feature `testing`.
@@ -117,6 +119,8 @@ uwui-render = { workspace = true, features = ["metal"] }
 [dev-dependencies]
 # The widgets of the example `application`.
 uwui-components.workspace = true
+# The window that chooses files, which it opens.
+uwui-file-dialogs.workspace = true
 # The test's own desktop on Linux: its bus and its settings portal.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 uwui-dbus.workspace = true

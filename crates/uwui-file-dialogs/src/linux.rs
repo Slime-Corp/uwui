@@ -8,12 +8,12 @@ use std::collections::HashMap;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use uwui_dbus::{Body, ConnectionError, Kind, Message, ObjectPath, Variant};
-use uwui_system::System;
+use uwui_dbus::{Body, ConnectionError, Kind, Message, NO_REPLY_EXPECTED, ObjectPath, Variant};
 use uwui_system::linux::{Bus, Conversation, PORTAL};
+use uwui_system::{System, WindowName};
 
 use crate::answer::Chosen;
-use crate::{Asked, FileDialog, FileDialogError, Promise};
+use crate::{Asked, Beginning, FileDialogError, Promise, Under};
 
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
@@ -31,7 +31,13 @@ const UNAVAILABLE: [&str; 6] = [
 ];
 const SPAWN: &str = "org.freedesktop.DBus.Error.Spawn.";
 
-pub(crate) fn show(system: &System, dialog: FileDialog, asked: Asked, mut promise: Promise) {
+pub(crate) fn show(
+    system: &System,
+    beginning: Beginning,
+    asked: Asked,
+    under: Under,
+    mut promise: Promise,
+) {
     let token = match token() {
         Ok(token) => token,
         Err(error) => {
@@ -40,8 +46,9 @@ pub(crate) fn show(system: &System, dialog: FileDialog, asked: Asked, mut promis
         }
     };
     system.converse(Open {
-        dialog,
+        beginning,
         asked,
+        under,
         token,
         call: 0,
         request: None,
@@ -58,8 +65,9 @@ fn token() -> Result<String, getrandom::Error> {
 
 fn send(
     bus: &mut Bus,
-    dialog: &FileDialog,
+    beginning: &Beginning,
     asked: &Asked,
+    under: &Under,
     token: &str,
 ) -> Result<u32, ConnectionError> {
     bus.meet_the_portals()?;
@@ -83,16 +91,19 @@ fn send(
             }
         }
     }
-    if let Some(folder) = dialog.folder.as_deref().and_then(ended) {
+    if let Some(folder) = beginning.folder.as_deref().and_then(ended) {
         options.insert("current_folder".to_owned(), Variant::new(folder));
     }
     let method = match asked {
         Asked::Save(_) => "SaveFile",
         _ => "OpenFile",
     };
-    // No window to stand over yet: uwui's host gives its own with the next step.
-    let window = "";
-    let title = dialog.title.as_deref().unwrap_or_default();
+    // Without a name, the portal places the window alone.
+    let window = match under {
+        Some((_, Some(WindowName::Portal(name)))) => name.as_str(),
+        _ => "",
+    };
+    let title = beginning.title.as_deref().unwrap_or_default();
     let body = Body::new((window, title, options))?;
     bus.send(&Message::method_call(PORTAL, PATH, CHOOSER, method, body))
 }
@@ -105,8 +116,9 @@ fn ended(folder: &Path) -> Option<Vec<u8>> {
 
 /// A window that shows, or is about to.
 struct Open {
-    dialog: FileDialog,
+    beginning: Beginning,
     asked: Asked,
+    under: Under,
     token: String,
     /// The call that asked for it, once begun: 0 is no call's.
     call: u32,
@@ -131,7 +143,7 @@ impl Open {
 
 impl Conversation for Open {
     fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError> {
-        let sent = send(bus, &self.dialog, &self.asked, &self.token);
+        let sent = send(bus, &self.beginning, &self.asked, &self.under, &self.token);
         // What is said if nothing answers: the bus went, or the portal did.
         self.promise.tell(Err(match &sent {
             Ok(_) => FileDialogError::Gone,
@@ -178,6 +190,30 @@ impl Conversation for Open {
     fn left(&mut self, service: &str, _: &mut Bus) -> bool {
         service == PORTAL
     }
+
+    /// The program's window closed: this one goes with it, once the portal named the request, without which it may not know yet
+    /// what to close.
+    fn is_given_up(&mut self, bus: Option<&mut Bus>) -> bool {
+        let closed = matches!(&self.under, Some((parent, _)) if parent.is_closed());
+        if !closed || (self.call != 0 && self.request.is_none()) {
+            return false;
+        }
+        if let (Some(request), Some(bus)) = (&self.request, bus)
+            && let Err(error) = close(bus, request)
+        {
+            tracing::warn!(%error, "the window that chooses files stays, though the program's closed");
+        }
+        self.promise.tell(Ok(None));
+        true
+    }
+}
+
+/// Asks the portal to close the window of `request`.
+fn close(bus: &mut Bus, request: &ObjectPath) -> Result<(), ConnectionError> {
+    let mut call = Message::method_call(PORTAL, request.as_str(), REQUEST, "Close", Body::empty());
+    // An answer would only wake the program.
+    call.flags |= NO_REPLY_EXPECTED;
+    bus.send(&call).map(drop)
 }
 
 /// What an error in the place of the window says.

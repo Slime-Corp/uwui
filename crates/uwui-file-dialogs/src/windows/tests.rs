@@ -7,16 +7,18 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
 
-use uwui_system::Identity;
+use uwui_system::{Identity, ParentWindow};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BM_CLICK, FindWindowExW, GetClassNameW, GetDlgItem, IDCANCEL, IDOK, IsWindowVisible,
-    PostMessageW, SendMessageW, WM_SETTEXT,
+    BM_CLICK, CW_USEDEFAULT, CreateWindowExW, DestroyWindow, DispatchMessageW, FindWindowExW,
+    GW_OWNER, GetClassNameW, GetDlgItem, GetWindow, IDCANCEL, IDOK, IsWindowVisible, MSG,
+    PM_REMOVE, PeekMessageW, PostMessageW, SendMessageW, WM_SETTEXT, WS_OVERLAPPEDWINDOW,
+    WS_VISIBLE,
 };
 use windows::core::{HSTRING, w};
 
 use super::*;
-use crate::Answer;
+use crate::{Answer, FileDialog};
 
 /// Far above what a cold machine takes to show such a window: a test that waits this long has failed.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -220,4 +222,104 @@ fn a_window_closed_gives_no_file() {
     let answer = FileDialog::new().title("uwui is refused").open(&system());
     let file = play("uwui is refused", None, IDCANCEL.0, answer);
     assert!(matches!(file, Ok(None)), "{file:?}");
+}
+
+/// A window of the program's own, on the test's thread.
+#[expect(unsafe_code, reason = "calls of Win32")]
+fn program_window() -> HWND {
+    // SAFETY: a class that Windows itself registers, and texts that outlive the call.
+    let window = unsafe {
+        CreateWindowExW(
+            Default::default(),
+            w!("STATIC"),
+            w!("uwui's own"),
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            400,
+            300,
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    window.expect("a window")
+}
+
+/// Reads what Windows sent this thread's windows: one that owns another's shares its input.
+#[expect(unsafe_code, reason = "calls of Win32")]
+fn pump() {
+    let mut message = MSG::default();
+    // SAFETY: a live structure, and the thread's own messages.
+    unsafe {
+        while PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE).as_bool() {
+            DispatchMessageW(&raw const message);
+        }
+    }
+}
+
+/// What the test's thread, whose window owns the one that chooses, awaits while it answers both.
+fn answered<T>(answer: Answer<T>) -> std::result::Result<Option<T>, FileDialogError> {
+    let waker = Waker::from(Arc::new(Unpark(thread::current())));
+    let mut answer = pin!(answer);
+    let limit = Instant::now() + PATIENCE;
+    loop {
+        if let Poll::Ready(given) = answer.as_mut().poll(&mut Context::from_waker(&waker)) {
+            return given;
+        }
+        assert!(Instant::now() < limit, "no answer");
+        pump();
+        thread::park_timeout(Duration::from_millis(20));
+    }
+}
+
+/// The window titled `title` once it shows, with the one that owns it.
+#[expect(unsafe_code, reason = "calls of Win32")]
+fn owned(title: &str) -> (HWND, Option<HWND>) {
+    let title = HSTRING::from(title);
+    let limit = Instant::now() + PATIENCE;
+    loop {
+        pump();
+        // SAFETY: texts that outlive the call.
+        let found = unsafe { FindWindowExW(None, None, w!("#32770"), &title) };
+        if let Ok(window) = found
+            // SAFETY: a window of this process's, or one that went, which the call refuses.
+            && unsafe { IsWindowVisible(window) }.as_bool()
+        {
+            // SAFETY: as above.
+            return (window, unsafe { GetWindow(window, GW_OWNER) }.ok());
+        }
+        assert!(Instant::now() < limit, "no window");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_window_over_the_programs_is_owned_by_it_and_goes_with_it() {
+    let system = system();
+    let own = program_window();
+    let window = ParentWindow::new();
+    window.name(Some(WindowName::Handle(own.0 as isize)));
+    let parent = window.parent();
+    let answer = FileDialog::new()
+        .title("uwui stands over")
+        .over(&parent)
+        .open(&system);
+    let (shown, owner) = owned("uwui stands over");
+    assert_eq!(owner, Some(own));
+    // As the host does: the window goes, then its owner's hold of it.
+    #[expect(unsafe_code, reason = "a call of Win32")]
+    // SAFETY: the test's own window, on the thread that made it.
+    unsafe { DestroyWindow(own) }.expect("destroyed");
+    drop(window);
+    let given = answered(answer);
+    assert!(matches!(given, Ok(None)), "{given:?}");
+    assert!(super::is_gone(shown), "it went with its owner");
+
+    // One asked over a window that went, whose handle the host gave before.
+    let window = ParentWindow::new();
+    window.name(Some(WindowName::Handle(own.0 as isize)));
+    let given = answered(FileDialog::new().over(&window.parent()).open(&system));
+    assert!(matches!(given, Ok(None)), "{given:?}");
 }

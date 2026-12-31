@@ -143,6 +143,7 @@
             # KDE's compositor and GNOME's, each run with a virtual output of its own.
             pkgs.kdePackages.kwin
             pkgs.mutter
+            pkgs.niri
             # An X server without a screen, and the tool that gives it input through XTest.
             pkgs.xvfb
             pkgs.xdotool
