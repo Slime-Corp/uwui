@@ -230,6 +230,11 @@ where
         Some(Verdict::Refused),
         "a loss left the question open"
     );
+    assert_eq!(
+        bed.host.counts().told,
+        1,
+        "the question was refused without a word"
+    );
     assert_eq!(bed.record.doors().len(), 2);
     assert_eq!(bed.host.counts().leaked, 0);
 }
@@ -359,19 +364,56 @@ where
             );
         }
         assert_eq!(bed.host.counts().told, 0, "nothing closed");
-        bed.host.ask(target);
         for refusal in refusals.clone() {
             bed.fail(target, refusal, Moment::BeforeSubmission);
         }
         bed.host.run(PERIOD * 20);
         assert!(!bed.host.is_open(target), "{refusals:?}: it stays open");
-        assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
         assert_eq!(bed.host.counts().told, 1, "it closed without a word");
         assert!(
             bed.host.shown(other).is_some(),
             "{refusals:?}: the other went"
         );
         bed.open();
+        bed.end();
+    }
+}
+
+/// A failure refuses the question that is open, and the person is told, though the interface stays: the
+/// refusal would else seem the program's doing. The question asked beside stays, unless the device is
+/// lost, which refuses them all.
+pub fn a_question_refused_by_a_failure_is_told<H, G>(way: Way)
+where
+    H: HostInCase<Watched<G>>,
+    G: GuestInCase,
+{
+    let object = Fault::Driver("no pipeline".to_owned());
+    for (failure, beside) in [
+        (Failure::Fault(Fault::OutOfMemory), Verdict::Open),
+        (Failure::Fault(object), Verdict::Open),
+        (Failure::Swallow, Verdict::Open),
+        (Failure::Fault(Fault::DeviceLost), Verdict::Refused),
+    ] {
+        let mut bed = Bed::<H, G>::new(way);
+        let targets = [bed.open(), bed.open()];
+        for target in targets {
+            bed.host.ask(target);
+        }
+        bed.fail(targets[0], failure.clone(), Moment::BeforeSubmission);
+        bed.host.run(PERIOD * 10);
+        let verdicts = targets.map(|target| bed.host.verdict(target));
+        assert_eq!(
+            verdicts,
+            [Some(Verdict::Refused), Some(beside)],
+            "{failure:?}"
+        );
+        for target in targets {
+            assert!(bed.host.is_open(target), "{failure:?}: it closed");
+        }
+        assert!(
+            bed.host.counts().told > 0,
+            "{failure:?}: refused without a word"
+        );
         bed.end();
     }
 }
@@ -571,7 +613,6 @@ where
     run_until(&mut bed, "the first image", |bed| {
         bed.host.shown(target).is_some()
     });
-    bed.host.ask(target);
     bed.host.draw_itself(true);
     let told = |bed: &Bed<H, G>| {
         let events = bed.record.events();
@@ -583,7 +624,10 @@ where
     // The guest may be in a call still: what follows would come before what it is told.
     run_until(&mut bed, "the call that tells it", |bed| told(bed) > before);
     match moment {
-        Moment::AsItCloses => bed.host.close(target),
+        Moment::AsItCloses => {
+            bed.host.ask(target);
+            bed.host.close(target);
+        }
         Moment::AsItReleases | Moment::AsItPrepares => bed.host.lose_device(),
         _ => {}
     }
@@ -612,6 +656,8 @@ where
     H: HostInCase<Watched<G>>,
     G: GuestInCase,
 {
+    // Asked now: a device lost before would have refused it, and told of it.
+    bed.host.ask(target);
     let told = bed.host.counts().told;
     bed.host.set_limit(Duration::from_millis(50));
     run_until(bed, "the limit", |bed| bed.host.counts().told > told);

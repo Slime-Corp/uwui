@@ -88,6 +88,7 @@ macro_rules! contract_cases {
                 memory_refused_once_anywhere_closes_nothing
                 a_second_refusal_in_a_row_closes_the_interface
                 a_device_found_lacking_closes_every_interface_at_once
+                a_question_refused_by_a_failure_is_told
                 a_lending_refused_twice_in_a_row_closes_every_interface
                 an_interface_closes_with_an_image_in_flight
                 a_press_begun_too_early_grants_nothing
@@ -193,8 +194,9 @@ pub struct Counts {
     pub images: usize,
     /// The images left behind with a lost device that a stuck guest still holds.
     pub leaked: usize,
-    /// The times that it told the person that uwui was given up, or that an interface closed after a
-    /// failure. One message may tell of several that closed at once.
+    /// The times that it told the person that uwui was given up, that an interface closed after a
+    /// failure, or that a failure refused a question. One message may tell of several at once, and tells
+    /// of an interface that closes with its question.
     pub told: usize,
     /// The panics that it caught, those that the guest told as it dropped an interface included.
     pub panics: usize,

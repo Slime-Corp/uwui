@@ -27,7 +27,6 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **A level of right that holds the declared actions alone.** To run one action, an agent is let read all that the program shows and do all that a person could. Waiting for a program that asks for it is what is
   recommended: a level more is one more question to the person.
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
-- **Whether Yuna tells the person that a failure refused a program's question** when its interface stays open: only a closing is told today ([what fails in Yuna](rules/yuna-failures.md#what-fails)).
 
 ## What is missing or wrong
 

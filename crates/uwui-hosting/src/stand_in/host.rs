@@ -493,7 +493,6 @@ impl<G: Guest + 'static> StandInHost<G> {
         }
         self.lend_again();
         for target in targets {
-            self.answer(*target, Verdict::Refused);
             if let Some(interface) = self.interfaces.get_mut(&target.id) {
                 interface.owed = true;
             }
@@ -507,6 +506,11 @@ impl<G: Guest + 'static> StandInHost<G> {
         }
         for (target, weight) in to_blame {
             self.blame(target, weight);
+        }
+        if *fault == Fault::DeviceLost {
+            self.refuse_failed(|_| true);
+        } else {
+            self.refuse_failed(|id| targets.iter().any(|target| target.id == id));
         }
     }
 
@@ -599,7 +603,6 @@ impl<G: Guest + 'static> StandInHost<G> {
             interface.standing.hid();
             self.lost_images.extend(interface.take_images());
         }
-        self.refuse_all();
         if self.given_up.is_some() {
             self.device_lost = false;
             self.leave_device();
@@ -652,6 +655,19 @@ impl<G: Guest + 'static> StandInHost<G> {
         if let Some(open @ Verdict::Open) = self.questions.get_mut(&target.id) {
             *open = verdict;
         }
+    }
+
+    /// Refuses the questions that a failure concerns, and tells the person, in one message. Those whose
+    /// interface closed are refused already, and told of with it.
+    fn refuse_failed(&mut self, concerned: impl Fn(TargetId) -> bool) {
+        let mut refused = false;
+        for (id, question) in &mut self.questions {
+            if *question == Verdict::Open && concerned(*id) {
+                *question = Verdict::Refused;
+                refused = true;
+            }
+        }
+        self.counts.told += usize::from(refused);
     }
 
     fn refuse_all(&mut self) {

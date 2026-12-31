@@ -176,6 +176,7 @@ where
             Some(Verdict::Refused),
             "{what}, then a press"
         );
+        assert_eq!(bed.host.counts().told, 0, "{what}: nothing failed");
         assert!(bed.host.is_open(target));
         bed.end();
     }

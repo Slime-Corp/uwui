@@ -25,8 +25,11 @@ stand-ins of `uwui-hosting` keep these rules, and its cases check them; neither 
 - **Two failures in a row close the interface (owner),** no frame of it shown between: the GPU refuses it something, or is lost on its drawing. The person opens it again. Refused: trying again without
   end, where Yuna works for an interface that shows nothing, or whose drawing stops the whole screen each time.
 - **The person is told when an interface closes after a failure (owner):** a short message, in plain words, says what closed and that it may be opened again; the cause goes to
-  the log. For a program's question, which the person cannot open, it says that the program must ask again. Several that close at once may share one. Yuna draws it without uwui, which has just failed. Closed because it was asked, nothing is told. Refused: the log alone,
+  the log. Several that close at once may share one. Yuna draws it without uwui, which has just failed. Closed because it was asked, nothing is told. Refused: the log alone,
   where a panel goes without a word.
+- **A question that a failure refuses is told too, though its interface stays open (owner):** the same short message says that nothing was granted, and that the program must ask again. A question whose
+  interface closes with it has one message for both. Refused by the person, by a session that locks or by the end of the program, it is not told. Refused: the log alone, which would leave the refusal
+  looking like the program's doing.
 - **A device lent that lacks what uwui requires closes every interface at the first fault,** since it would lack it again. The person is told, and not that they may be opened again.
 - **What counts:** any fault, a frame said drawn that was not submitted among them, but not what a call answers once the host has closed the door that it lent. One in `lend` counts for every interface
   open. After any fault, the interface is drawn once unasked, so that a failure long after is a first one.
