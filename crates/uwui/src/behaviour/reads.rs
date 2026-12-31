@@ -4,6 +4,7 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::KindSpec;
 use crate::Rect;
 use crate::style::Style;
 use crate::theme::{Erased, Resolved, TokenValues};
@@ -28,12 +29,18 @@ pub(crate) mod bit {
     pub(crate) const REDUCED_MOTION: u16 = 1 << 14;
 }
 
+/// `bits`, `bit` among them or not.
+pub(crate) fn with_bit(bits: u32, bit: u32, held: bool) -> u32 {
+    if held { bits | bit } else { bits & !bit }
+}
+
 /// What a behaviour's calls read of the world, as it is now.
 #[derive(Clone, Debug)]
 pub struct Facts {
     /// Moves when the program gives another description, or when a call writes the state: every call reads
     /// both.
     pub(crate) version: u32,
+    pub(crate) kind: &'static KindSpec,
     pub(crate) style: Arc<Style>,
     pub(crate) scale: f32,
     pub(crate) right_to_left: bool,
@@ -52,6 +59,8 @@ pub struct Facts {
 pub struct Reads {
     pub(super) facts: Facts,
     pub(super) mask: u16,
+    /// The states of its kind's own, a bit for each.
+    pub(super) own_states: u32,
     /// The tokens, each once.
     tokens: Vec<TokenRead>,
 }
@@ -70,6 +79,7 @@ impl Reads {
         Self {
             facts,
             mask: 0,
+            own_states: 0,
             tokens: Vec::new(),
         }
     }
@@ -131,6 +141,7 @@ impl Reads {
                 || read(bit::CHECKED) && state.checked != now_state.checked
                 || read(bit::REDUCED_MOTION) && then.reduced_motion != now.reduced_motion
                 || read(bit::BOX) && (then.size, then.content) != (now.size, now.content))
+            && (state.own ^ now_state.own) & self.own_states == 0
             && self.tokens.iter().all(|read| {
                 let values = now.tokens.as_ref().expect("those of now");
                 values.value(&read.token).same(&read.value)

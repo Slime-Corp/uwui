@@ -5,7 +5,7 @@ use std::panic::Location;
 use std::sync::Arc;
 
 use super::Properties;
-use super::reads::{Facts, Reads, bit};
+use super::reads::{Facts, Reads, bit, with_bit};
 use crate::Rect;
 use crate::action::{ActionKind, FieldValue, Origin};
 use crate::color::Color;
@@ -21,6 +21,8 @@ use sealed::Context as _;
 #[derive(Debug)]
 pub(crate) enum Ask {
     Checked(bool),
+    /// A state of its kind's own, by its bit.
+    State(u32, bool),
     Tell(ActionKind),
 }
 
@@ -171,6 +173,20 @@ pub trait World: sealed::Context {
         self.noted(bit::CHECKED).state.checked
     }
 
+    /// Whether it is in `state`, one of its kind's own ([`KindSpec::states`](super::KindSpec::states)): what a
+    /// context's `set_state` said last.
+    ///
+    /// # Panics
+    ///
+    /// If its kind has no such state.
+    #[track_caller]
+    fn state(&mut self, state: &str) -> bool {
+        let reads = self.reads_mut();
+        let bit = reads.facts.kind.state_bit(state);
+        reads.own_states |= bit;
+        reads.facts.state.own & bit != 0
+    }
+
     /// Whether it takes no input.
     fn disabled(&mut self) -> bool {
         self.noted(bit::DISABLED).state.shows_disabled()
@@ -292,6 +308,20 @@ macro_rules! states {
             pub fn set_checked(&mut self, checked: bool) {
                 self.0.reads.facts.state.checked = checked;
                 self.0.asks.push(Ask::Checked(checked));
+            }
+
+            /// Says whether the element is in `state` from now on, one of its kind's own
+            /// ([`KindSpec::states`](super::KindSpec::states)): what the rules of a style sheet select it by.
+            ///
+            /// # Panics
+            ///
+            /// If its kind has no such state.
+            #[track_caller]
+            pub fn set_state(&mut self, state: &str, holds: bool) {
+                let facts = &mut self.0.reads.facts;
+                let bit = facts.kind.state_bit(state);
+                facts.state.own = with_bit(facts.state.own, bit, holds);
+                self.0.asks.push(Ask::State(bit, holds));
             }
         }
     )*};

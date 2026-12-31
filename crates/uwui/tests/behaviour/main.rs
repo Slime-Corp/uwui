@@ -17,6 +17,7 @@ mod input;
 mod kinds;
 mod random;
 mod reads;
+mod states;
 
 const MAIN: TargetId = TargetId::MAIN;
 const AGENT: Origin = Origin::Agent(7);

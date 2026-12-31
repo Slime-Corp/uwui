@@ -222,6 +222,8 @@ pub(crate) struct Selector {
     pub(crate) key: Option<String>,
     /// States that the element is in, all of them.
     pub(crate) states: Vec<StateName>,
+    /// States that its kind has of its own, a bit for each, all of them.
+    pub(crate) own_states: u32,
     /// An ancestor that the element lies inside, at any depth.
     pub(crate) inside: Option<Ancestor>,
 }

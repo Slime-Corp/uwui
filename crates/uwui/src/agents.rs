@@ -500,6 +500,8 @@ impl State {
             checked,
             expanded,
             selected,
+            // Its kind's own, which the family of messages has no word for.
+            own: _,
         } = state;
         match self {
             Self::Hovered => hovered,

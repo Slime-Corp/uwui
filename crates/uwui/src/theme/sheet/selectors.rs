@@ -1,8 +1,10 @@
 //! What a rule selects, read from its `select`.
 
 use super::super::{Ancestor, KindRef, Selector, StateName};
-use super::{Item, Measure, Reading, Refusal, Selected, arguments, fields, identifier, shown};
-use crate::behaviour::is_kinds_name;
+use super::{
+    Field, Item, Measure, Reading, Refusal, Selected, arguments, fields, identifier, shown,
+};
+use crate::behaviour::{is_kinds_name, is_states_name};
 use crate::document::{Fault, closest};
 use uwui_kdl::{Entry, Node, Value as Kdl};
 
@@ -109,8 +111,11 @@ pub(super) fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> S
                 Err(fault) => reading.fail(fault),
             },
             (3, Item::Node(node)) => {
-                if let Some(states) = arguments::<StateName>(&node, Measure::Length, reading) {
-                    selector.states = states;
+                for state in arguments(&node, Measure::Length, reading).unwrap_or_default() {
+                    match state {
+                        State::Any(state) => selector.states.push(state),
+                        State::Own(bit) => selector.own_states |= bit,
+                    }
                 }
             }
             (_, Item::Node(node)) => selector.inside = Some(read_ancestor(&node, reading)),
@@ -118,6 +123,56 @@ pub(super) fn read_selector(node: &Node<'_, '_>, reading: &mut Reading<'_>) -> S
         },
     );
     selector
+}
+
+/// A state that a selector names.
+#[derive(Clone, Copy)]
+enum State {
+    /// One that every kind may be in.
+    Any(StateName),
+    /// One of its kind's own, by its bit.
+    Own(u32),
+}
+
+impl Field for State {
+    fn from_entry(
+        entry: &Entry<'_, '_>,
+        _: Measure,
+        reading: &Reading<'_>,
+    ) -> Result<Self, Refusal> {
+        let own = match reading.selected {
+            Selected::Kind(KindRef::Declared(kind)) => kind.states,
+            _ => &[],
+        };
+        let any = StateName::IDENTIFIERS.iter();
+        let states: Vec<(&str, Self)> = any
+            .map(|&(name, state)| (name, Self::Any(state)))
+            .chain((0..).zip(own).map(|(at, &name)| (name, Self::Own(1 << at))))
+            .collect();
+        identifier(entry, &states).or_else(|refusal| {
+            let name = match entry.value() {
+                Kdl::String(string) if entry.annotation().is_none() => string.text(),
+                _ => return Err(refusal),
+            };
+            if !is_states_name(&name) {
+                return Err(refusal);
+            }
+            match reading.selected {
+                // Its kind was refused already, whose state it may be.
+                Selected::Unknown => Ok(Self::Own(0)),
+                Selected::Kind(_) => Err(refusal),
+                Selected::Any => Err((
+                    entry.span().start,
+                    Fault::new(
+                        format!(
+                            "`{name}` would be a state that a kind has of its own, and this rule names no kind"
+                        ),
+                        "name the one that has it, `select kind=…`",
+                    ),
+                )),
+            }
+        })
+    }
 }
 
 /// The entries of `node`, a list of names in a selector, checked as a list of values is.

@@ -98,7 +98,7 @@ pub use erased::AnyBehaviour;
 pub(crate) use erased::StateBox;
 pub(crate) use properties::MOST_PROPERTIES;
 pub use properties::{Properties, Property, PropertyReader, PropertySpec};
-pub(crate) use reads::{Facts, Reads};
+pub(crate) use reads::{Facts, Reads, with_bit};
 
 /// A widget's code for one element. The value is its description, which the program gives at each build;
 /// the state is what the tree keeps for it.
@@ -193,6 +193,7 @@ pub struct KindSpec {
     pub(crate) sets_value: bool,
     pub(crate) leaves: &'static [StyleLeaf],
     pub(crate) properties: &'static [PropertySpec],
+    pub(crate) states: &'static [&'static str],
     /// Where it is written, by which two of one name are told apart.
     pub(crate) made: &'static Location<'static>,
 }
@@ -222,6 +223,7 @@ impl KindSpec {
             sets_value: false,
             leaves: &[],
             properties: &[],
+            states: &[],
             made: Location::caller(),
         }
     }
@@ -296,6 +298,53 @@ impl KindSpec {
         self
     }
 
+    /// It has states of its own, beside those that every element may be in: a meter that is `loud`, a field that
+    /// is `refused`. Its widget says when each holds (`set_state`, of the contexts that may), and a rule that
+    /// names the kind selects by them, `states loud`.
+    ///
+    /// # Panics
+    ///
+    /// Which stops the build of a kind written in a `static` or a `const`: for more than 32 states, one given
+    /// twice, or a name that is not a lowercase letter, then lowercase letters, digits or `_`.
+    #[must_use]
+    pub const fn states(mut self, states: &'static [&'static str]) -> Self {
+        assert!(
+            states.len() <= u32::BITS as usize,
+            "a kind has 32 states of its own at most"
+        );
+        let mut at = 0;
+        while at < states.len() {
+            assert!(
+                is_states_name(states[at]),
+                "a state of a kind's own is named in lowercase letters, digits and `_`, a letter first"
+            );
+            let mut other = at + 1;
+            while other < states.len() {
+                assert!(
+                    !same(states[at], states[other]),
+                    "a state of a kind's own is given twice"
+                );
+                other += 1;
+            }
+            at += 1;
+        }
+        self.states = states;
+        self
+    }
+
+    /// The bit of its own state `name`.
+    #[track_caller]
+    pub(crate) fn state_bit(&self, name: &str) -> u32 {
+        let place = self.states.iter().position(|state| *state == name);
+        let Some(place) = place else {
+            panic!(
+                "`{}` has no state `{name}`: `KindSpec::states` gives its own",
+                self.name
+            );
+        };
+        1 << place
+    }
+
     /// Whether `other` is this kind: the same name, written at the same place, and all else the same, by which
     /// two made of one `const` differ.
     pub(crate) fn is(&self, other: &Self) -> bool {
@@ -306,6 +355,7 @@ impl KindSpec {
             || (self.name == other.name && self.made == other.made)
                 && takes(self) == takes(other)
                 && own(self) == own(other)
+                && self.states == other.states
                 && (self.leaves.iter().map(leaf)).eq(other.leaves.iter().map(leaf))
     }
 
@@ -354,6 +404,22 @@ pub(crate) const fn is_kinds_name(name: &str) -> bool {
         at += 1;
     }
     points == 1 && !starts
+}
+
+/// Whether a kind may give a state of its own, or a part, the name `name`: none begins as a state of every
+/// kind does, with a capital.
+pub(crate) const fn is_states_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        let after = at > 0 && (byte.is_ascii_digit() || byte == b'_');
+        if !(byte.is_ascii_lowercase() || after) {
+            return false;
+        }
+        at += 1;
+    }
+    at > 0
 }
 
 /// Why an interface refuses the kinds of a crate ([`Ui::declare_kinds`](crate::tree::Ui::declare_kinds)).

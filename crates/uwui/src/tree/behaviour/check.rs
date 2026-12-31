@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::{Behaviours, Follows, Read};
-use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, MountCx, Room};
+use crate::behaviour::{AnyBehaviour, Ask, Core, Facts, MountCx, Room, with_bit};
 use crate::document::Fault;
 use crate::drops::Drops;
 use crate::host::TargetId;
@@ -182,8 +182,12 @@ impl Ui {
             let mut cx = MountCx(core);
             let state = first.0.mount(&mut cx);
             for ask in cx.0.asks {
-                if let Ask::Checked(checked) = ask {
-                    facts.state.checked = checked;
+                match ask {
+                    Ask::Checked(checked) => facts.state.checked = checked,
+                    Ask::State(bit, holds) => {
+                        facts.state.own = with_bit(facts.state.own, bit, holds);
+                    }
+                    Ask::Tell(_) => {}
                 }
             }
             let living = |ui: &mut Self, state| {

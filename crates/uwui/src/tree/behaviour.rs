@@ -17,7 +17,7 @@ use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Behaviour, Core, DrawCx, Drawn, Event, Facts, GivenCx, Handled,
     InputCx, LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused, Room,
-    StateBox,
+    StateBox, with_bit,
 };
 use crate::display::Primitive;
 use crate::host::TargetId;
@@ -228,11 +228,13 @@ impl Node {
 }
 
 impl Ui {
-    /// The world as a call of `node`'s reads it.
-    fn facts_of(&self, node: &Node, right_to_left: bool) -> Facts {
+    /// The world as a call of `node`'s reads it; none for a node without a behaviour.
+    fn facts_of(&self, node: &Node, right_to_left: bool) -> Option<Facts> {
+        let kind = node.element.kind.behaviour()?.kind();
         let (rect, content) = (node.rect, node.content_box());
-        Facts {
+        Some(Facts {
             version: node.living.as_ref().map_or(0, |living| living.version),
+            kind,
             style: Arc::clone(&node.style),
             scale: self.laid_out_size(node.drawn_on).scale(),
             right_to_left,
@@ -246,7 +248,7 @@ impl Ui {
             ),
             tokens: Some(Rc::clone(&self.tokens)),
             reduced_motion: self.preferences.reduced_motion == Some(true),
-        }
+        })
     }
 
     fn reads_right_to_left(&self, id: ElementId) -> bool {
@@ -254,7 +256,7 @@ impl Ui {
     }
 
     fn facts(&self, id: ElementId) -> Option<Facts> {
-        Some(self.facts_of(self.node(id)?, self.reads_right_to_left(id)))
+        self.facts_of(self.node(id)?, self.reads_right_to_left(id))
     }
 
     /// Runs `run`, a call of the behaviour of `id`, or of `given`, the description that takes its place.
@@ -512,6 +514,9 @@ impl Ui {
         for ask in asks {
             match ask {
                 Ask::Checked(checked) => self.change_state(id, |state| state.checked = checked),
+                Ask::State(bit, holds) => {
+                    self.change_state(id, |state| state.own = with_bit(state.own, bit, holds));
+                }
                 Ask::Tell(kind) => match wrote.filter(|_| call == Call::Ends) {
                     Some(wrote) => self.tells_as_it_ends(id, kind, wrote),
                     None => self.queue(Some(id), kind),
@@ -618,7 +623,7 @@ impl Ui {
                 .reads
                 .direction()
                 .is_some_and(|_| self.reads_right_to_left(id));
-            if read.holds(&self.facts_of(node, right_to_left)) {
+            if read.holds(&self.facts_of(node, right_to_left)?) {
                 return Some(Rc::clone(meant));
             }
             before = read.observer;
@@ -883,7 +888,7 @@ impl Ui {
         if node.living.is_none() {
             return node;
         }
-        let facts = self.facts_of(&node, false);
+        let facts = self.facts_of(&node, false).expect("it lives");
         let origin = self.acting();
         let graph = Rc::clone(&self.lives.graph);
         let place = id.index as usize;

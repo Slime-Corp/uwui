@@ -19,7 +19,7 @@ impl Ui {
     }
 
     /// Whether `rule` selects `id`.
-    fn selects(&self, rule: &Rule, id: ElementId) -> bool {
+    pub(super) fn selects(&self, rule: &Rule, id: ElementId) -> bool {
         let Some(node) = self.node(id) else {
             return false;
         };
@@ -38,6 +38,7 @@ impl Ui {
                 .states
                 .iter()
                 .all(|&state| holds(&node.state, state))
+            || node.state.own & selector.own_states != selector.own_states
         {
             return false;
         }

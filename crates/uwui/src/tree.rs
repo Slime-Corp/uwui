@@ -1246,7 +1246,7 @@ impl Ui {
 
     /// Sets the state of `id`, which rules select elements by: its style is made again. What the interface alone
     /// sets stays as it was: the focus and whether it shows ([`Ui::set_focus`]), whether its action cannot run
-    /// ([`Ui::set_unavailable`]), whether its prompt has it wait. Hovered and pressed, which the input sets too,
+    /// ([`Ui::set_unavailable`]), whether its prompt has it wait, the states of its kind's own. Hovered and pressed, which the input sets too,
     /// hold until it next changes them: a look that the program chooses is a class. A disabled element loses the
     /// focus at the next [`Ui::frame`]. Nothing happens for an id that names nothing.
     pub fn set_state(&mut self, id: ElementId, state: ElementState) {
@@ -1256,6 +1256,7 @@ impl Ui {
                 focus_visible: node.state.focus_visible,
                 unavailable: node.state.unavailable,
                 waits: node.state.waits,
+                own: node.state.own,
                 ..state
             };
             if node.state == state {
