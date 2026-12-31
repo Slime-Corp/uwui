@@ -86,6 +86,7 @@ impl Ui {
         modal.before = self.focused(t);
         self.focus_on(t, None);
         self.interaction.of_mut(t).modals.push(modal);
+        self.settle_behaviours_press(t);
         // What every element of the roots below takes changed.
         self.meaning_whole_on(t);
     }

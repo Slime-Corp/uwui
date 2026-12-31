@@ -75,7 +75,7 @@ pub(crate) mod sealed {
     }
 }
 
-/// What every context reads of the world, each read written down. A widget's own functions take any context
+/// What a context reads of the world, each read written down. A widget's own functions take any context
 /// by this trait.
 pub trait World: sealed::Context {
     /// The style of its text: fonts, size, weight, alignment.
@@ -176,7 +176,11 @@ macro_rules! context {
                 f.write_str(stringify!($name))
             }
         }
+    };
+}
 
+macro_rules! reads_the_world {
+    ($($name:ident),*) => {$(
         impl sealed::Context for $name<'_> {
             fn reads_mut(&mut self) -> &mut Reads {
                 &mut self.0.reads
@@ -203,15 +207,17 @@ macro_rules! context {
                 self.lay_out(text, &style.text.style, bounds)
             }
         }
-    };
+    )*};
 }
 
 context!(
-    /// What [`Behaviour::mount`](super::Behaviour::mount) reaches.
+    /// What [`Behaviour::mount`](super::Behaviour::mount) reaches: nothing of the world, since the element has
+    /// no style yet and the call is not made again.
     MountCx
 );
 context!(
-    /// What [`Behaviour::given`](super::Behaviour::given) reaches.
+    /// What [`Behaviour::given`](super::Behaviour::given) reaches: nothing of the world, since the next frame
+    /// may give the element another style and the call is not made again.
     GivenCx
 );
 context!(
@@ -235,6 +241,8 @@ context!(
     /// [`Behaviour::unmount`](super::Behaviour::unmount) reach.
     ActCx
 );
+
+reads_the_world!(MeasureCx, LaidCx, DrawCx, InputCx, ActCx);
 
 impl Boxed for LaidCx<'_> {}
 impl Boxed for DrawCx<'_> {}

@@ -12,7 +12,7 @@ use std::sync::Arc;
 use super::live::Followed;
 use super::{Element, ElementId, Kind, LayoutDirection, Node, Ui};
 use crate::Rect;
-use crate::action::ActionKind;
+use crate::action::{ActionKind, Origin};
 use crate::behaviour::{
     Act, ActCx, AnyBehaviour, Ask, Behaviour, Core, DrawCx, Drawn, Event, Facts, GivenCx, Handled,
     InputCx, KindSpec, LaidCx, MeaningCx, Meant, MeasureCx, Measured, MountCx, Reads, Refused,
@@ -49,6 +49,8 @@ pub(super) struct Behaviours {
 /// What the tree keeps of an element's behaviour.
 pub(crate) struct Living {
     state: StateBox,
+    /// Who had it made, and so what it does by itself.
+    by: Origin,
     /// Moves when the program gives another description, or when a call writes the state.
     version: u32,
     /// Whether it waits in [`Behaviours::touched`].
@@ -140,10 +142,14 @@ fn follow<R>(
     graph: &Rc<Graph>,
     spare: &Cell<Option<Id>>,
     before: Option<Id>,
-    (id, made): (ElementId, At),
+    (id, made, by): (ElementId, At, Origin),
     run: impl FnOnce() -> R,
 ) -> (R, Option<Id>) {
-    let observer = graph.observer(before.or_else(|| spare.take()), Rank::Value, made);
+    let observer = {
+        // Not of whoever a frame makes the call again for, whose all that it follows later would be.
+        let _acts = graph.acts(by);
+        graph.observer(before.or_else(|| spare.take()), Rank::Value, made)
+    };
     graph.set_work(observer, Work::Element(id));
     let done = graph.observe_uncounted(observer, Some(id), run);
     if graph.follows_or_owns(observer) {
@@ -262,7 +268,7 @@ impl Ui {
             |reader, run| graph.within_scope(&mut scope, reader, (giver, Some(id)), run);
         let ((done, core), observer) = match follows {
             Follows::Again(before) => {
-                let of = (id, behaviour.kind().made);
+                let of = (id, behaviour.kind().made, living.by);
                 follow(&graph, &self.behaviours.spare, before, of, run)
             }
             Follows::Never => (within(Reader::Once, run), None),
@@ -322,6 +328,7 @@ impl Ui {
         let asks = cx.0.asks;
         self.node_mut(id).expect("just taken").living = Some(Box::new(Living {
             state,
+            by: origin,
             version: 0,
             touched: false,
             redraw: true,
@@ -528,7 +535,7 @@ impl Ui {
         let behaviour = node.element.kind.behaviour()?;
         let living = node.living.as_ref()?;
         let mut reads = Reads::new(self.facts(id)?);
-        let of = (id, behaviour.kind().made);
+        let of = (id, behaviour.kind().made, living.by);
         let spare = &self.behaviours.spare;
         let (meant, observer) = follow(&self.lives.graph, spare, before, of, || {
             let mut meant = Meant::default();
@@ -708,21 +715,17 @@ impl Ui {
         }
     }
 
-    /// Draws the behaviour of `id` again if something that it read changed, its box told first; gives
-    /// whether it did.
+    /// Draws the behaviour of `id`, if it has one, again if something that it read changed, its box told first;
+    /// gives whether it did. One hidden, by itself or by what holds it, is asked once it shows again.
     pub(crate) fn draw_behaviour(&mut self, id: ElementId) -> bool {
-        let shows = self
-            .node(id)
-            .is_some_and(|node| node.style.layout.display != Display::None);
-        if !shows {
+        if !self.lives(id) || !self.shows(id) {
             return false;
         }
         self.tell_box(id);
         let Some(facts) = self.facts(id) else {
             return false;
         };
-        let node = self.node_mut(id).expect("shows");
-        let Some(living) = node.living.as_mut() else {
+        let Some(living) = self.node_mut(id).and_then(|node| node.living.as_mut()) else {
             return false;
         };
         living.redraw = false;
@@ -749,12 +752,16 @@ impl Ui {
         Some((called.drawn, Read::new(called.reads, called.observer)))
     }
 
-    /// After `t`'s frame: asks for another where a behaviour, told its box, changed.
+    /// The roots of `t` that hold a behaviour which changed as `t`'s frame told it its box, and waits for the
+    /// next.
+    pub(super) fn behaviours_waiting(&self, t: TargetId) -> Vec<ElementId> {
+        let touched = self.behaviours.touched.iter();
+        let on = touched.filter(|&&id| self.target_of(id) == Some(t));
+        on.filter_map(|&id| self.root_of(id)).collect()
+    }
+
+    /// After `t`'s frame: checks the calls kept, where that is asked.
     pub(super) fn behaviours_drawn(&mut self, t: TargetId) {
-        let mut touched = self.behaviours.touched.iter();
-        if touched.any(|&id| self.target_of(id) == Some(t)) {
-            self.changed_on(t);
-        }
         if self.behaviours.check {
             self.check_target(t);
         }

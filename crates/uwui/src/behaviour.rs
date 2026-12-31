@@ -163,7 +163,8 @@ pub trait Behaviour: Clone + PartialEq + fmt::Debug + 'static {
         Err(Refused::Unknown)
     }
 
-    /// It leaves the tree: what the person changed and the program was not told is told a last time.
+    /// It leaves the tree, whatever it holds, a press or the focus, ending with it: what the person changed and
+    /// the program was not told is told a last time.
     fn unmount(&self, state: &mut Lent<'_, Self::State>, cx: &mut ActCx<'_>) {
         let _ = (state, cx);
     }
@@ -467,10 +468,11 @@ pub enum Event<'a> {
         /// Whether over it.
         over: bool,
     },
-    /// The pointer that it held was taken from it, by a drag, a touch given up, a window closed: nothing
-    /// was let go.
+    /// The pointer that it held was taken from it, by a drag, a touch given up, a modal root that opens over
+    /// it, its root gone to another window, the element disabled or hidden: nothing was let go, and no
+    /// [`Act::Press`] follows. An element that leaves the tree is told [`Behaviour::unmount`] alone.
     PressLost,
-    /// The focus left it.
+    /// The focus left it. An element that leaves the tree is told [`Behaviour::unmount`] alone.
     FocusLost,
 }
 

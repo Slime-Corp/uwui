@@ -162,10 +162,15 @@ impl Ui {
     pub(crate) fn drew(&mut self, target: TargetId) {
         self.lives.graph.drew(target);
         self.showed(target);
+        let waiting = self.behaviours_waiting(target);
         if let Some(record) = self.frames.iter_mut().find(|each| each.target == target) {
             record.changed = false;
-            record.agents.clear();
+            // What a behaviour changed as it was told its box, the next frame does because of the same agent.
+            record.agents.retain(|(root, _)| waiting.contains(root));
             record.focus_agents = None;
+        }
+        if !waiting.is_empty() {
+            self.changed_on(target);
         }
         self.behaviours_drawn(target);
     }

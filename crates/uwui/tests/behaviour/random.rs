@@ -7,7 +7,7 @@ use uwui::action::{Action, ActionKind, FieldValue, Origin};
 use uwui::host::Person as _;
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::style::{Display, FlexDirection};
-use uwui::tree::{Children, ElementId};
+use uwui::tree::{Children, ElementId, RootSettings};
 
 use super::input::knob;
 use super::{AGENT, App, Log, MAIN};
@@ -38,6 +38,8 @@ struct Program {
     app: App,
     log: Log,
     wanted: [Wanted; KNOBS],
+    /// Its dialog, while one is open.
+    dialog: Option<ElementId>,
     /// What it was told that each holds.
     told: HashMap<ElementId, f64>,
 }
@@ -48,6 +50,7 @@ impl Program {
             app: App::empty(),
             log: Log::default(),
             wanted: [Wanted::default(); KNOBS],
+            dialog: None,
             told: HashMap::new(),
         };
         program.build(Origin::Program);
@@ -91,7 +94,7 @@ impl Program {
     /// One thing that somebody does; gives who.
     fn step(&mut self, random: &mut Random) -> Origin {
         let by = [Origin::Program, AGENT][random.below(2) as usize];
-        match random.below(12) {
+        match random.below(13) {
             0..3 => {
                 let at = [random.below(130) as f32, random.below(100) as f32];
                 self.app.ui.pointer_moved(at[0], at[1]);
@@ -147,6 +150,20 @@ impl Program {
                     let press = Action::new(Some(knob), ActionKind::Press, by);
                     self.app.ui.act(press);
                 }
+                return by;
+            }
+            11 => {
+                let dialog = self.dialog.take();
+                self.dialog = self.app.ui.as_origin(by, |ui| match dialog {
+                    Some(dialog) => {
+                        ui.remove(dialog);
+                        None
+                    }
+                    None => {
+                        let settings = RootSettings::on(MAIN).modal();
+                        Some(ui.add_root("dialog", settings, |s| s))
+                    }
+                });
                 return by;
             }
             _ => {

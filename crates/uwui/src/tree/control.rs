@@ -1,4 +1,4 @@
-//! Check boxes, sliders and sections that fold: the value that the user gives, or whether a section
+//! Sliders and sections that fold: the value that the user gives, or whether a section
 //! is open, kept by the element as a field keeps its text (`docs/adr/0148-widgets.md`).
 
 use crate::color::Color;

@@ -494,6 +494,82 @@ fn a_widget_hidden_is_not_called_and_shows_what_changed_meanwhile() {
     assert!(probe.log.take().contains(&"draw".to_owned()));
 }
 
+#[test]
+fn a_widget_that_lies_in_one_hidden_is_told_no_box() {
+    let (mut app, probe) = shown("draw", Nothing);
+    let held = |shows: bool| {
+        Element::container().style(move |s| {
+            s.display(if shows {
+                uwui::style::Display::Flex
+            } else {
+                uwui::style::Display::None
+            })
+        })
+    };
+    let build = |app: &mut App, shows, revision| {
+        probe.log.take();
+        app.ui.build(app.root, revision, |children| {
+            children.add("held", held(shows), |children| {
+                children.add("widget", widget(&probe), |_| {});
+            });
+        });
+        app.frame();
+        let mut calls = probe.log.take();
+        calls.retain(|call| call == "laid_out" || call == "draw");
+        // The check makes each again.
+        calls.dedup();
+        calls
+    };
+    assert!(build(&mut app, false, 100).is_empty());
+    assert_eq!(build(&mut app, true, 101), ["laid_out", "draw"]);
+}
+
+/// A widget whose name tells the direction, as wide as what holds it.
+#[derive(Clone, Debug, PartialEq)]
+struct Told;
+
+static TOLD: KindSpec = KindSpec::new("Told");
+
+impl Behaviour for Told {
+    type State = ();
+    const KIND: &'static KindSpec = &TOLD;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn draw(&self, (): &(), _: &mut DrawCx<'_>) {}
+
+    fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Label);
+        let name = if cx.right_to_left() { "right" } else { "left" };
+        cx.name(name);
+    }
+}
+
+#[test]
+fn a_reader_is_told_of_a_name_that_follows_the_direction() {
+    // As wide as its root, it lies at the same place in either direction.
+    let wide = |s: StyleBuilder| {
+        s.width(Dimension::Pixels(400.0))
+            .height(Dimension::Pixels(20.0))
+    };
+    let mut app = App::of(Element::behaviour(Told, |values| values).style(wide));
+    // Else the check would ask what it means, and find that it changed.
+    app.ui.check_behaviours(false);
+    let reader = app.ui.add_meaning_reader(MAIN).expect("a reader");
+    app.ui.take_meaning_changes(reader, false);
+    app.frame();
+    app.ui.take_meaning_changes(reader, false);
+    let settings = RootSettings::on(MAIN).direction(LayoutDirection::RightToLeft);
+    app.ui.set_root(app.root, settings);
+    app.frame();
+    let changes = app.ui.take_meaning_changes(reader, false).expect("changes");
+    let named = changes
+        .nodes
+        .iter()
+        .any(|node| node.meaning.name == "right");
+    assert!(named, "{changes:?}");
+}
+
 /// A widget that draws what a cell holds, which nothing tells of.
 #[derive(Clone, Debug)]
 struct Sly(std::rc::Rc<std::cell::Cell<f32>>);

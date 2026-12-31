@@ -18,21 +18,27 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 
 ## Which call is made again
 
-- **The tree writes down what each call read:** the parts of the style, the scale, the direction, each of the element's states, its box, and the signals read by their own `get`. Once one of these
+- **The tree writes down what each call read:** the parts of the style, the scale, the direction, each state of the element that `World` gives, its box, and the signals read by their own `get`. Once one of these
   changed, or the description, or the state, the calls that read it are made again, and no other. Checked by `a_call_is_made_again_once_what_it_read_changed_and_no_other_is`, on every call and
   every thing read. Fonts registered since make every call again.
 - **A measure is kept for each room it was asked in,** six at most; one that gives the same size as before lays nothing out.
 - **What it draws is kept from its box's corner:** a widget that only moves, in a scroll, is not drawn again.
 - **What tells of no change is forbidden to these calls:** a clock, a cell, a static. `Ui::check_behaviours`, on in every test through `uwui-testing`, makes each call kept again after each frame,
   and panics, with the widget's path and the fix, where it gives something else. Off elsewhere: it costs every call at every frame.
-- **A signal read as the state is made, or as a description is given, is a [`Problem`](errors.md):** neither runs again.
+- **The calls that make the state and take a description read nothing of the world:** the style that they would find is not the one that the next frame gives, and neither runs again. The contexts of
+  `mount` and `given` lack it; a signal read there is a [`Problem`](errors.md).
 
 ## Input, and who acts
 
 - **What reaches a behaviour passed the core's checks first:** disabled, [guarded](agent-acts.md), behind a modal root. An act says who does it, and what the widget tells the program
   [goes on because of them](causes.md).
-- **A press ends once,** by `Released` or by `PressLost`, whatever took the pointer: a drag, a touch given up, the element disabled or hidden, its window closed, a second press. Checked on random
-  uses by `widgets_used_at_random_keep_their_word`.
+- **A press ends once,** by `Released` or by `PressLost`, whatever took the pointer: a drag, a touch given up, the element disabled or hidden, a modal root opened over it, its root moved to another window, a second
+  press; or by `unmount` alone, where the element goes. One lost lets go of the pointer: enabled again under it, the element is not pressed by the release. Checked on random uses by
+  `widgets_used_at_random_keep_their_word`.
+- **What is taken from a widget comes of who took it,** found at the moment that the widget is told: who disabled or hid it, though the person moves before the next frame; else who acts then. Refused: a cause given
+  by each place that tells it, where three of five forgot it. Checked by `a_press_taken_from_a_widget_is_told_once_because_of_who_took_it` and `a_focus_taken_from_a_widget_is_told_because_of_who_took_it`.
+- **What a widget does by itself as a signal changes comes of who wrote it,** or of the agent that had the widget made; never of whom a frame measured it for. Checked by
+  `what_a_widget_does_of_its_box_frames_later_comes_of_who_changed_it`.
 - **A press that a behaviour refuses is the program's,** as a button's. One that it keeps, while the element has an `on_press` that never runs, is told at the first press.
 
 ## What a sheet reaches
@@ -52,7 +58,7 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 
 - **What each milestone of [Stage 1](stages.md) adds to the contract:** names with the crate's prefix and properties of its own, at [1.9](../plan/1.09-kinds-of-any-crate.md); a panic held, at
   [1.10](../plan/1.10-kit-of-tests.md); parts, at [1.11](../plan/1.11-parts-and-looks.md); the wheel, the pointer's shape, its device and its button, at [1.14](../plan/1.14-pointers.md); typing, a wake at a given
-  time and the clipboard, at [1.15](../plan/1.15-field-moves.md); rows and the view of what scrolls, at [1.17](../plan/1.17-one-list.md); a layer, at [1.19](../plan/1.19-layers.md); acts of its own, named, at
+  time and the clipboard, at [1.15](../plan/1.15-field-moves.md); rows and the view of what scrolls, at [1.17](../plan/1.17-one-list.md); a layer, at [1.19](../plan/1.19-layers.md); acts of its own, named, and whether it is selected or open, at
   [1.21](../plan/1.21-simple-controls.md). Until then a widget that needs one stays a kind of the core.
 
 ## See also

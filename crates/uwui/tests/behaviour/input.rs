@@ -91,11 +91,15 @@ impl Behaviour for Knob {
             }
             Event::PressLost => {
                 self.log.note(format!("lost by {:?}", cx.origin()));
+                not_the_persons(cx);
                 state.value = state.from.take().expect("pressed before it is lost");
                 state.unsettled = false;
                 cx.changed(FieldValue::Number(state.value));
             }
-            Event::FocusLost => self.log.note("focus lost"),
+            Event::FocusLost => {
+                self.log.note(format!("focus lost by {:?}", cx.origin()));
+                not_the_persons(cx);
+            }
             _ => return Handled::No,
         }
         Handled::Yes
@@ -123,6 +127,12 @@ impl Behaviour for Knob {
             cx.committed(FieldValue::Number(state.value));
         }
     }
+}
+
+/// Nobody but the program and its agents disables a widget, and what that takes from it is theirs.
+fn not_the_persons(cx: &mut InputCx<'_>) {
+    let by = cx.origin();
+    assert!(!cx.disabled() || by != Origin::Person, "taken by {by:?}");
 }
 
 pub(super) fn knob(log: &Log) -> Element {
@@ -192,27 +202,23 @@ fn a_drag_gives_places_in_the_widgets_own_box_until_it_is_let_go() {
     assert_eq!(app.told(), ["committed 100 by Person"]);
 }
 
-/// What takes the pointer from a widget.
-type Takes = (&'static str, fn(&mut App, &Log), &'static str);
+/// What takes the pointer from a widget, and who.
+type Takes = (&'static str, fn(&mut App, &Log), Origin);
 
-const TAKES: [Takes; 5] = [
+const TAKES: [Takes; 6] = [
     (
         "the program disables it",
         |app, _| disabled(app, Origin::Program),
-        "lost by Program",
+        Origin::Program,
     ),
-    (
-        "an agent disables it",
-        |app, _| disabled(app, AGENT),
-        "lost by Agent(7)",
-    ),
+    ("an agent disables it", |app, _| disabled(app, AGENT), AGENT),
     (
         "the program hides it",
         |app, log| {
             let hidden = knob(log).style(|s| s.display(uwui::style::Display::None));
             app.give(hidden);
         },
-        "lost by Program",
+        Origin::Program,
     ),
     (
         "another press",
@@ -221,7 +227,7 @@ const TAKES: [Takes; 5] = [
             app.ui.pointer_left();
             button(app, ButtonState::Pressed);
         },
-        "lost by Person",
+        Origin::Person,
     ),
     (
         "its root goes to another window",
@@ -233,7 +239,16 @@ const TAKES: [Takes; 5] = [
                 ui.set_root(app.root, RootSettings::on(other))
             });
         },
-        "lost by Program",
+        Origin::Program,
+    ),
+    (
+        "an agent opens a dialog over it",
+        |app, _| {
+            app.ui.as_origin(AGENT, |ui| {
+                ui.add_root("dialog", RootSettings::on(MAIN).modal(), |s| s)
+            });
+        },
+        AGENT,
     ),
 ];
 
@@ -246,42 +261,96 @@ fn disabled(app: &mut App, by: Origin) {
 
 #[test]
 fn a_press_taken_from_a_widget_is_told_once_because_of_who_took_it() {
-    for (what, take, lost) in TAKES {
-        let (mut app, log) = turned();
-        press_at(&mut app, 30.0, 20.0);
-        app.ui.pointer_moved(40.0, 20.0);
-        assert_eq!(value(&app), "60");
-        log.take();
-        app.told();
-        take(&mut app, &log);
-        app.frame();
-        app.frame();
-        let mut told = log.take();
-        told.retain(|line| line != "focus lost");
-        assert_eq!(told, [lost], "{what}");
-        // What follows is no longer its own.
-        app.ui.pointer_moved(45.0, 20.0);
-        button(&mut app, ButtonState::Released);
-        app.frame();
-        let mut told = log.take();
-        told.retain(|line| line != "focus lost");
-        assert!(told.is_empty(), "{what}: {told:?}");
+    // Found by the next frame, or by what the person does before it.
+    let finds: [fn(&mut App); 3] = [
+        |app| {
+            app.frame();
+        },
+        |app| app.ui.pointer_moved(45.0, 20.0),
+        |app| button(app, ButtonState::Released),
+    ];
+    for (what, take, by) in TAKES {
+        for (nth, find) in finds.iter().enumerate() {
+            // One hidden is there until the frame that hides it.
+            if nth > 0 && what.contains("hides") {
+                continue;
+            }
+            let (mut app, log) = turned();
+            press_at(&mut app, 30.0, 20.0);
+            app.ui.pointer_moved(40.0, 20.0);
+            assert_eq!(value(&app), "60");
+            log.take();
+            app.told();
+            take(&mut app, &log);
+            find(&mut app);
+            app.frame();
+            app.frame();
+            let lost = |line: &String| !line.starts_with("focus lost");
+            let told: Vec<String> = log.take().into_iter().filter(lost).collect();
+            assert_eq!(told, [format!("lost by {by:?}")], "{what}, {nth}");
+            // What follows is no longer its own.
+            app.ui.pointer_moved(45.0, 20.0);
+            button(&mut app, ButtonState::Released);
+            app.frame();
+            let told: Vec<String> = log.take().into_iter().filter(lost).collect();
+            assert!(told.is_empty(), "{what}, {nth}: {told:?}");
+        }
     }
 }
 
 #[test]
-fn a_widget_disabled_since_the_last_frame_is_not_told_of_a_release() {
+fn a_focus_taken_from_a_widget_is_told_because_of_who_took_it() {
     for by in [Origin::Program, AGENT] {
+        // Found by the next frame, or as the person takes the focus elsewhere before it.
+        for before_a_frame in [false, true] {
+            let (mut app, log) = turned();
+            let widget = app.widget();
+            app.ui.set_focus(Some(widget));
+            app.frame();
+            log.take();
+            disabled(&mut app, by);
+            if before_a_frame {
+                press_at(&mut app, 300.0, 200.0);
+            }
+            app.frame();
+            assert_eq!(log.take(), [format!("focus lost by {by:?}")]);
+        }
+    }
+}
+
+#[test]
+fn a_press_in_another_window_comes_after_the_end_of_the_first() {
+    for removed in [false, true] {
         let (mut app, log) = turned();
         press_at(&mut app, 30.0, 20.0);
         log.take();
-        disabled(&mut app, by);
-        button(&mut app, ButtonState::Released);
-        app.frame();
+        let (_, moves, _) = TAKES[4];
+        moves(&mut app, &log);
+        if removed {
+            app.ui.remove_target(MAIN);
+        }
+        let other = TargetId(1);
+        app.ui.frame(other);
+        let time = uwui::time::EventTime::simulated(uwui::time::Instant::ZERO);
+        let pointer = Pointer::MOUSE;
+        for input in [
+            Input::PointerMoved {
+                pointer,
+                x: 30.0,
+                y: 20.0,
+            },
+            Input::PointerButton {
+                pointer,
+                button: MouseButton::Left,
+                state: ButtonState::Pressed,
+            },
+        ] {
+            let _ = app.ui.event(host::Event::new(other, time, input));
+        }
+        app.ui.frame(MAIN);
         let mut told = log.take();
-        told.retain(|line| line != "focus lost");
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].starts_with("lost"), "{told:?}");
+        told.retain(|line| !line.starts_with("focus lost"));
+        assert_eq!(told, ["lost by Program", "pressed [20.0, 10.0]"]);
     }
 }
 
@@ -358,7 +427,7 @@ fn a_key_that_a_widget_takes_reaches_nobody_else_and_the_others_go_on() {
     key(&mut app, NamedKey::Enter);
     assert_eq!(app.told(), ["Intent(Accept) by Person"]);
     app.ui.set_focus(None);
-    assert_eq!(log.take(), ["focus lost"]);
+    assert_eq!(log.take(), ["focus lost by Person"]);
     // A focus that a press gave leaves the keys to the program.
     press_at(&mut app, 30.0, 20.0);
     button(&mut app, ButtonState::Released);
@@ -491,4 +560,35 @@ fn a_press_that_a_widget_leaves_is_the_programs_and_one_that_it_keeps_is_told() 
         problems[0].contains("a `Pad` keeps its press: this closure never runs"),
         "{problems:?}"
     );
+}
+
+#[test]
+fn a_press_lost_presses_nothing_though_the_widget_is_enabled_again_under_the_pointer() {
+    let pressed = Log::default();
+    let mut app = App::viewed(|children| {
+        let noted = pressed.clone();
+        let pad = Element::behaviour(Pad { keeps: false }, |values| values)
+            .on_press(move |_| noted.note("pressed"))
+            .style(|s| {
+                s.width(Dimension::Pixels(50.0))
+                    .height(Dimension::Pixels(50.0))
+            });
+        children.add("widget", pad, |_| {});
+    });
+    for lost in [false, true] {
+        press_at(&mut app, 10.0, 10.0);
+        if lost {
+            disabled(&mut app, Origin::Program);
+            app.frame();
+            let widget = app.widget();
+            let enabled = app.ui.state(widget).expect("there").disabled(false);
+            app.ui
+                .as_origin(Origin::Program, |ui| ui.set_state(widget, enabled));
+            app.frame();
+            assert!(!app.ui.state(widget).expect("there").pressed);
+        }
+        button(&mut app, ButtonState::Released);
+        app.frame();
+        assert_eq!(pressed.take().is_empty(), lost);
+    }
 }

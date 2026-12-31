@@ -1,6 +1,7 @@
 //! What an element does with the pointer that it holds, from its press to its end: a control follows it, and
 //! a [behaviour](crate::behaviour) is told of it.
 
+use crate::action::{ActionKind, Origin, SurfaceInput};
 use crate::behaviour::{Act, Event};
 use crate::host::TargetId;
 use crate::tree::{ElementId, Kind, Ui};
@@ -69,31 +70,103 @@ impl Ui {
         }
     }
 
-    /// Tells the behaviour that the pointer pressed on `t` that it lost it, where it did: whatever took the
-    /// pointer from it, a drag, a press given up, a window closed, the wait for the person, is found here,
-    /// once each event is done and as a frame begins.
+    /// Tells the behaviour that the pointer pressed on `t` that it lost it, where it did, and lets go of the
+    /// pointer that it held: once each event is done, as a frame begins, and as a modal root or another window
+    /// takes it. It comes of who had the element take no input any more, before this event or not, or else of
+    /// who acts now.
     pub(in crate::tree) fn settle_behaviours_press(&mut self, t: TargetId) {
         let input = self.interaction.of(t);
         let Some((pressed, _)) = input.behaviour else {
             return;
         };
+        let captured = input.captured == Some(pressed);
         let dragged = input.drag.is_some_and(|(_, _, started)| started);
-        if input.captured != Some(pressed)
-            || dragged
-            || !self.focusable(pressed)
-            || !self.may_change(pressed)
-        {
-            self.interaction.of_mut(t).behaviour = None;
-            self.behaviour_input(pressed, &Event::PressLost);
+        let refused = !self.focusable(pressed) || !self.takes_action(pressed, Origin::Person);
+        if captured && !dragged && !refused && self.reached_by_focus(pressed) {
+            return;
+        }
+        let input = self.interaction.of_mut(t);
+        input.behaviour = None;
+        if captured && !dragged {
+            input.captured = None;
+        }
+        let by = refused.then(|| self.changed_because_of(t, pressed));
+        self.because_of(by, |ui| {
+            ui.change_state(pressed, |state| state.pressed = false);
+            ui.behaviour_input(pressed, &Event::PressLost);
+        });
+    }
+
+    /// Tells the behaviour of `id`, if it has one, that the focus of `t` left it: because of who had it hold no
+    /// focus any more, before this or not, or else of who acts now.
+    pub(super) fn tell_focus_lost(&mut self, t: TargetId, id: ElementId) {
+        if self.lives(id) {
+            let by = (!self.focusable(id)).then(|| self.changed_because_of(t, id));
+            self.because_of(by, |ui| ui.behaviour_input(id, &Event::FocusLost));
         }
     }
 
-    /// The same as a frame of `t` begins, because of the agent that changed something there, or else for the
-    /// program.
-    pub(super) fn settle_behaviours_press_in_a_frame(&mut self, t: TargetId) {
-        if let Some((pressed, _)) = self.interaction.of(t).behaviour {
-            let by = self.changed_because_of(t, pressed);
-            self.as_caused_by(by, |ui| ui.settle_behaviours_press(t));
+    /// `going`, a root and the layers that stand over what it holds, leave the target `from`
+    /// for another: what `from`'s input held in them lets go, as if that input had left them. A
+    /// held control commits, a surface is told its buttons were let go, a field that held the
+    /// focus commits and its input ends, and the hover and the rest leave them.
+    pub(super) fn leave_target(&mut self, from: TargetId, going: &[ElementId]) {
+        let inside =
+            |ui: &Self, id: ElementId| ui.root_of(id).is_some_and(|root| going.contains(&root));
+        let input = self.interaction.of(from);
+        let (captured, drag, bar, panel, surface, hovered, focus, tooltip) = (
+            input.captured,
+            input.drag,
+            input.bar,
+            input.panel,
+            input.surface.clone(),
+            input.hovered,
+            input.focus,
+            input.tooltip,
+        );
+        let rest = self.resting_on(from);
+        if let Some(captured) = captured.filter(|&id| inside(self, id)) {
+            self.interaction.of_mut(from).captured = None;
+            self.change_state(captured, |state| state.pressed = false);
+            self.field_press_lost(captured);
+            if let Some(value) = self.slider_value(captured) {
+                self.set_slider(captured, value, true);
+            }
+            let _ = self.part_release(captured) || self.splitter_release(captured);
+        }
+        if drag.is_some_and(|(id, _, _)| inside(self, id)) {
+            self.interaction.of_mut(from).drag = None;
+        }
+        self.settle_behaviours_press(from);
+        if bar.is_some_and(|held| inside(self, held.element)) {
+            self.interaction.of_mut(from).bar = None;
+        }
+        if let Some(grab) = panel.filter(|grab| going.contains(&grab.root)) {
+            self.interaction.of_mut(from).panel = None;
+            self.panel_placed(grab);
+        }
+        if let Some((element, buttons)) = surface.filter(|(id, _)| inside(self, *id)) {
+            let at = self.interaction.of(from).surface_at;
+            self.interaction.of_mut(from).surface = None;
+            for button in buttons {
+                self.queue(
+                    Some(element),
+                    ActionKind::Surface(SurfaceInput::Released { button, at }),
+                );
+            }
+        }
+        if let Some(hovered) = hovered.filter(|&id| inside(self, id)) {
+            self.interaction.of_mut(from).hovered = None;
+            self.change_state(hovered, |state| state.hovered = false);
+        }
+        if focus.is_some_and(|id| inside(self, id)) {
+            self.focus_on(from, None);
+        }
+        if tooltip.is_some_and(|tip| going.contains(&tip)) {
+            self.hide_tooltip(from);
+        }
+        if rest.is_some_and(|id| inside(self, id)) {
+            self.interaction.of_mut(from).rest = crate::tree::tooltip::Rest::default();
         }
     }
 }

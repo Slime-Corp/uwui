@@ -1040,6 +1040,9 @@ impl Ui {
         } else if before != settings {
             self.mark_layout(root);
         }
+        if before != settings {
+            self.note_agents_change(root);
+        }
     }
 
     /// Removes `id`, a root or an element, with its children; their ids name nothing from then
@@ -2117,22 +2120,6 @@ impl Ui {
                 return;
             }
             at = parent;
-        }
-    }
-
-    /// Marks `id` and every element below it laid out and drawn again.
-    fn mark_all(&mut self, id: ElementId) {
-        let Some(node) = self.node_mut(id) else {
-            return;
-        };
-        let drawn_on = node.drawn_on;
-        self.changed_on(drawn_on);
-        let node = self.node_mut(id).expect("marked above");
-        node.changed.layout = true;
-        node.changed.paint = true;
-        node.cache.clear();
-        for child in node.children.clone() {
-            self.mark_all(child);
         }
     }
 

@@ -1366,7 +1366,7 @@ impl Ui {
                 state.focus_visible = false;
             });
             if Some(before) != id {
-                self.behaviour_input(before, &Event::FocusLost);
+                self.tell_focus_lost(t, before);
             }
         }
         if let Some(id) = id {
@@ -2061,14 +2061,7 @@ impl Ui {
         if !node.element.kind.takes_pointer() || node.state.shows_disabled() {
             return false;
         }
-        let mut at = Some(node);
-        while let Some(node) = at {
-            if node.style.layout.display == Display::None {
-                return false;
-            }
-            at = node.parent.and_then(|parent| self.node(parent));
-        }
-        true
+        self.shows(id)
     }
 
     /// Whether `id` can be pressed: a button, a section, a tab, an item of a menu, a list to choose
@@ -2255,69 +2248,6 @@ impl Ui {
         self.top_changed_on(to);
     }
 
-    /// `going`, a root and the layers that stand over what it holds, leave the target `from`
-    /// for another: what `from`'s input held in them lets go, as if that input had left them. A
-    /// held control commits, a surface is told its buttons were let go, a field that held the
-    /// focus commits and its input ends, and the hover and the rest leave them.
-    fn leave_target(&mut self, from: TargetId, going: &[ElementId]) {
-        let inside =
-            |ui: &Self, id: ElementId| ui.root_of(id).is_some_and(|root| going.contains(&root));
-        let input = self.interaction.of(from);
-        let (captured, drag, bar, panel, surface, hovered, focus, tooltip) = (
-            input.captured,
-            input.drag,
-            input.bar,
-            input.panel,
-            input.surface.clone(),
-            input.hovered,
-            input.focus,
-            input.tooltip,
-        );
-        let rest = self.resting_on(from);
-        if let Some(captured) = captured.filter(|&id| inside(self, id)) {
-            self.interaction.of_mut(from).captured = None;
-            self.change_state(captured, |state| state.pressed = false);
-            self.field_press_lost(captured);
-            if let Some(value) = self.slider_value(captured) {
-                self.set_slider(captured, value, true);
-            }
-            let _ = self.part_release(captured) || self.splitter_release(captured);
-        }
-        if drag.is_some_and(|(id, _, _)| inside(self, id)) {
-            self.interaction.of_mut(from).drag = None;
-        }
-        if bar.is_some_and(|held| inside(self, held.element)) {
-            self.interaction.of_mut(from).bar = None;
-        }
-        if let Some(grab) = panel.filter(|grab| going.contains(&grab.root)) {
-            self.interaction.of_mut(from).panel = None;
-            self.panel_placed(grab);
-        }
-        if let Some((element, buttons)) = surface.filter(|(id, _)| inside(self, *id)) {
-            let at = self.interaction.of(from).surface_at;
-            self.interaction.of_mut(from).surface = None;
-            for button in buttons {
-                self.queue(
-                    Some(element),
-                    ActionKind::Surface(SurfaceInput::Released { button, at }),
-                );
-            }
-        }
-        if let Some(hovered) = hovered.filter(|&id| inside(self, id)) {
-            self.interaction.of_mut(from).hovered = None;
-            self.change_state(hovered, |state| state.hovered = false);
-        }
-        if focus.is_some_and(|id| inside(self, id)) {
-            self.focus_on(from, None);
-        }
-        if tooltip.is_some_and(|tip| going.contains(&tip)) {
-            self.hide_tooltip(from);
-        }
-        if rest.is_some_and(|id| inside(self, id)) {
-            self.interaction.of_mut(from).rest = super::tooltip::Rest::default();
-        }
-    }
-
     /// Keeps `t`'s input's states true to the tree, as its frame begins and its styles are made:
     /// a focus that its element can no longer hold is dropped, the top modal root takes the focus
     /// when nothing of its own holds it, but a person's, and one that an agent changed since, and the
@@ -2328,7 +2258,7 @@ impl Ui {
         }
         self.settle_focus(t);
         self.settle_modal(t);
-        self.settle_behaviours_press_in_a_frame(t);
+        self.settle_behaviours_press(t);
         if std::mem::take(&mut self.interaction.of_mut(t).moved) {
             self.hover(t);
         }

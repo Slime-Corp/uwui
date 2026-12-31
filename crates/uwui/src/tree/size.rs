@@ -4,6 +4,7 @@
 
 use super::{ElementId, LayoutDirection, Ui};
 use crate::host::{TargetId, TargetSize};
+use crate::style::Display;
 
 /// The box that a root lays out in and its elements are placed by: its size and its target's scale
 /// as its roots were last laid out, its direction, and its place on the target.
@@ -100,6 +101,37 @@ impl Ui {
                 self.mark_all(root);
             }
         }
+    }
+
+    /// Marks `id` and every element below it laid out and drawn again, and what a behaviour there means looked
+    /// at again: it may have read the direction or the scale.
+    pub(super) fn mark_all(&mut self, id: ElementId) {
+        let Some(node) = self.node_mut(id) else {
+            return;
+        };
+        let drawn_on = node.drawn_on;
+        self.changed_on(drawn_on);
+        let node = self.node_mut(id).expect("marked above");
+        node.changed.layout = true;
+        node.changed.paint = true;
+        node.cache.clear();
+        let children = node.children.clone();
+        self.touch(id);
+        for child in children {
+            self.mark_all(child);
+        }
+    }
+
+    /// Whether `id` shows, hidden neither by its style nor by that of what holds it: only then has it a box.
+    pub(crate) fn shows(&self, id: ElementId) -> bool {
+        let mut at = self.node(id);
+        while let Some(node) = at {
+            if node.style.layout.display == Display::None {
+                return false;
+            }
+            at = node.parent.and_then(|parent| self.node(parent));
+        }
+        true
     }
 
     /// The box of the root that `id` lies under; none for an id that names nothing.
