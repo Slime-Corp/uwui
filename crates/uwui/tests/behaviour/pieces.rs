@@ -1,6 +1,8 @@
 //! What a look draws a kind with: what a sheet may say of its pieces, what is refused as it is written, and the
 //! slots around which they lie.
 
+use std::sync::Arc;
+
 use uwui::behaviour::{
     Behaviour, DrawCx, KindSpec, MeaningCx, MountCx, PartSpec, Parts, Piece, World as _,
 };
@@ -482,6 +484,14 @@ fn a_look_refused_leaves_nothing() {
     assert_eq!(app.problems().len(), 1, "no font of `Geist`");
 }
 
+struct Bytes(Arc<[u8]>);
+
+impl AsRef<[u8]> for Bytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 /// A program makes its look again to change its density.
 #[test]
 fn a_look_made_again_registers_its_fonts_once() {
@@ -496,6 +506,13 @@ fn a_look_made_again_registers_its_fonts_once() {
     app.ui.set_look(look()).expect("a look");
     // A font more lays every text out again.
     assert_eq!(app.frame().layouts, 0);
+    // Nor are its bytes kept twice.
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/look/Geist.ttf");
+    let bytes: Arc<[u8]> = std::fs::read(path).expect("a font of the tests").into();
+    app.ui
+        .set_look(Look::new().font(Bytes(Arc::clone(&bytes))))
+        .expect("a look");
+    assert_eq!(Arc::strong_count(&bytes), 1);
 }
 
 #[test]

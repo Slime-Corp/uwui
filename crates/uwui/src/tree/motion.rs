@@ -217,12 +217,21 @@ fn carried(from: Color, old: Color, new: Color) -> Color {
         let [r, g, b, alpha] = color.to_srgb();
         [r * alpha, g * alpha, b * alpha, alpha]
     };
+    let ends = [from, new].map(Color::to_srgb);
     let [from, old, new] = [from, old, new].map(premultiplied);
     let [r, g, b, alpha] = std::array::from_fn(|at| carried_by(from[at], old[at], new[at]));
     if alpha <= 0.0 {
         return Color::TRANSPARENT;
     }
-    Color::srgb(r / alpha, g / alpha, b / alpha).with_alpha(alpha)
+    // Its alpha held on its own, a channel could pass what either end shows: lighter than white.
+    let channel = |at: usize, value: f32| {
+        let shown = ends.iter().filter(|end| end[3] > 0.0).map(|end| end[at]);
+        let (least, most) = shown.fold((f32::INFINITY, f32::NEG_INFINITY), |(least, most), end| {
+            (least.min(end), most.max(end))
+        });
+        (value / alpha).max(least).min(most)
+    };
+    Color::srgb(channel(0, r), channel(1, g), channel(2, b)).with_alpha(alpha)
 }
 
 /// The same of a number, never past both ends of the way that is left.
@@ -258,8 +267,12 @@ impl Motion {
     /// the rest goes on to it, by the time that it began with.
     pub(crate) fn carried(&self, target: &Arc<Style>) -> Self {
         let (old, new) = (Shown::of(&self.target), Shown::of(target));
+        let mut target = Arc::clone(target);
+        if target.transition != self.target.transition {
+            Arc::make_mut(&mut target).transition = self.target.transition;
+        }
         Self {
-            target: Arc::clone(target),
+            target,
             from: self.from.carried(&old, &new),
             started: self.started,
         }
@@ -340,11 +353,14 @@ impl Ui {
             return;
         };
         let from = Shown::of(&node.style);
-        if first || reduced || !moves(&style) || from == Shown::of(&style) {
+        let same = from == Shown::of(&style);
+        if first || reduced || !moves(&style) || same {
             let node = self.node_mut(id).expect("styled above");
             node.style = style;
             node.motion = None;
-            node.led_by_motion(false);
+            if !same {
+                node.led_by_motion(false);
+            }
             return;
         }
         let clock = if by_person {
@@ -678,6 +694,59 @@ mod tests {
         for grey in 0..=255 {
             let color = Color::srgb8(grey, grey, grey).with_alpha(0.7);
             assert_eq!(between(color, color, 0.3), color);
+        }
+    }
+
+    #[test]
+    fn a_color_on_its_way_stays_as_far_from_an_end_that_moves() {
+        let grey = |light: f32, alpha: f32| Color::srgb(light, light, light).with_alpha(alpha);
+        let red = Color::srgb(1.0, 0.0, 0.0);
+        assert_eq!(carried(red, red, grey(0.4, 0.3)), grey(0.4, 0.3));
+        assert_eq!(carried(grey(0.4, 0.3), red, red), grey(0.4, 0.3));
+        let moved = carried(grey(0.8, 1.0), grey(0.5, 1.0), grey(0.3, 1.0)).to_srgb();
+        assert!(
+            (moved[0] - 0.6).abs() < 1e-3 && moved[3] == 1.0,
+            "{moved:?}"
+        );
+        assert!((carried_by(0.8, 0.5, 0.3) - 0.6).abs() < 1e-6);
+        // Never past what one of the ends of the way left shows, whatever their alphas.
+        let steps = [0.0, 0.2, 0.5, 1.0];
+        let each = || {
+            steps
+                .map(|light| steps.map(|alpha| grey(light, alpha)))
+                .into_iter()
+                .flatten()
+        };
+        for (from, old) in each().flat_map(|from| each().map(move |old| (from, old))) {
+            for new in each() {
+                let moved = carried(from, old, new).to_srgb();
+                let ends = [from, new].map(Color::to_srgb);
+                for at in [0, 3] {
+                    let shown = ends.iter().filter(|end| at == 3 || end[3] > 0.0);
+                    let within = shown.map(|end| end[at]);
+                    let (least, most) = within.fold((1.0_f32, 0.0_f32), |(least, most), end| {
+                        (least.min(end), most.max(end))
+                    });
+                    let holds =
+                        moved[3] == 0.0 || (least - 1e-3..=most + 1e-3).contains(&moved[at]);
+                    assert!(holds, "{from:?} over {old:?}, then {new:?}: {moved:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_a_transition_shows_is_carried_whole() {
+        let shown = |light: f32, opacity| Shown {
+            colors: [Color::srgb(light, light, light); COLORS],
+            opacity,
+            own: OwnColors::of([Color::srgb(light, 0.0, 0.0)].into_iter()),
+        };
+        let moved = shown(0.8, 0.8).carried(&shown(0.5, 0.5), &shown(0.3, 0.3));
+        assert!((moved.opacity - 0.6).abs() < 1e-6);
+        let own = moved.own.each().next().expect("one");
+        for color in moved.colors.into_iter().chain([own]) {
+            assert!((color.to_srgb()[0] - 0.6).abs() < 1e-3, "{color:?}");
         }
     }
 }

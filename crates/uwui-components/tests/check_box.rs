@@ -191,7 +191,6 @@ fn a_sheet_sets_of_a_check_box_what_it_draws_and_nothing_else() {
     }
 }
 
-/// A press of a named key.
 /// Its box is cut where the element has no room for it, and nowhere else.
 #[test]
 fn a_check_box_smaller_than_its_box_draws_nothing_past_it() {
@@ -227,6 +226,7 @@ fn a_check_box_smaller_than_its_box_draws_nothing_past_it() {
     }
 }
 
+/// A press of a named key.
 fn named(key: NamedKey) -> KeyEvent {
     KeyEvent::new(KeyCode::Unidentified, Key::Named(key), ButtonState::Pressed)
 }

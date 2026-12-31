@@ -344,9 +344,10 @@ macro_rules! reads_the_world {
                 let style = Arc::clone(&self.noted(bit::TEXT_STYLE).style);
                 if !text.is_empty() {
                     let held = &mut *self.0.held;
+                    let fonts = &style.text.style.fonts;
                     match held.reads.within.as_ref().and_then(|within| within.fontless) {
                         None => held.wrote_text = true,
-                        Some(true) if !held.fontless.iter().any(|told| Arc::ptr_eq(told, &style)) => {
+                        Some(true) if !held.fontless.iter().any(|told| told.text.style.fonts == *fonts) => {
                             held.fontless.push(Arc::clone(&style));
                         }
                         Some(_) => {}

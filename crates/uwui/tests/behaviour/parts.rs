@@ -33,6 +33,8 @@ static DIAL: KindSpec = KindSpec::new("tried.dial")
         StyleLeaf::color("text", CANVAS_TEXT),
         StyleLeaf::color("control.track", BUTTON_FACE),
         StyleLeaf::color("control.mark", ACCENT),
+        StyleLeaf::new("control.size"),
+        StyleLeaf::new("control.radius"),
     ]);
 
 /// A dial: its body, a needle over it that it places, and its name beside. Once checked, its needle takes the
@@ -47,7 +49,7 @@ impl Dial {
 }
 
 thread_local! {
-    /// How many times a dial was asked to draw.
+    /// How many times a dial, or a lamp that flickers, was asked to draw.
     static DRAWN: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -71,7 +73,13 @@ impl Behaviour for Dial {
         let control = cx.control();
         let [width, height] = cx.part_size("body", [40.0, 40.0]);
         let body = Rect::new(0.0, 0.0, width, height);
-        let rest = PaintStyle::filled(control.track).rounded(20.0);
+        // As a widget may read a size for a color.
+        let track = if control.size > 25.0 {
+            BLUE
+        } else {
+            control.track
+        };
+        let rest = PaintStyle::filled(track).rounded(20.0);
         cx.part("body", body, rest, |_| {});
         let needle = Rect::new(width / 2.0 - 1.0, 0.0, 2.0, height / 2.0);
         let checked = cx.checked();
@@ -382,36 +390,119 @@ fn a_part_follows_its_widget_whatever_else_changes_meanwhile() {
     assert_eq!(body_on_its_way(true, ""), alone);
 }
 
-/// A widget whose colors the rules change at once, long after its own transition: its part has one.
+/// A widget whose colors the rules change at once, on its own way or long after: its part has a transition.
 #[test]
 fn a_part_moves_for_what_the_rules_change_at_once_of_its_widget() {
-    let mut app = dial(
-        "all {\n    select kind=tried.dial\n    control track=\"#000000\"\n    transition duration=(ms)100\n}\n\
-         over {\n    select kind=tried.dial { states Hovered; }\n    control track=\"#ffffff\"\n}\n\
-         on {\n    select kind=tried.dial { states Checked; }\n    control track=\"#0000ff\"\n    \
-         transition duration=(ms)0\n}\n\
-         x {\n    select kind=tried.dial part=body\n    transition duration=(ms)100\n}\n",
-    );
-    let at = |app: &mut App, ms| {
-        let at = Instant::ZERO + Duration::from_millis(ms);
-        app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
-        boxes(app)[0].fill
+    for checked_at in [60, 300] {
+        let mut app = dial(
+            "all {\n    select kind=tried.dial\n    control track=\"#000000\"\n    transition duration=(ms)100\n}\n\
+             over {\n    select kind=tried.dial { states Hovered; }\n    control track=\"#ffffff\"\n}\n\
+             on {\n    select kind=tried.dial { states Checked; }\n    control track=\"#0000ff\"\n    \
+             transition duration=(ms)0\n}\n\
+             x {\n    select kind=tried.dial part=body\n    transition duration=(ms)100\n}\n",
+        );
+        let at = |app: &mut App, ms| {
+            let at = Instant::ZERO + Duration::from_millis(ms);
+            app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
+            boxes(app)[0].fill
+        };
+        at(&mut app, 0);
+        app.ui.pointer_moved(5.0, 5.0);
+        let steps = (10..checked_at).step_by(10);
+        let last = steps.map(|ms| at(&mut app, ms)).last().expect("a step");
+        let widget = app.widget();
+        app.ui
+            .set_state(widget, ElementState::default().checked(true).hovered(true));
+        assert_eq!(at(&mut app, checked_at), last, "it starts from what showed");
+        let half = at(&mut app, checked_at + 50);
+        assert!(half != last && half != BLUE, "{half:?}");
+        assert_eq!(at(&mut app, checked_at + 110), BLUE);
+    }
+}
+
+/// Neither what moved its widget long before, nor what the rules set besides at the last step of its way, changes
+/// what its part shows.
+#[test]
+fn a_part_moves_alike_whatever_its_widget_did_before_and_whatever_is_set_besides() {
+    let run = |sheet: &str, hovered: &[u64], checked_at: u64, times: [u64; 3]| {
+        let mut app = dial(&format!(
+            "all {{\n    select kind=tried.dial\n    control track=\"#000000\" size=16\n    \
+             transition duration=(ms)100 easing=Linear\n}}\n\
+             x {{\n    select kind=tried.dial part=body\n    paint border_width=1\n}}\n{sheet}"
+        ));
+        let body = |app: &mut App, ms| {
+            let at = Instant::ZERO + Duration::from_millis(ms);
+            app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
+            let body =
+                |drawn: &&BoxPrimitive| (drawn.rect.width, drawn.rect.height) == (40.0, 40.0);
+            boxes(app).iter().rfind(body).expect("a body").fill
+        };
+        body(&mut app, 0);
+        for ms in hovered {
+            app.ui
+                .pointer_moved(if ms % 2 == 0 { 5.0 } else { 390.0 }, 5.0);
+            body(&mut app, *ms);
+        }
+        let hovers = hovered.last().is_some_and(|ms| ms % 2 == 0);
+        times.map(|ms| {
+            if ms == checked_at {
+                let state = ElementState::default().checked(true).hovered(hovers);
+                app.ui.set_state(app.widget(), state);
+            }
+            body(&mut app, ms)
+        })
     };
-    at(&mut app, 0);
-    app.ui.pointer_moved(5.0, 5.0);
-    let last = (10..=200).step_by(10).map(|ms| at(&mut app, ms)).last();
-    assert_eq!(last, Some(Color::WHITE));
-    let widget = app.widget();
-    app.ui
-        .set_state(widget, ElementState::default().checked(true).hovered(true));
+    // Its size, by which this dial paints its body, and a ground that moves.
+    let sized = "over {\n    select kind=tried.dial { states Hovered; }\n    paint background=\"#202020\"\n}\n\
+         on {\n    select kind=tried.dial { states Checked; }\n    control size=30\n    paint background=\"#404040\"\n}\n";
+    let never = run(sized, &[], 1000, [1000, 1050, 1110]);
+    assert!(never[0] == Color::BLACK && never[1] != Color::BLACK && never[1] != never[2]);
     assert_eq!(
-        at(&mut app, 300),
-        Color::WHITE,
-        "it starts from what showed"
+        run(
+            sized,
+            &[10, 60, 120, 201, 261, 321],
+            1000,
+            [1000, 1050, 1110]
+        ),
+        never
     );
-    let half = at(&mut app, 350);
-    assert!(half != Color::WHITE && half != BLUE, "{half:?}");
-    assert_eq!(at(&mut app, 410), BLUE);
+    // A frame that comes late ends the way of the widget, and a size comes with it.
+    let late = "over {\n    select kind=tried.dial { states Hovered; }\n    control track=\"#ffffff\"\n}\n\
+         on {\n    select kind=tried.dial { states Checked; }\n    control radius=9\n}\n";
+    let alone = run(late, &[10, 60], 0, [120, 170, 230]);
+    assert_eq!(alone, [Color::WHITE; 3]);
+    assert_eq!(run(late, &[10, 60], 120, [120, 170, 230]), alone);
+}
+
+/// A part that its rule no longer names goes back over the time that it began with, whatever time its widget takes
+/// since.
+#[test]
+fn a_part_on_its_way_back_does_not_turn_round() {
+    for duration in [0, 1000] {
+        let mut app = dial(&format!(
+            "all {{\n    select kind=tried.dial\n    control track=\"#000000\"\n    \
+             transition duration=(ms)100 easing=Linear\n}}\n\
+             over {{\n    select kind=tried.dial part=body {{ states Hovered; }}\n    paint background=\"#ffffff\"\n}}\n\
+             on {{\n    select kind=tried.dial {{ states Checked; }}\n    transition duration=(ms){duration}\n}}\n"
+        ));
+        let at = |app: &mut App, ms| {
+            let at = Instant::ZERO + Duration::from_millis(ms);
+            app.ui.set_frame_shown(MAIN, FrameShown::simulated(at));
+            boxes(app)[0].fill
+        };
+        at(&mut app, 0);
+        app.ui.pointer_moved(5.0, 5.0);
+        at(&mut app, 10);
+        assert_eq!(at(&mut app, 200), Color::WHITE);
+        app.ui.pointer_moved(390.0, 290.0);
+        at(&mut app, 300);
+        let half = at(&mut app, 350);
+        let widget = app.widget();
+        app.ui
+            .set_state(widget, ElementState::default().checked(true));
+        assert_eq!(at(&mut app, 350), half, "{duration}");
+        assert_eq!(at(&mut app, 410), Color::BLACK, "{duration}");
+    }
 }
 
 /// Where a part and its widget are each on their way, a frame draws once.
@@ -473,6 +564,97 @@ impl Behaviour for Bars {
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Image);
         cx.name("Bars");
+    }
+}
+
+static LAMP: KindSpec = KindSpec::new("tried.lamp").parts(&[PartSpec::new("bulb")]);
+
+/// A lamp that shows whether its first description was lit.
+#[derive(Clone, Debug, PartialEq)]
+struct Lamp(bool);
+
+impl Behaviour for Lamp {
+    type State = bool;
+    const KIND: &'static KindSpec = &LAMP;
+
+    fn mount(&self, _: &mut MountCx<'_>) -> bool {
+        self.0
+    }
+
+    fn draw(&self, lit: &bool, cx: &mut DrawCx<'_>) {
+        let fill = if *lit { Color::WHITE } else { Color::BLACK };
+        let bulb = Rect::new(0.0, 0.0, 5.0, 5.0);
+        cx.part("bulb", bulb, PaintStyle::filled(fill), |_| {});
+    }
+
+    fn meaning(&self, _: &bool, cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Image);
+        cx.name("Lamp");
+    }
+}
+
+static FLICKER: KindSpec = KindSpec::new("tried.flicker").parts(&[PartSpec::new("bulb")]);
+
+/// A lamp that is lit one drawing out of two, by what no context tells.
+#[derive(Clone, Debug, PartialEq)]
+struct Flicker;
+
+impl Behaviour for Flicker {
+    type State = ();
+    const KIND: &'static KindSpec = &FLICKER;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
+        DRAWN.set(DRAWN.get() + 1);
+        let lit = DRAWN.get() % 2 == 0;
+        let fill = if lit { Color::WHITE } else { Color::BLACK };
+        let bulb = Rect::new(0.0, 0.0, 5.0, 5.0);
+        cx.part("bulb", bulb, PaintStyle::filled(fill), |_| {});
+    }
+
+    fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Image);
+        cx.name("Flicker");
+    }
+}
+
+#[test]
+#[should_panic(expected = "draws something else once asked again")]
+fn a_part_s_transition_hides_no_color_that_changes_by_itself() {
+    let mut app = App::empty();
+    app.ui.declare_kinds(&[&FLICKER]).expect("one");
+    let sheet =
+        "x {\n    select kind=tried.flicker part=bulb\n    transition duration=(ms)100\n}\n";
+    app.ui
+        .set_style(&[StyleSheet::from_text("app.style.kdl", sheet)], &[])
+        .expect("a sheet");
+    app.give(Element::behaviour(Flicker, |values| values));
+    app.frame();
+}
+
+/// The check of the tests sees a color wrong, though the transition of its part would hide it as it begins.
+#[test]
+fn a_part_s_transition_hides_nothing_from_the_check() {
+    for rule in [
+        "",
+        "x {\n    select kind=tried.lamp part=bulb\n    paint border_width=1\n}\n",
+    ] {
+        let mut app = App::empty();
+        app.ui.declare_kinds(&[&LAMP]).expect("one");
+        let sheet = format!("all {{\n    select\n    transition duration=(ms)100\n}}\n{rule}");
+        app.ui
+            .set_style(&[StyleSheet::from_text("app.style.kdl", &sheet)], &[])
+            .expect("a sheet");
+        for lit in [false, true] {
+            app.give(Element::behaviour(Lamp(lit), |values| values));
+            app.frame();
+        }
+        let told = app.problems();
+        assert!(
+            told.iter().any(|told| told.contains("given")),
+            "{rule}: {told:?}"
+        );
     }
 }
 

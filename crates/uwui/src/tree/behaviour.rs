@@ -99,7 +99,8 @@ pub(crate) struct Living {
     /// How the rules style its parts, and what each that it drew shows.
     styled: Option<Rc<PartStyles>>,
     parts: PartsShown,
-    /// Whether its element's own transition led the style that it shows there, rather than the rules at once.
+    /// Whether since it was last drawn its element's own transition led the style that it shows there, rather than
+    /// the rules at once.
     led: bool,
     /// Whether a state that answers a person was the last to style it: a motion of its parts follows the host's
     /// clock then, else its root's.
@@ -875,7 +876,7 @@ impl Ui {
         living.redraw = false;
         let mut before = None;
         // Whether its style moved on by its own transition, which its parts show at once, and nothing else changed.
-        let mut follows = living.led;
+        let mut follows = std::mem::take(&mut living.led);
         if let Some(read) = &living.drawn {
             if read.holds(&facts) {
                 return false;
