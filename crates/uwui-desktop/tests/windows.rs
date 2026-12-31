@@ -943,8 +943,8 @@ fn bar_buttons(window: HWND) -> Vec<[i32; 2]> {
 /// The bar's buttons once the window's layout follows its size, waited for 2 s at most: as many,
 /// and each as far from the client area's right side, as `from_right` says; a scan of the layout
 /// before, as the window maximized or moved but not drawn yet, answers the buttons where they lay.
-/// The last scan where they never settled, for the failure.
-fn buttons_laid_out(window: HWND, from_right: &[i32]) -> Result<Vec<[i32; 2]>, Vec<[i32; 2]>> {
+/// Where they never settled, the last scan and what the window answered then, for the failure.
+fn buttons_laid_out(window: HWND, from_right: &[i32]) -> Result<Vec<[i32; 2]>, String> {
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         let buttons = bar_buttons(window);
@@ -957,10 +957,33 @@ fn buttons_laid_out(window: HWND, from_right: &[i32]) -> Result<Vec<[i32; 2]>, V
             return Ok(buttons);
         }
         if Instant::now() >= deadline {
-            return Err(buttons);
+            return Err(format!("{buttons:?} ({})", bar_answers(window)));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// What the window answers Windows' hit test along the bar's middle, each code with the first point
+/// that gives it, and the window's place and state: a failure tells a window that does not answer, one
+/// whose host is not asked, and one laid out elsewhere apart.
+fn bar_answers(window: HWND) -> String {
+    let [left, y] = on_screen(window, [0.0, f64::from(BAR_HEIGHT) / 2.0]);
+    let mut answers: Vec<(i32, Option<u32>)> = Vec::new();
+    for x in left..left + client_width(window) {
+        let answer = hit_at(window, [x, y]);
+        if answers.last().is_none_or(|&(_, last)| last != answer) {
+            answers.push((x, answer));
+        }
+    }
+    // SAFETY: a plain read of the window's state.
+    let minimized = unsafe { IsIconic(window) } != 0;
+    format!(
+        "hit test along y {y}, each code from its first x: {answers:?}; window {:?}, client area {:?}, \
+         maximized {}, minimized {minimized}",
+        bounds(window),
+        client_bounds(window),
+        zoomed(window)
+    )
 }
 
 /// The rectangle of the window's client area on the screen as left, top, right and bottom.
@@ -2615,7 +2638,7 @@ fn uwuis_bar_moves_maximizes_restores_minimizes_and_closes_the_window() {
     let from_right: Vec<i32> = buttons.iter().map(|at| client[2] - at[0]).collect();
     let laid_out = |what: &str| {
         buttons_laid_out(window, &from_right).unwrap_or_else(|found| {
-            panic!("{what}: the bar's buttons lie at {found:?}, not {from_right:?} from its right")
+            panic!("{what}: the bar's buttons lie at {found}, not {from_right:?} from its right")
         })
     };
     let placed = bounds(window);
@@ -3115,7 +3138,7 @@ fn the_bars_buttons_act_through_touch_and_the_pen_where_the_runner_injects_them(
     let from_right: Vec<i32> = bar_buttons(window).iter().map(|at| right - at[0]).collect();
     let maximize = |what: &str| {
         buttons_laid_out(window, &from_right).unwrap_or_else(|found| {
-            panic!("{what}: the bar's buttons lie at {found:?}, not {from_right:?} from its right")
+            panic!("{what}: the bar's buttons lie at {found}, not {from_right:?} from its right")
         })[1]
     };
 
