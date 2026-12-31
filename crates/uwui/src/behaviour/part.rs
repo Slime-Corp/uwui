@@ -208,23 +208,19 @@ impl PartStyles {
 /// once for each, in their order.
 #[derive(Clone, Default)]
 pub(crate) struct PartsShown {
+    /// Those that the drawing under way drew, in its order, then those that it did not yet, in the order of the one
+    /// before.
     parts: Vec<PartShown>,
-    /// Whether the widget's own style was on its way as it was last drawn.
-    widget_moved: bool,
-    /// Whether it is, or was then: what the widget paints changes with it, by steps that no part goes to over a
-    /// time of its own.
+    /// How many it drew.
+    drawn: usize,
+    /// Whether what the widget paints otherwise is its own transition's, whose steps no part goes to over a time of
+    /// its own.
     follows: bool,
-    /// The place after the part last drawn, where the next is looked for first, as parts are drawn in one order
-    /// again and again; and how many kept from the drawing before are not drawn yet.
-    next: usize,
-    left: usize,
 }
 
 #[derive(Clone)]
 struct PartShown {
     name: &'static str,
-    /// Whether the drawing under way drew it.
-    drawn: bool,
     /// What its style was made of: how the rules styled it, how its widget painted it and
     /// the style that the widget showed.
     by: Rc<PartStyles>,
@@ -238,6 +234,11 @@ struct PartShown {
 }
 
 impl PartsShown {
+    /// Whether none is kept.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.parts.is_empty()
+    }
+
     /// Whether one is on its way to its style.
     pub(crate) fn move_on(&self) -> bool {
         self.parts.iter().any(|part| part.motion.is_some())
@@ -275,17 +276,14 @@ impl PartsShown {
         }
     }
 
-    /// A drawing begins, of a widget whose own style is on its way or not.
-    pub(crate) fn begin(&mut self, widget_moves: bool) {
-        self.follows = widget_moves || self.widget_moved;
-        self.widget_moved = widget_moves;
-        (self.next, self.left) = (0, self.parts.len());
+    /// A drawing begins, of a widget that [`follows`](Self::follows) its own transition or not.
+    pub(crate) fn begin(&mut self, follows: bool) {
+        (self.follows, self.drawn) = (follows, 0);
     }
 
     /// Forgets what the drawing that ends did not draw: a part drawn again later starts from nothing.
     pub(crate) fn drawn(&mut self) {
-        self.parts
-            .retain_mut(|part| std::mem::take(&mut part.drawn));
+        self.parts.truncate(self.drawn);
     }
 
     /// Ends every motion at once.
@@ -295,19 +293,15 @@ impl PartsShown {
         }
     }
 
-    /// What is kept of the part `name` that this drawing draws now; none where the one before drew no more of them.
+    /// What is kept of the part `name` that this drawing draws now, the first of that name that it did not draw
+    /// yet; none where the one before drew no more of them.
     fn kept(&mut self, name: &str) -> Option<&mut PartShown> {
-        if self.left == 0 {
-            return None;
-        }
-        let same = |part: &PartShown| part.name == name && !part.drawn;
-        let after = self.parts[self.next..].iter().position(same);
-        let at = match after {
-            Some(after) => self.next + after,
-            None => self.parts[..self.next].iter().position(same)?,
-        };
-        (self.next, self.left) = (at + 1, self.left - 1);
-        Some(&mut self.parts[at])
+        // The very first, as long as parts are drawn in one order again and again.
+        let mut left = self.parts[self.drawn..].iter();
+        let at = self.drawn + left.position(|part| part.name == name)?;
+        self.parts[self.drawn..=at].rotate_right(1);
+        self.drawn += 1;
+        Some(&mut self.parts[self.drawn - 1])
     }
 
     /// The style that the part `name` shows now, the next of this name that this drawing draws, its widget, which
@@ -323,44 +317,36 @@ impl PartsShown {
         let follows = self.follows;
         let Some(part) = self.kept(name) else {
             let target = Arc::new(by.made(name, rest, widget));
-            self.parts.push(PartShown {
+            let part = PartShown {
                 name,
-                drawn: true,
                 by: Rc::clone(by),
                 rest: *rest,
                 widget: Arc::clone(widget),
                 target: Arc::clone(&target),
                 motion: None,
                 elapsed: Duration::ZERO,
-            });
+            };
+            self.parts.insert(self.drawn, part);
+            self.drawn += 1;
             return target;
         };
-        part.drawn = true;
         let now = part.now();
-        let same_rules = Rc::ptr_eq(&part.by, by);
-        if same_rules && part.rest.same(rest) && Arc::ptr_eq(&part.widget, widget) {
+        if Rc::ptr_eq(&part.by, by) && part.rest.same(rest) && Arc::ptr_eq(&part.widget, widget) {
             return now;
         }
         let target = by.made(name, rest, widget);
         let changed = !target.same(&part.target);
-        // What the rules change starts a motion; what its widget changes, where a rule names the part, and where the
-        // widget is not on its own way, whose steps these are.
-        let starts = changed && {
-            let named = by.of(name).is_some() || part.by.of(name).is_some();
-            let ruled = || !by.made(name, &part.rest, &part.widget).same(&part.target);
-            named && (!follows || (!same_rules && ruled()))
-        };
+        let named = by.of(name).is_some() || part.by.of(name).is_some();
         (part.by, part.rest, part.widget) = (Rc::clone(by), *rest, Arc::clone(widget));
         if !changed {
             return now;
         }
         part.target = Arc::new(target);
-        if starts {
+        if named && !follows {
             part.motion = start(&now, &part.target).map(Rc::new);
             part.elapsed = Duration::ZERO;
         } else if let Some(motion) = &mut part.motion {
-            // It goes on to where its widget now leads it.
-            *motion = Rc::new(motion.toward(&part.target));
+            *motion = Rc::new(motion.carried(&part.target));
         }
         part.now()
     }

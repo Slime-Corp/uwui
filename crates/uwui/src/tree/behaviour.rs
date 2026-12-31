@@ -99,6 +99,8 @@ pub(crate) struct Living {
     /// How the rules style its parts, and what each that it drew shows.
     styled: Option<Rc<PartStyles>>,
     parts: PartsShown,
+    /// Whether its element's own transition led the style that it shows there, rather than the rules at once.
+    led: bool,
     /// Whether a state that answers a person was the last to style it: a motion of its parts follows the host's
     /// clock then, else its root's.
     by_person: bool,
@@ -122,8 +124,8 @@ impl Living {
             .chain(meant)
     }
 
-    /// It was styled again, because of a state that answers a person or not: the rules style its parts as
-    /// `styled` says.
+    /// It was styled again, because of a state that answers a person or not: `styled` says how the
+    /// rules style its parts.
     pub(super) fn restyled(&mut self, styled: Option<Rc<PartStyles>>, by_person: bool) {
         (self.styled, self.by_person) = (styled, by_person);
     }
@@ -141,7 +143,15 @@ impl Living {
     /// Has it drawn again, though nothing that the call read changed: one of its parts moves.
     pub(super) fn draw_again(&mut self) {
         if let Some(read) = &mut self.drawn {
-            read.stale = true;
+            read.again = true;
+        }
+    }
+
+    /// It is hidden: what its parts showed goes, and one shown again starts from nothing.
+    fn forget_parts(&mut self) {
+        if !self.parts.is_empty() {
+            self.parts = PartsShown::default();
+            self.draw_again();
         }
     }
 
@@ -176,6 +186,13 @@ impl Kind {
 }
 
 impl Node {
+    /// Its style is one that its own transition led to, or that the rules gave at once.
+    pub(super) fn led_by_motion(&mut self, led: bool) {
+        if let Some(living) = &mut self.living {
+            living.led = led;
+        }
+    }
+
     /// A layout places it, then what it holds: a widget with slots draws again if it read where these lie, or that
     /// they were empty.
     pub(crate) fn placed(&mut self) {
@@ -309,7 +326,7 @@ impl Ui {
         if in_other_fonts {
             self.tell_behaviours_font(id);
         }
-        if let Some(style) = fontless {
+        for style in fontless {
             self.tell_lacking(
                 KindRef::Declared(behaviour.kind()),
                 &style,
@@ -380,6 +397,7 @@ impl Ui {
             drawn: None,
             styled: None,
             parts: PartsShown::default(),
+            led: false,
             by_person: false,
             primitives: Drawn::new(),
             meant: RefCell::new(None),
@@ -839,7 +857,12 @@ impl Ui {
     /// Draws the behaviour of `id`, if it has one, again if something that it read changed, its box told first;
     /// gives whether it did. One hidden, by itself or by what holds it, is asked once it shows again.
     pub(crate) fn draw_behaviour(&mut self, id: ElementId) -> bool {
-        if !self.lives(id) || !self.shows(id) {
+        if !self.lives(id) {
+            return false;
+        }
+        if !self.shows(id) {
+            let living = self.node_mut(id).and_then(|node| node.living.as_mut());
+            living.expect("it lives").forget_parts();
             return false;
         }
         self.tell_box(id);
@@ -850,11 +873,34 @@ impl Ui {
             return false;
         };
         living.redraw = false;
-        if living.drawn.as_ref().is_some_and(|read| read.holds(&facts)) {
-            return false;
+        let mut before = None;
+        // Whether its style moved on by its own transition, which its parts show at once, and nothing else changed.
+        let mut follows = living.led;
+        if let Some(read) = &living.drawn {
+            if read.holds(&facts) {
+                return false;
+            }
+            before = read.observer;
+            let style = read.reads.style();
+            if follows && living.styled.is_some() && !read.others_hold(&facts) {
+                follows = !Arc::ptr_eq(style, &facts.style);
+                if follows {
+                    // Something else changed too, for which its parts begin to move: first as if its style had
+                    // stayed, then for its style alone.
+                    let still = Facts {
+                        style: Arc::clone(style),
+                        ..facts.clone()
+                    };
+                    let Some((_, read, parts)) = self.draw(id, still, before, false) else {
+                        return false;
+                    };
+                    before = read.observer;
+                    let living = self.node_mut(id).and_then(|node| node.living.as_mut());
+                    living.expect("drawn above").parts = parts;
+                }
+            }
         }
-        let before = living.drawn.as_ref().and_then(|read| read.observer);
-        let Some((primitives, read, parts)) = self.draw(id, facts, before) else {
+        let Some((primitives, read, parts)) = self.draw(id, facts, before, follows) else {
             return false;
         };
         if parts.move_on() && !self.moving.contains(&id) {
@@ -867,12 +913,14 @@ impl Ui {
     }
 
     /// Has the behaviour of `id` draw; gives what it drew and what its parts show, which the caller keeps, or
-    /// lets go where it draws beside.
+    /// lets go where it draws beside. What its widget paints otherwise, its parts show at once where it `follows`
+    /// its own transition.
     fn draw(
         &mut self,
         id: ElementId,
         facts: Facts,
         before: Option<Id>,
+        follows: bool,
     ) -> Option<(Drawn, Read, PartsShown)> {
         let again = Follows::Again(before);
         let node = self.node(id)?;
@@ -888,7 +936,7 @@ impl Ui {
             self.moment(clock, on)
         });
         let mut parts = living.parts.clone();
-        parts.begin(node.motion.is_some());
+        parts.begin(follows);
         parts.read_clock(|motion| self.elapsed(motion.started, on));
         let called = self.call(id, None, facts, again, |behaviour, state, _, core| {
             (core.held.parts, core.held.moment) = (parts, moment);

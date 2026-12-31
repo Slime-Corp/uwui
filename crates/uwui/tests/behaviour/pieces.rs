@@ -464,6 +464,11 @@ fn a_look_refused_leaves_nothing() {
     app.ui.set_style(&[], &theme).expect("as before");
     app.ui.set_style(&[], &[]).expect("nothing");
     app.ui.set_look(fontless).expect_err("no font");
+    // A kind that the look both gives and draws is named once by what is told.
+    let wrong = look().parts(&PARTS);
+    let wrong = wrong.sheet(StyleSheet::from_text("look.style", "a { select kind=1; }"));
+    let told = app.ui.set_look(wrong).expect_err("no kind").to_string();
+    assert_eq!(told.matches("`tried.scale`").count(), 1, "{told}");
     app.ui.set_style(&[], &theme).expect("as before");
     app.ui
         .set_style(&named, &[])

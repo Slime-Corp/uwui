@@ -20,8 +20,8 @@ change, from its own crate. How to write each is in the rustdoc of `Parts` and `
   no box beside it. Checked by `a_sheet_replaces_a_part_and_never_adds_to_it`.
 - **What a kind, a part or a state has not is refused at the rule's line,** as is a field that the part does not read. Checked by `what_a_sheet_writes_wrongly_of_a_part_is_refused_at_its_line`.
 - **A widget that draws a part of a name that its kind lacks is stopped,** with its place: the sheets could never reach it.
-- **A part goes over a transition of its own only for what a rule that names it changes.** What its widget changes on its own way, the part shows at the same frame: a transition over another would end twice as late.
-  Checked by `a_part_follows_its_widget_on_its_way`.
+- **A part that a rule names goes over its transition; another changes at once.** What the widget's own transition moves, each shows at the same frame: one over another would end twice as late.
+  Checked by `a_part_follows_its_widget_on_its_way` and `a_part_moves_for_what_its_widget_paints_otherwise_whatever_moves_the_widget`.
 - **A part drawn several times, as a scale's marks, is known by its order** among those of its name.
 
 ## What a look draws in its place

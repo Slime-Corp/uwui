@@ -20,8 +20,8 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 
 - **The tree writes down what each call read:** the parts of the style, a part's, a token, less motion, the scale, the direction, each state of the element that `World` gives, its box, a slot's, and the signals read by their own `get`. Once one of these
   changed, or the description, or the state, the calls that read it are made again, and no other. Checked by `a_call_is_made_again_once_what_it_read_changed_and_no_other_is`, on every call and
-  every thing read. Fonts registered since make every call again.
-- **A measure is kept for each room it was asked in,** six at most; one that gives the same size as before lays nothing out.
+  every thing read. A new font, look or scheme may make every call again.
+- **A measure is kept for each room it was asked in,** six at most; one that gives the same size lays nothing out.
 - **What it draws is kept from its box's corner:** a widget that only moves, in a scroll, is not drawn again.
 - **What tells of no change is forbidden to these calls:** a clock, a cell, a static. `Ui::check_behaviours`, on in every test through `uwui-testing`, makes each call kept again after each frame,
   and panics, with the widget's path and the fix, where it gives something else. Off elsewhere: it costs every call at every frame.
@@ -51,7 +51,7 @@ each call; `uwui-components` holds uwui's own, the check box alone until its [St
 ## What it costs
 
 - **A widget on the contract costs 1.2 µs more than a kind of the core at each frame that changes it, 0.12 µs more where it is given again the same:** 2.8 and 1.6 µs a check box, each laid out by nobody and
-  drawn again, 0.52 and 0.40 the same (Ryzen 7 7800X3D, 2026-12-31). Parts add 11 and 1 %. [The budget](../quality-bar.md#budgets) is what the prototype took. Half of what is left is the measures made again, since the tree does not know that a
+  drawn again, 0.52 and 0.40 the same (Ryzen 7 7800X3D, 2026-12-31). Parts add 11 and 1 %. [The budget](../quality-bar.md#budgets) is what the prototype took. Half the rest is the measures made again, since the tree does not know that a
   check box's size ignores whether it is checked. Refused: the widget says so itself.
 
 ## Not built yet

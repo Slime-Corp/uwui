@@ -113,6 +113,19 @@ impl Shown {
         }
     }
 
+    /// What showed as this over `old`, once `old` became `new`: what was `old` is `new`, and the rest as far from
+    /// it as before.
+    fn carried(&self, old: &Self, new: &Self) -> Self {
+        let own = self.own.each().zip(old.own.each()).zip(new.own.each());
+        Self {
+            colors: std::array::from_fn(|place| {
+                carried(self.colors[place], old.colors[place], new.colors[place])
+            }),
+            opacity: carried_by(self.opacity, old.opacity, new.opacity),
+            own: OwnColors::of(own.map(|((from, old), new)| carried(from, old, new))),
+        }
+    }
+
     /// Its colors' channels and its opacity by their bits, which tell two apart as `Same` does.
     fn bits(&self) -> [u32; COLORS * 4 + 1] {
         let mut bits = [0; COLORS * 4 + 1];
@@ -191,6 +204,35 @@ fn between(from: Color, to: Color, share: f32) -> Color {
     Color::srgb(channel(r, to_r), channel(g, to_g), channel(b, to_b)).with_alpha(alpha)
 }
 
+/// What showed as `from` over `old`, once `old` became `new`: as far from it as before.
+fn carried(from: Color, old: Color, new: Color) -> Color {
+    if from == old {
+        return new;
+    }
+    if old == new {
+        return from;
+    }
+    // As `between` mixes them.
+    let premultiplied = |color: Color| {
+        let [r, g, b, alpha] = color.to_srgb();
+        [r * alpha, g * alpha, b * alpha, alpha]
+    };
+    let [from, old, new] = [from, old, new].map(premultiplied);
+    let [r, g, b, alpha] = std::array::from_fn(|at| carried_by(from[at], old[at], new[at]));
+    if alpha <= 0.0 {
+        return Color::TRANSPARENT;
+    }
+    Color::srgb(r / alpha, g / alpha, b / alpha).with_alpha(alpha)
+}
+
+/// The same of a number, never past both ends of the way that is left.
+fn carried_by(from: f32, old: f32, new: f32) -> f32 {
+    if from == old {
+        return new;
+    }
+    (from + (new - old)).max(from.min(new)).min(from.max(new))
+}
+
 /// A transition of an element's colors and opacity under way.
 pub(crate) struct Motion {
     /// The style that it goes to, which the rules and the element gave.
@@ -212,11 +254,13 @@ impl Motion {
         })
     }
 
-    /// The same, begun as it did, to `target`.
-    pub(crate) fn toward(&self, target: &Arc<Style>) -> Self {
+    /// The same, whose end moved by itself to `target`: what does not go to it by this motion shows it at once, and
+    /// the rest goes on to it, by the time that it began with.
+    pub(crate) fn carried(&self, target: &Arc<Style>) -> Self {
+        let (old, new) = (Shown::of(&self.target), Shown::of(target));
         Self {
             target: Arc::clone(target),
-            from: self.from.clone(),
+            from: self.from.carried(&old, &new),
             started: self.started,
         }
     }
@@ -300,6 +344,7 @@ impl Ui {
             let node = self.node_mut(id).expect("styled above");
             node.style = style;
             node.motion = None;
+            node.led_by_motion(false);
             return;
         }
         let clock = if by_person {
@@ -402,6 +447,7 @@ impl Ui {
                 going = true;
             } else if let Some(motion) = node.motion.take() {
                 let share = progress(&motion.target, elapsed.unwrap_or_default());
+                node.led_by_motion(true);
                 let node = if share >= 1.0 {
                     node.style = Arc::clone(&motion.target);
                     node
@@ -489,6 +535,7 @@ impl Ui {
         };
         if let Some(motion) = node.motion.take() {
             node.style = motion.target;
+            node.led_by_motion(true);
             self.mark_paint(id);
         }
         if self.node(id).is_some_and(|node| node.reveal.is_some()) {

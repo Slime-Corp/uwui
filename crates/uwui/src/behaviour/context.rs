@@ -53,9 +53,9 @@ pub(crate) struct Held {
     pub(crate) origin: Origin,
     /// Whether it laid out a text that shows something, in the element's own fonts.
     pub(crate) wrote_text: bool,
-    /// The style of one of its parts that it laid such a text out in, where the rules give the part fonts that draw
+    /// The styles of its parts that it laid such a text out in, where the rules give the part fonts that draw
     /// nothing.
-    pub(crate) fontless: Option<Arc<Style>>,
+    pub(crate) fontless: Vec<Arc<Style>>,
     /// Whether the description was given to a behaviour that has no [`given`](super::Behaviour::given) of its own.
     pub(crate) kept_nothing: bool,
 }
@@ -73,7 +73,7 @@ impl Held {
             modifiers,
             origin,
             wrote_text: false,
-            fontless: None,
+            fontless: Vec::new(),
             kept_nothing: false,
         }
     }
@@ -346,8 +346,10 @@ macro_rules! reads_the_world {
                     let held = &mut *self.0.held;
                     match held.reads.within.as_ref().and_then(|within| within.fontless) {
                         None => held.wrote_text = true,
-                        Some(true) => held.fontless = Some(Arc::clone(&style)),
-                        Some(false) => {}
+                        Some(true) if !held.fontless.iter().any(|told| Arc::ptr_eq(told, &style)) => {
+                            held.fontless.push(Arc::clone(&style));
+                        }
+                        Some(_) => {}
                     }
                 }
                 self.lay_out(text, &style.text.style, bounds)
@@ -504,8 +506,9 @@ impl DrawCx<'_> {
 
     /// Draws its part `part` in `rect`: its box, painted as `rest` where no rule of a style sheet says otherwise,
     /// then what `draw` draws, in which the context reads the text, the control and the icons of the part. A
-    /// rule sets each field of the paint in place of the one of `rest`, whose colors then go from one to
-    /// another over the transition of the part, its widget's where no rule gives it one.
+    /// rule sets each field of the paint in place of the one of `rest`. The colors of a part that a rule names
+    /// then go from one to another over its transition, its widget's where no rule gives it one; another shows
+    /// `rest` at once, as does each what its widget's own transition changes of it.
     ///
     /// # Panics
     ///

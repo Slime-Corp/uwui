@@ -140,10 +140,13 @@ impl Ui {
             }
         }
         for part in &mut styled {
-            let ratio = self.text_ratio(&part.style);
-            let already = if part.sized { 1.0 } else { widgets_ratio };
-            if ratio != already {
-                Arc::make_mut(&mut part.style).text.style.size *= ratio / already;
+            if part.sized || is_icon(&part.style) != is_icon(widget) {
+                let style = Arc::make_mut(&mut part.style);
+                if !part.sized {
+                    style.text.style.size /= widgets_ratio;
+                }
+                let ratio = self.text_ratio(style);
+                style.text.style.size *= ratio;
             }
             part.fontless = self.fonts.lack(&part.style.text.style.fonts);
         }
@@ -153,15 +156,19 @@ impl Ui {
     /// What the user's size of text multiplies the text of `style` by: 1 for an icon, a text whose
     /// first font is the style's font of icons, which stays in its box.
     fn text_ratio(&self, style: &Style) -> f32 {
-        let icons = &style.icons.font;
-        let icon = !icons.is_empty() && style.text.style.fonts.first() == Some(icons);
         match &self.preferences.text_size {
-            Some(text_size) if !icon && !text_size.is_identity() => {
+            Some(text_size) if !is_icon(style) && !text_size.is_identity() => {
                 text_size.ratio(style.text.style.size)
             }
             _ => 1.0,
         }
     }
+}
+
+/// Whether a text of `style` is an icon: in the style's font of icons.
+fn is_icon(style: &Style) -> bool {
+    let icons = &style.icons.font;
+    !icons.is_empty() && style.text.style.fonts.first() == Some(icons)
 }
 
 /// Whether `declaration` sets a text's size.

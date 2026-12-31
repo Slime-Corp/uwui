@@ -15,6 +15,8 @@ pub(super) struct Read {
     pub(super) observer: Option<Id>,
     /// Whether one of these signals changed.
     pub(super) stale: bool,
+    /// Whether the call is made again though nothing that it read changed: a part that it drew moves.
+    pub(super) again: bool,
 }
 
 impl Read {
@@ -23,11 +25,17 @@ impl Read {
             reads,
             observer,
             stale: false,
+            again: false,
         }
     }
 
     pub(super) fn holds(&self, now: &Facts) -> bool {
-        !self.stale && self.reads.hold(now)
+        !self.again && self.others_hold(now) && self.reads.style_holds(now)
+    }
+
+    /// Whether everything that it read but its widget's style is as it was.
+    pub(super) fn others_hold(&self, now: &Facts) -> bool {
+        !self.stale && self.reads.others_hold(now)
     }
 }
 

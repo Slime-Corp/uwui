@@ -62,10 +62,10 @@ impl Ui {
     /// # Errors
     ///
     /// [`LookError`], for whichever of its schemes: the interface keeps the look that it had.
-    pub fn set_look(&mut self, look: Look) -> Result<(), LookError> {
+    pub fn set_look(&mut self, mut look: Look) -> Result<(), LookError> {
         // Those that the look draws, its sheets name.
         let drawn = look.parts.iter().map(|parts| parts.kind);
-        let kinds: Vec<_> = look.kinds.iter().copied().chain(drawn).collect();
+        let kinds = each_once(look.kinds.iter().copied().chain(drawn));
         self.check_kinds(&kinds)?;
         let mut declared = self.declared.clone();
         for tokens in &look.tokens {
@@ -74,7 +74,7 @@ impl Ui {
         let names = (declared.as_slice(), kinds.as_slice());
         let read = self.read_look(&look, names, &self.look.sheets, &self.look.themes)?;
         self.fonts
-            .register_of_look(look.fonts.iter().map(|font| &font.0))?;
+            .register_of_look(look.fonts.iter_mut().map(|font| &mut font.0))?;
         // Nothing refuses it any more.
         self.declare_kinds(&kinds)?;
         self.declared = declared;
@@ -93,6 +93,8 @@ impl Ui {
         sheets: &[StyleSheet],
         themes: &[Theme],
     ) -> Result<Vec<Read>, DocumentErrors> {
+        let declared = self.behaviours.declared();
+        let kinds = each_once(declared.chain(kinds.iter().copied()));
         let sheets: Vec<StyleSheet> = look.sheets.iter().chain(sheets).cloned().collect();
         let read = |variant| {
             let themes: Vec<Theme> = look.themes_of(variant).chain(themes).cloned().collect();
@@ -101,7 +103,7 @@ impl Ui {
                 &sheets,
                 &themes,
                 tokens,
-                self.behaviours.declared().chain(kinds.iter().copied()),
+                kinds.iter().copied(),
                 &look.parts,
                 &mut values,
             )?;
@@ -291,4 +293,15 @@ fn declare(declared: &mut Vec<Erased>, tokens: &Tokens) -> Result<(), TokenError
     }
     declared.extend(added);
     Ok(())
+}
+
+/// Each of `kinds` once, in their order.
+fn each_once(kinds: impl Iterator<Item = &'static KindSpec>) -> Vec<&'static KindSpec> {
+    let mut once: Vec<&'static KindSpec> = Vec::new();
+    for kind in kinds {
+        if !once.iter().any(|known| known.is(kind)) {
+            once.push(kind);
+        }
+    }
+    once
 }

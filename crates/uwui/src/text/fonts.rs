@@ -190,16 +190,18 @@ impl Fonts {
     }
 
     /// Registers the fonts that each of `files` holds, but those of a file that a look gave already, by its bytes:
-    /// a program may make its look again to change it. None is registered if one holds no font.
+    /// a program may make its look again to change it, whose file is then the one given before, kept once. None is
+    /// registered if one holds no font.
     pub(crate) fn register_of_look<'a>(
         &mut self,
-        files: impl Iterator<Item = &'a FontBytes>,
+        files: impl Iterator<Item = &'a mut FontBytes>,
     ) -> Result<(), FontError> {
-        let mut new: Vec<&FontBytes> = Vec::new();
+        let mut new: Vec<FontBytes> = Vec::new();
         for file in files {
-            let mut known = self.of_looks.iter().chain(new.iter().copied());
-            if !known.any(|known| same_bytes(known, file)) {
-                new.push(file);
+            let mut known = self.of_looks.iter().chain(&new);
+            match known.find(|known| same_bytes(known, file)) {
+                Some(known) => *file = Arc::clone(known),
+                None => new.push(Arc::clone(file)),
             }
         }
         // One alone that holds no font is told as it is registered, and changes nothing.
@@ -212,7 +214,7 @@ impl Fonts {
         for file in &new {
             self.register_shared(Arc::clone(file))?;
         }
-        self.of_looks.extend(new.into_iter().cloned());
+        self.of_looks.extend(new);
         Ok(())
     }
 

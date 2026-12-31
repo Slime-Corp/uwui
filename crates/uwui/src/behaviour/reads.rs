@@ -139,20 +139,29 @@ impl Reads {
         (self.mask & bit::DIRECTION != 0).then_some(self.facts.right_to_left)
     }
 
-    /// Whether everything that the call read through its context is as it was.
-    pub(crate) fn hold(&self, now: &Facts) -> bool {
-        let then = &self.facts;
+    /// The style of the widget as the call read it.
+    pub(crate) fn style(&self) -> &Arc<Style> {
+        &self.facts.style
+    }
+
+    /// Whether what the call read of its widget's style is as it was.
+    pub(crate) fn style_holds(&self, now: &Facts) -> bool {
         let read = |bit: u16| self.mask & bit != 0;
-        let (style, new) = (&then.style, &now.style);
-        let style_holds = Arc::ptr_eq(style, new)
+        let (style, new) = (&self.facts.style, &now.style);
+        Arc::ptr_eq(style, new)
             || !(read(bit::TEXT_STYLE) && style.text.style != new.text.style
                 || read(bit::TEXT_LOOK) && style.text != new.text
                 || read(bit::CONTROL) && style.control != new.control
                 || read(bit::ICONS) && style.icons != new.icons
-                || read(bit::OWN) && style.own != new.own);
+                || read(bit::OWN) && style.own != new.own)
+    }
+
+    /// Whether everything else that it read through its context is as it was.
+    pub(crate) fn others_hold(&self, now: &Facts) -> bool {
+        let then = &self.facts;
+        let read = |bit: u16| self.mask & bit != 0;
         let (state, now_state) = (&then.state, &now.state);
         then.version == now.version
-            && style_holds
             && !(read(bit::SCALE) && then.scale != now.scale
                 || read(bit::DIRECTION) && then.right_to_left != now.right_to_left
                 || read(bit::FOCUSED) && state.focused != now_state.focused
