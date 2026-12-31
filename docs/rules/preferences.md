@@ -36,7 +36,7 @@ contrast, colours, density. What each one reaches, and who gives it. The type is
 
 - **It reaches every text, whoever wrote its size,** a rule or code, as [the last step of its style](styles.md#which-source-wins).
   Icons alone, the texts whose first font is their style's font of icons (`icons.font`), keep theirs, until
-  [uwui's look](../design/look/DESIGN.md#what-a-preference-changes) makes them, check boxes and switches grow (owner).
+  [uwui's look](../design/look/DESIGN.md#what-a-preference-changes) makes them, check boxes, switches and sliders grow (owner).
 - **It is a curve,** from the size that the style gives to the size drawn, and not a factor alone: some systems enlarge large text
   less.
 - **A list's rows grow with it,** by its ratio at the list's own size of text, to a height whole in pixels of the screen. All code

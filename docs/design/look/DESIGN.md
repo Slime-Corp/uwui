@@ -23,7 +23,7 @@ Every control has these states: at rest, under the pointer, pressed, with the ke
 touches its neighbours. What is on or chosen answers the pointer and a press too. The table says what comes beside them.
 
 A control has two sizes: the usual one, and a small one inside a row, a notice, a header or a bar. The button that folds or closes a panel, a notice or a tab, or that
-clears or shows a field, is smaller, and the pointer finds 24 px of it at least. A number's two steps share less, since the arrows of the keyboard do the same.
+clears or shows a field, has a size of its own, and the pointer finds 24 px of it at least. A number's two steps share less, so the arrows of the keyboard must do the same.
 
 | Component | Parts | States of its own |
 |---|---|---|
@@ -58,7 +58,7 @@ clears or shows a field, is smaller, and the pointer finds 24 px of it at least.
 - **More contrast:** black or white, texts at 7 to 1, an edge around every part, no shadow. The usual themes hold 4.5 to 1 for a text and 3 to 1 for an edge or a mark; a slider's filled part
   is below, since its knob and its figure tell the value.
 - **Density:** the compact one has a text of 13 and controls of 26, small 24, in place of 15 and 32, small 28.
-- **Size of the text:** icons, check boxes, switches and the buttons that hold an icon alone grow with it (owner): kept at their size, they are lost beside a text at
+- **Size of the text:** icons, check boxes, switches, sliders and the buttons that hold an icon alone grow with it (owner): kept at their size, they are lost beside a text at
   200 %, for the very person who enlarged it. Every height is a least height and gives way. What stood on one line takes two where the room is short. The name of a tab or
   a row ends with dots, and its tooltip says it whole. The window's bar keeps its height, and its buttons their size: its text
   grows to 20 at most, which that height holds.
@@ -69,8 +69,8 @@ clears or shows a field, is smaller, and the pointer finds 24 px of it at least.
 
 - **To draw:** a light on the upper edge alone, along the corners, which a second box can make; two shadows on one box, or a sharp ring beside one; a focus outside the box
   that holds it; icons of two colours or two opacities, the amber disc and the ring at work.
-- **To have:** lengths that grow with the text, for the boxes of the icons, the check box, the switch and the slider; a switch; a tab's dot; a number's steps; the arrow of a
-  row about to receive. None is there today: each is put to the owner with the milestone that touches its part, at the latest 1.30.
+- **To have:** lengths that grow with the text, for the boxes of the icons, the check box, the switch and the slider; a switch; a tab's dot; a number's steps, and the
+  up and down arrows that do the same, which leave the field today; the arrow of a row about to receive. None is there today: each is put to the owner with the milestone that touches its part, at the latest 1.30.
 - **Already planned:** the button that closes a tab and the menu of those that lack the room, at [1.22](../../plan/1.22-tabs-and-splits.md). The button that shows a secret is
   [refused for now](../../rules/fields.md).
 
