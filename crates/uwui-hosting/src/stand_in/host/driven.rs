@@ -26,12 +26,12 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
             todo: VecDeque::new(),
             busy: None,
             lending: None,
-            lent_at: None,
             device_lost: false,
             lost_images: Vec::new(),
             interfaces: BTreeMap::new(),
             closing: BTreeMap::new(),
             questions: BTreeMap::new(),
+            hangs: BTreeMap::new(),
             last_target: 0,
             given_up: None,
             draws_itself: None,
@@ -191,14 +191,22 @@ impl<G: Guest + 'static> HostInCase<G> for StandInHost<G> {
         self.gpu.hold(held);
     }
 
+    fn hang_gpu(&mut self, target: Target, devices: u32) {
+        self.hangs.insert(target.id, devices);
+    }
+
     fn refuse_submissions(&mut self, refusal: Refusal, times: u32) {
         self.gpu.refuse(refusal, times);
     }
 
     fn lose_device(&mut self) {
+        let cause = self.gpu_works_for();
         self.lose();
         if self.lending.is_some() && self.given_up.is_none() {
             self.lend_again();
+        }
+        if let Some(target) = cause {
+            self.blame(target);
         }
         self.work();
     }

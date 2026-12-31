@@ -33,8 +33,6 @@ use interface::{Flying, Image, Interface, Showing, image_after};
 const IMAGES: usize = 2;
 /// The time between two images of the host's own.
 const OWN_PERIOD: Duration = Duration::from_millis(10);
-/// The least time between two lendings: a device lost again and again takes no more than this.
-const LENT_AGAIN: Duration = Duration::from_millis(10);
 const FORMAT: Format = Format::Bgra8;
 
 /// A host that composes nothing, and keeps the contract as a compositor does.
@@ -48,8 +46,6 @@ pub struct StandInHost<G: Guest + 'static> {
     /// The call in progress, on a task.
     busy: Option<Busy>,
     lending: Option<Lending>,
-    /// When the device was last lent.
-    lent_at: Option<Instant>,
     /// Whether the device is lost, and not replaced yet.
     device_lost: bool,
     /// The images that go with the lost device.
@@ -58,6 +54,8 @@ pub struct StandInHost<G: Guest + 'static> {
     /// The images of the interfaces that left the screen, until the guest drops them.
     closing: BTreeMap<TargetId, Vec<u64>>,
     questions: BTreeMap<TargetId, Verdict>,
+    /// The interfaces whose next frame has no end on the GPU, and on how many devices.
+    hangs: BTreeMap<TargetId, u32>,
     last_target: u32,
     /// The guest was given up, and has not come back.
     given_up: Option<GivenUp>,
@@ -79,6 +77,8 @@ struct Lending {
     door: Arc<StandInDoor>,
     /// Whether the guest took it, and nothing failed since.
     works: bool,
+    /// What the door took and the GPU may not have finished: for which interface, up to which number.
+    given: Vec<(Target, Submission)>,
 }
 
 /// What a guest that was given up may still use, until it comes back.
@@ -118,17 +118,14 @@ impl<G: Guest + 'static> StandInHost<G> {
             .is_some_and(|at| at <= self.clock.now())
     }
 
-    /// When `todo` can be done, if nothing holds it back: once the GPU is done with what it drops, or
-    /// some time after the last lending.
+    /// When `todo` can be done, if nothing holds it back: once the GPU is done with what it
+    /// drops.
     fn can_do_from(&self, todo: &Todo<G>) -> Option<Instant> {
         match todo {
             Todo::Release | Todo::Close(_) => match &self.lending {
                 Some(lending) => lending.door.done_at(lending.door.last()),
                 None => Some(Instant::ZERO),
             },
-            Todo::Lend if self.lends() => {
-                Some(self.lent_at.map_or(Instant::ZERO, |at| at + LENT_AGAIN))
-            }
             _ => Some(Instant::ZERO),
         }
     }
@@ -188,13 +185,8 @@ impl<G: Guest + 'static> StandInHost<G> {
         });
     }
 
-    /// Whether a device is to be lent: none is, and an interface needs one.
-    fn lends(&self) -> bool {
-        self.lending.is_none() && !self.interfaces.is_empty()
-    }
-
     fn lend(&mut self) {
-        if !self.lends() {
+        if self.lending.is_some() || self.interfaces.is_empty() {
             return;
         }
         let offered = &self.setup.offered;
@@ -202,8 +194,11 @@ impl<G: Guest + 'static> StandInHost<G> {
             .turned_on(offered)
             .expect("an interface opened, so that nothing lacks");
         let (gpu, door) = self.gpu.lend(turned_on);
-        self.lending = Some(Lending { door, works: false });
-        self.lent_at = Some(self.clock.now());
+        self.lending = Some(Lending {
+            door,
+            works: false,
+            given: Vec::new(),
+        });
         self.call(Doing::Lend, |guest| {
             Reply::Lent(guest.lend(GpuHalf::FIRST, gpu))
         });
@@ -247,6 +242,15 @@ impl<G: Guest + 'static> StandInHost<G> {
                 self.counts.panics += 1;
             }
             return;
+        }
+        if let (Some(target), Some(lending)) = (busy.what.target(), &mut self.lending) {
+            let (door, given) = (&lending.door, &mut lending.given);
+            given.retain(|(_, last)| !door.reached(*last));
+            if !door.reached(door.last())
+                && given.last().is_none_or(|(_, last)| *last < door.last())
+            {
+                given.push((target, door.last()));
+            }
         }
         let door = self.lending.as_ref().map(|lending| lending.door.clone());
         if let (Some(target), Some(door)) = (busy.what.target(), &door)
@@ -363,6 +367,12 @@ impl<G: Guest + 'static> StandInHost<G> {
             effects: interface.pace.effects,
         };
         let target = interface.target;
+        if let Some(devices) = self.hangs.get_mut(&id)
+            && *devices > 0
+            && self.gpu.hang()
+        {
+            *devices -= 1;
+        }
         let drawing = Drawing {
             image,
             shows_at,
@@ -391,7 +401,6 @@ impl<G: Guest + 'static> StandInHost<G> {
         match answer {
             Ok(Answer::Drawn { submission, layout }) => {
                 image.contents = Contents::Kept;
-                interface.refused = 0;
                 interface.owed = false;
                 interface.flying.push_back(Flying {
                     image,
@@ -430,6 +439,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         }) {
             let cost = flying.door.time_of(flying.after, flying.submission);
             interface.measured = Some(cost);
+            interface.failed = 0;
             interface.pace.cost(cost, now);
             interface.standing.showed(flying.shown.layout, now);
             let showing = Showing {
@@ -457,22 +467,46 @@ impl<G: Guest + 'static> StandInHost<G> {
             .lending
             .as_ref()
             .is_some_and(|lending| lending.door.is_closed());
-        let counts = *fault != Fault::DeviceLost && !closed;
+        let to_blame = match self.gpu_works_for() {
+            _ if closed => Vec::new(),
+            // The loss is told to the first who calls, whoever caused it.
+            Some(target) if *fault == Fault::DeviceLost => vec![target],
+            _ => targets.to_vec(),
+        };
         if *fault == Fault::DeviceLost {
             self.lose();
         }
         self.lend_again();
         for target in targets {
             self.answer(*target, Verdict::Refused);
-            let Some(interface) = self.interfaces.get_mut(&target.id) else {
-                continue;
-            };
-            interface.owed = true;
-            if counts {
-                interface.refused += 1;
+            if let Some(interface) = self.interfaces.get_mut(&target.id) {
+                interface.owed = true;
             }
-            if interface.refused >= 2 || matches!(fault, Fault::Lacking(_)) {
+            if matches!(fault, Fault::Lacking(_)) {
                 self.start_closing(*target);
+            }
+        }
+        for target in to_blame {
+            self.blame(target);
+        }
+    }
+
+    /// The interface whose work the GPU is on: the oldest that it has not finished.
+    fn gpu_works_for(&self) -> Option<Target> {
+        let lending = self.lending.as_ref()?;
+        let in_call = self.busy.as_ref().and_then(|busy| busy.what.target());
+        let in_call = in_call.map(|target| (target, lending.door.last()));
+        let mut given = lending.given.iter().copied().chain(in_call);
+        let unfinished = given.find(|(_, last)| !lending.door.reached(*last));
+        unfinished.map(|(target, _)| target)
+    }
+
+    /// Something failed by `target`'s own: twice in a row, it closes.
+    fn blame(&mut self, target: Target) {
+        if let Some(interface) = self.interfaces.get_mut(&target.id) {
+            interface.failed += 1;
+            if interface.failed >= 2 {
+                self.start_closing(target);
             }
         }
     }

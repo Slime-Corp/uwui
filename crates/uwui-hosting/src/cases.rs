@@ -80,10 +80,10 @@ macro_rules! contract_cases {
                 a_frame_said_drawn_that_was_not_submitted_is_a_fault
                 a_submission_refused_makes_the_gpu_half_again
                 a_gpu_that_always_refuses_closes_the_interface
-                a_device_always_lost_leaves_the_host_running
                 a_device_lost_at_rest_is_replaced
                 a_device_lost_in_a_draw_is_replaced
                 a_device_lost_with_an_image_in_flight_is_replaced
+                a_drawing_that_hangs_the_gpu_twice_closes_its_interface
                 memory_refused_once_anywhere_closes_nothing
                 a_second_refusal_in_a_row_closes_the_interface
                 a_lending_refused_twice_in_a_row_closes_every_interface
@@ -272,6 +272,9 @@ pub trait HostInCase<G: Guest>: Sized {
     fn gpu_takes(&mut self, takes: Duration);
     /// Holds the guest's work back on the queue, or lets it go on.
     fn hold_gpu(&mut self, held: bool);
+    /// Has the GPU never finish the next frame of `target`, on this device and on the `devices - 1` that
+    /// follow: nothing after it is done either, until the device is [lost](Self::lose_device).
+    fn hang_gpu(&mut self, target: Target, devices: u32);
     /// Has the driver refuse the guest's next submissions, `times` of them.
     fn refuse_submissions(&mut self, refusal: Refusal, times: u32);
     /// The device is lost, and another takes its place.

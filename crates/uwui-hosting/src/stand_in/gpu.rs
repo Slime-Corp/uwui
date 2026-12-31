@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::ffi::{c_char, c_void};
+use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -30,6 +31,8 @@ struct State {
     takes: Duration,
     /// Whether the guest's work is held back, as by a semaphore that nothing signals.
     held: bool,
+    /// Whether the GPU is on work without end, which only the loss of its device stops.
+    hung: bool,
     /// When the queue has done all that it was given.
     busy_until: Instant,
     /// What the driver answers to the guest's next submissions, in place of taking them, and to how many.
@@ -137,12 +140,17 @@ impl Gpu {
         self.state().refuses = Some((refusal, times));
     }
 
+    /// The next work has no end. Gives whether the GPU was not on such work already.
+    pub(super) fn hang(&self) -> bool {
+        !mem::replace(&mut self.state().hung, true)
+    }
+
     /// Holds the guest's work back, or lets it go on.
     pub(super) fn hold(&self, held: bool) {
         let now = self.clock.now();
         let mut state = self.state();
         state.held = held;
-        if held {
+        if held || state.hung {
             return;
         }
         let mut busy_until = state.busy_until.max(now);
@@ -160,6 +168,7 @@ impl Gpu {
         let now = self.clock.now();
         let mut state = self.state();
         state.busy_until = now;
+        state.hung = false;
         for lending in &mut state.doors {
             lending.lost = true;
         }
@@ -231,7 +240,7 @@ impl Door for StandInDoor {
             return Err(*refusal);
         }
         let takes = state.takes;
-        let done = if state.held {
+        let done = if state.held || state.hung {
             None
         } else {
             Some(state.run(now, takes))

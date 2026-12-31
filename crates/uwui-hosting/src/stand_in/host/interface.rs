@@ -39,8 +39,8 @@ pub(super) struct Interface {
     pub(super) last: Submission,
     /// The image of the screen's for which it was last drawn.
     pub(super) drawn_for: Option<Instant>,
-    /// How many refusals in a row, no frame drawn between.
-    pub(super) refused: u32,
+    /// How many failures of its own in a row, no frame finished between.
+    pub(super) failed: u32,
     pub(super) pace: Pace,
     pub(super) measured: Option<Duration>,
     pub(super) standing: Standing,
@@ -100,7 +100,7 @@ impl Interface {
             leaving: Vec::new(),
             last: Submission::default(),
             drawn_for: None,
-            refused: 0,
+            failed: 0,
             pace: Pace::new(budget),
             measured: None,
             standing: Standing::default(),
