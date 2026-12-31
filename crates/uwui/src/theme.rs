@@ -355,6 +355,7 @@ impl KindRef {
 
 #[cfg(test)]
 pub(crate) mod documents_tests;
+pub(crate) mod rules;
 pub(crate) mod sheet;
 mod token;
 pub(crate) mod values;

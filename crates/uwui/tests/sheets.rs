@@ -448,6 +448,15 @@ fn each_wrong_value_is_refused_at_its_line() {
             "select kind=Label\n    control fill=\"#ffffff\"",
             "a `Label` never reads `control.fill`, which its rule sets",
         ),
+        // Nor does a state of the pointer change a box, whatever the rule selects.
+        (
+            "select { states Checked Pressed; }\n    paint border_width=2",
+            "a rule for the state `Pressed` sets `paint.border_width`",
+        ),
+        (
+            "select { classes a; states Hovered; }\n    text { style size=20; }",
+            "a rule for the state `Hovered` sets `text.style.size`",
+        ),
     ];
     for (body, problem) in cases {
         // The rule's second line holds what is wrong.

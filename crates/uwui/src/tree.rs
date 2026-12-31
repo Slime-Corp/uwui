@@ -19,8 +19,9 @@ use crate::preferences::{Preferences, TextSize};
 use crate::problem::{Cause, Problems};
 use crate::style::{Display, OWN_STATES, OwnStyle, Style, StyleBuilder, state_bit};
 use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache};
+use crate::theme::rules::Rules;
 use crate::theme::{
-    self, Erased, KindName, Rule, StateName, StyleSheet, Theme, TokenError, TokenValues, Tokens,
+    self, Erased, KindName, StateName, StyleSheet, Theme, TokenError, TokenValues, Tokens,
 };
 use crate::time::{FrameShown, Instant, RootClock};
 
@@ -71,6 +72,9 @@ mod roles_tests;
 mod root;
 mod scroll_bar;
 mod search;
+mod select;
+#[cfg(test)]
+mod select_tests;
 mod size;
 pub(crate) use size::RootBox;
 mod state;
@@ -90,7 +94,6 @@ pub use field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun};
 pub use interact::Dragging;
 use interact::Interaction;
 pub use key::Key;
-use key::named;
 pub use layer::{Along, Layer, Place, Side};
 #[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
@@ -741,7 +744,7 @@ pub struct Ui {
     /// The elements whose style is to be made again.
     restyled: Vec<ElementId>,
     /// The rules of the style sheets that style the elements, their theme's values in them.
-    rules: Vec<Rule>,
+    rules: Rules,
     /// What a person's input reached, and the actions that wait for the program.
     interaction: Interaction,
     /// The clipboard as the host serves it: what waits to be written, the reads awaited.
@@ -831,7 +834,7 @@ impl Ui {
             restyled: Vec::new(),
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
-            rules: Vec::new(),
+            rules: Rules::default(),
             tokens: TokenValues::fallbacks(&declared),
             declared,
             spare_tokens: TokenValues::default(),
@@ -1141,7 +1144,7 @@ impl Ui {
             self.behaviours.declared(),
             &mut self.spare_tokens,
         )?;
-        self.rules = styling.rules;
+        self.rules = styling.rules.into();
         std::mem::swap(&mut self.tokens, &mut self.spare_tokens);
         self.problems.look_changed();
         for lacking in styling.lacking {
@@ -1761,12 +1764,7 @@ impl Ui {
         // The rules that select it, gathered in a list kept from one element to the next, so that
         // styling an element allocates nothing when its style was made before.
         let mut selected = std::mem::take(&mut self.selected);
-        selected.clear();
-        selected.extend(
-            (0..self.rules.len())
-                .filter(|&rule| self.selects(&self.rules[rule], id))
-                .map(|rule| rule as u32),
-        );
+        self.select(id, &mut selected);
         let node = self.node(id).expect("styled above");
         let base = self.base_place(kind_name(&node.element.kind));
         let held = own_states_held(node);
@@ -1864,52 +1862,6 @@ impl Ui {
         }
         self.touch(id);
         true
-    }
-
-    /// Whether `rule` selects `id`.
-    fn selects(&self, rule: &Rule, id: ElementId) -> bool {
-        let Some(node) = self.node(id) else {
-            return false;
-        };
-        let selector = &rule.selector;
-        let kind = kind_name(&node.element.kind);
-        if selector.kind.is_some_and(|wanted| wanted != kind)
-            || !selector
-                .classes
-                .iter()
-                .all(|class| node.element.has_class(class))
-            || selector
-                .key
-                .as_ref()
-                .is_some_and(|key| !named(&node.key, key))
-            || !selector
-                .states
-                .iter()
-                .all(|&state| holds(&node.state, state))
-        {
-            return false;
-        }
-        let Some(ancestor) = &selector.inside else {
-            return true;
-        };
-        let mut at = node.parent;
-        while let Some(id) = at {
-            let Some(node) = self.node(id) else {
-                return false;
-            };
-            if ancestor
-                .kind
-                .is_none_or(|wanted| wanted == kind_name(&node.element.kind))
-                && ancestor
-                    .class
-                    .as_ref()
-                    .is_none_or(|class| node.element.has_class(class))
-            {
-                return true;
-            }
-            at = node.parent;
-        }
-        false
     }
 
     /// Marks `id` laid out again, with its ancestors, up to its root, or up to the list it is a

@@ -37,17 +37,18 @@ What gives an element of uwui its style, which source wins, and how a change of 
 
 - **One way to write it:** `Element::style(|s| …)`, where the element is made. No constructor takes a style; `Ui::add_root` and `Ui::open_layer` take the same function.
 - **What code sets counts, whatever its value:** a field set to its default still wins over a rule.
-- **A hover or a press written in code cannot change the element's box:** the compiler refuses the layout, the border's width, the text's style and a control's size there. An element that
-  shrank under the pointer would leave it and come back without end.
+- **A hover or a press cannot change the element's box:** the layout, the border's width, the text's style and a control's size are refused there, in code by the compiler, in a sheet at
+  its line. One that shrank under the pointer would leave it and come back without end.
 - **The pointer hovers and presses only the kinds that take it,** a button or a control, not a label or a box. It hovers a field too, but a press there places the caret, and never shows as
   pressed. In a debug build, one written in vain is a [problem](errors.md), but not a field's press.
 - **An array is set one element at a time:** a width written in code leaves the height to the rules. A sheet writes both. A colour, a list or an option, as a shadow, is set whole, in a sheet
   too: one channel of a colour alone is refused.
-- **Each call keeps its place in the code,** with what it set, for [agents](agent-interface.md) and the live inspector to come.
+- **Each call keeps its place in the code,** with what it set, for [agents](agent-interface.md) and the live inspector.
 - **The marks that controls draw,** ticks and chevrons, are glyphs that the style names with their font (`Style::icons`), else plain shapes.
 
 ## What a change makes again
 
+- **An element is tried against the rules that may select it alone,** found by their key, first class or kind.
 - **Only what a change may touch is styled again:** the element, when it is new, for its state or its own style; it and all below it, for its classes, since rules select by ancestors;
   everything, for new sheets or themes, or another size of text. It is laid out again only if a field that lays out changed, else only drawn.
 - **Elements alike share one style, made once:** the same rules, defaults, own style and states of it that hold. So do elements whose transitions start at the same frame, from the same
@@ -66,7 +67,6 @@ What gives an element of uwui its style, which source wins, and how a change of 
 They come at uwui's [Stage 1](stages.md).
 
 - **A rule for a [part](parts.md) of a component** sets only what that part reads.
-- **A sheet's hover or press cannot change the element's box** either, once rules are typed for each state. Until then, nothing checks it.
 - **A theme may add a group of fields of its own to a style,** with the look that a root is given. Sheets take it once the theme names its type, and its colours are listed as the core's are,
   for transitions.
 - **Constructors of elements get new names;** what is written within `style` stays.

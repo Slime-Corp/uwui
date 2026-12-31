@@ -106,7 +106,7 @@ fn random_rules_and_own_styles_compose_as_the_model_says() {
             }
         }
         code.declared(&default, &mut |declaration| declaration.apply(&mut want));
-        ui.rules = rules;
+        ui.rules = rules.into();
         let selected: Vec<u32> = (0..ui.rules.len() as u32).collect();
         let mut own = OwnStyle::default();
         own.extend(StyleBuilder::new(Location::caller()).with_style(&code));
@@ -374,7 +374,7 @@ fn every_leaf_takes_the_mask_order() {
         set.apply(&mut by_rule);
         let leaf = set.path();
         let compose = |ui: &mut Ui, rules: Vec<Rule>, own: OwnStyle, held: u8| {
-            ui.rules = rules;
+            ui.rules = rules.into();
             let selected: Vec<u32> = (0..ui.rules.len() as u32).collect();
             ui.compose(base, &selected, &own, held, false).0
         };
@@ -504,7 +504,7 @@ fn random_rules_with_states_and_own_styles_with_states_compose_as_the_mask_order
         for declaration in winners.into_iter().flatten() {
             declaration.apply(&mut want);
         }
-        ui.rules = rules;
+        ui.rules = rules.into();
         let selected: Vec<u32> = (0..ui.rules.len() as u32).collect();
         let own_style = OwnStyle::of(own.clone());
         let made = ui

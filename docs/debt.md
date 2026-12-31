@@ -596,7 +596,6 @@ names again first, since one of them may have settled it. Once answered, it goes
   The frame after a change of theme has its targets ([ADR-0232](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md)), but `ui.tree.look` holds a dozen styles, far below the cap: no benchmark measures a tree past it.
   Followed at [1.26](plan/1.26-visit-what-changed.md), which benchmarks its own cascade.
   Selectors hold no combinators but an ancestor's kind or class.
-  A rule of a style sheet that names `Hovered` or `Pressed` may set what lays out the element, which a hover or a press written in code cannot ([ADR-0231](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0231-an-elements-own-style-written-in-code.md)); no rule of the repository does; followed at [1.11](plan/1.11-parts-and-looks.md), which types rules for each state.
 - **uwui's own layers take no defaults, and selected text no color of its own** ([ADR-0230](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0230-the-cores-roles-and-each-kinds-defaults.md)).
   The tooltip, the palette of commands, the notifications and the colour picker are containers that the look styles by their classes: without a look they draw no box, and their colors are their elements' kinds' alone.
   A field's selected text keeps the text's color, over the selection drawn at 40 % of the role `highlight`: under forced colours, whose selection is opaque, it would not show.

@@ -50,6 +50,16 @@ pub struct Style {
     pub(crate) own: PropertyValues,
 }
 
+impl StyleDeclaration {
+    /// Whether what it sets may change the size or the place of a box, which a state of the pointer never does.
+    pub(crate) fn moves_the_box(&self) -> bool {
+        match self {
+            Self::Own(set) => set.property.lays_out,
+            _ => self.lays_out(),
+        }
+    }
+}
+
 /// The glyphs of a font of icons that controls draw, each a text of one character of `font`, empty
 /// for the shape that a control draws without it: a check box's square mark, a section's minus and
 /// plus, a bar for a chevron, a disc for a magnifier or a cross. They take the size of the control's part and its mark's color.

@@ -40,9 +40,9 @@
 103 crates/uwui/src/theme.rs read_by
 112 crates/uwui/src/theme/values.rs read
 106 crates/uwui/src/theme/values.rs resolve
-2148 crates/uwui/src/tree.rs
+2098 crates/uwui/src/tree.rs
 103 crates/uwui/src/tree.rs frame
-112 crates/uwui/src/tree.rs restyle
+107 crates/uwui/src/tree.rs restyle
 1432 crates/uwui/src/tree/control.rs
 350 crates/uwui/src/tree/control.rs control_primitives
 117 crates/uwui/src/tree/control.rs give
