@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use super::Read;
 use crate::host::TargetId;
-use crate::style::Style;
+use crate::style::{Same, Style, StyleDeclaration};
+use crate::theme::StateName;
 use crate::tree::{ElementId, Ui, kind_name};
 
 impl Ui {
@@ -12,8 +13,9 @@ impl Ui {
     /// [behaviour](crate::behaviour) that it kept, and panics where one differs: a call that reads what
     /// changes without its context nor a signal, a clock, a cell, a static, or that does not give the same
     /// twice. And where one is measured with a property of its kind's own that is not marked `lays_out`
-    /// ([`Properties`](crate::behaviour::Properties)), found once it is not at rest. For tests, which
-    /// `uwui-testing` turns it on in; it costs every call at every frame.
+    /// ([`Properties`](crate::behaviour::Properties)), found once it is not at rest, or as code
+    /// writes it for a hover or a press. For tests, which `uwui-testing` turns it on in; it costs every call at
+    /// every frame.
     pub fn check_behaviours(&mut self, check: bool) {
         self.behaviours.check = check;
     }
@@ -90,28 +92,46 @@ impl Ui {
         (again != *kept).then_some("means something else")
     }
 
-    /// Whether the size of `id` differs once the properties of its kind's own that do not lay out are at rest.
+    /// Whether the size of `id` differs once the properties of its kind's own that do not lay out are at rest,
+    /// or once they are what its code writes for a hover and a press.
     fn measures_with_unmarked(&mut self, id: ElementId) -> bool {
         let differs = |ui: &mut Self| {
-            let mut facts = ui.facts(id)?;
-            let base = ui.base_place(kind_name(&ui.node(id)?.element.kind));
+            let facts = ui.facts(id)?;
+            let node = ui.node(id)?;
             let own = &facts.style.own;
-            let own = own.that_lay_out(&ui.bases[usize::from(base)].own)?;
-            let mut rooms = Vec::new();
-            for (room, measured, read) in &ui.node(id)?.living.as_ref()?.measured {
-                if read.holds(&facts) {
-                    rooms.push((*room, *measured));
+            let base = &ui.bases[usize::from(ui.base_place(kind_name(&node.element.kind)))];
+            let at_rest = own.that_lay_out(&base.own);
+            let written = &node.element.style;
+            let mut pointed = own.clone();
+            for state in [StateName::Hovered, StateName::Pressed] {
+                for each in written.in_state(state) {
+                    // Only what does not lay out compiles there.
+                    if let StyleDeclaration::Own(set) = &*written.declaration(each, &ui.tokens) {
+                        set.apply(&mut pointed);
+                    }
                 }
             }
-            facts.style = Arc::new(Style {
-                own,
-                ..(*facts.style).clone()
-            });
-            for (room, kept) in rooms {
-                let (again, read) = ui.measure(id, room, facts.clone(), None)?;
-                ui.let_go_of(read);
-                if again != kept {
-                    return Some(());
+            let others: Vec<_> = at_rest
+                .into_iter()
+                .chain((!pointed.same(own)).then_some(pointed))
+                .collect();
+            let measured = node.living.as_ref()?.measured.iter();
+            let rooms: Vec<_> = measured
+                .filter(|(_, _, read)| read.holds(&facts))
+                .map(|&(room, measured, _)| (room, measured))
+                .collect();
+            for own in others {
+                let mut facts = facts.clone();
+                facts.style = Arc::new(Style {
+                    own,
+                    ..(*facts.style).clone()
+                });
+                for &(room, kept) in &rooms {
+                    let (again, read) = ui.measure(id, room, facts.clone(), None)?;
+                    ui.let_go_of(read);
+                    if again != kept {
+                        return Some(());
+                    }
                 }
             }
             None

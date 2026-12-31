@@ -15,7 +15,7 @@ use uwui::style::{LaysOut, StyleBuilder};
 use uwui::text::Fonts;
 use uwui::theme::{ACCENT, CANVAS_TEXT, Fallback, Number, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{FrameShown, Instant};
-use uwui::tree::{Element, Role, Ui};
+use uwui::tree::{Element, Role, RootSettings, Ui};
 
 use super::{App, MAIN};
 
@@ -406,9 +406,13 @@ fn two_kinds_of_one_name_are_refused_at_the_start() {
     assert!(sheets(&mut ui, knob).is_err());
     // Two made of one constant, which its place alone does not tell apart.
     const COPIED: KindSpec = KindSpec::new("mixer.copied");
-    static PLAIN: KindSpec = COPIED.press();
+    static PLAIN: KindSpec = COPIED;
+    static PRESSED: KindSpec = COPIED.press();
+    static SIZED: KindSpec = COPIED.reads(&[StyleLeaf::new("control.size")]);
     static WITH_ITS_OWN: KindSpec = COPIED.own::<DialLook>();
-    ui.declare_kinds(&[&PLAIN, &WITH_ITS_OWN]).expect_err("two");
+    for other in [&PRESSED, &SIZED, &WITH_ITS_OWN] {
+        ui.declare_kinds(&[&PLAIN, other]).expect_err("two");
+    }
     ui.declare_kinds(&[&DIAL, &DIAL]).expect("one kind");
     ui.declare_kinds(&[&DIAL]).expect("the same again");
     ui.declare_kinds(&[&other::TWIN]).expect_err("another");
@@ -552,6 +556,17 @@ fn what_is_wrong_is_told_of_each_element_that_shares_its_style_with_one_before()
         problems[0].contains("the token `synth_glow`"),
         "{problems:?}"
     );
+    // Told once more in a person's root, of which an agent is told nothing.
+    let mut app = App::of(Element::behaviour(Led, |values| values));
+    assert_eq!(app.problems().len(), 1, "{:?}", app.problems());
+    let root = app
+        .ui
+        .add_root("asked", RootSettings::on(MAIN).person(), |s| s);
+    app.ui.view(root, |children| {
+        children.add("led", Element::behaviour(Led, |values| values), |_| {});
+    });
+    app.frame();
+    assert_eq!(app.problems().len(), 2, "{:?}", app.problems());
 
     let app = App::viewed(|children| {
         let one = Element::container().style(|s| s.own(DialLook::SWEEP, 1.0));
@@ -591,12 +606,19 @@ fn a_widget_measured_with_a_property_that_is_not_marked_fails_its_test() {
         }))
     };
     bar(|s| s.own(BarLook::HEIGHT, 20.0)).expect("the one marked moves the box");
-    let panicked = bar(|s| s.own(BarLook::SIDE, 20.0)).expect_err("the other may not");
-    let said = panicked.downcast_ref::<String>().expect("a text");
-    assert!(
-        said.contains("that is not marked `lays_out`") && said.contains("\n  fix: mark it"),
-        "{said}"
-    );
+    // The hover is never there: what it writes is enough.
+    let others: [fn(StyleBuilder) -> StyleBuilder; 2] = [
+        |s| s.own(BarLook::SIDE, 20.0),
+        |s| s.hover(|s| s.own(BarLook::SIDE, 20.0)),
+    ];
+    for other in others {
+        let panicked = bar(other).expect_err("the other may not");
+        let said = panicked.downcast_ref::<String>().expect("a text");
+        assert!(
+            said.contains("that is not marked `lays_out`") && said.contains("\n  fix: mark it"),
+            "{said}"
+        );
+    }
 }
 
 #[test]

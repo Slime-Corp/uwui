@@ -15,8 +15,9 @@ pub(super) struct Known {
     base: u16,
     /// Whether the program declared it, so that sheets may name it; else an element made it known.
     declared: bool,
-    /// Whether its tokens that no list declares were told since the last look.
-    tokens_told: bool,
+    /// Whether its tokens that no list declares were told since the last look: of an element of the program's
+    /// roots, and of one of a person's, told apart.
+    tokens_told: [bool; 2],
 }
 
 impl super::behaviour::Behaviours {
@@ -83,7 +84,7 @@ impl Ui {
             kind,
             base,
             declared: false,
-            tokens_told: false,
+            tokens_told: [false; 2],
         });
         self.behaviours.kinds.len() - 1
     }
@@ -98,17 +99,18 @@ impl Ui {
         for at in 0..self.behaviours.kinds.len() {
             let kind = self.behaviours.kinds[at].kind;
             self.behaviours.kinds[at].base = self.make_base(KindRef::Declared(kind));
-            self.behaviours.kinds[at].tokens_told = false;
+            self.behaviours.kinds[at].tokens_told = [false; 2];
         }
     }
 
-    /// Whether the tokens that `kind` names are to be looked at, once for each look.
-    pub(super) fn looks_at_tokens(&mut self, kind: &KindSpec) -> bool {
+    /// Whether the tokens that `kind` names are to be looked at, once for each look, and once more for the
+    /// elements of a person's root (`persons`).
+    pub(super) fn looks_at_tokens(&mut self, kind: &KindSpec, persons: bool) -> bool {
         let mut known = self.behaviours.kinds.iter_mut();
         let known = known
             .find(|known| known.kind.is(kind))
             .expect("known since its element was made");
-        !std::mem::replace(&mut known.tokens_told, true)
+        !std::mem::replace(&mut known.tokens_told[usize::from(persons)], true)
     }
 
     /// The place in `bases` of the base of `kind`, made if no kind before had the same.

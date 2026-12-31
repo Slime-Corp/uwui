@@ -287,12 +287,17 @@ impl KindSpec {
         self
     }
 
-    /// Whether `other` is this kind: the same name, written at the same place, with the same properties of its
-    /// own, by which two made of one `const` differ.
+    /// Whether `other` is this kind: the same name, written at the same place, and all else the same, by which
+    /// two made of one `const` differ.
     pub(crate) fn is(&self, other: &Self) -> bool {
-        let of = |kind: &Self| kind.properties.first().map(|first| first.of);
+        let takes = |kind: &Self| (kind.focus, kind.press, kind.sets_value);
+        let own = |kind: &Self| kind.properties.first().map(|first| first.of);
+        let leaf = |leaf: &StyleLeaf| (leaf.path, leaf.color.map(|token| token.name()));
         std::ptr::eq(self, other)
-            || (self.name == other.name && self.made == other.made && of(self) == of(other))
+            || (self.name == other.name && self.made == other.made)
+                && takes(self) == takes(other)
+                && own(self) == own(other)
+                && (self.leaves.iter().map(leaf)).eq(other.leaves.iter().map(leaf))
     }
 
     /// The tokens that it names, for its parts of the style and its own properties, with where it is written.

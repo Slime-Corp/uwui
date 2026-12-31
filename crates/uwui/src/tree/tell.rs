@@ -28,17 +28,15 @@ impl Ui {
     }
 
     /// Tells what is wrong in what the code of `id` writes of its style, and in its kind: for each element,
-    /// whether or not it shares its style with others, which another line or another kind may have made. No
-    /// kind of a crate's stands in a person's root.
+    /// whether or not it shares its style with others, which another line or another kind may have made.
     pub(super) fn tell_of_element(&mut self, id: ElementId, persons: bool) {
         self.tell_vain_states(id, persons);
         self.tell_lacked(id, persons);
         let element = &self.node(id).expect("an element styled").element;
         if let KindRef::Declared(kind) = kind_name(&element.kind)
-            && !persons
-            && self.looks_at_tokens(kind)
+            && self.looks_at_tokens(kind, persons)
         {
-            self.tell_undeclared(kind.tokens(), false);
+            self.tell_undeclared(kind.tokens(), persons);
         }
     }
 
