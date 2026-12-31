@@ -191,7 +191,8 @@ pub struct Counts {
     pub images: usize,
     /// The images left behind with a lost device that a stuck guest still holds.
     pub leaked: usize,
-    /// The times that it told the person that uwui was given up.
+    /// The times that it told the person that uwui was given up, or that an interface closed after a
+    /// failure. One message may tell of several that closed at once.
     pub told: usize,
     /// The panics that it caught, those that the guest told as it dropped an interface included.
     pub panics: usize,

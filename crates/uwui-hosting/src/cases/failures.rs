@@ -43,6 +43,7 @@ pub fn a_panic_closes_its_interface_alone<H: HostInCase<Watched<G>>, G: GuestInC
             "{moment:?}: the other did not stay"
         );
         assert_eq!(bed.host.counts().panics, 1);
+        assert_eq!(bed.host.counts().told, 1, "it closed without a word");
         assert_eq!(
             bed.record.doors().len(),
             2,
@@ -74,6 +75,7 @@ pub fn a_panic_while_dropping_is_counted<H: HostInCase<Watched<G>>, G: GuestInCa
     bed.host.run(PERIOD * 5);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
     assert_eq!(bed.host.counts().panics, 1);
+    assert_eq!(bed.host.counts().told, 0, "it closed as it was asked to");
     // Its panic comes after another, caught first: the interface goes no less, and the other stays.
     let other = bed.open();
     let target = bed.open();
@@ -82,6 +84,7 @@ pub fn a_panic_while_dropping_is_counted<H: HostInCase<Watched<G>>, G: GuestInCa
     bed.host.run(PERIOD * 5);
     assert!(bed.record.events().contains(&Event::Closed(target.id, 1)));
     assert_eq!(bed.host.counts().panics, 3);
+    assert_eq!(bed.host.counts().told, 1);
     assert!(!bed.host.is_open(target) && bed.host.is_open(other));
     bed.end();
 }
@@ -203,6 +206,7 @@ where
             2,
             "{refusal:?}: the times that it was tried"
         );
+        assert_eq!(bed.host.counts().told, 1, "it closed without a word");
         bed.host.refuse_submissions(refusal, 0);
         bed.open();
         bed.end();
@@ -353,6 +357,7 @@ where
                 "{refusals:?}: closed at the first"
             );
         }
+        assert_eq!(bed.host.counts().told, 0, "nothing closed");
         bed.host.ask(target);
         for refusal in refusals.clone() {
             bed.fail(target, refusal, Moment::BeforeSubmission);
@@ -360,6 +365,7 @@ where
         bed.host.run(PERIOD * 20);
         assert!(!bed.host.is_open(target), "{refusals:?}: it stays open");
         assert_eq!(bed.host.verdict(target), Some(Verdict::Refused));
+        assert_eq!(bed.host.counts().told, 1, "it closed without a word");
         assert!(
             bed.host.shown(other).is_some(),
             "{refusals:?}: the other went"
@@ -391,18 +397,28 @@ where
     bed.end();
     let mut bed = Bed::<H, G>::new(way);
     let targets = [bed.open(), bed.open()];
-    for (times, stay) in [(1, true), (1, true), (2, false)] {
+    for _ in 0..2 {
         // Another's panic has the device lent again: neither of them had a fault of its own.
         let failing = bed.open();
         bed.host.tell(failing, move |guest| {
-            guest.api(failing, |guest| guest.refuse_memory(0, times));
+            guest.api(failing, |guest| guest.refuse_memory(0, 1));
         });
         bed.fail(failing, Failure::Panic, Moment::AtOnce);
         bed.host.run(PERIOD * 20);
         for target in targets {
-            assert_eq!(bed.host.is_open(target), stay, "refused {times} times");
+            assert!(bed.host.is_open(target), "refused once");
         }
     }
+    let told = bed.host.counts().told;
+    bed.host.tell(targets[0], move |guest| {
+        guest.api(targets[0], |guest| guest.refuse_memory(0, 2));
+    });
+    bed.host.lose_device();
+    bed.host.run(PERIOD * 20);
+    for target in targets {
+        assert!(!bed.host.is_open(target), "refused twice");
+    }
+    assert!(bed.host.counts().told > told, "they closed without a word");
     let events = bed.record.events();
     let refused = events
         .iter()
@@ -445,6 +461,8 @@ where
             }
             bed.host.run(PERIOD * 20);
             assert_eq!(bed.host.is_open(target), stays, "lost {devices} times");
+            let told = usize::from(!stays);
+            assert_eq!(bed.host.counts().told, told, "what the person is told");
             for other in [before, after] {
                 assert!(bed.host.shown(other).is_some(), "another closed with it");
             }
@@ -480,6 +498,7 @@ where
         !bed.host.is_open(failing),
         "it loses the device without end"
     );
+    assert!(bed.host.counts().told > 0, "it closed without a word");
     bed.end();
 }
 

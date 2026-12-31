@@ -492,7 +492,7 @@ impl<G: Guest + 'static> StandInHost<G> {
                 interface.owed = true;
             }
             if matches!(fault, Fault::Lacking(_)) {
-                self.start_closing(*target);
+                self.close_failed(*target);
             }
         }
         for (target, weight) in to_blame {
@@ -516,7 +516,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         if let Some(interface) = self.interfaces.get_mut(&target.id) {
             interface.failed += weight;
             if interface.failed >= 2 * FAILURE {
-                self.start_closing(target);
+                self.close_failed(target);
             }
         }
     }
@@ -542,7 +542,7 @@ impl<G: Guest + 'static> StandInHost<G> {
         }
         self.lend_again();
         for target in concerned {
-            self.start_closing(target);
+            self.close_failed(target);
         }
     }
 
@@ -604,6 +604,14 @@ impl<G: Guest + 'static> StandInHost<G> {
         for image in given_up.images.drain(..) {
             self.gpu.leave_image(image);
         }
+    }
+
+    /// Closes an interface that failed, and tells the person: nobody asked for it.
+    fn close_failed(&mut self, target: Target) {
+        if self.interfaces.contains_key(&target.id) {
+            self.counts.told += 1;
+        }
+        self.start_closing(target);
     }
 
     /// Takes the interface from the screen, and closes it once the GPU is done with it.
