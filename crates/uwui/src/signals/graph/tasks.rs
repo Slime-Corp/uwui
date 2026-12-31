@@ -145,6 +145,35 @@ impl Graph {
         drop(gone);
     }
 
+    /// What `observer` made before its element had an id, tasks and effects, belongs to `element`.
+    pub(crate) fn place(&self, observer: Id, element: ElementId) {
+        let mut slots = self.slots.borrow_mut();
+        let mut left = vec![];
+        let mut next = Some(observer);
+        while let Some(id) = next {
+            if let Some(node) = node_mut(&mut slots, id) {
+                let (place, owned) = match &mut node.kind {
+                    Kind::Task(task) => (Some(&mut task.place), None),
+                    Kind::Observer(observer) => (
+                        match &mut observer.work {
+                            Some(Work::Effect(_, place)) => Some(place),
+                            _ => None,
+                        },
+                        Some(&observer.owned),
+                    ),
+                    Kind::Memo(memo) => (None, Some(&memo.owned)),
+                    Kind::Scope(scope) => (None, Some(&scope.owned)),
+                    Kind::Signal { .. } | Kind::Entry { .. } => (None, None),
+                };
+                if let Some(place) = place {
+                    place.get_or_insert(element);
+                }
+                left.extend(owned.into_iter().flatten());
+            }
+            next = left.pop();
+        }
+    }
+
     /// Has each of `tasks` polled in this round though it was already: the frame that it awaits is this one.
     pub(crate) fn poll_again(&self, tasks: &[Id]) {
         let before = self.tasks.round().wrapping_sub(1);

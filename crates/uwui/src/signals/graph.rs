@@ -32,7 +32,7 @@ pub(crate) use nodes::Id;
 use nodes::{Kind, Link, Memo, Node, Observer, Scope, Slot, State, dirty, node, node_mut};
 use queue::Queue;
 pub(crate) use queue::Rank;
-pub(crate) use thread::current;
+pub(crate) use thread::{current, has_interface};
 use thread::{numbered, register, unregister};
 use within::{Made, Within};
 

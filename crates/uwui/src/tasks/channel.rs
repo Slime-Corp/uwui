@@ -4,7 +4,7 @@ use std::fmt;
 use std::future::Future;
 use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering, fence};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError, mpsc};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
@@ -124,12 +124,21 @@ impl Waiting {
 
     /// Wakes them where they were told to, unless another holds the lock, which then does.
     fn wake_told(&self) {
-        while self.told.load(Ordering::SeqCst) {
-            let Ok(mut wakers) = self.wakers.try_lock() else {
+        loop {
+            // Whoever tells them and finds the lock held leaves it to the holder: either that one reads here,
+            // once it let go, that they were told, or the other finds the lock free.
+            fence(Ordering::SeqCst);
+            if !self.told.load(Ordering::SeqCst) {
                 return;
+            }
+            let mut wakers = match self.wakers.try_lock() {
+                Ok(wakers) => wakers,
+                Err(TryLockError::Poisoned(error)) => error.into_inner(),
+                Err(TryLockError::WouldBlock) => return,
             };
             if !self.told.swap(false, Ordering::SeqCst) {
-                return;
+                // Another woke them. This held the lock meanwhile: they may have been told since.
+                continue;
             }
             let woken = std::mem::take(&mut *wakers);
             self.count.store(0, Ordering::SeqCst);
@@ -244,11 +253,11 @@ impl<T> Sender<T> {
     ///
     /// # Panics
     ///
-    /// On the interface's thread, in a view, a handler, an effect or a task: it would wait for itself.
+    /// On a thread that holds an interface, in the program's own step too: it would wait for itself.
     #[track_caller]
     pub fn send_blocking(&self, message: T) -> Result<(), Closed<T>> {
         assert!(
-            graph::current().is_none(),
+            !graph::has_interface(),
             "`send_blocking` is called on the interface's thread, which would wait for itself\n  fix: in a \
              task, `send(message).await`; in a handler, `try_send`"
         );

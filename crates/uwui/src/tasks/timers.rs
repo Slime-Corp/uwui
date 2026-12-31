@@ -37,15 +37,25 @@ impl Pace {
         self.clock.time + Duration::try_from_secs_f64(gone).unwrap_or(Duration::MAX)
     }
 
-    /// How long until it shows `at`, on the host's clock; none while it is paused.
+    /// How long until it shows `at`, on the host's clock; none while it is paused short of it.
     fn until(&self, at: RootTime, now: Instant) -> Option<Duration> {
+        // It may be given for a frame that shows later.
+        let ahead = self.given - now;
         let left = at - self.time(now);
         if left.is_zero() {
             return Some(Duration::ZERO);
         }
         let left = Duration::try_from_secs_f64(left.as_secs_f64() / self.clock.speed).ok()?;
         // Never a wake before its time, which would ask for another at once.
-        Some(left + Duration::from_nanos(1))
+        Some(ahead + left + Duration::from_nanos(1))
+    }
+
+    /// When it showed `at`, a time that it reached by `now`, on the host's clock.
+    fn reached(&self, at: RootTime, now: Instant) -> Instant {
+        let since = (self.time(now) - at).as_secs_f64() / self.clock.speed;
+        // Paused, it was set there: now.
+        let since = Duration::try_from_secs_f64(since).unwrap_or(Duration::ZERO);
+        Instant::ZERO + (now - Instant::ZERO).saturating_sub(since)
     }
 }
 
@@ -125,14 +135,14 @@ impl Timers {
         Some(waiting.waker)
     }
 
-    /// The wakers of the timers whose time came by `now`.
+    /// The wakers of the timers whose time came by `now`, the first due first.
     pub(super) fn end(&mut self, now: Instant) -> Vec<Waker> {
         let mut ended = Vec::new();
         while let Some(&(at, id)) = self.by_time.first()
             && at <= now
         {
             self.by_time.pop_first();
-            ended.push(id);
+            ended.push((at, id));
         }
         if !self.on_roots.is_empty() {
             let on_roots = std::mem::take(&mut self.on_roots);
@@ -140,9 +150,11 @@ impl Timers {
                 .into_iter()
                 .partition(|&id| self.left(id, now) == Some(Duration::ZERO));
             self.on_roots = waits;
-            ended.extend::<Vec<u64>>(over);
+            let over: Vec<u64> = over;
+            ended.extend(over.into_iter().map(|id| (self.reached(id, now), id)));
+            ended.sort_unstable();
         }
-        let wakers = ended.into_iter().filter_map(|id| {
+        let wakers = ended.into_iter().filter_map(|(_, id)| {
             let waiting = self.waiting.get_mut(&id)?;
             waiting.due = Due::Past;
             Some(waiting.waker.clone())
@@ -157,6 +169,17 @@ impl Timers {
             return None;
         };
         self.pace(waiting.root?)?.until(at, now)
+    }
+
+    /// When the timer `id`, on a root's clock, was due, on the host's; `now` where that is not known.
+    fn reached(&self, id: u64, now: Instant) -> Instant {
+        let reached = self.waiting.get(&id).and_then(|waiting| {
+            let Due::Root(at) = waiting.due else {
+                return None;
+            };
+            Some(self.pace(waiting.root?)?.reached(at, now))
+        });
+        reached.unwrap_or(now)
     }
 
     /// When the first timer ends, on the host's clock, as the clocks go at `now`.

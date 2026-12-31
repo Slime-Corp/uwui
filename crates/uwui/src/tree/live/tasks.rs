@@ -82,6 +82,8 @@ impl Ui {
         }
         let graph = Rc::clone(&self.lives.graph);
         let last = self.frame_record(target).round;
+        // Already: the step that the tasks woken below would ask for is this one.
+        graph.tasks.woken.settles();
         graph.tasks.begin_for_frame(last);
         let shows = self.frame_time(target);
         let awaited = graph
@@ -97,7 +99,7 @@ impl Ui {
     pub(super) fn start_settling(&mut self) {
         let graph = &self.lives.graph;
         graph.tasks.settle();
-        graph.tasks.civil.settle(graph, self.now);
+        graph.tasks.civil.settle(graph, graph.tasks.now());
     }
 
     /// Polls the tasks that wait for it, once in a round each; whether any was.

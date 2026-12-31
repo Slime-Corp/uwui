@@ -70,9 +70,14 @@ impl Receiving {
         if self.notified.swap(true, Ordering::SeqCst) {
             return;
         }
-        let held = self.waker.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(waker) = &*held {
-            waker.wake_by_ref();
+        // Called once the lock is let go: it reaches the host's waker, which may do anything.
+        let waker = self
+            .waker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(waker) = waker {
+            waker.wake();
         }
     }
 
@@ -82,7 +87,7 @@ impl Receiving {
         match self.waker.try_lock() {
             Ok(mut held) => held.get_or_insert_with(|| waker.clone()).clone_from(waker),
             Err(TryLockError::Poisoned(error)) => *error.into_inner() = Some(waker.clone()),
-            // A sender holds it, to wake the waker before: this task looks again by itself.
+            // A sender holds it, to read the waker before: this task looks again by itself.
             Err(TryLockError::WouldBlock) => waker.wake_by_ref(),
         }
         self.notified.store(false, Ordering::SeqCst);

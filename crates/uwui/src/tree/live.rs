@@ -139,7 +139,10 @@ impl Follow {
             Followed::Name(give) => element.name = Some(give()),
             Followed::Tooltip(give) => element.tooltip = Some(Tooltip::new("", give())),
             Followed::Placeholder(give) => element.placeholder = Some(give()),
-            Followed::Live { value, put } => put(&mut element.kind, value.read()),
+            Followed::Live { value, put } => {
+                // Described, not drawn: the change is still to be read, for all that show it.
+                put(&mut element.kind, value.get());
+            }
         }
     }
 }
@@ -228,6 +231,15 @@ impl Lives {
     }
 }
 
+/// An interface that settles, until this goes, by a panic too: what wakes it from then on asks the host again.
+struct Settling<'a>(&'a Graph);
+
+impl Drop for Settling<'_> {
+    fn drop(&mut self) {
+        self.0.tasks.rest();
+    }
+}
+
 impl Ui {
     /// Runs `view`, a program's view, which gives `parent` its children, now and once: what they show
     /// follows the [signals](crate::signals) that the closures given them read. Given again, a view
@@ -273,6 +285,7 @@ impl Ui {
             return;
         }
         self.start_settling();
+        let settling = Settling(&graph);
         loop {
             self.run_closures(&graph);
             if !self.run_tasks() {
@@ -281,7 +294,7 @@ impl Ui {
         }
         self.try_later();
         self.tell_read_once();
-        graph.tasks.rest();
+        drop(settling);
     }
 
     /// Runs the handlers of the actions that came and what follows the signals that changed, until all is
@@ -407,6 +420,9 @@ impl Ui {
         let mut watched = held
             .map(|held| std::mem::take(&mut held.values))
             .unwrap_or_default();
+        if let Some(before) = before {
+            self.hide_live(before, &watched);
+        }
         let Some(bound) = bound else {
             let graph = &self.lives.graph;
             for (observer, _) in watched.drain(..) {
@@ -415,7 +431,7 @@ impl Ui {
             return None;
         };
         let graph = Rc::clone(&self.lives.graph);
-        // None yet for one described the first time: its closures start no task.
+        // None yet for one described the first time: `keep_watched` places what its closures make.
         let place = before;
         let Bound { values, handlers } = *bound;
         let mut watched = watched.into_iter();
@@ -445,6 +461,7 @@ impl Ui {
         };
         for (observer, follow) in &values {
             self.lives.graph.set_work(*observer, Work::Element(id));
+            self.lives.graph.place(*observer, id);
             if let Followed::Live { value, .. } = &follow.value {
                 self.show_live(id, value);
             }
@@ -744,6 +761,7 @@ impl Ui {
         for id in values.chain(live).chain(held.run).chain(held.scope) {
             self.lives.graph.leave(id);
         }
+        self.hide_live(id, &held.values);
         if !held.handlers.is_empty() {
             self.lives.departed.push((id, held.handlers));
         }

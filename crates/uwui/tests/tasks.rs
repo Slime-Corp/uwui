@@ -4,12 +4,13 @@
 //! The host here has a clock that moves as the test says, and counts the wakes that it is asked for.
 
 use std::cell::{Cell, RefCell};
-use std::future::poll_fn;
+use std::future::{Future, poll_fn};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::pin::pin;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::{Poll, Wake, Waker};
+use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 
 use uwui::action::{Action, ActionKind, Origin};
@@ -196,6 +197,29 @@ fn panics(run: impl FnOnce()) -> String {
     }
 }
 
+/// A second window, with its root.
+const OTHER: TargetId = TargetId(1);
+
+fn other_window(app: &mut App) -> ElementId {
+    let size = TargetSize::new([100, 100], 1.0).expect("a size");
+    app.ui.set_target_size(OTHER, size);
+    app.ui.add_root("other", RootSettings::on(OTHER), |s| s)
+}
+
+fn other_frame(app: &mut App) {
+    let shown = FrameShown::simulated(at(app.now));
+    app.ui.set_frame_shown(OTHER, shown);
+    let _ = app.ui.frame(OTHER);
+}
+
+/// Gives `app` a clock that its host sets.
+fn clocked(app: &mut App) -> Rc<Cell<Instant>> {
+    let clock = Rc::new(Cell::new(Instant::ZERO));
+    let read = Rc::clone(&clock);
+    app.ui.set_clock(move || read.get());
+    clock
+}
+
 // Timers.
 
 #[test]
@@ -326,6 +350,114 @@ fn a_timer_follows_the_clock_of_its_root_paused_slowed_and_set_back() {
 }
 
 // Which tasks run, when, and for how long.
+
+#[test]
+fn timers_of_a_root_with_its_own_clock_end_in_their_order_too() {
+    let log = Log::default();
+    let noted = log.clone();
+    let mut app = App::empty();
+    app.ui
+        .set_root_clock(app.root, RootClock::new(RootTime::ZERO, 2.0));
+    app.ui.view(app.root, move |_| {
+        for wait in [30, 10, 20] {
+            let noted = noted.clone();
+            spawn(async move {
+                sleep(ms(wait)).await;
+                noted.note(wait);
+            });
+        }
+    });
+    let noted = log.clone();
+    app.ui.in_scope(|| {
+        // On the host's clock, between two of them.
+        spawn(async move {
+            sleep(ms(12)).await;
+            noted.note("host");
+        });
+    });
+    app.frame();
+    app.wake(40);
+    assert_eq!(log.take(), ["10", "20", "host", "30"]);
+}
+
+#[test]
+fn a_timer_goes_on_by_the_hosts_clock_once_its_root_is_gone() {
+    let log = Log::default();
+    let noted = log.clone();
+    let mut app = App::empty();
+    app.ui
+        .set_root_clock(app.root, RootClock::new(RootTime::ZERO, 0.0));
+    // Awaited in the root's task, then kept by one that outlives it.
+    let kept = Rc::new(RefCell::new(None));
+    let give = Rc::clone(&kept);
+    app.ui.view(app.root, move |_| {
+        spawn(async move {
+            let mut wait = Box::pin(sleep(ms(10)));
+            poll_fn(|context| {
+                let _ = wait.as_mut().poll(context);
+                Poll::Ready(())
+            })
+            .await;
+            give.replace(Some(wait));
+        });
+    });
+    app.frame();
+    let wait = kept.take().expect("awaited once");
+    app.ui.in_scope(|| {
+        spawn(async move {
+            wait.await;
+            noted.note("ended");
+        });
+    });
+    app.wake(20);
+    assert!(log.take().is_empty(), "its root is paused");
+    app.ui.remove(app.root);
+    app.wake(9);
+    assert!(log.take().is_empty(), "it had 10 ms left");
+    app.wake(1);
+    app.wake(FRAME);
+    assert_eq!(log.take(), ["ended"]);
+}
+
+#[test]
+fn a_frame_that_shows_later_moves_neither_the_present_time_nor_a_timer() {
+    let log = Log::default();
+    let noted = log.clone();
+    let mut app = App::empty();
+    let clock = clocked(&mut app);
+    app.ui.view(app.root, move |_| {
+        spawn(async move {
+            sleep(ms(100)).await;
+            noted.note("ended");
+        });
+    });
+    app.ui.settle();
+    // Two refreshes at 60 Hz ahead, as a desktop's host predicts.
+    clock.set(at(70));
+    app.now = 103;
+    app.frame();
+    assert_eq!(app.ui.in_scope(now), at(70));
+    assert!(log.take().is_empty(), "it ends 30 ms before its time");
+    assert_eq!(app.ui.next_wake(), Some(at(100)));
+    clock.set(at(100));
+    app.ui.settle();
+    assert_eq!(log.take(), ["ended"]);
+}
+
+#[test]
+fn a_round_begins_4_ms_after_the_last_whenever_a_frame_shows() {
+    let mut app = App::empty();
+    let _clock = clocked(&mut app);
+    app.ui.view(app.root, |_| {
+        spawn(poll_fn(|context| {
+            context.waker().wake_by_ref();
+            Poll::<()>::Pending
+        }));
+    });
+    app.now = 33;
+    app.frame();
+    assert_eq!(app.ui.next_wake(), Some(at(4)));
+}
 
 #[test]
 fn a_task_goes_with_the_element_that_started_it_and_what_it_holds_is_dropped() {
@@ -501,6 +633,27 @@ fn a_task_that_panics_leaves_the_interface_and_the_other_tasks_whole() {
 }
 
 #[test]
+fn a_message_wakes_the_host_after_a_panic_that_it_caught() {
+    let kept = Rc::new(RefCell::new(None));
+    let give = Rc::clone(&kept);
+    let mut app = App::new(move |_| {
+        let (sender, receiver) = channel::<u32>(4);
+        give.replace(Some(sender));
+        spawn(async move { while receiver.recv().await.is_some() {} });
+        spawn(async {
+            sleep(ms(10)).await;
+            panic!("a fault of the program's");
+        });
+    });
+    let message = panics(|| app.wake(10));
+    assert_eq!(message, "a fault of the program's");
+    app.wakes();
+    let sender = kept.take().expect("given");
+    sender.try_send(1).expect("room");
+    assert_eq!(app.wakes(), 1);
+}
+
+#[test]
 fn an_interface_closed_drops_the_tasks_that_wait() {
     let log = Log::default();
     let gone = Gone(log.clone());
@@ -572,6 +725,48 @@ fn a_task_that_waits_for_frames_has_each_drawn_and_reads_when_it_shows() {
     }
     assert_eq!(log.take(), ["5", "10", "15"]);
     assert!(!app.ui.needs_frame(MAIN), "it waits for no other");
+}
+
+#[test]
+fn a_frame_awaited_asks_the_host_for_no_wake() {
+    let mut app = App::new(|_| {
+        spawn(async {
+            loop {
+                next_frame().await;
+            }
+        });
+    });
+    app.wakes();
+    for _ in 0..10 {
+        app.next_frame();
+    }
+    assert_eq!(app.wakes(), 0);
+}
+
+#[test]
+fn a_task_of_a_values_closure_waits_for_the_frames_of_its_own_window() {
+    let log = Log::default();
+    let mut app = App::empty();
+    let root = other_window(&mut app);
+    let noted = log.clone();
+    app.ui.view(root, move |children| {
+        let label = Element::label(move || {
+            let noted = noted.clone();
+            spawn(async move {
+                next_frame().await;
+                noted.note("shown");
+            });
+            String::new()
+        });
+        children.add("text", label, |_| {});
+    });
+    app.frame();
+    assert!(log.take().is_empty(), "the first window's is another");
+    for _ in 0..2 {
+        app.pass(FRAME);
+        other_frame(&mut app);
+    }
+    assert_eq!(log.take(), ["shown"]);
 }
 
 #[test]
@@ -731,11 +926,37 @@ fn a_view_closed_ends_the_sends_that_wait() {
     let log = Log::default();
     let (app, sender) = receiving(1, &log);
     sender.try_send(1).expect("room");
-    let waits = std::thread::spawn(move || sender.send_blocking(2));
-    // Whether it waits already or not, it ends.
-    std::thread::yield_now();
+    let (ends, ended) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut send = pin!(sender.send(2));
+        let mut told = false;
+        let sent = loop {
+            let thread = Waker::from(Arc::new(Unpark(std::thread::current())));
+            match send.as_mut().poll(&mut Context::from_waker(&thread)) {
+                Poll::Ready(sent) => break sent,
+                // Told once it waits, for the view to close only then.
+                Poll::Pending if !told => {
+                    told = true;
+                    ends.send(None).expect("the test listens");
+                }
+                Poll::Pending => {}
+            }
+            std::thread::park();
+        };
+        ends.send(Some(sent)).expect("the test listens");
+    });
+    let long = Duration::from_secs(10);
+    assert_eq!(ended.recv_timeout(long), Ok(None));
     drop(app);
-    assert_eq!(waits.join().expect("it ends"), Err(Closed(2)));
+    assert_eq!(ended.recv_timeout(long), Ok(Some(Err(Closed(2)))));
+}
+
+struct Unpark(std::thread::Thread);
+
+impl Wake for Unpark {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
 }
 
 #[test]
@@ -746,6 +967,13 @@ fn a_send_that_would_wait_on_the_interfaces_thread_is_told() {
         let _ = ui.in_scope(|| sender.send_blocking(1));
     });
     assert!(message.contains("would wait for itself"), "{message}");
+    // Outside what the interface calls too: the program's own step.
+    let message = panics(|| {
+        let _ = sender.send_blocking(1);
+    });
+    assert!(message.contains("would wait for itself"), "{message}");
+    drop(ui);
+    assert_eq!(sender.send_blocking(1), Ok(()));
 }
 
 #[test]
@@ -777,6 +1005,19 @@ fn a_sender_without_end_slows_the_frames_and_never_stops_them() {
     app.now = 10;
     app.frame();
     assert_eq!(taken.take(), 20);
+}
+
+#[test]
+fn a_host_without_a_clock_has_a_task_take_16384_messages_a_turn() {
+    let log = Log::default();
+    let (mut app, sender) = receiving(20_000, &log);
+    for message in 0..20_000 {
+        sender.try_send(message).expect("room");
+    }
+    app.next_frame();
+    assert_eq!(log.take().len(), 16_384);
+    app.next_frame();
+    assert_eq!(log.take().len(), 20_000 - 16_384);
 }
 
 #[test]
@@ -980,6 +1221,53 @@ fn a_live_value_whose_element_went_asks_for_no_frame() {
     level.set(0.5);
     app.wake(FRAME);
     assert!(!app.ui.needs_frame(MAIN));
+}
+
+#[test]
+fn a_change_reaches_the_elements_there_when_another_is_given_the_same_value() {
+    let level = LiveValue::new(0.0);
+    let (first, second) = (level.clone(), level.clone());
+    let page = Rc::new(Cell::new(None));
+    let give = Rc::clone(&page);
+    let mut app = App::new(move |children| {
+        let page = Signal::new(0);
+        give.set(Some(page));
+        children.add("first", Element::progress(first), |_| {});
+        children.live("page", Element::container(), move |children| {
+            if page.get() > 0 {
+                children.add("second", Element::progress(second.clone()), |_| {});
+            }
+        });
+    });
+    level.set(0.5);
+    page.take().expect("given").set(1);
+    app.next_frame();
+    let shown = [app.share("first"), app.share("page/second")];
+    assert_eq!(shown.map(f32::to_bits), [0.5_f32.to_bits(); 2]);
+}
+
+#[test]
+fn a_change_is_not_lost_as_a_debug_build_tries_a_builder() {
+    let level = LiveValue::new(0.0);
+    let shown = level.clone();
+    let page = Rc::new(Cell::new(None));
+    let give = Rc::clone(&page);
+    let mut app = App::new(move |children| {
+        let page = Signal::new(0);
+        give.set(Some(page));
+        children.live("outer", Element::container(), move |children| {
+            let _ = page.get();
+            let shown = shown.clone();
+            children.live("inner", Element::container(), move |children| {
+                children.add("bar", Element::progress(shown.clone()), |_| {});
+            });
+        });
+    });
+    level.set(0.5);
+    page.take().expect("given").set(1);
+    app.next_frame();
+    app.next_frame();
+    assert!((app.share("outer/inner/bar") - 0.5).abs() < f32::EPSILON);
 }
 
 // The time that a program reads.

@@ -64,7 +64,8 @@ impl LiveValue {
     }
 
     /// One that shows the highest value written since the frame before, so that a meter misses no peak
-    /// between two frames; the last written once nothing higher came. It holds `value` first.
+    /// between two frames; the last written once nothing higher came. It holds `value` first. Shown in two
+    /// windows, the peak is read by the first that draws: give the slower one a value of its own.
     #[must_use]
     pub fn highest(value: f32) -> Self {
         Self::with(value, Some(AtomicI32::new(LOWEST)))
@@ -81,9 +82,10 @@ impl LiveValue {
         }
     }
 
-    /// Writes `value`, from any thread, without a lock nor an allocation: a thread of sound may. The first
-    /// value written since a window drew the last wakes the interface, which draws it at its next frame. A
-    /// value that is not a number is left out.
+    /// Writes `value`, from any thread, which never waits for the interface and allocates nothing. The first
+    /// value written since a window drew the last wakes the host, at the cost of its waker, a system call on
+    /// a desktop; the interface draws it at its next frame. The others only write in memory. A value that is
+    /// not a number is left out.
     pub fn set(&self, value: f32) {
         if value.is_nan() {
             return;

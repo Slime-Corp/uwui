@@ -1,12 +1,12 @@
 //! The live values that elements show, read as their windows draw.
 
-use super::Followed;
+use super::{Follow, Followed};
 use crate::host::TargetId;
 use crate::live::LiveValue;
+use crate::signals::graph::Id;
 use crate::tree::{ElementId, Ui};
 
-/// A live value, and the elements that were given it: those that went, or were given another since, are
-/// taken out as they are met.
+/// A live value, and the elements that show it, at least one.
 pub(in crate::tree) struct Shown {
     value: LiveValue,
     by: Vec<ElementId>,
@@ -27,57 +27,49 @@ impl Ui {
         }
     }
 
-    /// Whether `id` still shows `value`.
-    fn shows_live(&self, id: ElementId, value: &LiveValue) -> bool {
-        let values = self.held(id).into_iter().flat_map(|held| &held.values);
-        values
-            .filter_map(|(_, follow)| match &follow.value {
-                Followed::Live { value, .. } => Some(value),
-                _ => None,
-            })
-            .any(|each| each.is(value))
+    /// Notes that `id`, which goes or is described again, shows none of `values` any more.
+    pub(super) fn hide_live(&mut self, id: ElementId, values: &[(Id, Follow)]) {
+        for (_, follow) in values {
+            let Followed::Live { value, .. } = &follow.value else {
+                continue;
+            };
+            let shown = &mut self.lives.shown;
+            if let Some(at) = shown.iter().position(|shown| shown.value.is(value)) {
+                shown[at].by.retain(|&each| each != id);
+                if shown[at].by.is_empty() {
+                    shown.swap_remove(at);
+                }
+            }
+        }
+    }
+
+    /// Whether `target` shows a live value that changed.
+    fn shows_change(&self, shown: &Shown, target: TargetId) -> bool {
+        let on = |&id: &ElementId| self.target_of(id) == Some(target);
+        shown.value.has_changed() && shown.by.iter().any(on)
     }
 
     /// Whether a live value changed that an element of `target` shows.
     pub(super) fn live_values_changed(&self, target: TargetId) -> bool {
-        self.lives.shown.iter().any(|shown| {
-            shown.value.has_changed()
-                && shown.by.iter().any(|&id| {
-                    self.target_of(id) == Some(target) && self.shows_live(id, &shown.value)
-                })
-        })
+        let mut shown = self.lives.shown.iter();
+        shown.any(|shown| self.shows_change(shown, target))
     }
 
     /// Reads, once each, the live values that `target` shows and that changed, and gives them to every
     /// element that shows them.
     pub(super) fn read_live_values(&mut self, target: TargetId) {
-        if !self
-            .lives
-            .shown
-            .iter()
-            .any(|shown| shown.value.has_changed())
-        {
+        if !self.live_values_changed(target) {
             return;
         }
-        let mut all = std::mem::take(&mut self.lives.shown);
-        for shown in &mut all {
-            if !shown.value.has_changed() {
-                continue;
-            }
-            shown.by.retain(|&id| self.shows_live(id, &shown.value));
-            if shown
-                .by
-                .iter()
-                .all(|&id| self.target_of(id) != Some(target))
-            {
-                continue;
-            }
-            let given = shown.value.read();
-            for &id in &shown.by {
-                self.give_live(id, &shown.value, given);
+        let all = std::mem::take(&mut self.lives.shown);
+        for shown in &all {
+            if self.shows_change(shown, target) {
+                let given = shown.value.read();
+                for &id in &shown.by {
+                    self.give_live(id, &shown.value, given);
+                }
             }
         }
-        all.retain(|shown| !shown.by.is_empty());
         self.lives.shown = all;
     }
 
@@ -97,5 +89,31 @@ impl Ui {
             put(&mut kind, given);
         }
         self.follow_kind(id, kind);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::signals::Signal;
+    use crate::tree::{Element, RootSettings};
+
+    #[test]
+    fn a_live_value_is_held_no_more_once_its_element_went_or_shows_another() {
+        let mut ui = Ui::new(crate::text::Fonts::new());
+        let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+        let page = ui.in_scope(|| Signal::new(0_u64));
+        ui.view(root, move |children| {
+            children.live("page", Element::container(), move |children| {
+                // Never written: only what shows it tells that it went.
+                children.add(page.get(), Element::progress(LiveValue::new(1.0)), |_| {});
+                children.add("bar", Element::progress(LiveValue::new(1.0)), |_| {});
+            });
+        });
+        for turn in 1..=10 {
+            page.set(turn);
+            let _ = ui.frame(TargetId::MAIN);
+        }
+        assert_eq!(ui.lives.shown.len(), 2);
     }
 }

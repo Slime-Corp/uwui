@@ -29,6 +29,14 @@ pub(super) fn numbered(number: u32) -> Option<Rc<Graph>> {
         .flatten()
 }
 
+/// Whether an interface lives on this thread.
+#[inline(never)]
+pub(crate) fn has_interface() -> bool {
+    GRAPHS
+        .try_with(|graphs| !graphs.borrow().is_empty())
+        .unwrap_or(false)
+}
+
 #[inline(never)]
 pub(super) fn register(number: u32, graph: Weak<Graph>) {
     GRAPHS.with(|graphs| graphs.borrow_mut().push((number, graph)));

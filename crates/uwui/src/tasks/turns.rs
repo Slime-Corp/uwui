@@ -86,6 +86,8 @@ pub(crate) struct Tasks {
     clock: RefCell<Option<Clock>>,
     /// The latest time that the host gave.
     given: Cell<Instant>,
+    /// The present time as the interface last settled.
+    settled: Cell<Instant>,
     pub(crate) civil: Civil,
 }
 
@@ -105,6 +107,7 @@ impl Tasks {
             waits: Rc::default(),
             clock: RefCell::default(),
             given: Cell::default(),
+            settled: Cell::default(),
             civil: Civil::default(),
         }
     }
@@ -120,25 +123,22 @@ impl Tasks {
         self.given.set(self.given.get().max(now));
     }
 
-    /// The latest time that the host gave.
-    pub(crate) fn given(&self) -> Instant {
-        self.given.get()
-    }
-
     fn read_clock(&self) -> Option<Instant> {
         let clock = self.clock.borrow().clone();
         clock.map(|clock| clock())
     }
 
-    /// The host's present time: its clock's, or, where it gives none, the latest that it gave.
+    /// The host's present time: its clock's, or, where it gives none, the latest that it gave. The latest
+    /// given may be ahead of the clock: a frame's time is when it will show.
     pub(crate) fn now(&self) -> Instant {
         let given = self.given.get();
-        self.read_clock().map_or(given, |now| now.max(given))
+        self.read_clock().unwrap_or(given)
     }
 
     pub(crate) fn set_pace(&self, root: ElementId, clock: RootClock) {
-        let now = self.now();
-        self.waits.timers.borrow_mut().set_pace(root, clock, now);
+        // The time that a frame shows on the root's clock is when it shows.
+        let shows = self.now().max(self.given.get());
+        self.waits.timers.borrow_mut().set_pace(root, clock, shows);
     }
 
     pub(crate) fn forget_pace(&self, root: ElementId) {
@@ -154,6 +154,7 @@ impl Tasks {
         self.woken.settles();
         self.ran.set(false);
         let now = self.now();
+        self.settled.set(now);
         let ended = self.waits.timers.borrow_mut().end(now);
         for waker in ended {
             waker.wake();
@@ -235,10 +236,10 @@ impl Tasks {
     /// that wait for it, or the end of the first timer.
     pub(crate) fn next_wake(&self) -> Option<Instant> {
         let waits = !self.queue.borrow().is_empty() || !self.later.borrow().is_empty();
-        // The latest time given, not the clock's: what a host asks twice in a turn has one answer.
-        let given = self.given.get();
-        let next = || self.began.get().map_or(given, |began| began + ROUND);
-        let timer = self.waits.timers.borrow().next(given);
+        // Not the clock's time: what a host asks twice in a turn has one answer.
+        let settled = self.settled.get();
+        let next = || self.began.get().map_or(settled, |began| began + ROUND);
+        let timer = self.waits.timers.borrow().next(settled);
         waits.then(next).into_iter().chain(timer).min()
     }
 

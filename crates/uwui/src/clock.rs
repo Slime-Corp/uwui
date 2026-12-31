@@ -135,7 +135,7 @@ impl Civil {
     /// The signal that holds the time of day at each `every`, up to date; none where the host gives none.
     fn signal(&self, graph: &Rc<Graph>, every: Every) -> Option<Signal<TimeOfDay>> {
         let held = &self.ticks[every.index()];
-        let now = graph.tasks.given();
+        let now = graph.tasks.now();
         match held.get() {
             Some(tick) if now < tick.due => Some(tick.time),
             Some(_) => {

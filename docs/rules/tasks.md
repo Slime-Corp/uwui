@@ -8,7 +8,7 @@ What an application does over time, and how other threads take part, beside [sig
 
 - **The interface runs on its host's thread,** and a `Ui` and its signals stay on the thread that made them, for good: the contrary could not be promised after the 1.0. The compiler refuses to send one.
 - **Other threads hold a channel's sender or a live value, never a signal.** A task of the view receives, and sets the signals.
-- **The interface's thread never waits for them:** it only tries a channel's lock, and a send that would block it panics with its fix. uwui starts no thread for tasks nor timers. On the web, where the page's callbacks take the other threads' place,
+- **The interface's thread never waits for them:** a task that receives only tries a channel's lock, one that sends holds one for a few instructions, and `send_blocking` panics there with its fix. uwui starts no thread for tasks nor timers. On the web, where the page's callbacks take the other threads' place,
   a program changes nothing but that it uses `try_send`. Checked in Chromium by `crates/uwui/tests/web.rs`.
 
 ## Tasks
@@ -35,7 +35,7 @@ What an application does over time, and how other threads take part, beside [sig
 
 ## Live values
 
-- **What moves at each frame is a *live value*,** `LiveValue`: a number below the signals, that any thread writes without a lock. It keeps the last; or the highest since it was last drawn, so that a meter misses no peak.
+- **What moves at each frame is a *live value*,** `LiveValue`: a number below the signals, that any thread writes without waiting for the interface; the first written after a frame wakes the host. It keeps the last; or the highest since it was last drawn, so that a meter misses no peak, but in the slower of two windows that share one.
 - **An element reads it as its window draws,** once a frame, whoever asks. A change asks for a frame, of the window that shows it alone, and draws that element again: no code of the application's runs, nothing is styled nor laid out. `Element::progress` alone takes one today.
   Checked by `a_live_value_draws_its_element_alone_and_runs_nothing`.
 
