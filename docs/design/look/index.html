@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>uwui's look: three directions</title>
+<link rel="stylesheet" href="values.css"><link rel="stylesheet" href="parts.css">
+<link rel="stylesheet" href="directions/panel.css"><link rel="stylesheet" href="directions/tiles.css"><link rel="stylesheet" href="directions/capsule.css">
+<style>
+.choose { display: flex; gap: 20px; margin-bottom: 12px; font: 500 13px/20px Geist, sans-serif; max-width: 712px; flex-wrap: wrap; }
+.choose div { display: flex; gap: 4px; } .choose div:last-child { margin-inline-start: auto; }
+.choose button { font: inherit; color: var(--foreground, #888); background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.choose button[aria-pressed=true] { border-color: currentColor; }
+#shown { overflow-x: auto; padding: 1px; }
+</style>
+<div class="choose"><div data-set="look"><button value="panel">A. Panel</button><button value="tiles">B. Tiles</button><button value="capsule">C. Capsule</button></div>
+<div data-set="theme"><button value="dark">Dark</button><button value="light">Light</button></div></div>
+<div id="shown"></div>
+<script src="scene.js"></script><script>
+const shown = { look: 'panel', theme: 'dark' };
+const show = () => {
+  document.getElementById('shown').innerHTML = statesOf(shown.look, shown.theme);
+  document.querySelectorAll('.choose button').forEach((b) => b.setAttribute('aria-pressed', shown[b.parentElement.dataset.set] === b.value));
+};
+document.querySelector('.choose').addEventListener('click', (event) => {
+  if (!event.target.value) return;
+  shown[event.target.parentElement.dataset.set] = event.target.value; show();
+});
+show();
+</script></html>

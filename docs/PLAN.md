@@ -6,6 +6,7 @@ What is in progress, then what follows. A milestone to come has its file in [`pl
 ## In progress
 
 - [1.5](plan/1.05-signals.md), signals: branch `1.5-signals`, since 2026-12-30.
+- [M](#beside-it), the mock-up of uwui's look: branch `m-look-mockup`, since 2026-12-31. Three directions are drawn from the desktop of Pluto; the owner chooses one before the other components.
 
 A session that takes a milestone writes it here, with its branch; one that stops half-way writes where it stands.
 

@@ -1,0 +1,9 @@
+/* Panel: Pluto's arrangement, sharpened. Two panels float at the sides, the work lies bare between them. */
+.win.l-panel { display: grid; grid-template-columns: 236px 1fr 304px; }
+.l-panel .side, .l-panel .aside { margin: 10px; border-radius: var(--r-panel); background: var(--side); box-shadow: var(--lift); padding: 8px; }
+.l-panel .side { margin-inline-end: 0; display: flex; flex-direction: column; } .l-panel .aside { margin-inline-start: 0; margin-top: 44px; padding: 16px 16px 18px; display: grid; gap: 17px; align-content: start; }
+.l-panel .side h3 { font-size: 17px; letter-spacing: -.015em; padding: 9px 10px 15px; } .l-panel .item { margin-bottom: 2px; }
+.l-panel .side .now { position: relative; margin-top: auto; padding: 10px 6px 6px 10px; } .l-panel .side .now .line { flex-wrap: wrap; gap: 2px 8px; margin-bottom: 9px; } .l-panel .side .now .line span:last-child { margin: 0; flex-basis: 100%; padding-inline-start: 22px; }
+.l-panel .work { padding: 44px 32px 0; min-width: 0; } .l-panel .title { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; } .l-panel .title > div:first-child { flex: 1; } .l-panel h1 { font-size: 26px; line-height: 32px; letter-spacing: -.022em; } .l-panel .title .find { width: 180px; }
+.l-panel .copy { height: 44px; margin-bottom: 1px; }
+.l-panel .now .ib { position: absolute; inset-inline-end: 0; top: 11px; --control: 28px; }
