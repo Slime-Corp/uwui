@@ -39,7 +39,7 @@ On Windows, the program's name is written in the person's registry until their s
 
 ## Dependencies
 
-`uwui-system` and `thiserror`; on Linux, `uwui-dbus`; on Windows, `windows`; on both, `tracing`.
+`uwui-system` and `thiserror`; on Linux, `uwui-dbus`; on Windows, `windows` and `windows-core`; on both, `tracing`.
 
 ## What it must not do
 

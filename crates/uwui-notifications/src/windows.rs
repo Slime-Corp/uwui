@@ -17,6 +17,7 @@ use self::board::Board;
 use crate::{Asked, MOST, NotificationError, Press, Shown};
 
 mod board;
+mod class;
 
 /// How long a program that ends waits for what it showed to be withdrawn: far above what Windows takes, some ten milliseconds.
 const PARTING: Duration = Duration::from_secs(1);
@@ -26,7 +27,7 @@ const PARTING: Duration = Duration::from_secs(1);
 const STARTING: Duration = Duration::from_secs(10);
 
 /// How long the thread that shows sleeps before it asks again.
-const AGAIN: Duration = Duration::from_millis(100);
+const AGAIN: Duration = Duration::from_millis(250);
 
 pub(crate) struct Desk {
     system: System,
@@ -328,21 +329,13 @@ impl Shared {
                 } => {
                     // Whatever happens to this thread.
                     promise.tell(Err(NotificationError::Gone));
-                    let shown = shared.insist(&mut absent, || {
-                        // One that gave way meanwhile would show for an instant.
-                        if !shared.shows(ask) {
-                            return Ok(());
-                        }
-                        let board = match &mut board {
-                            Some(board) => board,
-                            none => none.insert(Board::open(identity, program)?),
-                        };
-                        // A program's first call of Windows takes up to a second.
-                        if !shared.shows(ask) {
-                            return Ok(());
-                        }
-                        board.show(place, ask, &asked, shared)
-                    });
+                    let shown = shared.give(
+                        ask,
+                        &mut absent,
+                        &mut board,
+                        || Board::open(identity, program, shared),
+                        |board| board.show(place, ask, &asked, shared),
+                    );
                     if let Err(error) = &shown {
                         tracing::warn!(%error, "Windows shows no notification");
                         // The one that it was to replace may still show, and would answer for it.
@@ -363,6 +356,33 @@ impl Shared {
         }
     }
 
+    /// Has `show` show the notification `ask` on the `board`, which `open` makes first: neither is called for one that gave way
+    /// meanwhile, which would show for an instant.
+    fn give<B>(
+        &self,
+        ask: u64,
+        absent: &mut Option<Instant>,
+        board: &mut Option<B>,
+        mut open: impl FnMut() -> windows::core::Result<B>,
+        mut show: impl FnMut(&mut B) -> windows::core::Result<()>,
+    ) -> windows::core::Result<()> {
+        let given = self.insist(absent, || {
+            if !self.shows(ask) {
+                return Ok(());
+            }
+            let board = match &mut *board {
+                Some(board) => board,
+                none => none.insert(open()?),
+            };
+            // A program's first call of Windows takes up to a second.
+            if !self.shows(ask) {
+                return Ok(());
+            }
+            show(board)
+        });
+        if self.shows(ask) { given } else { Ok(()) }
+    }
+
     /// What Windows answers to `ask`, asked again for a while where its notifications are not there: `absent` holds since when, so
     /// that what waits meanwhile does not wait for as long again.
     fn insist<T>(
@@ -372,13 +392,9 @@ impl Shared {
     ) -> windows::core::Result<T> {
         loop {
             let answer = ask();
-            let Err(error) = &answer else {
-                *absent = None;
-                return answer;
-            };
-            if error.code() != WPN_E_PLATFORM_UNAVAILABLE
-                || absent.get_or_insert_with(Instant::now).elapsed() >= STARTING
-            {
+            let starts =
+                (answer.as_ref()).is_err_and(|error| error.code() == WPN_E_PLATFORM_UNAVAILABLE);
+            if !starts || absent.get_or_insert_with(Instant::now).elapsed() >= STARTING {
                 return answer;
             }
             let slept =

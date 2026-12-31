@@ -9,7 +9,7 @@ use std::task::Wake;
 use uwui_system::Answer;
 use windows::Win32::Foundation::E_ACCESSDENIED;
 
-use super::board::{Images, bitmap, written};
+use super::board::{Images, bitmap, pressed_of, written};
 use super::*;
 use crate::{Image, Notification, Notifications};
 
@@ -244,18 +244,56 @@ fn a_thread_that_is_no_more_leaves_nobody_waiting() {
 }
 
 #[test]
-fn one_that_gave_way_is_no_longer_to_show() {
+fn what_gives_way_while_windows_is_asked_is_not_shown() {
     let notifications = stage();
-    let _first = notifications.show("a", note("A"));
-    let (_, _, first) = shows(&notifications).expect("one to show");
-    let shared = &notifications.0.shared;
-    assert!(shared.shows(first));
-    let _second = notifications.show("a", note("Another"));
-    assert!(!shared.shows(first), "it was replaced");
-    let (_, _, second) = shows(&notifications).expect("one to show");
-    assert!(shared.shows(second));
-    notifications.withdraw("a");
-    assert!(!shared.shows(second));
+    let shared = Arc::clone(&notifications.0.shared);
+    let starts = || windows::core::Error::from_hresult(WPN_E_PLATFORM_UNAVAILABLE);
+    let ask = |title| {
+        // The one before is taken back first.
+        let _ = removes(&notifications);
+        let _answer = notifications.show("a", note(title));
+        shows(&notifications).expect("one to show").2
+    };
+    let mut board = Some(());
+
+    let first = ask("Withdrawn while Windows' notifications start");
+    let mut asked = 0;
+    let given = shared.give(
+        first,
+        &mut None,
+        &mut board,
+        || Ok(()),
+        |()| {
+            asked += 1;
+            notifications.withdraw("a");
+            Err(starts())
+        },
+    );
+    assert_eq!((given, asked), (Ok(()), 1));
+
+    let second = ask("Withdrawn during the program's first call");
+    let open = || {
+        notifications.withdraw("a");
+        Ok(())
+    };
+    let given = shared.give(second, &mut None, &mut None, open, |()| {
+        panic!("it shows for an instant")
+    });
+    assert_eq!(given, Ok(()));
+
+    let third = ask("Still to show");
+    let mut shown = 0;
+    let given = shared.give(
+        third,
+        &mut None,
+        &mut board,
+        || Ok(()),
+        |()| {
+            shown += 1;
+            Ok(())
+        },
+    );
+    assert_eq!((given, shown), (Ok(()), 1));
 }
 
 #[test]
@@ -269,7 +307,10 @@ fn windows_is_asked_again_while_its_notifications_start_and_no_longer() {
         if asked < 3 { Err(starts()) } else { Ok(asked) }
     });
     assert_eq!(answer.ok(), Some(3));
-    assert!(absent.is_none(), "it is there");
+    assert!(
+        absent.is_some(),
+        "what waits meanwhile does not wait as long again"
+    );
 
     // Any other refusal is an answer.
     let refused = windows::core::Error::from_hresult(E_ACCESSDENIED);
@@ -323,15 +364,41 @@ fn what_windows_reads_says_what_the_program_gave() {
         .asked()
         .expect("a good one");
     assert_eq!(
-        written(&asked, Some(std::path::Path::new(r"C:\a & b\é.bmp"))),
+        written(
+            &asked,
+            Some(std::path::Path::new(r"C:\a & b\é.bmp")),
+            "7-0 12"
+        ),
         concat!(
-            r#"<toast launch=""><visual><binding template="ToastGeneric">"#,
+            r#"<toast launch="7-0 12"><visual><binding template="ToastGeneric">"#,
             "<text>Delete &lt;the list&gt;?</text><text>Milk &amp; &quot;bread&quot;\nand more</text>",
             r#"<image placement="appLogoOverride" src="C:\a &amp; b\é.bmp"/>"#,
-            r#"</binding></visual><actions><action content="Keep &quot;it&quot;" arguments="0"/>"#,
-            r#"<action content="Go" arguments="1"/></actions></toast>"#
+            r#"</binding></visual><actions><action content="Keep &quot;it&quot;" arguments="7-0 12 0"/>"#,
+            r#"<action content="Go" arguments="7-0 12 1"/></actions></toast>"#
         )
     );
+}
+
+#[test]
+fn a_press_is_read_as_it_was_written_and_that_of_another_start_is_left_out() {
+    assert_eq!(pressed_of("7-0", "7-0 12"), Some((12, "")));
+    assert_eq!(pressed_of("7-0", "7-0 12 1"), Some((12, "1")));
+    for other in [
+        "", "7-0", "7-0 ", "7-01 12", "7-1 12", "17-0 12", "7-0 x 1", "7-0  1",
+    ] {
+        assert_eq!(pressed_of("7-0", other), None, "{other:?}");
+    }
+}
+
+#[test]
+fn a_program_has_the_same_class_in_each_of_its_starts() {
+    let of = |name| super::class::of(&Identity::new(name).expect("an identity"));
+    // Kept as it is: a start of an older version, which shares the registry's key, registers it too.
+    assert_eq!(
+        format!("{:?}", of("org.example.Notes")),
+        "8BEC4D3E-99B8-8E59-9979-8F8B425B6383"
+    );
+    assert_ne!(of("org.example.Notes"), of("org.example.Notes2"));
 }
 
 #[test]
@@ -360,6 +427,8 @@ fn the_images_of_a_start_that_ended_badly_go_and_those_of_one_that_runs_stay() {
     fs::write(all.join("1-0.held"), "").expect("a file");
     fs::write(all.join("1-0/7.bmp"), "").expect("a file");
     fs::write(all.join("1-1.held"), "").expect("a file");
+    // Not one of ours: it would name the folder above.
+    fs::write(all.join("...held"), "").expect("a file");
     let left = RefCell::new(Vec::new());
     let gone = Cell::new(false);
     let open = |mine: &str| {
@@ -382,11 +451,17 @@ fn the_images_of_a_start_that_ended_badly_go_and_those_of_one_that_runs_stay() {
     let second = open("2-1");
     assert_eq!(told(), ["1-0", "1-1"]);
     assert!(!all.join("1-0").exists());
-    let third = open("2-2");
+    let mut third = open("2-2");
     assert!(told().is_empty(), "one that runs is left alone");
     assert!(all.join("2-0").exists());
-    drop((first, second, third));
+    drop((first, second));
+    // Its notifications could not be withdrawn: the next start takes them back.
+    third.stays = true;
+    drop(third);
+    assert!(all.join("2-2").exists());
+    drop(open("2-3"));
+    assert_eq!(told(), ["2-2"]);
     let rest = fs::read_dir(&all).expect("the folder").count();
-    assert_eq!(rest, 0);
+    assert_eq!(rest, 1, "the file that is not ours");
     let _ = fs::remove_dir_all(&all);
 }

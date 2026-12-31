@@ -2374,6 +2374,7 @@ dependencies = [
  "uwui-dbus",
  "uwui-system",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

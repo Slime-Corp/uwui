@@ -32,9 +32,13 @@ windows = { workspace = true, features = [
     "UI_Notifications",
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_System_Com",
     "Win32_System_Registry",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Notifications",
 ] }
+# What the attribute that implements an interface of COM's writes paths into.
+windows-core.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The tests and the example wait for the bus's socket.

@@ -27,9 +27,10 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
 };
-use windows::core::{HSTRING, IInspectable, Interface, Ref, Result, w};
+use windows::core::{HSTRING, IInspectable, Interface, PCWSTR, Ref, Result, w};
 
 use super::Shared;
+use super::class::{self, Class};
 use crate::{Asked, Image, NotificationError, escaped};
 
 /// Where Windows reads by which name this person knows a program that nothing installed.
@@ -44,8 +45,10 @@ pub(super) struct Board {
     notifier: ToastNotifier,
     history: ToastNotificationHistory,
     images: Option<Images>,
-    /// Those that Windows was given, by their places. It tells of their presses for as long as they are held.
+    /// Those that Windows was given, by their places. It tells of their presses for as long as they are held, and until its service
+    /// starts again: `_class` hears of them then.
     toasts: HashMap<u32, Toast>,
+    _class: Option<Class>,
 }
 
 struct Toast {
@@ -54,7 +57,7 @@ struct Toast {
 }
 
 impl Board {
-    pub(super) fn open(identity: &Identity, program: &str) -> Result<Self> {
+    pub(super) fn open(identity: &Identity, program: &str, shared: &Arc<Shared>) -> Result<Self> {
         /// Apart in each: a program may make several.
         static BOARDS: AtomicU32 = AtomicU32::new(0);
 
@@ -71,6 +74,8 @@ impl Board {
         let images = Images::open(&folder, &group, left)
             .inspect_err(|error| tracing::warn!(%error, "the notifications show no image"))
             .ok();
+        let class = Class::register(identity, &group, shared)
+            .inspect_err(|error| tracing::warn!(%error, "a press is lost once Windows' notifications start again"));
         Ok(Self {
             name,
             group: group.into(),
@@ -78,6 +83,7 @@ impl Board {
             history,
             images,
             toasts: HashMap::new(),
+            _class: class.ok(),
         })
     }
 
@@ -120,7 +126,11 @@ impl Board {
         shared: &Arc<Shared>,
     ) -> Result<ToastNotification> {
         let document = XmlDocument::new()?;
-        document.LoadXml(&HSTRING::from(written(asked, image)))?;
+        document.LoadXml(&HSTRING::from(written(
+            asked,
+            image,
+            &format!("{} {ask}", self.group),
+        )))?;
         let toast = ToastNotification::CreateToastNotification(&document)?;
         toast.SetTag(&HSTRING::from(place.to_string()))?;
         toast.SetGroup(&self.group)?;
@@ -130,14 +140,12 @@ impl Board {
         }
 
         let told = Arc::clone(shared);
+        let group = self.group.to_string_lossy();
         toast.Activated(&TypedEventHandler::new(
-            move |_, pressed: Ref<IInspectable>| {
-                let pressed = pressed.ok()?.cast::<ToastActivatedEventArgs>()?;
-                let pressed = pressed.Arguments()?.to_string_lossy();
-                if told.shows(ask) {
-                    come_forward();
-                }
-                told.press(ask, &pressed);
+            move |_, activated: Ref<IInspectable>| {
+                let activated = activated.ok()?.cast::<ToastActivatedEventArgs>()?;
+                let given = activated.Arguments()?.to_string_lossy();
+                pressed(&told, &group, &given);
                 Ok(())
             },
         ))?;
@@ -196,6 +204,25 @@ fn gone(removed: Result<()>) -> bool {
     error.code() != WPN_E_PLATFORM_UNAVAILABLE
 }
 
+/// Windows says that the person pressed what [`written`] gave as `given`: it may say so twice, and the first
+/// counts.
+pub(super) fn pressed(shared: &Shared, group: &str, given: &str) {
+    let Some((ask, key)) = pressed_of(group, given) else {
+        return;
+    };
+    if shared.shows(ask) {
+        come_forward();
+    }
+    shared.press(ask, key);
+}
+
+/// Which notification of `group` is pressed, and its button, nothing for the notification itself.
+pub(super) fn pressed_of<'a>(group: &str, given: &'a str) -> Option<(u64, &'a str)> {
+    let given = given.strip_prefix(group)?.strip_prefix(' ')?;
+    let (ask, key) = given.split_once(' ').unwrap_or((given, ""));
+    Some((ask.parse().ok()?, key))
+}
+
 impl Toast {
     /// Windows shows it no more.
     fn end(self) {
@@ -250,14 +277,24 @@ fn introduce(identity: &Identity, program: &str) -> Result<()> {
     } else {
         program
     };
-    let text: Vec<u16> = program.encode_utf16().chain([0]).collect();
+    set(&key, name, program)?;
+    set(
+        &key,
+        w!("CustomActivator"),
+        &format!("{{{:?}}}", class::of(identity)),
+    )
+}
+
+/// Has `key`, of the person's registry, hold `text` under `name`.
+fn set(key: &HSTRING, name: PCWSTR, text: &str) -> Result<()> {
+    let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
     let bytes = u32::try_from(size_of_val(&*text)).unwrap_or(u32::MAX);
     #[expect(unsafe_code, reason = "a call of Win32")]
-    // SAFETY: as above, then a live text ended by a null, of as many bytes as said.
+    // SAFETY: texts ended by a null that outlive the call, the last of as many bytes as said.
     let set = unsafe {
         RegSetKeyValueW(
             HKEY_CURRENT_USER,
-            &key,
+            key,
             name,
             REG_SZ.0,
             Some(text.as_ptr().cast()),
@@ -295,7 +332,7 @@ fn create(key: &HSTRING, lasting: REG_OPEN_CREATE_OPTIONS) -> Result<()> {
 /// Has Windows let the program come to the front, for a press that it has just told of.
 ///
 /// Windows lends that right to the process that had the last input, and the press went to its shell's: without this, it refuses each
-/// time, to a class of COM's that it calls for the press too. A key that is none, pressed and let go, counts as an input and
+/// time, to the class that it calls for the press too. A key that is none, pressed and let go, counts as an input and
 /// writes nothing; Chrome does the same
 /// ([its reason](https://chromium.googlesource.com/chromium/src/+/lkgr/chrome/notification_helper/notification_activator.cc)).
 fn come_forward() {
@@ -319,10 +356,10 @@ fn come_forward() {
 }
 
 /// `asked` as [Windows reads it](https://learn.microsoft.com/en-us/uwp/schemas/tiles/toastschema/schema-root), its image in the
-/// file `image`.
-pub(super) fn written(asked: &Asked, image: Option<&Path>) -> String {
+/// file `image`. A press gives back `ask`, then the place of the button.
+pub(super) fn written(asked: &Asked, image: Option<&Path>, ask: &str) -> String {
     let mut xml = format!(
-        r#"<toast launch=""><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text>"#,
+        r#"<toast launch="{ask}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text>"#,
         escaped(&asked.title),
         escaped(&asked.text),
     );
@@ -337,7 +374,10 @@ pub(super) fn written(asked: &Asked, image: Option<&Path>) -> String {
     xml.push_str("</binding></visual><actions>");
     for (place, label) in asked.labels.iter().enumerate() {
         let label = escaped(label);
-        let _ = write!(xml, r#"<action content="{label}" arguments="{place}"/>"#);
+        let _ = write!(
+            xml,
+            r#"<action content="{label}" arguments="{ask} {place}"/>"#
+        );
     }
     xml.push_str("</actions></toast>");
     xml
@@ -351,7 +391,7 @@ pub(super) struct Images {
     folder: PathBuf,
     held: Option<File>,
     /// Windows has some of the notifications yet: the next start takes them back.
-    stays: bool,
+    pub(super) stays: bool,
 }
 
 /// Opens the file at `path` for nobody else: refused while another does.
@@ -375,7 +415,11 @@ impl Images {
             };
             let folder = path.with_extension("");
             let start = folder.file_name().unwrap_or_default().to_string_lossy();
-            if left(&start) {
+            // Another program may write there, and what this names is deleted.
+            let ours = start.split_once('-').is_some_and(|(process, board)| {
+                process.parse::<u32>().is_ok() && board.parse::<u32>().is_ok()
+            });
+            if ours && left(&start) {
                 clear(&folder, held);
             }
         }
@@ -391,6 +435,8 @@ impl Images {
 
     /// The file of `image`, that of the notification `ask`: another for each, since Windows may keep what it read of a former.
     fn write(&self, ask: u64, image: &Image) -> io::Result<PathBuf> {
+        // What tidies the temporary folder may have taken it.
+        fs::create_dir_all(&self.folder)?;
         let path = self.folder.join(format!("{ask}.bmp"));
         fs::write(&path, bitmap(image))?;
         Ok(path)

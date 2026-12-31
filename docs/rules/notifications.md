@@ -36,9 +36,11 @@ A program tells the person something in the system's own way, while its windows 
 - **What it writes in the person's profile goes with their session** (owner): a volatile key of the registry, by which Windows knows the program and the name that a person reads. Without it, Windows takes each toast and
   shows none, without a word. Refused: a shortcut in the Start menu, which stays once the program is gone. The key that holds those of every program is made to last, empty, where it is missing: volatile, it would refuse
   what installers write there. A name that an installer wrote, for the person or the whole machine, is left as it is.
-- **A press comes to the program that runs,** by the toast's own event, on a thread of Windows': no class of COM's is registered, which only a press on a program that has ended would need.
+- **A press comes to the program that runs in two ways, and counts once:** by the toast's own event, which is lost once Windows' service starts again, as "do not disturb" has it do, though the toast stays; and by a class of COM's,
+  registered while the program shows, which that same key names. Nothing would start a program that has ended.
+  Checked by `a_notification_is_pressed_in_the_centre_once_do_not_disturb_changed`.
 - **A key that is none is pressed and let go as a press comes,** as Chrome does: Windows lends the right to come to the front to the process that had the last input, and the press went to its shell's. It writes nothing.
-  Tried without it on Windows Server 2025, and refused each time: `SetForegroundWindow` from the event, a right asked by `AllowSetForegroundWindow`, and both from a class of COM's that Windows calls for the press.
+  Tried without it on Windows Server 2025, and refused each time: `SetForegroundWindow` from the event, a right asked by `AllowSetForegroundWindow`, and both from that class.
   Held by the test on Windows that is named above.
 - **A thread of the crate's asks Windows,** from the first notification on, and sleeps in between: Windows takes the time of several frames for each, and up to a second for a program's first.
   It is told what is to show, never each order given: a system that hangs is owed no more than twenty.
@@ -48,7 +50,7 @@ A program tells the person something in the system's own way, while its windows 
   it, tell the next start which images and which toasts were left by one that was killed, or that ended while Windows refused. The folder that holds them all stays, empty.
 - **What gave way is not shown,** though Windows was asked for it: a question answered elsewhere would come up for an instant.
 - **A toast that the banner lets go waits in the notification centre,** where a press still counts. Only the person's own word ends it, or the program's.
-- **`unsafe` is for calls of Win32 alone,** the registry's and the key's, in one module (owner).
+- **`unsafe` is for calls of Win32 alone,** the registry's, the key's and that class's (owner).
 
 ## Not built yet
 

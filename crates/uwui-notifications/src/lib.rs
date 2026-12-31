@@ -228,7 +228,7 @@ impl Notifications {
     /// Shows `notification` under `name`, or puts it in the place of the one that shows under that name. It is asked of the system
     /// from this call, whether or not the answer is awaited.
     ///
-    /// The answer says that the system has it, or that it gave way before the system was asked, to another of its name or to
+    /// The answer says that the system has it, or that it gave way before the system had it, to another of its name or to
     /// [`withdraw`](Notifications::withdraw). It never comes from a system that hangs. A person who wants quiet may see the
     /// notification later, or never.
     ///
