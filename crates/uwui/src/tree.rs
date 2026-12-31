@@ -1277,6 +1277,8 @@ impl Ui {
             }
         }
         if text_changed {
+            // No text of the size before is asked for again, and those kept would leave no room for the next.
+            self.texts = TextCache::new(TEXT_CACHE_BUDGET);
             self.style_all_again();
         }
     }

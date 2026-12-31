@@ -74,14 +74,14 @@ ui.tree.list.100k	elements visited by the search of what takes the focus, a fram
 ui.tree.list.100k	elements visited by the search under the pointer, a frame scrolled by 7 pixels	0
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
-ui.tree.look	allocations of a frame of the transition	19692
+ui.tree.look	allocations of a frame of the transition	13571
 ui.tree.look	allocations of the first frame at twice the size of text	486720
-ui.tree.look	allocations of the frame after the size of text changed	525894
-ui.tree.look	allocations of the frame of the change	33566
+ui.tree.look	allocations of the frame after the size of text changed	486649
+ui.tree.look	allocations of the frame of the change	26114
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	26118
-ui.tree.look	bytes allocated by a frame of the transition	7246997
-ui.tree.look	bytes allocated by the frame after the size of text changed	61475492
-ui.tree.look	bytes allocated by the frame of the change	9863655
+ui.tree.look	bytes allocated by a frame of the transition	6315706
+ui.tree.look	bytes allocated by the frame after the size of text changed	58983692
+ui.tree.look	bytes allocated by the frame of the change	8734224
 ui.tree.look	elements drawn by a frame of the transition	12487
 ui.tree.look	elements styled by the first frame at twice the size of text	12487
 ui.tree.look	elements styled by the frame after the size of text changed	12487

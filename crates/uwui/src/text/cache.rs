@@ -288,6 +288,14 @@ impl TextCache {
                 break;
             };
             if oldest == kept {
+                // Alone over the budget: its other boxes go, the one asked for the longest ago first.
+                let key = &self.uses[&oldest];
+                let entry = self.texts.get_mut(key).expect("a text for each use");
+                while self.used > self.budget && !entry.others.is_empty() {
+                    let memory = entry.others.remove(0).memory();
+                    entry.memory -= memory;
+                    self.used -= memory;
+                }
                 break;
             }
             let key = self.uses.remove(&oldest).expect("the oldest use");
@@ -400,5 +408,27 @@ mod tests {
             cache.get(&mut fonts, text, &style, 1.0, TextBounds::width(width));
         }
         assert!(cache.texts.values().all(|entry| entry.others.is_empty()));
+    }
+
+    #[test]
+    fn a_text_kept_in_several_boxes_stays_within_the_budget() {
+        let mut fonts = Fonts::new();
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fonts/NotoSans.ttf");
+        fonts
+            .register(std::fs::read(path).expect("a test font"))
+            .expect("a font");
+        let style = TextStyle {
+            fonts: vec!["Noto Sans".to_owned()],
+            ..TextStyle::default()
+        };
+        // Many lines take more than one.
+        let text = "one two three four ".repeat(60);
+        let of_one_line = fonts.lay_out(&text, &style, 1.0, TextBounds::default());
+        let budget = 4 * of_one_line.memory() + 10;
+        let mut cache = TextCache::new(budget);
+        for width in [9000.0, 9001.0, 9002.0, 9003.0, 20.0, 21.0, 22.0, 23.0] {
+            cache.get(&mut fonts, &text, &style, 1.0, TextBounds::width(width));
+            assert!(cache.memory() <= budget, "{width}");
+        }
     }
 }
