@@ -2626,3 +2626,64 @@ fn finds_all_up_to_date(
         }
     }
 }
+
+#[test]
+fn a_child_that_becomes_a_slot_lets_go_of_the_children_it_was_given() {
+    for live in [false, true] {
+        let mut app = App::empty();
+        let (as_slot, count) = app.ui.in_scope(|| (Signal::new(false), Signal::new(0)));
+        app.ui.view(app.root, |children| {
+            children.live("panel", Element::container(), move |children| {
+                let part = move |children: &mut Children<'_>| {
+                    let double = Memo::new(move || 2 * count.get());
+                    let text = move || double.get().to_string();
+                    children.add("text", Element::label(text), |_| {});
+                };
+                if as_slot.get() {
+                    children.add_slot("part", Element::container());
+                } else if live {
+                    children.live("part", Element::container(), part);
+                } else {
+                    children.add("part", Element::container(), part);
+                }
+            });
+        });
+        app.frame();
+        assert_eq!(app.text("panel/part/text"), "0");
+        as_slot.set(true);
+        app.frame();
+        count.set(1);
+        app.frame();
+        let part = app.id("panel/part");
+        assert!(app.ui.children(part).is_empty());
+    }
+}
+
+#[test]
+fn another_page_that_uses_the_same_key_gives_its_own_live_child() {
+    let mut app = App::empty();
+    let settings = app.ui.in_scope(|| Signal::new(false));
+    app.ui.view(app.root, |children| {
+        let slot = children.add_slot("page", Element::container());
+        effect(move |ui| {
+            let settings = settings.get();
+            ui.view(slot, |children| {
+                if settings {
+                    children.live("content", Element::container(), |children| {
+                        children.add("text", Element::label("Settings"), |_| {});
+                    });
+                } else {
+                    children.live("content", Element::container(), |children| {
+                        children.add("text", Element::label("Home"), |_| {});
+                    });
+                }
+            });
+        });
+    });
+    app.frame();
+    assert_eq!(app.text("page/content/text"), "Home");
+    settings.set(true);
+    app.frame();
+    assert_eq!(app.text("page/content/text"), "Settings");
+    assert_eq!(app.problems(), [""; 0]);
+}

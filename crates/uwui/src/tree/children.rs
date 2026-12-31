@@ -1,6 +1,7 @@
 //! What a builder gives an element: its children, matched with those that it gave before by their
 //! keys, and what a child described again has the next frame do again.
 
+use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::panic::Location;
@@ -71,7 +72,8 @@ impl<'a> Children<'a> {
 
     /// Adds the child `element` under `key`, as [`Children::add`] does, whose children another
     /// builder gives, through [`Ui::build`] on the id it returns: a panel that its own revision
-    /// builds again. Its children are kept as they are.
+    /// builds again. Its children are kept as they are, but for those that [`Children::add`] or
+    /// [`Children::live`] gave it before: what they read went with what gave them.
     ///
     /// # Panics
     ///
@@ -79,7 +81,14 @@ impl<'a> Children<'a> {
     pub fn add_slot(&mut self, key: impl Into<Key>, element: Element) -> ElementId {
         let id = self.place(key.into(), element);
         if !self.tries() {
+            let child = self.ui.children(id).first();
+            let owner = child.and_then(|&child| self.ui.node(child)?.owner);
+            // What another gave lies within the element itself.
+            let given_here = self.ui.is_live(id) || owner.is_some_and(|owner| owner != id);
             self.ui.end_live(id);
+            if given_here {
+                Children::new(self.ui, id, self.owner).finish();
+            }
         }
         id
     }
@@ -91,8 +100,9 @@ impl<'a> Children<'a> {
     /// so that what they keep survives; what the builder made at its last run, its signals and its effects,
     /// goes.
     ///
-    /// `build` stays as long as the child: given again, by a builder around it that runs again, another is
-    /// not run. It reads what changes from signals, never from a value that it captured of the builder
+    /// `build` stays as long as the child: given again, by a builder around it that runs again, the same
+    /// closure of the program's code is not run; one written elsewhere takes its place, as where another page
+    /// uses the same key. It reads what changes from signals, never from a value that it captured of the builder
     /// around it; a debug build tries each later one, and tells one that would build something else
     /// ([`Ui::problems`]).
     ///
@@ -107,13 +117,13 @@ impl<'a> Children<'a> {
         build: impl Fn(&mut Children<'_>) + 'static,
     ) -> ElementId {
         let made = Location::caller();
-        let captures = size_of_val(&build) != 0;
+        let (captures, code) = (size_of_val(&build) != 0, type_of(&build));
         let build: Builder = Rc::new(build);
         let id = self.place(key.into(), element);
         if self.tries() {
             self.ui.try_live(id, &build);
         } else {
-            self.ui.make_live(id, made, captures, build);
+            self.ui.make_live(id, made, (code, captures), build);
         }
         id
     }
@@ -288,6 +298,11 @@ impl<'a> Children<'a> {
             ui.node_mut(parent).expect("the parent is there").rows_built = visible;
         }
     }
+}
+
+/// The type of `value`: each closure written in the code has its own.
+fn type_of<T: 'static>(_: &T) -> TypeId {
+    TypeId::of::<T>()
 }
 
 impl Ui {

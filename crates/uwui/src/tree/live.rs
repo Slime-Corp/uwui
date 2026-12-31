@@ -2,7 +2,7 @@
 //! makes its children again, its handlers, and what its builders made to last as long as it. And what
 //! runs them, between a change and the frame that shows it ([`Ui::settle`]).
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::cell::Cell;
 use std::fmt;
 use std::panic::Location;
@@ -172,6 +172,8 @@ pub(crate) struct Held {
 
 struct Live {
     observer: Id,
+    /// The type of its builder's closure.
+    code: TypeId,
     builder: Builder,
 }
 
@@ -536,13 +538,21 @@ impl Ui {
     }
 
     /// Has `builder`, given at `made`, make the children of `id` now, and again as what it reads changes;
-    /// unless another does already, which stays.
-    pub(super) fn make_live(&mut self, id: ElementId, made: At, sized: bool, builder: Builder) {
-        if self.is_live(id) {
+    /// unless one of the same `code`, the type of its closure, does already, which stays; `captures`: whether
+    /// it holds anything.
+    pub(super) fn make_live(
+        &mut self,
+        id: ElementId,
+        made: At,
+        (code, captures): (TypeId, bool),
+        builder: Builder,
+    ) {
+        let live = self.held(id).and_then(|held| held.live.as_ref());
+        if live.is_some_and(|live| live.code == code) {
             // Its element described again may show other rows.
             self.update_rows(id);
             // One that captured nothing is the same.
-            if cfg!(debug_assertions) && sized {
+            if cfg!(debug_assertions) && captures {
                 self.lives.later.retain(|(later, _, _)| *later != id);
                 self.lives.later.push((id, made, builder));
             }
@@ -552,7 +562,11 @@ impl Ui {
         let observer = graph.observer(None, Rank::Builder, made);
         graph.set_work(observer, Work::Element(id));
         self.end_builder(id);
-        self.hold(id).live = Some(Live { observer, builder });
+        self.hold(id).live = Some(Live {
+            observer,
+            code,
+            builder,
+        });
         self.run_live(id);
     }
 
