@@ -282,10 +282,11 @@ impl<A: App> Session<A> {
     }
 
     /// How long from now [`show_if_lost`](Self::show_if_lost) is to be called, while the application without a window waits for
-    /// what led the person back to it.
+    /// what led the person back to it: at once where a step took it away, or where the wait ended within a turn.
     fn lost_for(&self) -> Option<Duration> {
         match self.leads_back() {
             LeadsBack::Lost(left) if self.windowless && !self.may_stay => Some(left),
+            LeadsBack::No if self.windowless && !self.may_stay => Some(Duration::ZERO),
             _ => None,
         }
     }
@@ -781,6 +782,32 @@ mod tests {
             session.close_requested(Asked::Window(TargetId(1)));
             assert!(session.ending());
         }
+    }
+
+    /// Nothing but this would turn the loop again: the system tells of an icon that it took, not of one that the program took.
+    #[test]
+    fn an_icon_that_a_step_takes_away_turns_the_loop_again() {
+        let mut app = Told {
+            stays: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        session.may_stay = false;
+        let way = session.windows.system().expect("a system").way_back();
+        way.open();
+        session.close_requested(Asked::Window(TargetId::MAIN));
+        session.close_windows(&mut Followed::default(), |_, _| {});
+        // As the host goes through a turn.
+        let now = Instant::from_nanos(7);
+        assert!(!session.shows_itself(false));
+        session.step(&mut Followed::default());
+        assert_eq!(session.next_wake(now), None, "it rests");
+        way.close();
+        session.step(&mut Followed::default());
+        assert_eq!(session.next_wake(now), Some(now));
+        assert!(!session.shows_itself(false));
+        assert_eq!(session.windows.take_opening(), [TargetId(1)]);
+        assert_eq!(session.next_wake(now), None, "once");
     }
 
     /// The bar may end while a window shows, long before the last one closes, or just before it.

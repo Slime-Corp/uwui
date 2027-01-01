@@ -21,7 +21,7 @@ Wayland, X11, Windows and macOS.
   the interface, the first `TargetId::MAIN`, each that `Windows::open` opens a new number, never
   used again; as a window closes while another stays, its target goes from the interface
   (`Ui::remove_target`). The run ends with its last window, unless the application stays open
-  without one (`App::stays_open`), on macOS, or while its icon shows in the tray ([`uwui-tray`](../uwui-tray/README.md)), which the Dock's icon then opens again
+  without one (`App::stays_open`), on macOS, or while its icon shows in the tray ([`uwui-tray`](../uwui-tray/README.md)), which then shows itself again (`App::reopened`) for the Dock's icon, or once no tray shows its own any longer
   (`App::reopened`; [ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); a termination signal asks the
   application once, for every window
   ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
