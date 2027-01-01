@@ -464,9 +464,9 @@ impl Live {
             HashMap::from([("desktop-entry".to_owned(), Variant::new(identity.as_str()))]);
         if let Some(image) = asked.image {
             let side = |side: u32| i32::try_from(side).unwrap_or_default();
-            let (width, height) = (side(image.width), side(image.height));
+            let (width, height) = (side(image.width()), side(image.height()));
             // Its rows follow one another, of four channels of eight bits, the last the opacity.
-            let pixels = image.pixels.to_vec();
+            let pixels = image.pixels().to_vec();
             let image = (width, height, width * 4, true, 8, 4, pixels);
             hints.insert("image-data".to_owned(), Variant::new(image));
         }

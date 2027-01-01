@@ -2,7 +2,6 @@
 // A public enumeration may gain cases, and a public structure fields, without breaking a program.
 #![warn(clippy::exhaustive_enums, clippy::exhaustive_structs)]
 
-mod image;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(not(any(target_os = "linux", windows)))]
@@ -21,7 +20,7 @@ use uwui_system::{ActivationToken, Answer, System, promise};
 #[cfg(windows)]
 use windows as platform;
 
-pub use image::{Image, ImageError};
+pub use uwui_system::{Image, ImageError};
 
 /// The most buttons that every system shows: Windows' own bound.
 const BUTTONS: usize = 5;
@@ -113,7 +112,7 @@ impl Notification {
             .unzip();
         Ok(Asked {
             title: line(&self.title),
-            text: cut(&self.text, TEXT, |each| each == '\n'),
+            text: uwui_system::plain(&self.text, TEXT, |each| each == '\n'),
             image: self.image,
             labels,
             names,
@@ -123,29 +122,7 @@ impl Notification {
 
 /// `text` on one line.
 fn line(text: &str) -> String {
-    cut(text, TITLE, |_| false)
-}
-
-/// The first characters of `text`, `most` of them, without those that control a terminal or that no system takes, but where `keeps`
-/// says so.
-fn cut(text: &str, most: usize, keeps: fn(char) -> bool) -> String {
-    let refused = |each: &char| each.is_control() || matches!(each, '\u{fffe}' | '\u{ffff}');
-    let text = text.replace("\r\n", "\n");
-    // One that parts two words still does.
-    let spaced = text.chars().map(|each| {
-        if each.is_control() && each.is_whitespace() && !keeps(each) {
-            ' '
-        } else {
-            each
-        }
-    });
-    let mut shown = spaced.filter(|each| keeps(*each) || !refused(each));
-    let mut cut: String = shown.by_ref().take(most).collect();
-    if shown.next().is_some() {
-        cut.pop();
-        cut.push('…');
-    }
-    cut
+    uwui_system::plain(text, TITLE, |_| false)
 }
 
 /// `text` as markup that reads as it is.

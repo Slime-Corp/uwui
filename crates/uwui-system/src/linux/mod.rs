@@ -39,7 +39,8 @@ pub trait Conversation {
     /// When it cannot be sent, as [`Bus::send`] says: the conversation is then over.
     fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError>;
 
-    /// Takes `message`, which came on `bus`, for it or not: whether the conversation is over.
+    /// Takes `message`, which came on `bus`, for it or not, but a call to an object that it does not [serve](Self::serves): whether
+    /// the conversation is over.
     fn hear(&mut self, message: &Message, bus: &mut Bus) -> bool;
 
     /// The program that held the name `service`, which it [follows](Bus::follow), left the bus, or gave the name up:
@@ -110,6 +111,7 @@ impl System {
         Self(Rc::new(crate::Inner {
             session: Session::new(&identity, Some(address)).into(),
             absent: false,
+            back: crate::way_back::WaysBack::default(),
             identity,
         }))
     }
@@ -348,10 +350,16 @@ impl Joined {
             let left = self.bus.hear(&message);
             if message.kind == Kind::MethodCall {
                 let path = message.path.as_deref().unwrap_or_default();
-                if !self.conversations.iter().any(|each| each.serves(path)) {
+                // To the one that serves it alone: another would answer that it has no such method.
+                let Some(place) = self.conversations.iter().position(|each| each.serves(path))
+                else {
                     self.bus.refuse(&message);
                     continue;
+                };
+                if self.conversations[place].hear(&message, &mut self.bus) {
+                    over.push(self.conversations.remove(place));
                 }
+                continue;
             }
             let bus = &mut self.bus;
             over.extend(self.conversations.extract_if(.., |conversation| {

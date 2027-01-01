@@ -39,23 +39,22 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, EnableMenuItem, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetMessageExtraInfo,
     GetMessageTime, GetSystemMenu, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, HCURSOR,
     HTCAPTION, HTCLIENT, HWND_TOP, IsIconic, IsZoomed, MF_BYCOMMAND, MF_DISABLED, MF_ENABLED,
-    MF_GRAYED, MINMAXINFO, NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_APMRESUMEAUTOMATIC,
-    PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, PT_POINTER, PostMessageW, SC_CLOSE, SC_MAXIMIZE,
-    SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED,
-    SM_CXPADDEDBORDER, SM_CXSIZEFRAME, SM_CYSIZEFRAME, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SetCursor, SetMenuDefaultItem, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WA_INACTIVE, WINDOWPLACEMENT, WINDOWPOS,
-    WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION,
-    WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITMENULOOP, WM_EXITSIZEMOVE,
-    WM_GETDPISCALEDSIZE, WM_GETMINMAXINFO, WM_GETOBJECT, WM_INPUTLANGCHANGE, WM_KILLFOCUS,
-    WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
-    WM_NCMOUSEMOVE, WM_NCPOINTERDOWN, WM_NCPOINTERUP, WM_NCPOINTERUPDATE, WM_NCRBUTTONDBLCLK,
-    WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_PAINT, WM_POINTERCAPTURECHANGED, WM_POINTERDOWN,
-    WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP, WM_POINTERUPDATE, WM_POWERBROADCAST,
-    WM_QUERYENDSESSION, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED,
-    WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP, WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP,
-    WS_VISIBLE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    MF_GRAYED, MINMAXINFO, NCCALCSIZE_PARAMS, OBJID_TITLEBAR, PBT_POWERSETTINGCHANGE, PT_POINTER,
+    PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE,
+    SET_WINDOW_POS_FLAGS, SIZE_MINIMIZED, SM_CXPADDEDBORDER, SM_CXSIZEFRAME, SM_CYSIZEFRAME,
+    SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SetCursor, SetMenuDefaultItem, SetWindowLongPtrW,
+    SetWindowPlacement, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WA_INACTIVE,
+    WINDOWPLACEMENT, WINDOWPOS, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE,
+    WM_DPICHANGED, WM_ENDSESSION, WM_ENTERMENULOOP, WM_ENTERSIZEMOVE, WM_ERASEBKGND,
+    WM_EXITMENULOOP, WM_EXITSIZEMOVE, WM_GETDPISCALEDSIZE, WM_GETMINMAXINFO, WM_GETOBJECT,
+    WM_INPUTLANGCHANGE, WM_KILLFOCUS, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
+    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE, WM_NCPOINTERDOWN, WM_NCPOINTERUP,
+    WM_NCPOINTERUPDATE, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_PAINT,
+    WM_POINTERCAPTURECHANGED, WM_POINTERDOWN, WM_POINTERENTER, WM_POINTERLEAVE, WM_POINTERUP,
+    WM_POINTERUPDATE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETCURSOR, WM_SETFOCUS, WM_SIZE,
+    WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WTSSESSION_CHANGE, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WS_CAPTION, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 use windows_sys::core::BOOL;
 
@@ -1291,36 +1290,21 @@ impl Window {
                 None
             }
             WM_POWERBROADCAST => {
-                // Each window is told: the run's suspends take it once.
-                match wparam as u32 {
-                    PBT_APMSUSPEND => self.run.suspends.borrow_mut().suspending(),
-                    PBT_APMRESUMEAUTOMATIC => {
-                        self.run.suspends.borrow_mut().notified();
-                        self.run.pending.set(true);
-                        self.uncovered();
+                if self.run.power_told(wparam) {
+                    self.uncovered();
+                }
+                if wparam as u32 == PBT_POWERSETTINGCHANGE && lparam != 0 {
+                    // SAFETY: Windows gives the setting that changed, live during the message.
+                    let setting = unsafe { &*(lparam as *const POWERBROADCAST_SETTING) };
+                    if let Some(shown) = life::display_shown(setting) {
+                        self.hide(Hidden::DisplayOff, !shown);
                     }
-                    PBT_POWERSETTINGCHANGE if lparam != 0 => {
-                        // SAFETY: Windows gives the setting that changed, live during the message.
-                        let setting = unsafe { &*(lparam as *const POWERBROADCAST_SETTING) };
-                        if let Some(shown) = life::display_shown(setting) {
-                            self.hide(Hidden::DisplayOff, !shown);
-                        }
-                    }
-                    _ => {}
                 }
                 Some(1)
             }
             WM_WTSSESSION_CHANGE => {
-                match wparam as u32 {
-                    WTS_SESSION_LOCK => {
-                        self.run.locked.set(true);
-                        self.hide(Hidden::Locked, true);
-                    }
-                    WTS_SESSION_UNLOCK => {
-                        self.run.locked.set(false);
-                        self.hide(Hidden::Locked, false);
-                    }
-                    _ => {}
+                if let Some(locked) = self.run.lock_told(wparam) {
+                    self.hide(Hidden::Locked, locked);
                 }
                 Some(0)
             }

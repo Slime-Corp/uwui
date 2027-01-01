@@ -35,8 +35,11 @@ pub struct Shown {
     pub file_asked: Signal<bool>,
     /// Why the system chose no file, which the step says in a notification.
     pub refused: Signal<Option<String>>,
-    /// What lets the window come to the front for another start of the program, or a notification of the system's pressed, which the step gives the host.
+    /// What lets a window come to the front for another start of the program, a notification of the system's or the icon in the
+    /// tray pressed, which the step gives the host.
     pub called: Signal<Option<ActivationToken>>,
+    /// Whether the person quits by the icon's menu, which the step answers.
+    pub quits: Signal<bool>,
     /// Whether *Agents* was pressed, which the step answers.
     #[cfg(feature = "agents")]
     pub agents_asked: Signal<bool>,
@@ -57,6 +60,7 @@ impl Shown {
             file_asked: Signal::new(false),
             refused: Signal::new(None),
             called: Signal::new(None),
+            quits: Signal::new(false),
             #[cfg(feature = "agents")]
             agents_asked: Signal::new(false),
         })

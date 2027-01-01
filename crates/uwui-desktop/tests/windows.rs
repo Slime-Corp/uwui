@@ -268,6 +268,8 @@ mod once;
 mod preferences;
 #[path = "windows/screen_readers.rs"]
 mod screen_readers;
+#[path = "windows/tray.rs"]
+mod tray;
 
 use common::{ADD, example, traced};
 use uwui::host::BAR_HEIGHT;

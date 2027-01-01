@@ -405,13 +405,16 @@ if runs lint || [ "$part" = --fast ]; then
         'uwui|uwui-(accesskit|agent|agent-channel|desktop|kdl|macros|mcp|render|testing|windowing|xml|x11)' \
         -p uwui-file-dialogs "${whole[@]}"
     refuse "uwui-one-instance depends on the crates of uwui's above" \
-        'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|notifications|render|testing|windowing|xml|x11)' \
+        'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|notifications|render|testing|tray|windowing|xml|x11)' \
         -p uwui-one-instance "${whole[@]}"
     refuse "uwui-notifications depends on the crates of uwui's above" \
-        'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|one-instance|render|testing|windowing|xml|x11)' \
+        'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|one-instance|render|testing|tray|windowing|xml|x11)' \
         -p uwui-notifications "${whole[@]}"
-    refuse "uwui-system depends on the crates of uwui's above" \
+    refuse "uwui-tray depends on the crates of uwui's above" \
         'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|notifications|one-instance|render|testing|windowing|xml|x11)' \
+        -p uwui-tray "${whole[@]}"
+    refuse "uwui-system depends on the crates of uwui's above" \
+        'uwui|uwui-(accesskit|agent|agent-channel|desktop|file-dialogs|kdl|macros|mcp|notifications|one-instance|render|testing|tray|windowing|xml|x11)' \
         -p uwui-system "${whole[@]}"
     # The desktop host's platform layer knows neither the interface nor the GPU, and the host alone is
     # built on it.
@@ -554,10 +557,15 @@ if runs windowed; then
     # message of Vulkan's validation layer fails them.
     start_yuna yuna_input 1920x1080@60,1
     serve_input "$yuna_input" "$runtime/input"
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
-        VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" SLIME_COMPOSITOR_INPUT="$runtime/input" UWUI_TEST_SETS_SCALE=1 \
-        timeout -k 10 300 cargo test --locked -p uwui-desktop --features agents --test rest -- --test-threads=1 ||
-        { cat "$runtime/yuna_input.log"; exit 1; }
+    in_yuna() { # <bound, in seconds> <the tests>...
+        env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+            VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" SLIME_COMPOSITOR_INPUT="$runtime/input" UWUI_TEST_SETS_SCALE=1 \
+            timeout -k 10 "$1" cargo test --locked -p uwui-desktop --features agents --test rest -- --test-threads=1 "${@:2}" ||
+            { cat "$runtime/yuna_input.log"; exit 1; }
+    }
+    in_yuna 300 --skip _icon_
+    # The icon in the tray, which waits for a bar that does not come back.
+    in_yuna 90 _icon_
     # The same example written in through an input method. Yuna gives its method to an agent alone:
     # scripts/compositor-input.py drives it as one. The series does the same in sway and KWin.
     serve_method "$yuna_input"
