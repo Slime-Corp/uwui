@@ -251,9 +251,6 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **A hidden window draws a frame at random in a test on CI's Windows runner** ([#78](https://github.com/Slime-Corp/uwui/issues/78), which lists the runs).
   `a_hidden_window_holds_its_frames_and_draws_again_once_shown` (`crates/uwui-desktop/tests/windows.rs`) counts one frame or two in the two seconds after a whole second without any, its session locked or the window cloaked.
   Not known: a frame on its way, late on a slow machine, or the one that an event of the window runs while it is hidden, which is meant (`crates/uwui-desktop/src/pacing.rs`) and which the test would then count wrongly.
-- **Starting many transitions at once takes a time that grows with the square of their number** (`crates/uwui/src/tree/motion.rs`, `show_style`): each element looks for itself in the whole list of those that move, `Ui::moving`.
-  As the colours of 12,487 elements change, that loop is 16 % of the instructions of the bench `ui.tree.look`. It was 14 % before 1.12, whose build gives it one instruction more at each turn, and that frame some 5 % more time.
-  A mark on the element that it is in the list would end it. Left to the next change of the transitions.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, up to three times if a screen reader reads it, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.
@@ -482,7 +479,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   Followed at [1.19](plan/1.19-layers.md).
 - **Starting many transitions at once looks each one up in the list of those under way** ([ADR-0232](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md)).
   `Ui`'s styling and a section's reveal search the list of transitions under way before adding an element to it: a change of look that starts a transition on each of the 12,487 elements of SlimeEngine's editor makes about 78 million comparisons, inside the frame of the change that `ui.tree.look` times.
-  Its share of that frame is not measured; found by M6d.5c3b's closing review, outside its change.
+  That loop is 16 % of the instructions of the whole bench. It was 14 % before 1.12, whose build gives it one instruction more at each turn, and that frame some 5 % more time, where no code of it changed.
+  A mark on the element that it is in the list would end it.
   Followed at [1.26](plan/1.26-visit-what-changed.md), which takes away the walks over the whole tree.
 - **A color of an infinite number, which code alone can give, turns black during a transition,** where the canvas shows the infinite as the brightest: `between`, in `crates/uwui/src/tree/motion.rs`.
   Found by the review of the encoded transitions; nobody gives such a color today.
