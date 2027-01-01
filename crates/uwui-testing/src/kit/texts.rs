@@ -25,7 +25,8 @@ impl Kit<'_> {
     }
 
     /// Shows the widget in the fake language of tests, `en-XA`, in which every message is changed and longer, as it
-    /// shows first then after each [way](Way) that somebody acts on it.
+    /// shows first then after each [way](Way) that somebody acts on it, at once and two seconds later, to a person who
+    /// asked for less motion: what moves is smaller, meanwhile, than what it holds.
     ///
     /// Each text that it draws, and each that it means, to a screen reader and to an agent, is a
     /// [message](uwui::message!), or one of the [literals](Self::literals) that the test expects; a message is drawn
@@ -54,12 +55,19 @@ impl Kit<'_> {
     pub(super) fn texts_faults(&self) -> Vec<String> {
         let mut stage = Stage::empty(self, |element| element);
         stage.ui.set_locale(Locale::new("en-XA").expect("a tag"));
+        // What moves comes to rest at once: a section that unfolds is smaller than what it holds.
+        let mut preferences = stage.ui.preferences().clone();
+        preferences.reduced_motion = Some(true);
+        stage.ui.set_preferences(preferences);
         stage.show(self);
         let mut faults = Vec::new();
         self.look_at_texts(&mut stage, &mut faults);
         for way in Way::ALL {
             stage.wait(BEFORE_A_PRESS);
             stage.act(way, &self.value);
+            self.look_at_texts(&mut stage, &mut faults);
+            // What shows only after a while, a tooltip.
+            stage.wait(AT_REST);
             self.look_at_texts(&mut stage, &mut faults);
         }
         faults
@@ -74,8 +82,7 @@ impl Kit<'_> {
                 faults.push(fault);
             }
         };
-        // Once what moves has come to rest: a section that unfolds is smaller than what it holds.
-        stage.wait(AT_REST);
+        stage.ui.frame(TargetId::MAIN);
         for drawn in stage.ui.texts_drawn(TargetId::MAIN) {
             let layout = &drawn.text.layout;
             let shown = layout.text();

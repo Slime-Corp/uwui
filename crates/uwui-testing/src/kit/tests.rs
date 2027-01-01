@@ -683,6 +683,36 @@ fn opens(hold: fn(&mut Children<'_>)) -> Element {
     })
 }
 
+/// A button that says for a second that it was pressed, without the room for it.
+fn says_for_a_while() -> Element {
+    let said = Signal::new(false);
+    sized(Element::button("")).on_action(move |ui, action| {
+        said.set(true);
+        tasks::spawn(async move {
+            tasks::sleep(Duration::from_secs(1)).await;
+            said.set(false);
+        });
+        let place = Place::Beside {
+            element: action.element.expect("the button"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let root = ui.open_layer("said", Layer::new(place), |s| s);
+        ui.build(root, 1, |children| {
+            let words = move || match said.get() {
+                true => fake(&message!("copied", "Copied_to_the_clipboard")),
+                false => String::new(),
+            };
+            let label = Element::label(words).style(|s| {
+                s.width(Dimension::Pixels(60.0))
+                    .height(Dimension::Pixels(20.0))
+                    .shrink(0.0)
+            });
+            children.add("said", label, |_| {});
+        });
+    })
+}
+
 /// A button that opens a layer that holds a section, which it unfolds then folds at each press.
 fn unfolds() -> Element {
     let section = Cell::new(None);
@@ -851,6 +881,7 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
         past_a_list,
         out_of_the_window,
         wider_than_the_window,
+        says_for_a_while,
     ] {
         let faults = texts_faults(&[], without_room);
         assert_eq!(faults.len(), 1, "{faults:?}");

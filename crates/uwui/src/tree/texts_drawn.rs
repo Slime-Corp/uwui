@@ -94,58 +94,69 @@ impl Ui {
 mod tests {
     use crate::host::{TargetId, TargetSize};
     use crate::layout::intersect;
-    use crate::style::Dimension;
+    use crate::style::{Dimension, FlexDirection};
     use crate::text::Fonts;
     use crate::tree::{Element, LayoutDirection, RootSettings, Ui};
 
-    /// Three labels side by side in a box of 100 by 20 that scrolls, each 80 wide, have their whole box for room
-    /// however far it is scrolled, and whichever the side that they are laid out from; one that stands 30 before the
-    /// first has a part of its own that no scroll shows.
+    /// Four labels of 80 by 20, side by side or one above the other, in a box of 100 by 30 that scrolls, have their
+    /// whole box for room however far it is scrolled, and whichever the side that they are laid out from, but the
+    /// first, which starts before the box: no scroll shows that part.
+    fn rooms(direction: LayoutDirection, scale: f32, down: bool) {
+        let mut ui = Ui::new(Fonts::new());
+        let size = TargetSize::new([600, 300], scale).expect("a size");
+        ui.set_target_size(TargetId::MAIN, size);
+        let mut settings = RootSettings::on(TargetId::MAIN);
+        settings.direction = direction;
+        let root = ui.add_root("main", settings, |s| s);
+        let sized = |element: Element, width: f32, height: f32| {
+            element.style(|s| {
+                s.width(Dimension::Pixels(width))
+                    .height(Dimension::Pixels(height))
+                    .shrink(0.0)
+            })
+        };
+        let (mut scroll, mut first) = (root, root);
+        ui.build(root, 0, |children| {
+            let along = match down {
+                true => FlexDirection::Column,
+                false => FlexDirection::Row,
+            };
+            let content = sized(Element::scroll(), 100.0, 30.0).style(|s| s.direction(along));
+            scroll = children.add("scroll", content, |children| {
+                let before = sized(Element::label("before"), 80.0, 20.0).style(|s| match down {
+                    true => s.margin_top(-10.0),
+                    false => s.margin_start(-30.0),
+                });
+                first = children.add("before", before, |_| {});
+                for row in 0..3_u64 {
+                    children.add(row, sized(Element::label("song"), 80.0, 20.0), |_| {});
+                }
+            });
+        });
+        for offset in [0.0, 24.0, 1000.0] {
+            let offset = if down { [0.0, offset] } else { [offset, 0.0] };
+            ui.scroll_to(scroll, offset);
+            ui.frame(TargetId::MAIN);
+            let texts = ui.texts_drawn(TargetId::MAIN);
+            assert_eq!(texts.len(), 4);
+            for text in texts {
+                let rect = ui.rect(text.element).expect("laid out");
+                let whole = intersect(Some(text.room), rect) == rect;
+                assert_eq!(
+                    whole,
+                    text.element != first,
+                    "{direction:?} {scale} {offset:?}: {text:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_text_has_the_room_that_its_box_scrolls_to() {
         for direction in [LayoutDirection::LeftToRight, LayoutDirection::RightToLeft] {
             for scale in [1.0, 1.5] {
-                let mut ui = Ui::new(Fonts::new());
-                let size = TargetSize::new([600, 300], scale).expect("a size");
-                ui.set_target_size(TargetId::MAIN, size);
-                let mut settings = RootSettings::on(TargetId::MAIN);
-                settings.direction = direction;
-                let root = ui.add_root("main", settings, |s| s);
-                let sized = |element: Element, width: f32| {
-                    element.style(|s| {
-                        s.width(Dimension::Pixels(width))
-                            .height(Dimension::Pixels(20.0))
-                            .shrink(0.0)
-                    })
-                };
-                let (mut scroll, mut first) = (root, root);
-                ui.build(root, 0, |children| {
-                    scroll = children.add("scroll", sized(Element::scroll(), 100.0), |children| {
-                        first = children.add(
-                            "before",
-                            sized(Element::label("before"), 80.0).style(|s| s.margin_start(-30.0)),
-                            |_| {},
-                        );
-                        for row in 0..3_u64 {
-                            children.add(row, sized(Element::label("song"), 80.0), |_| {});
-                        }
-                    });
-                });
-                for offset in [0.0, 70.0, 1000.0] {
-                    ui.scroll_to(scroll, [offset, 0.0]);
-                    ui.frame(TargetId::MAIN);
-                    let texts = ui.texts_drawn(TargetId::MAIN);
-                    assert_eq!(texts.len(), 4);
-                    for text in texts {
-                        let rect = ui.rect(text.element).expect("laid out");
-                        let whole = intersect(Some(text.room), rect) == rect;
-                        assert_eq!(
-                            whole,
-                            text.element != first,
-                            "{direction:?} {scale} {offset}: {text:?}"
-                        );
-                    }
-                }
+                rooms(direction, scale, false);
+                rooms(direction, scale, true);
             }
         }
     }
