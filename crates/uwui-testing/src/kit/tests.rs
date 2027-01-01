@@ -1,5 +1,6 @@
 //! The kit on widgets that keep what it asks, and on some that do not.
 
+use std::cell::Cell;
 use std::panic::catch_unwind;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -14,7 +15,7 @@ use uwui::display::ImageKey;
 use uwui::input::{Key, NamedKey};
 use uwui::message;
 use uwui::signals::Signal;
-use uwui::style::{Align, Dimension};
+use uwui::style::{Align, Dimension, FlexDirection};
 use uwui::tasks;
 use uwui::text::{Fonts, Locale, Text, TextBounds, literal};
 use uwui::theme::{StyleSheet, Theme};
@@ -682,10 +683,42 @@ fn opens(hold: fn(&mut Children<'_>)) -> Element {
     })
 }
 
-/// A box as wide as it is told, whose message lies past where a mark would.
+/// A button that opens a layer that holds a section, which it unfolds then folds at each press.
+fn unfolds() -> Element {
+    let section = Cell::new(None);
+    sized(Element::button("")).on_action(move |ui, action| {
+        if let Some(section) = section.get()
+            && let Some(state) = ui.state(section)
+        {
+            ui.set_open(section, !state.expanded);
+            return;
+        }
+        let place = Place::Beside {
+            element: action.element.expect("the button"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let root = ui.open_layer("section", Layer::new(place), |s| s);
+        ui.build(root, 1, |children| {
+            let title = fake(&message!("songs", "Songs"));
+            let folded = Element::section(title, false).style(|s| {
+                s.direction(FlexDirection::Column)
+                    .width(Dimension::Pixels(200.0))
+            });
+            section.set(Some(children.add("section", folded, |children| {
+                for row in 0..4_u64 {
+                    children.add(row, song(), |_| {});
+                }
+            })));
+        });
+    })
+}
+
+/// A box as wide as it is told, whose message lies past where a mark would, in the room that it is told.
 #[derive(Clone, Debug, PartialEq)]
 struct Board {
     width: f32,
+    text: TextBounds,
 }
 
 static BOARD: KindSpec = KindSpec::new("tried.board");
@@ -701,7 +734,7 @@ impl Behaviour for Board {
     }
 
     fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
-        let text = cx.lay_out_own(&message!("song", "Song"), TextBounds::default());
+        let text = cx.lay_out_own(&message!("song", "Song"), self.text);
         cx.text([24.0, 0.0], text, Color::WHITE);
     }
 
@@ -711,7 +744,11 @@ impl Behaviour for Board {
 }
 
 fn board(width: f32) -> Element {
-    Element::behaviour(Board { width }, |values| values)
+    board_of(width, TextBounds::default())
+}
+
+fn board_of(width: f32, text: TextBounds) -> Element {
+    Element::behaviour(Board { width, text }, |values| values)
         .style(|s| s.align_self(Some(Align::Start)).shrink(0.0))
 }
 
@@ -765,18 +802,87 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
             });
         })
     };
-    for without_room in [low as fn() -> Element, narrow, wide, beside, in_a_layer] {
+    // In a box that scrolls, which none of its scrolls shows: past a list that goes up and down alone, in a box that
+    // lies out of the window, and past the end of one that is wider than the window.
+    let past_a_list = || {
+        opens(|children| {
+            let list = Element::list(9_usize, 20.0).style(|s| {
+                s.width(Dimension::Pixels(60.0))
+                    .height(Dimension::Pixels(50.0))
+            });
+            children.add("rows", list, |children| {
+                children.add(0_u64, song(), |_| {});
+            });
+        })
+    };
+    let out_of_the_window = || {
+        opens(|children| {
+            let scroll = Element::scroll().style(|s| {
+                s.direction(FlexDirection::Column)
+                    .margin_top(500.0)
+                    .height(Dimension::Pixels(50.0))
+                    .shrink(0.0)
+            });
+            children.add("rows", scroll, |children| {
+                children.add("song", song(), |_| {});
+                let below =
+                    Element::container().style(|s| s.height(Dimension::Pixels(200.0)).shrink(0.0));
+                children.add("below", below, |_| {});
+            });
+        })
+    };
+    let wider_than_the_window = || {
+        opens(|children| {
+            let scroll = Element::scroll().style(|s| s.width(Dimension::Pixels(900.0)).shrink(0.0));
+            children.add("rows", scroll, |children| {
+                let end = Element::container().style(|s| s.margin_start(700.0).shrink(0.0));
+                children.add("end", end, |children| {
+                    children.add("song", song(), |_| {});
+                });
+            });
+        })
+    };
+    for without_room in [
+        low as fn() -> Element,
+        narrow,
+        wide,
+        beside,
+        in_a_layer,
+        past_a_list,
+        out_of_the_window,
+        wider_than_the_window,
+    ] {
         let faults = texts_faults(&[], without_room);
         assert_eq!(faults.len(), 1, "{faults:?}");
         assert!(faults[0].contains("past its box"), "{faults:?}");
     }
 
-    // Each row of a box that scrolls is whole, those half in sight too, and each option of a list over its widget.
+    let cut = || board_of(200.0, TextBounds::line(40.0));
+    assert!(texts_faults(&[], cut)[0].contains("cut"));
+
+    // Each row that a box scrolls to, those half in sight too; what a field holds, longer than it; each option of a
+    // list over its widget; and what a section holds once it is unfolded.
     let rows = || {
         opens(|children| {
-            let scroll = Element::scroll().style(|s| s.height(Dimension::Pixels(50.0)));
+            let scroll = Element::scroll().style(|s| {
+                s.direction(FlexDirection::Column)
+                    .height(Dimension::Pixels(50.0))
+            });
             children.add("rows", scroll, |children| {
                 for row in 0..9_u64 {
+                    children.add(row, song(), |_| {});
+                }
+            });
+        })
+    };
+    let listed = || {
+        opens(|children| {
+            let list = Element::list(9_usize, 20.0).style(|s| {
+                s.width(Dimension::Pixels(130.0))
+                    .height(Dimension::Pixels(50.0))
+            });
+            children.add("rows", list, |children| {
+                for row in 0..3_u64 {
                     children.add(row, song(), |_| {});
                 }
             });
@@ -788,7 +894,20 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
             .style(|s| s.align_self(Some(Align::Start)).shrink(0.0))
     };
     let with_room = || board(200.0);
-    for whole in [rows as fn() -> Element, options, with_room] {
+    let held = || {
+        sized(Element::text_field(fake(&message!(
+            "name",
+            "A name longer than its field"
+        ))))
+    };
+    for whole in [
+        rows as fn() -> Element,
+        listed,
+        options,
+        with_room,
+        held,
+        unfolds,
+    ] {
         assert_eq!(texts_faults(&[], whole), none);
     }
 

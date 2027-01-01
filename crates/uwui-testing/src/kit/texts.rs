@@ -1,11 +1,16 @@
 //! A widget shown in the fake language of tests, where a text that no translation would reach shows, and one that
 //! has no room for its translation.
 
+use std::time::Duration;
+
 use uwui::Rect;
 use uwui::host::TargetId;
 use uwui::text::{Locale, is_message_of_tests};
 
 use super::{BEFORE_A_PRESS, Kit, Stage, Way, fault};
+
+/// Longer than any transition of a look.
+const AT_REST: Duration = Duration::from_secs(2);
 
 /// How far past a rectangle a text may reach, which rounds it to the pixels.
 const ROUNDED: f32 = 1.0;
@@ -24,8 +29,9 @@ impl Kit<'_> {
     ///
     /// Each text that it draws, and each that it means, to a screen reader and to an agent, is a
     /// [message](uwui::message!), or one of the [literals](Self::literals) that the test expects; a message is drawn
-    /// whole, within its element, those that hold it and the window. One that a box that scrolls keeps out of sight is
-    /// whole; one that a widget cuts by itself is not. A text without a letter, a number or an icon, is taken as it is,
+    /// whole, within its element, those that hold it and the window. One that a box that scrolls brings into sight is
+    /// whole; one that a widget cuts by itself is not, nor one that stands out of the box that holds it on purpose: that
+    /// box is made as large. A text without a letter, a number or an icon, is taken as it is,
     /// as is what a field holds.
     ///
     /// The widget is as its element lays it out, in a window of 400 by 300 pixels: one whose program gives it a width
@@ -68,7 +74,8 @@ impl Kit<'_> {
                 faults.push(fault);
             }
         };
-        stage.ui.frame(TargetId::MAIN);
+        // Once what moves has come to rest: a section that unfolds is smaller than what it holds.
+        stage.wait(AT_REST);
         for drawn in stage.ui.texts_drawn(TargetId::MAIN) {
             let layout = &drawn.text.layout;
             let shown = layout.text();
@@ -76,6 +83,10 @@ impl Kit<'_> {
                 if !is_as_it_is(shown, &held) {
                     tell(no_message(shown, "draws"));
                 }
+                continue;
+            }
+            // A field scrolls what it holds.
+            if stage.ui.field_text(drawn.element) == Some(shown) {
                 continue;
             }
             let own = layout.drawn_box();
