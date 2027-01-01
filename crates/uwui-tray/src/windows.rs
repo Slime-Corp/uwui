@@ -43,7 +43,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::core::PCWSTR;
 use windows_sys::w;
 
-use crate::shown::{ITSELF, Numbered, Shown};
+use crate::shown::{ITSELF, MOST, Numbered, Shown};
 use crate::{Icon, Press};
 
 /// The class of the window never shown.
@@ -54,8 +54,10 @@ const TASKBAR: PCWSTR = w!("Shell_TrayWnd");
 
 /// What Windows tells of the icon.
 const TOLD: u32 = WM_APP + 1;
-/// The program shows something else, or nothing more.
+/// The program shows something else.
 const CHANGED: u32 = WM_APP + 2;
+/// The program shows nothing more.
+const GONE: u32 = WM_APP + 3;
 
 /// The icon is pressed by the keyboard: `NIN_SELECT | NINF_KEY` of Windows' headers, which the bindings lack.
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
@@ -142,7 +144,7 @@ impl Desk {
         let runs = std::mem::replace(&mut state.runs, true);
         drop(state);
         if runs {
-            self.tell_the_thread();
+            self.tell_the_thread(CHANGED);
             return;
         }
         let started = thread::Builder::new().name("uwui-tray".to_owned()).spawn({
@@ -158,7 +160,7 @@ impl Desk {
     pub(crate) fn hide(&self) {
         self.shared.state().shown.hide();
         self.shared.way_back.close();
-        self.tell_the_thread();
+        self.tell_the_thread(GONE);
     }
 
     pub(crate) fn is_shown(&self) -> bool {
@@ -169,11 +171,11 @@ impl Desk {
         self.shared.state().shown.poll_pressed(context)
     }
 
-    /// Has the thread look at what the program shows: one that has no window yet does so by itself.
-    fn tell_the_thread(&self) {
+    /// Has the thread look at what the program shows, by `message`: one that has no window yet does so by itself.
+    fn tell_the_thread(&self, message: u32) {
         let window = self.shared.state().window;
         if let Some(window) = window {
-            post(std::ptr::with_exposed_provenance_mut(window), CHANGED);
+            post(std::ptr::with_exposed_provenance_mut(window), message);
         }
     }
 }
@@ -184,7 +186,7 @@ impl Drop for Desk {
     fn drop(&mut self) {
         self.shared.state().closed = true;
         self.shared.way_back.close();
-        self.tell_the_thread();
+        self.tell_the_thread(GONE);
         let state = self.shared.state();
         let waited = (self.shared.ended).wait_timeout_while(state, PARTING, |state| state.runs);
         let (state, waited) = waited.unwrap_or_else(PoisonError::into_inner);
@@ -250,6 +252,25 @@ enum Heard {
     Taskbar,
     /// The icon is to be given again.
     Again,
+}
+
+/// Adds `each` to what the loop is to take. While a menu is open the loop takes nothing, and any program may post messages without end: no
+/// more presses wait than the program would be told of, and of what says nothing more the second time, one.
+fn keep(heard: &mut Vec<Heard>, each: Heard) {
+    match each {
+        Heard::Pressed => {
+            if heard.iter().filter(|other| **other == each).count() == MOST {
+                return;
+            }
+        }
+        Heard::Menu(..) => heard.retain(|other| !matches!(other, Heard::Menu(..))),
+        Heard::Changed | Heard::Taskbar | Heard::Again => {
+            if heard.contains(&each) {
+                return;
+            }
+        }
+    }
+    heard.push(each);
 }
 
 /// The message by which a shell tells every window that its taskbar is there.
@@ -346,8 +367,10 @@ impl Drop for Window {
 extern "system" fn heard(window: HWND, message: u32, wide: WPARAM, long: LPARAM) -> LRESULT {
     let told = match message {
         TOLD => read(wide, long),
-        CHANGED => {
-            // What the program let go of may be open, and holds the thread.
+        // A menu that is open stays so: what it says of a line that went or changed is pressed in vain.
+        CHANGED => Some(Heard::Changed),
+        GONE => {
+            // The menu may be open, and holds the thread.
             if MENU.get() {
                 // SAFETY: a call of the thread that shows the menu.
                 unsafe {
@@ -369,7 +392,9 @@ extern "system" fn heard(window: HWND, message: u32, wide: WPARAM, long: LPARAM)
         // SAFETY: what Windows gave this function, whole.
         _ => return unsafe { DefWindowProcW(window, message, wide, long) },
     };
-    HEARD.with_borrow_mut(|heard| heard.extend(told));
+    if let Some(each) = told {
+        HEARD.with_borrow_mut(|heard| keep(heard, each));
+    }
     0
 }
 
@@ -400,6 +425,9 @@ struct Taskbar<'a> {
     shared: &'a Arc<Shared>,
     /// The process of the shell that has the icon, where Windows says it.
     shell: Option<OwnedHandle>,
+    /// The shell was asked to show the icon, and may do so whatever it answered.
+    asked: bool,
+    /// The shell shows it, and tells what is pressed of it.
     given: bool,
     /// How many times the shell refused it.
     refused: u32,
@@ -411,6 +439,7 @@ impl<'a> Taskbar<'a> {
             window,
             shared,
             shell: None,
+            asked: false,
             given: false,
             refused: 0,
         }
@@ -436,8 +465,7 @@ impl<'a> Taskbar<'a> {
         match heard {
             Heard::Pressed => self.shared.press(ITSELF),
             Heard::Menu(x, y) => {
-                let icon = self.shared.state().shown.icon().cloned();
-                if let Some(icon) = icon
+                if let Some(icon) = self.shown()
                     && let Some(number) = self.ask(&icon, x, y)
                 {
                     self.shared.press(number);
@@ -470,6 +498,7 @@ impl<'a> Taskbar<'a> {
         if waited == WAIT_OBJECT_0 && count == 1 {
             // What it showed went with it. The next one tells that it is there.
             self.shell = None;
+            self.asked = false;
             self.given = false;
             self.shared.way_back.lose();
             return;
@@ -490,14 +519,16 @@ impl<'a> Taskbar<'a> {
         }
     }
 
+    /// What the program shows now.
+    fn shown(&self) -> Option<Numbered> {
+        let state = self.shared.state();
+        let icon = state.shown.icon().filter(|_| !state.closed);
+        icon.cloned()
+    }
+
     /// Brings the taskbar to what the program shows.
     fn bring(&mut self) {
-        let icon = {
-            let state = self.shared.state();
-            let icon = state.shown.icon().filter(|_| !state.closed);
-            icon.cloned()
-        };
-        let Some(icon) = icon else {
+        let Some(icon) = self.shown() else {
             self.take_back();
             return;
         };
@@ -516,7 +547,13 @@ impl<'a> Taskbar<'a> {
             *unit = text;
         }
         // One that the shell has still is changed: it may have taken it though it said nothing in time.
-        let given = (!self.given && tell(NIM_ADD, &data)) || tell(NIM_MODIFY, &data);
+        self.asked = true;
+        let taken = (!self.given && tell(NIM_ADD, &data)) || tell(NIM_MODIFY, &data);
+        data.Anonymous = NOTIFYICONDATAW_0 {
+            uVersion: NOTIFYICON_VERSION_4,
+        };
+        // Without the version, the icon would show and nothing of it could be pressed: it leads nobody back.
+        let given = taken && (self.given || tell(NIM_SETVERSION, &data));
         if !given {
             self.given = false;
             self.shared.way_back.lose();
@@ -525,14 +562,6 @@ impl<'a> Taskbar<'a> {
                 self.ask_again();
             }
             return;
-        }
-        if !self.given {
-            data.Anonymous = NOTIFYICONDATAW_0 {
-                uVersion: NOTIFYICON_VERSION_4,
-            };
-            if !tell(NIM_SETVERSION, &data) {
-                tracing::warn!("Windows is too old to tell what is pressed of the icon");
-            }
         }
         self.given = true;
         self.refused = 0;
@@ -558,7 +587,8 @@ impl<'a> Taskbar<'a> {
     }
 
     fn take_back(&mut self) {
-        if std::mem::take(&mut self.given) {
+        self.given = false;
+        if std::mem::take(&mut self.asked) {
             tell(NIM_DELETE, &self.data());
         }
     }

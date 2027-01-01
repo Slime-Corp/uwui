@@ -52,6 +52,27 @@ fn what_windows_tells_of_the_icon_reads_as_it_writes_it() {
 }
 
 #[test]
+fn few_messages_wait_while_a_menu_holds_the_thread() {
+    let mut heard = Vec::new();
+    for turn in 0..100 {
+        for each in [
+            Heard::Changed,
+            Heard::Pressed,
+            Heard::Menu(turn, 0),
+            Heard::Taskbar,
+            Heard::Again,
+        ] {
+            keep(&mut heard, each);
+        }
+    }
+    let of = |kind: fn(&Heard) -> bool| heard.iter().filter(|each| kind(each)).count();
+    assert_eq!(of(|each| *each == Heard::Pressed), MOST);
+    assert_eq!(of(|each| matches!(each, Heard::Menu(..))), 1);
+    assert!(heard.contains(&Heard::Menu(99, 0)), "the last place");
+    assert_eq!(heard.len(), MOST + 4);
+}
+
+#[test]
 fn a_label_underlines_nothing() {
     let read = String::from_utf16(&written("Notes & more")).expect("a text");
     assert_eq!(read, "Notes && more\0");

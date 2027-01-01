@@ -57,14 +57,19 @@ fn presses(at: [i32; 2]) {
     click();
 }
 
-/// Presses the line of the icon's menu that reads `label`.
-fn chooses(client: &Client, text: &str, label: &str) {
+/// Opens the menu of the icon that says `text`: where its line `label` is.
+fn opens_the_menu(client: &Client, text: &str, label: &str) -> [i32; 2] {
     move_mouse(icon(client, text));
     std::thread::sleep(Duration::from_millis(300));
     send_mouse(0, 0, MOUSEEVENTF_RIGHTDOWN);
     send_mouse(0, 0, MOUSEEVENTF_RIGHTUP);
     let line = client.on_screen(FOREGROUND, |name, _| name == label);
-    presses(line.unwrap_or_else(|names| panic!("no menu reads {label:?} among {names:?}")));
+    line.unwrap_or_else(|names| panic!("no menu reads {label:?} among {names:?}"))
+}
+
+/// Presses the line of the icon's menu that reads `label`.
+fn chooses(client: &Client, text: &str, label: &str) {
+    presses(opens_the_menu(client, text, label));
 }
 
 fn next(example: &Example) -> String {
@@ -141,8 +146,11 @@ fn a_program_stays_without_a_window_while_its_icon_shows() {
     opens_in_front(&example, 2, "another start");
 
     without_a_window(&mut example, 2);
+    // The icon says another thing while the person has its menu open.
+    let quiet = opens_the_menu(&client, "Three to do", "Quiet");
     example.command("icon All done", "showing the icon");
-    chooses(&client, "All done", "Quiet");
+    std::thread::sleep(Duration::from_millis(500));
+    presses(quiet);
     assert_eq!(next(&example), "pressed quiet of the icon");
 
     if std::env::var_os(ENDS_THE_SHELL).is_some() {
@@ -233,6 +241,22 @@ fn the_sessions_end_stops_a_program_that_has_no_window() {
     let (code, lines) = example.ended_with();
     assert_eq!(code, Some(0), "the process did not end with success");
     assert_eq!(lines, ["stopped"]);
+}
+
+/// Nothing tells a program of the icon that it took away itself.
+#[test]
+fn a_program_without_a_window_that_hides_its_icon_shows_itself() {
+    let client = Client::new();
+    let mut example = with_an_icon(&client, "tray-alone");
+    without_a_window(&mut example, 0);
+    example.command("icon", "hiding the icon");
+    assert_eq!(next(&example), "reopened");
+    assert_eq!(next(&example), "opened window 1");
+    // Without an icon, it ends with that window.
+    example.command("close 1", "closing window 1");
+    let (success, rest) = example.ended();
+    assert!(success, "the run fails");
+    assert_eq!(rest, ["stopped", "dropped"]);
 }
 
 /// Nothing would lead a person back to it.

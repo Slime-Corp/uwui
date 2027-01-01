@@ -8,7 +8,7 @@ use uwui_system::{ActivationToken, Image};
 use crate::{Entry, Icon, Press};
 
 /// How many presses wait for the program: a person makes few before they see what the first did.
-const MOST: usize = 20;
+pub(crate) const MOST: usize = 20;
 
 /// The number of the icon itself, and of its menu whole.
 pub(crate) const ITSELF: i32 = 0;
