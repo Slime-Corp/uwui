@@ -1,0 +1,144 @@
+//! A widget shown in the fake language of tests, where a text that no translation would reach shows, and one that
+//! has no room for its translation.
+
+use uwui::Rect;
+use uwui::display::Primitive;
+use uwui::host::TargetId;
+use uwui::text::Locale;
+
+use super::{BEFORE_A_PRESS, Kit, Stage, Way, fault};
+
+/// How far past the rectangle that it is cut to a text may reach, which rounds it to the pixels.
+const ROUNDED: f32 = 1.0;
+
+impl Kit<'_> {
+    /// Has `texts` be what the widget shows as it is in every language, its [literals](uwui::text::literal), for
+    /// [`check_texts`](Self::check_texts).
+    #[must_use]
+    pub fn literals(mut self, texts: &[&str]) -> Self {
+        self.literals = texts.iter().map(|&text| text.to_owned()).collect();
+        self
+    }
+
+    /// Shows the widget in the fake language of tests, `en-XA`, in which every message is changed and longer, as it
+    /// shows first then after each [way](Way) that somebody acts on it.
+    ///
+    /// Each text that it draws, and each that it means, to a screen reader and to an agent, is a
+    /// [message](uwui::message!), or one of the [literals](Self::literals) that the test expects; a message is drawn
+    /// whole. A text without a letter, a number or an icon, is taken as it is, as is what a field holds.
+    ///
+    /// The widget is as its element lays it out, in a window of 400 by 300 pixels: one whose program gives it a width
+    /// is given it here.
+    ///
+    /// # Panics
+    ///
+    /// Where one of these does not hold, each told with what to do.
+    #[track_caller]
+    pub fn check_texts(&self) {
+        let faults = self.texts_faults();
+        assert!(
+            faults.is_empty(),
+            "the widget has texts that are not ready for a translation:\n{}",
+            faults.join("\n")
+        );
+    }
+
+    #[track_caller]
+    pub(super) fn texts_faults(&self) -> Vec<String> {
+        let mut stage = Stage::empty(self, |element| element);
+        stage.ui.set_locale(Locale::new("en-XA").expect("a tag"));
+        stage.show(self);
+        let mut faults = Vec::new();
+        self.look_at_texts(&mut stage, &mut faults);
+        for way in Way::ALL {
+            stage.wait(BEFORE_A_PRESS);
+            stage.act(way, &self.value);
+            self.look_at_texts(&mut stage, &mut faults);
+        }
+        faults
+    }
+
+    /// Adds to `faults` those of what `stage` shows now.
+    fn look_at_texts(&self, stage: &mut Stage, faults: &mut Vec<String>) {
+        let (meant, mut held) = meant(stage);
+        held.extend(self.literals.iter().cloned());
+        let mut tell = |fault: String| {
+            if !faults.contains(&fault) {
+                faults.push(fault);
+            }
+        };
+        let list = stage.ui.frame(TargetId::MAIN);
+        let drawn = list.items().filter_map(|item| match item.primitive {
+            Primitive::Text(text) => Some((text, item.clip)),
+            _ => None,
+        });
+        for (text, clip) in drawn {
+            let shown = text.layout.text();
+            if !is_message(shown) {
+                if !is_as_it_is(shown, &held) {
+                    tell(no_message(shown, "draws"));
+                }
+                continue;
+            }
+            let own = text.layout.drawn_box();
+            let [x, y] = text.origin;
+            let place = Rect::new(x + own.x, y + own.y, own.width, own.height);
+            if text.layout.cut().is_some() || clip.is_some_and(|clip| reaches_past(place, clip)) {
+                tell(fault(
+                    &format!("it draws {shown:?} cut: a translation as long would be too"),
+                    "measure its content with its texts, whose lines break, and give it no width nor height \
+                     of its own",
+                ));
+            }
+        }
+        for text in meant {
+            if !is_message(&text) && !is_as_it_is(&text, &held) {
+                tell(no_message(&text, "means"));
+            }
+        }
+    }
+}
+
+/// What the elements of `stage` mean in words, then what its fields hold.
+fn meant(stage: &mut Stage) -> (Vec<String>, Vec<String>) {
+    let ui = &mut stage.ui;
+    let Some(reader) = ui.add_meaning_reader(TargetId::MAIN) else {
+        return Default::default();
+    };
+    let changes = ui.take_meaning_changes(reader, true).unwrap_or_default();
+    ui.remove_meaning_reader(reader);
+    let (mut meant, mut held) = (Vec::new(), Vec::new());
+    for node in changes.nodes {
+        let meaning = node.meaning;
+        held.extend(ui.field_text(meaning.id).map(str::to_owned));
+        meant.push(meaning.name);
+        let others = [meaning.value, meaning.description, meaning.placeholder];
+        meant.extend(others.into_iter().flatten());
+    }
+    (meant, held)
+}
+
+/// Whether the fake language made `text` of a message.
+fn is_message(text: &str) -> bool {
+    text.starts_with('[') && text.ends_with(']')
+}
+
+/// Whether `text` is one of `literals`, or shows no word.
+fn is_as_it_is(text: &str, literals: &[String]) -> bool {
+    !text.chars().any(char::is_alphabetic) || literals.iter().any(|literal| literal == text)
+}
+
+fn no_message(text: &str, shows: &str) -> String {
+    fault(
+        &format!("it {shows} {text:?}, which no translation would change"),
+        "take a `message!` for it, or, where it is the same in every language, a `literal`, which this test names by \
+         `Kit::literals`",
+    )
+}
+
+fn reaches_past(text: Rect, clip: Rect) -> bool {
+    text.x < clip.x - ROUNDED
+        || text.y < clip.y - ROUNDED
+        || text.x + text.width > clip.x + clip.width + ROUNDED
+        || text.y + text.height > clip.y + clip.height + ROUNDED
+}

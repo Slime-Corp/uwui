@@ -85,14 +85,9 @@ impl Shaper {
         });
         // One style for the whole text, until several are drawn: that of a range would be pushed on it here.
         let style = text.style();
-        let families = |extra: Option<&String>| {
-            let names = style.fonts.iter().chain(extra);
-            let named = names.map(|name| FontFamilyName::Named(Cow::Owned(name.clone())));
-            StyleProperty::FontFamily(FontFamily::List(named.collect()))
-        };
-        builder.push_default(families(None));
+        builder.push_default(families(&style.fonts, None));
         for (range, family) in found {
-            builder.push(families(Some(family)), range.clone());
+            builder.push(families(&style.fonts, Some(family)), range.clone());
         }
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
@@ -118,6 +113,13 @@ impl Shaper {
         }
         Shaped(builder.build(text.text()))
     }
+}
+
+/// The families of `stack`, then `extra`, as parley names them.
+fn families<'a>(stack: &'a [String], extra: Option<&'a String>) -> StyleProperty<'a, ()> {
+    let names = stack.iter().chain(extra);
+    let named = names.map(|name| FontFamilyName::Named(Cow::Borrowed(name.as_str())));
+    StyleProperty::FontFamily(FontFamily::List(named.collect()))
 }
 
 /// A font of a file, as the shaper read it.

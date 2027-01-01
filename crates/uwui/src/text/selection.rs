@@ -46,7 +46,7 @@ pub enum Affinity {
 /// let layout = fonts.lay_out(text, 1.0, TextBounds::default());
 /// // Shift, Ctrl and the right arrow.
 /// let word = layout.moved(layout.select(0, 0), TextMove::WordRight, true);
-/// assert_eq!(&layout.text()[word.range()], "Every ");
+/// assert_eq!(&layout.text()[word.range()], "Every");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
