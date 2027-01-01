@@ -348,6 +348,11 @@ if runs lint || [ "$part" = --fast ]; then
     # fontique, which finds the system's fonts, takes Windows' bindings; the core itself, none.
     refuse "uwui's core speaks to a system through the crates above" 'windows|windows-sys|windows-core|rustix|libc|objc2[a-z-]*' \
         -p uwui --depth 1 "${whole[@]}"
+    # What lays text out is named in one module of the core, so that uwui's own takes its place there.
+    if git grep -n -E '\b(parley|fontique)::' -- crates benches ':!crates/uwui/src/text/shaping.rs'; then
+        echo "the lines above name the library that lays text out: only crates/uwui/src/text/shaping.rs may"
+        exit 1
+    fi
     # A component is written as any crate's widget would be, on the core alone, which names none.
     components=$(tree -p uwui-components --depth 1 "${whole[@]}")
     if grep -v -E '^uwui(-components)? ' <<< "$components" | grep -E '^[a-z]'; then

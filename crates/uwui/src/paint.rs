@@ -7,7 +7,7 @@ use crate::display::{
     BoxPrimitive, DisplayList, ImagePrimitive, Primitive, ShadowPrimitive, TextPrimitive, snap,
 };
 use crate::style::{Display, PaintStyle};
-use crate::text::{TextBounds, TextStyle};
+use crate::text::{StyledText, TextBounds, TextStyle};
 use crate::tree::{Boxes, ElementId, Kind, LayoutDirection, Ui};
 use crate::window::WindowButton;
 
@@ -77,13 +77,9 @@ fn primitives(
         | Kind::ToggleButton { label: text, .. }
         | Kind::Segment { title: text } => {
             let centred = !matches!(element.kind, Kind::Label(_));
-            let layout = texts.get(
-                fonts,
-                text,
-                &node.style.text.style,
-                scale,
-                TextBounds::width(content.width / scale),
-            );
+            let text = StyledText::new(text, &node.style.text.style);
+            let bounds = TextBounds::width(content.width / scale);
+            let layout = texts.get(fonts, text, scale, bounds);
             // A button's label in the middle of its box, as browsers place it; a label's at its
             // top, as CSS does.
             let y = if centred {
@@ -114,7 +110,8 @@ fn primitives(
                     fonts: vec![icons.font.clone()],
                     ..node.style.text.style.clone()
                 };
-                let layout = texts.get(fonts, glyph, &style, scale, TextBounds::default());
+                let glyph = StyledText::new(glyph, &style);
+                let layout = texts.get(fonts, glyph, scale, TextBounds::default());
                 let drawn = layout.drawn_box();
                 primitives.push((
                     Primitive::Text(TextPrimitive {

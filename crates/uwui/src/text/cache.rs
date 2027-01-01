@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::fonts::Fonts;
 use super::layout::TextLayout;
-use super::style::{TextBounds, TextStyle};
+use super::style::{StyledText, TextBounds};
 
 /// The memory that a [`TextCache`] keeps its texts in by default, as [`TextLayout::memory`]
 /// estimates it: 32 MiB, some 7 000 labels of 20 characters, or 200 paragraphs of 2 000 Latin
@@ -63,9 +63,9 @@ struct Lookup<'a> {
 }
 
 impl<'a> Lookup<'a> {
-    fn new(text: &'a str, style: &'a TextStyle, scale: f32) -> Self {
+    fn new(text: StyledText<'a>, scale: f32) -> Self {
         // Taken apart whole, so that a field added to a text's style is keyed too.
-        let TextStyle {
+        let super::TextStyle {
             fonts,
             size,
             weight,
@@ -75,9 +75,9 @@ impl<'a> Lookup<'a> {
             direction,
             locale,
             features,
-        } = style;
+        } = text.style();
         Self {
-            text,
+            text: text.text(),
             fonts,
             numbers: [
                 size.to_bits(),
@@ -219,18 +219,17 @@ impl TextCache {
         }
     }
 
-    /// The text `text` laid out in `style`, at `scale`, in the box `bounds`: kept from before, in
+    /// The text `text` laid out at `scale`, in the box `bounds`: kept from before, in
     /// that box or laid out again in this one, or laid out with `fonts` and kept. A text kept is
     /// found without copying its text nor its style.
     pub fn get(
         &mut self,
         fonts: &mut Fonts,
-        text: &str,
-        style: &TextStyle,
+        text: StyledText<'_>,
         scale: f32,
         bounds: TextBounds,
     ) -> Arc<TextLayout> {
-        let lookup = Lookup::new(text, style, scale);
+        let lookup = Lookup::new(text, scale);
         self.clock += 1;
         let clock = self.clock;
         let layout = if let Some(entry) = self.texts.get_mut(&lookup as &dyn Keyed) {
@@ -244,7 +243,7 @@ impl TextCache {
             }
             Arc::clone(&entry.layout)
         } else {
-            let layout = Arc::new(fonts.lay_out(text, style, scale, bounds));
+            let layout = Arc::new(fonts.lay_out(text, scale, bounds));
             let memory = layout.memory();
             self.used += memory;
             let key = Arc::new(lookup.key());
@@ -315,6 +314,7 @@ impl Default for TextCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::TextStyle;
 
     #[test]
     fn the_text_used_least_recently_leaves_first() {
@@ -328,11 +328,16 @@ mod tests {
             ..TextStyle::default()
         };
         let one = fonts
-            .lay_out("one", &style, 1.0, TextBounds::default())
+            .lay_out(StyledText::new("one", &style), 1.0, TextBounds::default())
             .memory();
         let mut cache = TextCache::new(one * 3 + one / 2);
         for text in ["one", "two", "six", "one", "ten"] {
-            cache.get(&mut fonts, text, &style, 1.0, TextBounds::default());
+            cache.get(
+                &mut fonts,
+                StyledText::new(text, &style),
+                1.0,
+                TextBounds::default(),
+            );
         }
         let mut kept: Vec<&str> = cache.texts.keys().map(|key| key.text.as_str()).collect();
         kept.sort_unstable();
@@ -361,28 +366,52 @@ mod tests {
         };
         let text = "Every panel can be docked";
         let mut cache = TextCache::new(TEXT_CACHE_BUDGET);
-        let held = cache.get(&mut fonts, text, &style, 1.0, TextBounds::default());
-        let again = cache.get(&mut fonts, text, &style, 1.0, TextBounds::default());
+        let held = cache.get(
+            &mut fonts,
+            StyledText::new(text, &style),
+            1.0,
+            TextBounds::default(),
+        );
+        let again = cache.get(
+            &mut fonts,
+            StyledText::new(text, &style),
+            1.0,
+            TextBounds::default(),
+        );
         assert!(Arc::ptr_eq(&held, &again));
-        let narrow = cache.get(&mut fonts, text, &style, 1.0, TextBounds::width(60.0));
+        let narrow = cache.get(
+            &mut fonts,
+            StyledText::new(text, &style),
+            1.0,
+            TextBounds::width(60.0),
+        );
         assert!(!Arc::ptr_eq(&held, &narrow));
         assert_eq!(held.bounds(), TextBounds::default());
-        assert!(narrow.lines().len() > held.lines().len());
+        assert!(narrow.lines().count() > held.lines().count());
         // Asked in one, then in the other, as a layout and a drawing do, again and again.
-        let held = cache.get(&mut fonts, text, &style, 1.0, TextBounds::default());
-        let narrow = cache.get(&mut fonts, text, &style, 1.0, TextBounds::width(60.0));
+        let held = cache.get(
+            &mut fonts,
+            StyledText::new(text, &style),
+            1.0,
+            TextBounds::default(),
+        );
+        let narrow = cache.get(
+            &mut fonts,
+            StyledText::new(text, &style),
+            1.0,
+            TextBounds::width(60.0),
+        );
         for (bounds, before) in [
             (TextBounds::default(), &held),
             (TextBounds::width(60.0), &narrow),
         ] {
-            let again = cache.get(&mut fonts, text, &style, 1.0, bounds);
+            let again = cache.get(&mut fonts, StyledText::new(text, &style), 1.0, bounds);
             assert!(Arc::ptr_eq(before, &again));
         }
         for width in 100..200 {
             cache.get(
                 &mut fonts,
-                text,
-                &style,
+                StyledText::new(text, &style),
                 1.0,
                 TextBounds::width(width as f32),
             );
@@ -405,7 +434,12 @@ mod tests {
         // With room for one box alone.
         let mut cache = TextCache::new(held.memory() + 1);
         for width in [60.0, 70.0, 60.0, 70.0, 60.0] {
-            cache.get(&mut fonts, text, &style, 1.0, TextBounds::width(width));
+            cache.get(
+                &mut fonts,
+                StyledText::new(text, &style),
+                1.0,
+                TextBounds::width(width),
+            );
         }
         assert!(cache.texts.values().all(|entry| entry.others.is_empty()));
     }
@@ -423,11 +457,16 @@ mod tests {
         };
         // Many lines take more than one.
         let text = "one two three four ".repeat(60);
-        let of_one_line = fonts.lay_out(&text, &style, 1.0, TextBounds::default());
+        let of_one_line = fonts.lay_out(StyledText::new(&text, &style), 1.0, TextBounds::default());
         let budget = 4 * of_one_line.memory() + 10;
         let mut cache = TextCache::new(budget);
         for width in [9000.0, 9001.0, 9002.0, 9003.0, 20.0, 21.0, 22.0, 23.0] {
-            cache.get(&mut fonts, &text, &style, 1.0, TextBounds::width(width));
+            cache.get(
+                &mut fonts,
+                StyledText::new(&text, &style),
+                1.0,
+                TextBounds::width(width),
+            );
             assert!(cache.memory() <= budget, "{width}");
         }
     }

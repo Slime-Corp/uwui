@@ -13,7 +13,7 @@ fonts draw: a letter, several joined, an emoji. The module is `uwui::text`; text
   feature `complex-scripts` stays on, for without it Thai does not break between its words.
   ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md), [ADR-0190](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0190-uwuis-requirements.md))
 - **All of it on the processor, without a window or a GPU.** The types of parley, of fontique, which finds fonts, and of swash,
-  which draws glyphs, stay inside `uwui`. Text is a module there until a second user asks for a crate.
+  which draws glyphs, stay inside `uwui`, and those of the first two inside `crates/uwui/src/text/shaping.rs`, which `scripts/check.sh` holds: uwui's own code takes their place there. Text is a module there until a second user asks for a crate.
   ([ADR-0132](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0132-the-engines-ui-framework.md))
 - **uwui cuts a text to its box itself,** which parley does not do. The text ends in `…`, and what is left of it is shaped
   again: an Arabic letter before the cut takes its final form. ([ADR-0136](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0136-the-interfaces-text.md))

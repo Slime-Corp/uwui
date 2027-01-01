@@ -8,7 +8,7 @@ use uwui::color::Color;
 use uwui::display::Primitive;
 use uwui::host::{Person, TargetId, TargetSize, TargetSizeError};
 use uwui::style::{Align, Dimension, Display, FlexDirection, Shadow, StyleBuilder, Track};
-use uwui::text::{Fonts, TextStyle};
+use uwui::text::{Fonts, StyledText, TextStyle};
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::{
     Element, ElementId, ElementState, FrameStats, Key, LayoutDirection, RootSettings, Ui, Visits,
@@ -205,9 +205,11 @@ fn a_label_is_as_large_as_its_text_and_breaks_its_lines_in_a_narrow_box() {
         ui.rect(wide.unwrap()).unwrap(),
         ui.rect(narrow.unwrap()).unwrap(),
     );
-    let laid = ui
-        .fonts_mut()
-        .lay_out(words, &test_font(), 1.0, Default::default());
+    let laid = ui.fonts_mut().lay_out(
+        StyledText::new(words, &test_font()),
+        1.0,
+        Default::default(),
+    );
     assert_eq!(
         (wide.width, wide.height),
         (laid.width().ceil(), laid.height().ceil())
@@ -226,7 +228,7 @@ fn a_label_is_as_large_as_its_text_and_breaks_its_lines_in_a_narrow_box() {
     assert_eq!(texts[0].origin, [wide.x, wide.y]);
     assert_eq!(texts[1].origin, [narrow.x, narrow.y]);
     assert_eq!(
-        texts[1].layout.lines().len() as f32 * wide.height,
+        texts[1].layout.lines().count() as f32 * wide.height,
         narrow.height
     );
 }

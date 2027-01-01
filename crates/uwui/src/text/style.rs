@@ -105,6 +105,31 @@ impl Default for TextStyle {
     }
 }
 
+/// A text to lay out ([`Fonts::lay_out`](super::Fonts::lay_out)), and how it is drawn: in one style, the whole of
+/// it. Ranges of other styles will join it, and change nothing for a text of one.
+#[derive(Clone, Copy, Debug)]
+pub struct StyledText<'a> {
+    text: &'a str,
+    style: &'a TextStyle,
+}
+
+impl<'a> StyledText<'a> {
+    /// `text`, drawn in `style`.
+    pub fn new(text: &'a str, style: &'a TextStyle) -> Self {
+        Self { text, style }
+    }
+
+    /// The text.
+    pub fn text(&self) -> &'a str {
+        self.text
+    }
+
+    /// The style of the text, but where a range of it has another.
+    pub fn style(&self) -> &'a TextStyle {
+        self.style
+    }
+}
+
 /// Where the lines of a text go across its box: by the start and the end of a line, which are
 /// its left and its right in a text written from left to right, and the reverse in one written
 /// from right to left.

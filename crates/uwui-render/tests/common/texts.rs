@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use uwui::color::Color;
 use uwui::display::{DisplayList, TextPrimitive};
-use uwui::text::{Fonts, TextBounds, TextLayout, TextStyle};
+use uwui::text::{Fonts, StyledText, TextBounds, TextLayout, TextStyle};
 
 /// Each writing system of uwui's tests: its text's [name](text), its stack, its language.
 pub const SCRIPTS: &[(&str, [&str; 2], &str)] = &[
@@ -64,7 +64,11 @@ pub fn sentence(
 ) -> TextLayout {
     let style = TextStyle::new(stack, 16.0).locale(locale);
     let sentence = text(name).lines().next().expect("a sentence");
-    fonts.lay_out(sentence, &style, scale, TextBounds::width(600.0 / scale))
+    fonts.lay_out(
+        StyledText::new(sentence, &style),
+        scale,
+        TextBounds::width(600.0 / scale),
+    )
 }
 
 /// A list of one white text at `origin`.

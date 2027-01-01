@@ -4,7 +4,7 @@
 
 use std::hint::black_box;
 
-use uwui::text::{Fonts, GlyphKey, GlyphRasterizer, TextBounds, TextStyle};
+use uwui::text::{Fonts, GlyphKey, GlyphRasterizer, StyledText, TextBounds, TextStyle};
 
 use crate::measure::{Context, RUNS, Row, ms, percentile, times};
 
@@ -201,7 +201,7 @@ pub fn labels_1k(_: &Context) -> Result<Vec<Row>, String> {
     let style = style(&SCRIPTS[0]);
     let times = times(RUNS, || {
         for label in &labels {
-            black_box(fonts.lay_out(label, &style, 1.0, TextBounds::default()));
+            black_box(fonts.lay_out(StyledText::new(label, &style), 1.0, TextBounds::default()));
         }
     });
     Ok(Row::times("1 000 labels laid out", &times).into())
@@ -216,7 +216,11 @@ pub fn paragraphs(_: &Context) -> Result<Vec<Row>, String> {
         let text = paragraph(script)?;
         let style = style(script);
         let times = times(RUNS, || {
-            black_box(fonts.lay_out(&text, &style, 1.0, TextBounds::width(WIDTH)));
+            black_box(fonts.lay_out(
+                StyledText::new(&text, &style),
+                1.0,
+                TextBounds::width(WIDTH),
+            ));
         });
         rows.push(Row::new(
             format!(
@@ -229,7 +233,11 @@ pub fn paragraphs(_: &Context) -> Result<Vec<Row>, String> {
         ));
     }
     let text = paragraph(&SCRIPTS[0])?;
-    let mut layout = fonts.lay_out(&text, &style(&SCRIPTS[0]), 1.0, TextBounds::width(WIDTH));
+    let mut layout = fonts.lay_out(
+        StyledText::new(&text, &style(&SCRIPTS[0])),
+        1.0,
+        TextBounds::width(WIDTH),
+    );
     let mut narrow = false;
     let times = times(RUNS, || {
         narrow = !narrow;
@@ -266,10 +274,9 @@ pub fn raster(_: &Context) -> Result<Vec<Row>, String> {
     for (what, script, text) in sets {
         for size in [14.0, 32.0, 64.0] {
             let style = style(script).size(size);
-            let layout = fonts.lay_out(text, &style, 1.0, TextBounds::default());
+            let layout = fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::default());
             let keys: Vec<GlyphKey> = layout
                 .runs()
-                .iter()
                 .flat_map(|run| run.placed().map(|glyph| glyph.key))
                 .collect();
             let mut rasterizer = GlyphRasterizer::new();

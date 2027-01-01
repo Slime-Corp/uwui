@@ -80,7 +80,7 @@ fn picture(list: &DisplayList) -> Vec<String> {
                         "text {:?} of {:.2} on {} lines {} {}",
                         text.layout.text(),
                         text.layout.style().size,
-                        text.layout.lines().len(),
+                        text.layout.lines().count(),
                         place(rect),
                         color(text.color)
                     )

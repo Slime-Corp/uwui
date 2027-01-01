@@ -12,7 +12,7 @@ use crate::color::Color;
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
 use crate::input::Modifiers;
 use crate::style::{ControlStyle, Icons, PaintStyle, Style, TextLook};
-use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
+use crate::text::{Fonts, StyledText, TextBounds, TextCache, TextLayout, TextStyle};
 use crate::theme::{Token, TokenKind, unwrapped};
 use crate::tree::{LayoutDirection, Moment, Motion, Role, ValueRange};
 use sealed::Context as _;
@@ -337,7 +337,7 @@ macro_rules! reads_the_world {
             ) -> Arc<TextLayout> {
                 let scale = self.scale();
                 let core = &mut self.0;
-                core.texts.get(core.fonts, text, style, scale, bounds)
+                core.texts.get(core.fonts, StyledText::new(text, style), scale, bounds)
             }
 
             fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout> {

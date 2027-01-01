@@ -3,7 +3,7 @@
 //! (`docs/adr/0145-text-edited.md`).
 //!
 //! A field's text is laid out as a label's, by [`Fonts::lay_out`](crate::text::Fonts::lay_out),
-//! and parley moves its selection on that layout, by clusters, words and lines, in text of both
+//! whose text moves its selection, by clusters, words and lines, in text of both
 //! directions; the field keeps its own text, the text that an input method composes, and its undo.
 
 use std::borrow::Cow;
@@ -11,7 +11,6 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::input::{CursorShape, Ime, Key, KeyEvent, NamedKey};
-use parley::{Affinity as ParleyAffinity, Cursor, Layout, Selection};
 
 use super::field_text::{FieldText, RUN_CHARACTERS, RunCharacter, TextRun, place_in};
 use super::{ElementId, Kind, Ui};
@@ -19,7 +18,9 @@ use crate::action::{ActionKind, FieldValue};
 use crate::host::{TargetId, TextInput, TextUnit};
 use crate::one_line::{composed, on_one_line, whole_characters, written};
 use crate::shortcuts::{self, Platform};
-use crate::text::{Affinity, Alignment, TextBounds, TextLayout, TextPosition};
+use crate::text::{
+    Alignment, StyledText, TextBounds, TextLayout, TextMove, TextPiece, TextPosition, TextSelection,
+};
 use crate::{Rect, input::TextCause};
 
 /// How many edits a field undoes.
@@ -41,8 +42,8 @@ pub(crate) struct Field {
     /// The program's text, as it last gave it, or the text that the field last committed: a field
     /// of numbers' number, as Rust writes it.
     given: String,
-    /// The selection, as parley moves it on the layout of `text`; collapsed, the caret.
-    selection: Selection,
+    /// The selection, on the layout of `text`; collapsed, the caret.
+    selection: TextSelection,
     /// The selection that an edit leaves, by bytes, an anchor and a focus, set on the layout of
     /// the text that the edit made once it is laid out.
     pending: Option<(usize, usize)>,
@@ -111,7 +112,7 @@ impl Field {
         Self {
             given: text.clone(),
             text,
-            selection: Selection::default(),
+            selection: TextSelection::default(),
             pending: Some((end, end)),
             compose: None,
             cursor: None,
@@ -221,9 +222,9 @@ impl Field {
 
     /// Sets the selection that an edit left on `layout`, the layout of the text as the field lays
     /// it out.
-    fn settle_selection(&mut self, layout: &Layout<()>) {
+    fn settle_selection(&mut self, layout: &TextLayout) {
         if let Some((anchor, focus)) = self.pending.take() {
-            self.selection = selection(layout, self.to_shown(anchor), self.to_shown(focus));
+            self.selection = layout.select(self.to_shown(anchor), self.to_shown(focus));
         }
     }
 
@@ -248,8 +249,8 @@ impl Field {
     /// The selection's anchor and focus, by bytes of the field's text.
     pub(super) fn ends(&self) -> (usize, usize) {
         self.pending.unwrap_or((
-            self.to_text(self.selection.anchor().index()),
-            self.to_text(self.selection.focus().index()),
+            self.to_text(self.selection.anchor().index),
+            self.to_text(self.selection.focus().index),
         ))
     }
 
@@ -658,7 +659,7 @@ impl Ui {
                 byte
             };
             let (anchor, focus) = (start(anchor), start(focus));
-            field.selection = selection(layout, field.to_shown(anchor), field.to_shown(focus));
+            field.selection = layout.select(field.to_shown(anchor), field.to_shown(focus));
             field.typing = false;
         })
         .is_some()
@@ -965,14 +966,7 @@ impl Ui {
             match letter.as_str() {
                 "a" => {
                     self.edit_field(id, |field, layout| {
-                        field.selection = Selection::new(
-                            Cursor::from_byte_index(layout, 0, ParleyAffinity::Downstream),
-                            Cursor::from_byte_index(
-                                layout,
-                                field.to_shown(field.text.len()),
-                                ParleyAffinity::Upstream,
-                            ),
-                        );
+                        field.selection = layout.select(0, field.to_shown(field.text.len()));
                         field.typing = false;
                     });
                     return true;
@@ -991,31 +985,30 @@ impl Ui {
             }
         }
         if let Key::Named(named) = &event.logical {
-            type Move = fn(&Selection, &Layout<()>, bool) -> Selection;
-            let moved: Option<Move> = match named {
+            let moved = match named {
                 // A secret's words would tell what it holds: a word is the whole of it.
-                NamedKey::ArrowLeft if word && secret => Some(Selection::line_start),
-                NamedKey::ArrowRight if word && secret => Some(Selection::line_end),
-                NamedKey::ArrowLeft if word => Some(Selection::previous_visual_word),
+                NamedKey::ArrowLeft if word && secret => Some(TextMove::LineStart),
+                NamedKey::ArrowRight if word && secret => Some(TextMove::LineEnd),
+                NamedKey::ArrowLeft if word => Some(TextMove::WordLeft),
                 // ⌘ and an arrow go to the line's ends on macOS, and up or down to the text's.
-                NamedKey::ArrowLeft if mac && primary => Some(Selection::line_start),
-                NamedKey::ArrowLeft => Some(Selection::previous_visual),
-                NamedKey::ArrowRight if word => Some(Selection::next_visual_word),
-                NamedKey::ArrowRight if mac && primary => Some(Selection::line_end),
-                NamedKey::ArrowRight => Some(Selection::next_visual),
-                NamedKey::ArrowUp if mac && primary => Some(text_start),
-                NamedKey::ArrowDown if mac && primary => Some(text_end),
-                NamedKey::ArrowUp if multiline => Some(Selection::previous_line),
-                NamedKey::ArrowDown if multiline => Some(Selection::next_line),
-                NamedKey::Home if primary && !mac => Some(text_start),
-                NamedKey::Home => Some(Selection::line_start),
-                NamedKey::End if primary && !mac => Some(text_end),
-                NamedKey::End => Some(Selection::line_end),
+                NamedKey::ArrowLeft if mac && primary => Some(TextMove::LineStart),
+                NamedKey::ArrowLeft => Some(TextMove::Left),
+                NamedKey::ArrowRight if word => Some(TextMove::WordRight),
+                NamedKey::ArrowRight if mac && primary => Some(TextMove::LineEnd),
+                NamedKey::ArrowRight => Some(TextMove::Right),
+                NamedKey::ArrowUp if mac && primary => Some(TextMove::TextStart),
+                NamedKey::ArrowDown if mac && primary => Some(TextMove::TextEnd),
+                NamedKey::ArrowUp if multiline => Some(TextMove::Up),
+                NamedKey::ArrowDown if multiline => Some(TextMove::Down),
+                NamedKey::Home if primary && !mac => Some(TextMove::TextStart),
+                NamedKey::Home => Some(TextMove::LineStart),
+                NamedKey::End if primary && !mac => Some(TextMove::TextEnd),
+                NamedKey::End => Some(TextMove::LineEnd),
                 _ => None,
             };
             if let Some(moved) = moved {
                 self.edit_field(id, |field, layout| {
-                    field.selection = moved(&field.selection, layout, shift);
+                    field.selection = layout.moved(field.selection, moved, shift);
                     field.typing = false;
                 });
                 return true;
@@ -1024,21 +1017,19 @@ impl Ui {
                 NamedKey::Backspace | NamedKey::Delete => {
                     let back = *named == NamedKey::Backspace;
                     self.edit_text(id, |field, layout| {
-                        let caret = field.selection.focus();
-                        let other = match (back, word) {
-                            (true, true) if secret => 0,
-                            (false, true) if secret => field.to_shown(field.text.len()),
-                            (true, true) => caret.previous_logical_word(layout).index(),
-                            (true, false) => caret
-                                .upstream_cluster(layout)
-                                .map_or(caret.index(), |cluster| cluster.text_range().start),
-                            (false, true) => caret.next_logical_word(layout).index(),
-                            (false, false) => caret
-                                .downstream_cluster(layout)
-                                .map_or(caret.index(), |cluster| cluster.text_range().end),
+                        let caret = field.selection.focus().index;
+                        let piece = match (back, word) {
+                            (true, true) => TextPiece::WordBefore,
+                            (true, false) => TextPiece::ClusterBefore,
+                            (false, true) => TextPiece::WordAfter,
+                            (false, false) => TextPiece::ClusterAfter,
                         };
-                        let (from, to) = (caret.index().min(other), caret.index().max(other));
-                        field.delete(field.to_text(from)..field.to_text(to))
+                        let Range { start, end } = match back {
+                            true if word && secret => 0..caret,
+                            false if word && secret => caret..field.to_shown(field.text.len()),
+                            _ => layout.beside(field.selection, piece),
+                        };
+                        field.delete(field.to_text(start)..field.to_text(end))
                     });
                     return true;
                 }
@@ -1225,11 +1216,7 @@ impl Ui {
         };
         let (x, y) = (x - origin[0], y - origin[1]);
         self.edit_field(id, |field, layout| {
-            field.selection = if extend {
-                field.selection.extend_to_point(layout, x, y)
-            } else {
-                Selection::from_point(layout, x, y)
-            };
+            field.selection = layout.moved_to(field.selection, x, y, extend);
             field.typing = false;
         });
     }
@@ -1262,7 +1249,7 @@ impl Ui {
 
     /// Runs `edit` on the field `id` as [`Ui::edit_field`] does, and queues what the field holds
     /// then when `edit` gives that it changed it.
-    fn edit_text(&mut self, id: ElementId, edit: impl FnOnce(&mut Field, &Layout<()>) -> bool) {
+    fn edit_text(&mut self, id: ElementId, edit: impl FnOnce(&mut Field, &TextLayout) -> bool) {
         self.typed();
         if self.edit_field(id, edit) == Some(true) {
             self.changed(id);
@@ -1351,7 +1338,12 @@ impl Ui {
         let style = node.style.text.style.clone();
         let layout = self
             .texts
-            .get(&mut self.fonts, &text, &style, scale, bounds)
+            .get(
+                &mut self.fonts,
+                StyledText::new(&text, &style),
+                scale,
+                bounds,
+            )
             .clone();
         if multiline {
             return Some((layout, [content.x - offset[0], content.y - offset[1]]));
@@ -1384,13 +1376,13 @@ impl Ui {
     fn edit_field<R>(
         &mut self,
         id: ElementId,
-        edit: impl FnOnce(&mut Field, &Layout<()>) -> R,
+        edit: impl FnOnce(&mut Field, &TextLayout) -> R,
     ) -> Option<R> {
         let (layout, _) = self.field_layout(id)?;
         let field = self.node_mut(id)?.field.as_mut()?;
-        field.settle_selection(layout.shown_layout());
+        field.settle_selection(&layout);
         let before = field.text.len();
-        let result = edit(field, layout.shown_layout());
+        let result = edit(field, &layout);
         field.changed_by = Some(TextCause::Other);
         let relaid = field.pending.is_some() || field.text.len() != before;
         if relaid {
@@ -1427,21 +1419,11 @@ impl Ui {
         let Some(field) = node.field.as_mut() else {
             return;
         };
-        field.settle_selection(layout.shown_layout());
-        let focus = field.selection.focus();
+        field.settle_selection(&layout);
         let position = if focused {
-            TextPosition {
-                index: focus.index(),
-                affinity: match focus.affinity() {
-                    ParleyAffinity::Downstream => Affinity::Downstream,
-                    ParleyAffinity::Upstream => Affinity::Upstream,
-                },
-            }
+            field.selection.focus()
         } else {
-            TextPosition {
-                index: 0,
-                affinity: Affinity::Downstream,
-            }
+            TextPosition::default()
         };
         let caret = layout.caret(position);
         // Where the caret would be, the text not scrolled: the caret, as wide as it is drawn, kept
@@ -1533,7 +1515,7 @@ impl Ui {
             })
         };
         let mut primitives = Vec::new();
-        let selected = field.selection.text_range();
+        let selected = field.selection.range();
         if focused && !selected.is_empty() {
             for rect in layout.selection(selected) {
                 primitives.push(filled(shifted(rect), look.selection));
@@ -1572,8 +1554,7 @@ impl Ui {
                 .texts
                 .get(
                     &mut self.fonts,
-                    &placeholder,
-                    &style,
+                    StyledText::new(&placeholder, &style),
                     scale,
                     TextBounds::default(),
                 )
@@ -1721,9 +1702,9 @@ impl Ui {
             Kind::NumberField { prefix, units, .. } => {
                 let (prefix, suffix) = (prefix.clone(), super::expression::symbol(*units));
                 let text = |ui: &mut Ui, text: &str| {
+                    let text = StyledText::new(text, &look);
                     ui.texts
-                        .get(&mut ui.fonts, text, &look, scale, TextBounds::default())
-                        .clone()
+                        .get(&mut ui.fonts, text, scale, TextBounds::default())
                 };
                 if let Some(area) = prefix_area {
                     let layout = text(self, &prefix);
@@ -1768,27 +1749,20 @@ const CHARACTER_BYTES: usize = 255;
 /// cut every [`RUN_CHARACTERS`] characters, and an empty run for an empty line.
 fn text_runs(layout: &TextLayout, origin: [f32; 2]) -> Vec<TextRun> {
     let text = layout.shown();
-    let parley = layout.shown_layout();
     let mut runs = Vec::new();
-    for line in parley.lines() {
-        let metrics = line.metrics();
-        let (top, height) = (
-            metrics.block_min_coord,
-            metrics.block_max_coord - metrics.block_min_coord,
-        );
+    for line in layout.shaped_lines() {
+        let (top, height) = (line.top(), line.bottom() - line.top());
         // Each run's clusters as they lie, left to right from the line's start, as its glyphs are
         // placed; then in the order they are read.
-        let mut x = metrics.offset + metrics.inline_min_coord;
+        let mut x = line.left();
         let mut pieces = Vec::new();
-        for run in line.runs() {
+        for run in line.cluster_runs() {
             let mut clusters = Vec::new();
-            for cluster in run.visual_clusters() {
-                let advance = cluster.advance();
-                // Where the field's moves by words stop.
-                let word = cluster.is_word_boundary() && !cluster.is_space_or_nbsp();
+            for cluster in run.clusters() {
+                let (advance, word) = (cluster.advance, cluster.starts_word);
                 // A cluster longer than a byte counts, which only marks heaped on a letter make, is
                 // cut into characters at the boundaries of its code points, the first advancing.
-                let range = cluster.text_range();
+                let range = cluster.text;
                 let mut start = range.start;
                 while start < range.end {
                     let mut end = (start + CHARACTER_BYTES).min(range.end);
@@ -1808,18 +1782,17 @@ fn text_runs(layout: &TextLayout, origin: [f32; 2]) -> Vec<TextRun> {
             }
             clusters.sort_by_key(|(range, ..)| range.start);
             if !clusters.is_empty() {
-                pieces.push((run.is_rtl(), clusters));
+                pieces.push((run.is_right_to_left(), clusters));
             }
         }
         pieces.sort_by_key(|(_, clusters)| clusters[0].0.start);
         if pieces.is_empty() {
-            let x = metrics.offset + metrics.inline_min_coord;
             runs.push(TextRun {
                 number: 0,
                 text: String::new(),
-                start: line.text_range().start,
-                right_to_left: parley.is_rtl(),
-                bounds: Rect::new(origin[0] + x, origin[1] + top, 0.0, height),
+                start: line.text().start,
+                right_to_left: layout.is_right_to_left(),
+                bounds: Rect::new(origin[0] + line.left(), origin[1] + top, 0.0, height),
                 characters: Vec::new(),
                 word_starts: Vec::new(),
             });
@@ -1867,43 +1840,4 @@ fn text_runs(layout: &TextLayout, origin: [f32; 2]) -> Vec<TextRun> {
         }
     }
     runs
-}
-
-/// The selection from `anchor` to `focus`, bytes of the text laid out in `layout`.
-fn selection(layout: &Layout<()>, anchor: usize, focus: usize) -> Selection {
-    let affinity = |index: usize, other: usize| {
-        if index > other {
-            ParleyAffinity::Upstream
-        } else {
-            ParleyAffinity::Downstream
-        }
-    };
-    Selection::new(
-        Cursor::from_byte_index(layout, anchor, affinity(anchor, focus)),
-        Cursor::from_byte_index(layout, focus, affinity(focus, anchor)),
-    )
-}
-
-/// `selection` moved to the text's start, or extended to it.
-fn text_start(selection: &Selection, layout: &Layout<()>, extend: bool) -> Selection {
-    let start = Cursor::from_byte_index(layout, 0, ParleyAffinity::Downstream);
-    if extend {
-        selection.extend(start)
-    } else {
-        start.into()
-    }
-}
-
-/// `selection` moved to the text's end, where its last line ends, or extended to it.
-fn text_end(selection: &Selection, layout: &Layout<()>, extend: bool) -> Selection {
-    let length = layout
-        .lines()
-        .last()
-        .map_or(0, |line| line.text_range().end);
-    let end = Cursor::from_byte_index(layout, length, ParleyAffinity::Upstream);
-    if extend {
-        selection.extend(end)
-    } else {
-        end.into()
-    }
 }

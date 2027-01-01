@@ -9,7 +9,7 @@ use taffy::{
 };
 
 use crate::behaviour::Room;
-use crate::text::{TextBounds, TextStyle};
+use crate::text::{StyledText, TextBounds, TextStyle};
 use crate::tree::{ChoiceOption, ElementId, Kind, Ui};
 
 /// The tree as taffy walks it, at the scale of the root it lays out.
@@ -62,9 +62,12 @@ impl<'a> Tree<'a> {
         for ChoiceOption { label, .. } in options {
             let bounds = TextBounds::default();
             let ui = &mut *self.ui;
-            let layout = ui
-                .texts
-                .get(&mut ui.fonts, &label, style, self.scale, bounds);
+            let layout = ui.texts.get(
+                &mut ui.fonts,
+                StyledText::new(&label, style),
+                self.scale,
+                bounds,
+            );
             if layout.width() > widest.0 {
                 widest = (layout.width(), label);
             }
@@ -190,8 +193,7 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                     .texts
                     .get(
                         &mut ui.fonts,
-                        &shortcut,
-                        &text_style,
+                        StyledText::new(&shortcut, &text_style),
                         scale,
                         TextBounds::default(),
                     )
@@ -210,8 +212,7 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                     .texts
                     .get(
                         &mut ui.fonts,
-                        &count.to_string(),
-                        &text_style,
+                        StyledText::new(&count.to_string(), &text_style),
                         scale,
                         TextBounds::default(),
                     )
@@ -290,9 +291,8 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                             TextBounds::width(width / scale)
                         });
                     let ui = &mut *tree.ui;
-                    let layout = ui
-                        .texts
-                        .get(&mut ui.fonts, &text, &text_style, scale, bounds);
+                    let text = StyledText::new(&text, &text_style);
+                    let layout = ui.texts.get(&mut ui.fonts, text, scale, bounds);
                     Size {
                         width: layout.width().ceil() + beside,
                         height: layout.height().ceil().max(least),
