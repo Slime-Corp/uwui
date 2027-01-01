@@ -8,7 +8,7 @@ use super::{ElementId, FrameStats, Kind, Node, Ui};
 use crate::Rect;
 use crate::host::TargetId;
 use crate::layout::{intersect, scroll_most};
-use crate::style::FlexDirection;
+use crate::style::Display;
 use crate::text::{StyledText, TextBounds, TextLayout};
 
 /// How many times a frame lays its texts out again at most: a paragraph shorter than its estimate shows the next
@@ -24,8 +24,13 @@ pub(super) struct LongTexts {
     changed: Vec<ElementId>,
     /// The boxes scrolled since the last frame, and how far down each was in it, in logical pixels.
     scrolled_from: Vec<(ElementId, f32)>,
+    /// The texts whose heights became known since the last frame, which a caret or a screen reader asked for, as they
+    /// were laid out before, where the last frame drew them.
+    grown: Vec<(ElementId, Arc<TextLayout>)>,
     /// What stays where it is in each box that scrolls and holds a text of the frame under way.
     anchors: Vec<Anchor>,
+    /// Whether a frame is laying the long texts out.
+    under_way: bool,
 }
 
 /// What a person sees in the box `around`, which scrolls by as much as it moves in it.
@@ -74,19 +79,19 @@ impl Ui {
         stats: &mut FrameStats,
         lists: &mut Vec<ElementId>,
     ) -> bool {
-        self.lay_out_changed(t, stats, lists);
+        self.long_texts.under_way = true;
+        self.note_what_grew(t);
+        self.lay_out_in_place(t, stats, lists);
+        self.long_texts.anchors.clear();
         let mut left = true;
         for _ in 0..ROUNDS {
             left = self.lay_out_what_shows(t);
             if !left {
                 break;
             }
-            self.note_scrolled();
-            self.lay_out_changed(t, stats, lists);
-            if self.keep_in_sight() {
-                self.lay_out_changed(t, stats, lists);
-            }
+            self.lay_out_in_place(t, stats, lists);
         }
+        self.long_texts.under_way = false;
         self.long_texts.anchors.clear();
         let mut long_texts = std::mem::take(&mut self.long_texts);
         let elsewhere = |ui: &Self, id| ui.target_of(id).is_some_and(|on| on != t);
@@ -101,6 +106,25 @@ impl Ui {
         // Those of the elements that went.
         self.texts.forget_long();
         left
+    }
+
+    /// Lays out what changed on `t`, and scrolls by as much as what stays in place moved.
+    fn lay_out_in_place(
+        &mut self,
+        t: TargetId,
+        stats: &mut FrameStats,
+        lists: &mut Vec<ElementId>,
+    ) {
+        for index in 0..self.long_texts.anchors.len() {
+            let around = self.long_texts.anchors[index].around;
+            if let Some([_, down]) = self.scroll(around) {
+                self.long_texts.anchors[index].scrolled = down;
+            }
+        }
+        self.lay_out_changed(t, stats, lists);
+        if self.keep_in_sight() {
+            self.lay_out_changed(t, stats, lists);
+        }
     }
 
     /// Lays out the paragraphs that show and wait; whether there were any.
@@ -234,6 +258,10 @@ impl Ui {
             return None;
         }
         let more = (self.texts).lay_out_more(&mut self.fonts, layout, &wanted(layout))?;
+        let grown = &mut self.long_texts.grown;
+        if !self.long_texts.under_way && grown.iter().all(|(each, _)| *each != id) {
+            grown.push((id, Arc::clone(layout)));
+        }
         let node = self.node_mut(id)?;
         node.long.get_or_insert_default().put(Arc::clone(&more));
         self.mark_paint(id);
@@ -244,87 +272,24 @@ impl Ui {
         Some(more)
     }
 
-    /// Scrolls by as much as what a person sees of the text of `id`, `before`, or what lies below it, moved as it became
-    /// `now`: the area itself, or the nearest box that scrolls it down. In a frame, [`Ui::keep_in_sight`] moves the
-    /// box.
+    /// Scrolls the area `id`, where it scrolls its own text, by as much as what a person sees of it, `before`, moved as it
+    /// became `now`. The boxes around it follow in the frame ([`Ui::keep_in_sight`]).
     fn follow_text(&mut self, id: ElementId, before: &TextLayout, now: &TextLayout) {
-        let Some(node) = self.node(id) else {
-            return;
-        };
-        let offset = node.field.as_ref().map_or(0.0, |field| field.offset[1]);
-        // An area cuts its text to its box.
-        let end = before.height().min(node.content_box().height);
-        let mut rows = self.rows_shown(id, [0.0, node.content_box().y - offset]);
-        // How far the paragraph seen first in these rows moved.
-        let moved = |rows: &Range<f32>| {
-            let seen = before.first_seen(before.paragraphs_in(rows));
-            let (before, now) = (before.top_of(seen)?, now.top_of(seen)?);
-            Some(now - before)
-        };
-        if offset > 0.0 {
-            let moved = moved(&rows).unwrap_or(0.0);
-            let node = self.node_mut(id).expect("found above");
-            if let Some(field) = node.field.as_mut() {
-                field.offset[1] = (offset + moved).max(0.0);
-            }
-            return;
-        }
-        let Some(around) = self.scrolled_down_around(id).next() else {
-            return;
-        };
-        if (self.long_texts.anchors.iter()).any(|each| each.around == around) {
-            return;
-        }
-        let scale = self.scale_of(around);
-        let Some((scroll, laid)) = (self.node(around)).map(|node| (node.scroll, node.laid_scroll))
+        let Some((node, offset)) = (self.node(id))
+            .and_then(|node| Some((node, node.field.as_ref()?.offset[1])))
+            .filter(|(_, offset)| *offset > 0.0)
         else {
             return;
         };
-        // The box may have scrolled since it was laid out.
-        let down = ((scroll[1] - laid[1]) * scale).round();
-        rows = rows.start + down..rows.end + down;
-        let moved = if rows.start < end {
-            moved(&rows).unwrap_or(0.0)
-        } else if self.grows_with_text(id, around, before) {
-            now.height().ceil() - before.height().ceil()
-        } else {
-            0.0
+        let rows = self.rows_shown(id, [0.0, node.content_box().y - offset]);
+        let seen = before.first_seen(before.paragraphs_in(&rows));
+        let (Some(before), Some(now)) = (before.top_of(seen), now.top_of(seen)) else {
+            return;
         };
-        if moved != 0.0 {
-            self.scroll_to(around, [scroll[0], scroll[1] + moved / scale]);
+        let node = self.node_mut(id).expect("found above");
+        if let Some(field) = node.field.as_mut() {
+            field.offset[1] = (offset + now - before).max(0.0);
         }
-    }
-
-    /// Whether the content of `around` grows as much as `text`, that of `id`: `id` is as tall as it, and each element
-    /// that holds it in `around` as tall as what it holds.
-    fn grows_with_text(&self, id: ElementId, around: ElementId, text: &TextLayout) -> bool {
-        let as_tall = |one: f32, other: f32| (one - other).abs() <= 1.0;
-        let bottom = |rect: Rect| rect.y + rect.height;
-        let Some(mut node) =
-            (self.node(id)).filter(|node| as_tall(node.content_box().height, text.height()))
-        else {
-            return false;
-        };
-        while let Some(holder) = node.parent.filter(|&holder| holder != around) {
-            let Some(held_by) = self.node(holder) else {
-                return false;
-            };
-            let children = held_by
-                .children
-                .iter()
-                .filter_map(|&child| self.node(child));
-            let lowest = children
-                .map(|child| bottom(child.rect))
-                .fold(f32::MIN, f32::max);
-            let in_column = held_by.style.layout.direction == FlexDirection::Column;
-            if !as_tall(lowest, bottom(held_by.content_box()))
-                || !(in_column || as_tall(bottom(node.rect), lowest))
-            {
-                return false;
-            }
-            node = held_by;
-        }
-        true
     }
 
     /// The boxes around `id` whose content passes them downwards, the nearest first.
@@ -351,6 +316,23 @@ impl Ui {
         }
     }
 
+    /// Notes what is to stay where it is in the boxes around the texts of `t` that grew since the last frame: what lies, in
+    /// the content as that frame drew it, where each box is scrolled to now.
+    fn note_what_grew(&mut self, t: TargetId) {
+        if self.long_texts.grown.is_empty() {
+            return;
+        }
+        for index in 0..self.long_texts.grown.len() {
+            let id = self.long_texts.grown[index].0;
+            if self.target_of(id) == Some(t) {
+                self.note_anchors(id);
+            }
+        }
+        let mut grown = std::mem::take(&mut self.long_texts.grown);
+        grown.retain(|&(id, _)| self.target_of(id).is_some_and(|on| on != t));
+        self.long_texts.grown = grown;
+    }
+
     /// Notes what is to stay where it is in the boxes around `id`, as they stand before any height in them becomes
     /// known: their end, where they were scrolled to it; else what lies at the first row that the last frame showed
     /// too, or at their first where none did.
@@ -362,55 +344,70 @@ impl Ui {
             .filter(|around| !noted(around))
             .collect();
         for around in around {
-            let row = self.first_row_seen(around);
+            let Some((row, bottom)) = self.first_row_seen(around) else {
+                continue;
+            };
             let anchor = Anchor {
                 around,
                 scrolled: 0.0,
-                at_end: self.end_shows(around),
+                at_end: self.end_shows(around, bottom),
                 // What ends within that row's first half is not seen, nor does a hair's error make it so.
-                row: row.and_then(|(row, _)| self.seen_at(around, row + 0.5)),
+                row: self.seen_at(around, row + 0.5),
             };
             self.long_texts.anchors.push(anchor);
         }
     }
 
-    /// Whether `around` is scrolled to its end, and that end shows.
-    fn end_shows(&self, around: ElementId) -> bool {
-        let (Some(node), Some((_, bottom))) = (self.node(around), self.first_row_seen(around))
-        else {
-            return false;
-        };
-        node.scroll[1] >= scroll_most(self, around)[1] / self.scale_of(around) - 0.5
-            && node.rect.y + node.rect.height <= bottom + 0.5
+    /// Whether `around` is scrolled to its end, and that end lies above `bottom`, the last row that shows.
+    fn end_shows(&self, around: ElementId, bottom: f32) -> bool {
+        self.node(around).is_some_and(|node| {
+            node.scroll[1] >= scroll_most(self, around)[1] / self.scale_of(around) - 0.5
+                && node.rect.y + node.rect.height <= bottom + 0.5
+        })
     }
 
     /// The first row of the content of `around` that shows and that the last frame showed too, or the first that shows
-    /// where none did, as far as the boxes around it let it show; and the last. In pixels of the surface.
+    /// where none did, as far as the boxes around it let it show, in pixels of the surface, where its content is placed
+    /// now; and the last row that they let show of `around` itself.
     fn first_row_seen(&self, around: ElementId) -> Option<(f32, f32)> {
         let drawn_on = self.node(around)?.drawn_on;
-        let (mut shows, mut showed) = (0.0_f32, 0.0_f32);
-        let mut bottom = self.laid_out_size(drawn_on).pixels()[1] as f32;
-        // By how much its content moved down since, as each of them scrolled.
-        let mut moved = 0.0;
+        let height = self.laid_out_size(drawn_on).pixels()[1] as f32;
+        // The rows that show and those that showed, and where its content is from where it is placed: as it will be,
+        // for a box that scrolled and was not placed since, and as it was.
+        let (mut shows, mut showed, mut end) = (f32::MIN, f32::MIN, f32::MAX);
+        let (mut will_move, mut moved) = (0.0, 0.0);
+        let mut bottom = height;
         let mut at = Some(around);
         while let Some(id) = at {
             let node = self.node(id)?;
             if matches!(node.element.kind, Kind::Scroll | Kind::List { .. }) {
                 let scale = self.scale_of(id);
+                // To whole pixels, as its content is placed.
+                let pixels = |down: f32| (down * scale).round();
+                let placed = pixels(node.laid_scroll[1]);
                 let mut from = self.long_texts.scrolled_from.iter();
                 if let Some((_, from)) = from.find(|(noted, _)| *noted == id) {
-                    // To whole pixels, as its content is placed.
-                    moved += (from * scale).round() - (node.scroll[1] * scale).round();
+                    moved += pixels(*from) - placed;
                 }
+                will_move += pixels(node.scroll[1]).min(scroll_most(self, id)[1]) - placed;
                 let border = node.style.paint.border_width * scale;
-                shows = shows.max(node.rect.y + border);
-                showed = showed.max(node.rect.y + border + moved);
-                bottom = bottom.min(node.rect.y + node.rect.height - border);
+                let (top, below) = (
+                    node.rect.y + border,
+                    node.rect.y + node.rect.height - border,
+                );
+                shows = shows.max(top + will_move);
+                showed = showed.max(top + moved);
+                end = end.min(below + will_move);
+                bottom = bottom.min(below);
             }
             at = node.parent;
         }
-        showed = showed.max(moved);
-        let row = if showed < bottom {
+        (shows, showed, end) = (
+            shows.max(will_move),
+            showed.max(moved),
+            end.min(height + will_move),
+        );
+        let row = if showed < end {
             shows.max(showed)
         } else {
             shows
@@ -432,6 +429,10 @@ impl Ui {
             let Some(node) = self.node(id) else {
                 continue;
             };
+            // Where the last frame drew it, if this one does.
+            if node.style.layout.display == Display::None {
+                continue;
+            }
             let Rect { y: top, height, .. } = node.rect;
             // What scrolls by itself, or cuts what it holds, stays where its box does; another may draw below its own.
             let cuts = matches!(node.element.kind, Kind::List { .. })
@@ -481,11 +482,15 @@ impl Ui {
         })
     }
 
-    /// The long text of `id` as it was last asked for where it is drawn; none for an area that scrolls its own.
+    /// The long text of `id` as it is laid out where its box is placed: as it was before it grew, until the frame places
+    /// it again. None for an area that scrolls its own.
     fn long_text_drawn(&self, id: ElementId) -> Option<&Arc<TextLayout>> {
         let node = self.node(id)?;
         if (node.field.as_ref()).is_some_and(|field| field.offset[1] > 0.0) {
             return None;
+        }
+        if let Some((_, before)) = (self.long_texts.grown.iter()).find(|(grown, _)| *grown == id) {
+            return Some(before);
         }
         let bounds = drawn_in(node, self.scale_of(id));
         node.long.as_ref()?.in_box(bounds)
@@ -526,17 +531,6 @@ impl Ui {
         let node = self.node(around)?;
         let scrolled = (node.laid_scroll[1] * self.scale_of(around)).round();
         Some(top - node.rect.y + scrolled)
-    }
-
-    /// Notes where the boxes of the frame are scrolled to, before their content is laid out.
-    fn note_scrolled(&mut self) {
-        let mut anchors = std::mem::take(&mut self.long_texts.anchors);
-        for anchor in &mut anchors {
-            if let Some(node) = self.node(anchor.around) {
-                anchor.scrolled = node.scroll[1];
-            }
-        }
-        self.long_texts.anchors = anchors;
     }
 
     /// Scrolls the boxes of the frame by as much as what they keep in sight moved; whether any did.

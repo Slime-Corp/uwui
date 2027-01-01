@@ -9,7 +9,7 @@ use uwui::display::{DisplayList, Primitive, TextPrimitive};
 use uwui::host::{Answer, Event, Input, Person, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
 use uwui::shortcuts::Platform;
-use uwui::style::{Align, Dimension, FlexDirection, StyleBuilder};
+use uwui::style::{Align, Dimension, Display, FlexDirection, StyleBuilder};
 use uwui::text::{Fonts, StyledText, TextLayout};
 use uwui::time::{EventTime, Instant};
 use uwui::tree::{Children, Element, ElementId, RootSettings, Ui};
@@ -977,38 +977,70 @@ fn long_texts_go_with_their_elements() {
     assert!(alive <= 4, "{alive} of {}", held.len());
 }
 
-/// A box that scrolls an area of `text`, `height` tall, beside a bar `beside` pixels tall, and below them a notice, 40
-/// pixels tall, where `notice` is true, and a long page: the box, the area, the notice, or the page again, and the page.
+/// How what holds an area places it.
+#[derive(Clone, Copy, Debug)]
+enum Placed {
+    Alone,
+    OfAGivenHeight,
+    BesideATallerOne,
+    OverAMargin,
+    InAGrid,
+    InARowThatWraps,
+}
+
+/// A box that scrolls an area of `text`, placed as `placed` says, and below it a notice, 40 pixels tall, where `notice`
+/// is given, displayed so, and a long page: the box, the area, the notice, or the box again, and the page.
 fn area_above(
     ui: &mut Ui,
     root: ElementId,
     text: &str,
-    (height, beside): (Dimension, f32),
-    notice: bool,
+    placed: Placed,
+    notice: Option<Display>,
 ) -> [ElementId; 4] {
     let mut ids = [root; 4];
-    ui.build(root, u64::from(!notice), |children| {
+    let tall = |height| {
+        let style = move |s: StyleBuilder| s.height(Dimension::Pixels(height)).shrink(0.0);
+        Element::container().style(style)
+    };
+    let revision = match notice {
+        Some(Display::Flex) => 0,
+        Some(_) => 1,
+        None => 2,
+    };
+    ui.build(root, revision, |children| {
         let scroll = Element::scroll().style(|s| column(s, 400.0));
         ids[0] = children.add("scroll", scroll, |children| {
-            let line = Element::container().style(|s| s.align_items(Align::Start).shrink(0.0));
+            let line = Element::container().style(|s| {
+                let s = s.align_items(Align::Start).shrink(0.0);
+                let s = s.width(Dimension::Pixels(320.0));
+                match placed {
+                    Placed::InAGrid => s.display(Display::Grid),
+                    Placed::InARowThatWraps => s.wrap(true),
+                    Placed::OverAMargin => s.direction(FlexDirection::Column),
+                    _ => s,
+                }
+            });
             children.add("line", line, |children| {
                 let sized = |s| {
-                    let s = style(s).width(Dimension::Pixels(300.0));
-                    s.height(height).shrink(0.0)
+                    let s = style(s).width(Dimension::Pixels(300.0)).shrink(0.0);
+                    match placed {
+                        Placed::OfAGivenHeight => s.height(Dimension::Pixels(200.0)),
+                        Placed::OverAMargin => s.margin_bottom(8.0),
+                        _ => s,
+                    }
                 };
                 ids[1] = children.add("area", Element::text_area(text).style(sized), |_| {});
-                let bar = |s: StyleBuilder| {
-                    let s = s.width(Dimension::Pixels(20.0));
-                    s.height(Dimension::Pixels(beside))
+                let (width, height) = match placed {
+                    Placed::BesideATallerOne => (20.0, 30_000.0),
+                    Placed::InAGrid | Placed::InARowThatWraps => (100.0, 50.0),
+                    _ => return,
                 };
-                children.add("bar", Element::container().style(bar), |_| {});
+                let wide = tall(height).style(|s| s.width(Dimension::Pixels(width)));
+                children.add("other", wide, |_| {});
             });
-            let tall = |height| {
-                let style = move |s: StyleBuilder| s.height(Dimension::Pixels(height)).shrink(0.0);
-                Element::container().style(style)
-            };
-            if notice {
-                ids[2] = children.add("notice", tall(40.0), |_| {});
+            if let Some(display) = notice {
+                let notice = tall(40.0).style(|s| s.display(display));
+                ids[2] = children.add("notice", notice, |_| {});
             }
             ids[3] = children.add("page", tall(20_000.0), |_| {});
         });
@@ -1021,40 +1053,44 @@ fn area_above(
 #[test]
 fn what_lies_below_an_area_stays_as_its_text_is_laid_out() {
     let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
-    for sizes in [
-        (Dimension::Auto, 0.0),
-        (Dimension::Pixels(200.0), 0.0),
-        (Dimension::Auto, 30_000.0),
+    for placed in [
+        Placed::Alone,
+        Placed::OfAGivenHeight,
+        Placed::BesideATallerOne,
+        Placed::OverAMargin,
+        Placed::InAGrid,
+        Placed::InARowThatWraps,
     ] {
-        for reader in [true, false] {
+        for (caret, reader) in [(true, false), (false, true), (true, true)] {
             let (mut ui, root) = empty(SIZE, 1.0);
-            let [around, area, _, page] = area_above(&mut ui, root, &text, sizes, true);
+            let [around, area, _, page] =
+                area_above(&mut ui, root, &text, placed, Some(Display::Flex));
             settled(&mut ui);
             let y = ui.rect(page).expect("laid out").y;
             ui.scroll_to(around, [0.0, y + 500.0]);
             settled(&mut ui);
             let before = ui.rect(page).expect("laid out");
             assert_eq!(before.y, -500.0);
-            if reader {
-                ui.field_runs(area).expect("a field");
-            } else {
+            if caret {
                 ui.select_text(area, 10_000, 10_000);
             }
+            if reader {
+                ui.field_runs(area).expect("a field");
+            }
             settled(&mut ui);
-            assert_eq!(ui.rect(page), Some(before), "{sizes:?}, {reader}");
+            assert_eq!(ui.rect(page), Some(before), "{placed:?}, {caret}, {reader}");
         }
     }
 }
 
-/// What a person, or the program, does in the frame where heights become known is done as it would be in any other: a
-/// scroll ends where it was asked, and what goes moves what lies below it by its height.
+/// In the frame where heights become known, a scroll goes to what lay where it was asked; and where what was seen first
+/// goes, what was seen below it stays.
 #[test]
 fn a_frame_where_heights_become_known_does_what_else_is_asked() {
     let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
-    let sizes = (Dimension::Auto, 0.0);
     let start = || {
         let (mut ui, root) = empty(SIZE, 1.0);
-        let ids = area_above(&mut ui, root, &text, sizes, true);
+        let ids = area_above(&mut ui, root, &text, Placed::Alone, Some(Display::Flex));
         settled(&mut ui);
         let y = ui.rect(ids[2]).expect("laid out").y;
         ui.scroll_to(ids[0], [0.0, y]);
@@ -1062,16 +1098,56 @@ fn a_frame_where_heights_become_known_does_what_else_is_asked() {
         ui.field_runs(ids[1]).expect("a field");
         (ui, root, ids)
     };
-    for down in [0.0, 700.0] {
-        let (mut ui, _, [around, ..]) = start();
-        ui.scroll_to(around, [0.0, down]);
-        settled(&mut ui);
-        assert_eq!(ui.scroll(around), Some([0.0, down]));
-    }
-    let (mut ui, root, _) = start();
-    let [.., page] = area_above(&mut ui, root, &text, sizes, false);
+    let (mut ui, _, [around, ..]) = start();
+    ui.scroll_to(around, [0.0, 0.0]);
     settled(&mut ui);
-    assert_eq!(ui.rect(page).expect("laid out").y, 0.0);
+    assert_eq!(ui.scroll(around), Some([0.0, 0.0]));
+    let (mut ui, _, [around, _, notice, _]) = start();
+    let [_, y] = ui.scroll(around).expect("a box that scrolls");
+    ui.scroll_to(around, [0.0, y + 2000.0]);
+    settled(&mut ui);
+    assert_eq!(ui.rect(notice).expect("laid out").y, -2000.0);
+    for notice in [Some(Display::None), None] {
+        let (mut ui, root, _) = start();
+        let [.., page] = area_above(&mut ui, root, &text, Placed::Alone, notice);
+        settled(&mut ui);
+        let y = ui.rect(page).expect("laid out").y;
+        assert_eq!(y, 40.0, "{notice:?}");
+    }
+}
+
+/// A screen reader that starts asks for every area of a page at once, in the order of the page: whichever is read, its
+/// lines stay where they are.
+#[test]
+fn a_screen_reader_asks_for_every_area_of_a_page() {
+    let mut seed = 0x1234_5678_9abc_def1;
+    let texts: Vec<String> = (0..3)
+        .map(|index| format!("area {index}\n{}", misjudged(&mut seed, 15_000)))
+        .collect();
+    for read in 0..3 {
+        let (mut around, mut areas) = (None, Vec::new());
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = Some(children.add("scroll", scroll, |children| {
+                for (index, text) in texts.iter().enumerate() {
+                    let area = Element::text_area(text.as_str());
+                    let area = area.style(|s| style(s).shrink(0.0));
+                    areas.push(children.add(index, area, |_| {}));
+                }
+            }));
+        });
+        let around = around.expect("built above");
+        settled(&mut ui);
+        let y = ui.rect(areas[read]).expect("laid out").y;
+        ui.scroll_to(around, [0.0, y + 9000.0]);
+        let list = settled(&mut ui);
+        let before = in_sight(&list);
+        for &area in &areas {
+            ui.field_runs(area).expect("a field");
+        }
+        let list = settled(&mut ui);
+        assert_eq!(in_sight(&list), before, "{read}");
+    }
 }
 
 /// Back to what was read, in the frame where the heights between become known, it is where the program asked.
