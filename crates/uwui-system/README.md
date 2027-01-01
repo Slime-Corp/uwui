@@ -10,6 +10,7 @@ What the crates that tie a program to its system share, one for each function, [
 - `ParentWindow` is one of the program's windows, held by the host that opened it, and `Parent` the same for a window of the system's
   to stand on: named for the system once one asks, and told closed.
 - `ActivationToken` is what lets a window come to the front for a reason from outside.
+- `Image` is a picture in pixels, and `plain` a text of one line, as every system takes them.
 - `Answer` is what one of these crates gives at once for what comes later, and `promise` makes one with the `Promise` that tells it.
 - On Linux, `linux::Bus` is the bus of the person's session, joined at the first need, and `linux::Conversation` what one of these
   crates asks there, until it is answered. The bus alone is believed about who holds a service's name, and that holder alone about

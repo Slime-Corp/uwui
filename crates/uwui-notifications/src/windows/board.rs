@@ -479,7 +479,7 @@ pub(super) fn bitmap(image: &Image) -> Vec<u8> {
     const PERCEPTUAL: u32 = 4;
 
     // At most 256 KiB.
-    let bytes = image.width * image.height * 4;
+    let bytes = image.width() * image.height() * 4;
     let mut file = Vec::with_capacity((FROM_THE_FILE_S_START + bytes) as usize);
     file.extend_from_slice(b"BM");
     let mut words = |all: &[u32]| all.iter().for_each(|each| file.extend(each.to_le_bytes()));
@@ -487,8 +487,8 @@ pub(super) fn bitmap(image: &Image) -> Vec<u8> {
     // A height below zero is one from the top. Then one plane, of 32 bits.
     words(&[
         HEADER,
-        image.width,
-        image.height.wrapping_neg(),
+        image.width(),
+        image.height().wrapping_neg(),
         1 | 32 << 16,
         MASKED,
         bytes,
@@ -501,7 +501,7 @@ pub(super) fn bitmap(image: &Image) -> Vec<u8> {
     words(&[0; 12]);
     // No profile.
     words(&[PERCEPTUAL, 0, 0, 0]);
-    let pixels = image.pixels.as_chunks::<4>().0;
+    let pixels = image.pixels().as_chunks::<4>().0;
     file.extend(
         pixels
             .iter()

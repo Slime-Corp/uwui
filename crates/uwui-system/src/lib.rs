@@ -5,9 +5,11 @@
 mod activation;
 mod answer;
 mod identity;
+mod image;
 #[cfg(target_os = "linux")]
 pub mod linux;
 mod parent;
+mod text;
 #[cfg(windows)]
 pub mod windows;
 
@@ -16,7 +18,9 @@ use std::rc::Rc;
 pub use activation::ActivationToken;
 pub use answer::{Answer, Promise, promise};
 pub use identity::{Identity, IdentityError};
+pub use image::{Image, ImageError};
 pub use parent::{Parent, ParentWindow, WindowName};
+pub use text::plain;
 
 /// A program's tie to its system, which the crates beside this one ask: one for the whole program, whose clones are the same.
 ///
