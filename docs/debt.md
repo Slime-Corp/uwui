@@ -424,7 +424,6 @@ names again first, since one of them may have settled it. Once answered, it goes
   Followed at [1.13](plan/1.13-long-texts.md), the layout by paragraph and a large layout outside the cache's budget, then at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
   A field of numbers has no bounds.
   A field of numbers without a prefix is dragged only while it does not hold the focus.
-  A line break followed by a combining mark, which an input method or a paste may write, stops a debug build in a field: parley 0.12 asserts, as it moves the caret there, that a line's end is a cluster's; a release build does not check it.
   An edit that leaves the caret inside a joined emoji, between two of its parts, is told to input methods there until the next key moves it to the emoji's edge.
   The input method's window is placed beside the caret as the last frame drew it.
   A key that an input method passes on while it composes edits nothing and runs no shortcut, since [ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md): Ctrl+S then does nothing.

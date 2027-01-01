@@ -148,20 +148,17 @@ impl FontFile {
 pub(super) struct Shaped(Layout<()>);
 
 impl Shaped {
-    /// Breaks its lines at `width` pixels; where the text does alone, for none.
-    pub(super) fn break_lines(&mut self, width: Option<f32>) {
-        self.0.break_all_lines(width);
-    }
-
-    /// Places its lines, broken, by `alignment` across the width that they were broken at.
-    pub(super) fn align(&mut self, alignment: Alignment) {
+    /// Breaks its lines at `width` pixels, or, for none, where the text does alone, and places them by
+    /// `alignment` across that width, or across its widest line.
+    pub(super) fn break_lines(&mut self, width: Option<f32>, alignment: Alignment) {
         let alignment = match alignment {
             Alignment::Start => ParleyAlignment::Start,
             Alignment::End => ParleyAlignment::End,
             Alignment::Center => ParleyAlignment::Center,
             Alignment::Justify => ParleyAlignment::Justify,
         };
-        self.0.align(alignment, AlignmentOptions::default());
+        self.0.set_alignment(alignment, AlignmentOptions::default());
+        self.0.break_all_lines(width);
     }
 
     /// The width of its widest line, without the spaces that end a line.
@@ -555,7 +552,8 @@ mod tests {
         (*seed % most as u64) as usize
     }
 
-    fn layout(text: &str, width: f32) -> TextLayout {
+    /// Fonts for Latin, Hebrew and Arabic, and a style that names them.
+    fn fonts() -> (Fonts, TextStyle) {
         let mut fonts = Fonts::new();
         let mut names = Vec::new();
         for file in ["NotoSans.ttf", "NotoSansHebrew.ttf", "NotoSansArabic.ttf"] {
@@ -566,7 +564,11 @@ mod tests {
                     .expect("a font"),
             );
         }
-        let style = TextStyle::new(names, 14.0);
+        (fonts, TextStyle::new(names, 14.0))
+    }
+
+    fn layout(text: &str, width: f32) -> TextLayout {
+        let (mut fonts, style) = fonts();
         fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::width(width))
     }
 
@@ -658,6 +660,95 @@ mod tests {
         } else {
             end.into()
         }
+    }
+
+    /// The characters of `text` on their one line, left to right, by their places among its own.
+    fn shown_order(fonts: &mut Fonts, text: &str, style: &TextStyle) -> Vec<usize> {
+        let layout = fonts.lay_out(StyledText::new(text, style), 1.0, TextBounds::default());
+        let mut order = Vec::new();
+        for run in layout
+            .shaped_lines()
+            .flat_map(|line| line.cluster_runs().collect::<Vec<_>>())
+        {
+            for cluster in run.clusters() {
+                let start = text[..cluster.text.start].chars().count();
+                let mut each: Vec<usize> =
+                    (start..start + text[cluster.text].chars().count()).collect();
+                if run.is_right_to_left() {
+                    each.reverse();
+                }
+                order.extend(each);
+            }
+        }
+        order
+    }
+
+    /// Unicode's own cases of its algorithm of directions, its file `BidiCharacterTest.txt`, which
+    /// `UNICODE_BIDI_TEST` names: too large to hold here.
+    #[test]
+    #[ignore = "reads Unicode's file of cases, by hand"]
+    fn unicodes_cases_of_directions_are_laid_out_in_their_order() {
+        let path = std::env::var("UNICODE_BIDI_TEST").expect("the file's path");
+        let cases = std::fs::read_to_string(path).expect("the cases");
+        let (mut fonts, style) = fonts();
+        let (mut ran, mut wrong) = (0, Vec::new());
+        for case in cases
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        {
+            let fields: Vec<&str> = case.split(';').collect();
+            let text: String = (fields[0].split(' '))
+                .filter_map(|code| char::from_u32(u32::from_str_radix(code, 16).ok()?))
+                .collect();
+            // On a line of their own each, which the file counts as one.
+            if text.contains([
+                '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+            ]) {
+                continue;
+            }
+            let style = style.clone().direction(match fields[1] {
+                "0" => Direction::LeftToRight,
+                "1" => Direction::RightToLeft,
+                _ => Direction::Auto,
+            });
+            let expected: Vec<usize> = (fields[4].split(' '))
+                .filter_map(|place| place.parse().ok())
+                .collect();
+            let mut order = shown_order(&mut fonts, &text, &style);
+            order.retain(|place| expected.contains(place));
+            ran += 1;
+            if order != expected {
+                wrong.push(format!("{case}: {order:?}"));
+            }
+        }
+        assert!(
+            ran > 50_000 && wrong.is_empty(),
+            "{} wrong of {ran}:\n{}",
+            wrong.len(),
+            wrong[..wrong.len().min(20)].join("\n")
+        );
+    }
+
+    /// UAX #9's L1: the spaces that end a line go to the end of the paragraph's direction, once its lines are broken.
+    #[test]
+    fn the_spaces_that_end_a_line_lie_at_the_end_of_its_paragraphs_direction() {
+        // Hebrew in a paragraph from left to right: its last space, where the line breaks, is at the right.
+        let text = "ab \u{5d0}\u{5d1}\u{5d2} \u{5d3}\u{5d4}\u{5d5}";
+        let (mut fonts, style) = fonts();
+        let style = style.direction(Direction::LeftToRight);
+        let whole = fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::default());
+        let bounds = TextBounds::width(whole.width() * 0.7);
+        let broken = fonts.lay_out(StyledText::new(text, &style), 1.0, bounds);
+        let first = broken.shaped_lines().next().expect("a line");
+        assert_eq!(&text[first.text()], "ab \u{5d0}\u{5d1}\u{5d2} ");
+        let runs: Vec<_> = first.cluster_runs().collect();
+        let last = runs
+            .last()
+            .expect("a run")
+            .clusters()
+            .last()
+            .expect("a cluster");
+        assert_eq!(&text[last.text], " ");
     }
 
     /// Each paragraph ends with its line break, holds its own lines, and begins where the one before

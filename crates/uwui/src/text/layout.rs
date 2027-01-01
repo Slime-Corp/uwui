@@ -9,7 +9,7 @@ use super::fonts::{FontId, Fonts};
 use super::raster::{GlyphKey, Representation};
 use super::selection::TextPosition;
 use super::shaping::{Shaped, ShapedLine};
-use super::style::{Direction, StyledText, TextBounds, TextStyle};
+use super::style::{Alignment, Direction, StyledText, TextBounds, TextStyle};
 
 /// The character that ends a text cut to its box, and what ends it when the fonts lack it.
 const ELLIPSIS: &str = "…";
@@ -396,8 +396,7 @@ impl TextLayout {
             width if width.is_finite() => width.clamp(0.0, LONGEST_LINE),
             _ => LONGEST_LINE,
         });
-        self.whole.break_lines(width);
-        self.whole.align(self.style.alignment);
+        self.whole.break_lines(width, self.style.alignment);
         self.cut = match (width, self.bounds.max_lines) {
             (Some(width), Some(max)) => self.cut_to(fonts, width, max.get()),
             _ => None,
@@ -443,7 +442,7 @@ impl TextLayout {
                 layout.scale,
                 direction,
             );
-            alone.break_lines(None);
+            alone.break_lines(None, Alignment::Start);
             alone.width() <= width + SLACK
         };
         let mut low = 0;
@@ -462,8 +461,7 @@ impl TextLayout {
             let text = cut_text(&self.text[..end], ellipsis);
             let mut layout =
                 fonts.shape(StyledText::new(&text, &self.style), self.scale, direction);
-            layout.break_lines(Some(width));
-            layout.align(self.style.alignment);
+            layout.break_lines(Some(width), self.style.alignment);
             // Shaped again, the start may break into more lines than it did in the whole text.
             if layout.len() <= max || end <= range.start {
                 return Some(Cut {
@@ -568,7 +566,7 @@ fn ellipsis(
 ) -> &'static str {
     let mut drawn = |text: &str| {
         let mut alone = fonts.shape(StyledText::new(text, style), scale, direction);
-        alone.break_lines(None);
+        alone.break_lines(None, Alignment::Start);
         alone.is_drawn_whole()
     };
     if drawn(ELLIPSIS) || !drawn(FULL_STOPS) {

@@ -608,6 +608,26 @@ fn a_field_of_several_lines_breaks_lines_moves_between_them_and_commits_with_ctr
     assert_eq!(values(&mut ui), [r#"committed "abX\ncdY""#]);
 }
 
+/// An input method or a paste may write one: the accent is no part of the break before it.
+#[test]
+fn a_caret_moves_past_a_line_break_that_an_accent_follows() {
+    let text = "ab\n\u{301}cd";
+    let area = Element::text_area(text).style(|s| style(s).height(Dimension::Pixels(80.0)));
+    let (mut ui, _, field, _) = interface(area);
+    ui.set_focus(Some(field));
+    for key in [NamedKey::Home, NamedKey::ArrowUp, NamedKey::End] {
+        assert!(ui.key(&named(key)), "{key:?}");
+        ui.frame(TargetId::MAIN);
+    }
+    for _ in 0..3 {
+        assert!(chord(&mut ui, shift(), &named(NamedKey::ArrowRight)));
+        ui.frame(TargetId::MAIN);
+    }
+    assert!(ui.key(&named(NamedKey::ArrowLeft)));
+    type_text(&mut ui, "X");
+    assert_eq!(ui.field_text(field), Some("abX\n\u{301}cd"));
+}
+
 #[test]
 fn a_field_of_one_line_leaves_up_down_and_escape_to_the_focus() {
     let (mut ui, _, field, _) = interface(Element::text_field("one").style(style));

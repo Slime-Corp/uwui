@@ -45,8 +45,8 @@ etagere = "0.3.0"
 # between their words (`complex-scripts`); fontique, parley's, finds fonts, the system's through
 # fontconfig loaded at run time rather than linked (`fontconfig-dlopen`); swash rasterizes glyphs,
 # with the Skrifa that parley uses.
-fontique = { version = "0.12.0", features = ["fontconfig-dlopen"] }
-parley = { version = "0.12.0", features = ["complex-scripts"] }
+fontique = { version = "0.14.0", features = ["fontconfig-dlopen"] }
+parley = { version = "0.14.0", features = ["complex-scripts"] }
 swash = "0.2.10"
 # The secret token of the channel for agents: 128 bits from the system's randomness, which the
 # standard library does not give yet.
