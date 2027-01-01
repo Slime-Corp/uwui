@@ -272,7 +272,7 @@ pub struct Meaning {
     /// a color well's hexadecimal code, and the value of a part of its picker; a secret field's
     /// mask, one [`MASK`](super::MASK) for each character; none for another element.
     pub value: Option<String>,
-    /// That value as a number, whatever the locale that its text is written by: a slider's, a share, that of a
+    /// That value as a finite number, whatever the locale that its text is written by: a slider's, a share, that of a
     /// field of numbers whose text reads as one, and that which a widget's code says; none for another element.
     pub number: Option<f64>,
     /// The bounds and the step of a slider's value, and of two panels' share; none for another

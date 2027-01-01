@@ -312,8 +312,6 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
             meaning.role,
             Role::SpinButton | Role::Slider | Role::Splitter | Role::ProgressIndicator
         ) && let Some(number) = meaning.number
-            // What a program divided by zero is a text alone.
-            && number.is_finite()
         {
             element.set_numeric_value(number);
         }

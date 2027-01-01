@@ -77,6 +77,17 @@ impl Ui {
         node: &Node,
         meant: Option<&Meant>,
     ) -> (Option<String>, Option<f64>) {
+        let (value, number) = self.value_written(id, node, meant);
+        // What a program divided by zero is a text alone.
+        (value, number.filter(|number| number.is_finite()))
+    }
+
+    fn value_written(
+        &self,
+        id: ElementId,
+        node: &Node,
+        meant: Option<&Meant>,
+    ) -> (Option<String>, Option<f64>) {
         let kind = &node.element.kind;
         // As its own type writes it, which a widening would lengthen.
         let share = |share: f32| {
