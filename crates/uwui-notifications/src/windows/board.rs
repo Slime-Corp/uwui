@@ -61,6 +61,7 @@ impl Board {
         /// Apart in each: a program may make several.
         static BOARDS: AtomicU32 = AtomicU32::new(0);
 
+        class::keep_the_apartment()?;
         // Without it, Windows takes each toast and shows none, without a word.
         introduce(identity, program)?;
         let name = HSTRING::from(identity.as_str());

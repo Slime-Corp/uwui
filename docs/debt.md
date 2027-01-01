@@ -808,6 +808,7 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Its press then does nothing. Left so until a press can start the program again, with Pluto.
 - **On Windows, what showed before "do not disturb" changed may answer no press** (`crates/uwui-notifications/src/windows/class.rs`): where two starts of a program, or two `Notifications` of one, show at once, since Windows calls the class of one;
   and where an installer wrote the program's name, since nothing then names the class. What an installer writes is settled with the first that places a program on uwui.
+  A process number that Windows gives again within a session may also have a killed start's toast answer for a new one of the same rank: not seen, and it would take a person who presses what they left before.
 - **On Linux, a notification stays on the screen where its program panics, is killed, or ends before the desktop's server numbered it** (`crates/uwui-notifications/src/linux.rs`).
   Its number, by which it is withdrawn, is not known yet in the last case, which lasts the time of the server's answer. Its press then does nothing. To wait for the answer would hold the end of a program for a
   server that hangs. Left so until a press can start the program again, with Pluto.

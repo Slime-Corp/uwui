@@ -42,6 +42,13 @@ pub(super) fn of(identity: &Identity) -> GUID {
     GUID::from_u128(hash)
 }
 
+/// Keeps COM's multithreaded apartment, in which the toasts and the class live, for as long as the program runs: made by another
+/// thread of the program, it would go with that thread, and they with it. Never let go: `windows-core` keeps what makes toasts too.
+pub(super) fn keep_the_apartment() -> Result<()> {
+    // SAFETY: the call reads nothing of the program's; the thread is the crate's, never one that loads a library.
+    unsafe { CoIncrementMTAUsage() }.map(drop)
+}
+
 /// The class, registered until this is dropped, by the thread that registered it.
 pub(super) struct Class(u32);
 
@@ -53,10 +60,6 @@ impl Class {
             shared: Arc::clone(shared),
         })
         .into();
-        // Where another thread of the program made COM's multithreaded apartment, in which the class lives, it would go with that
-        // thread, and the class with it. Never let go: `windows-core` keeps what makes toasts there too.
-        // SAFETY: the call reads nothing of the program's; this thread is the crate's, never one that loads a library.
-        unsafe { CoIncrementMTAUsage() }?;
         // SAFETY: a live identifier and a live object, which COM holds by a count of its own.
         let registered = unsafe {
             CoRegisterClassObject(
@@ -93,6 +96,8 @@ impl IClassFactory_Impl for Factory_Impl {
         if made.is_null() || wanted.is_null() {
             return Err(E_POINTER.into());
         }
+        // SAFETY: a live place of COM's, which a refusal leaves without an object.
+        unsafe { *made = std::ptr::null_mut() };
         if outer.is_some() {
             return Err(CLASS_E_NOAGGREGATION.into());
         }
