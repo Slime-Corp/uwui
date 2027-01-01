@@ -15,6 +15,7 @@ use uwui::host::TargetSize;
 use uwui::host::{InputMethod, Person, TargetId, TextInput};
 use uwui::input::{
     ButtonState, CursorShape, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey,
+    TextCause,
 };
 use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::style::{Dimension, StyleBuilder};
@@ -729,9 +730,33 @@ fn locale(tag: &str) -> Locale {
 #[test]
 fn a_field_of_numbers_takes_and_shows_the_decimals_of_the_locale() {
     let (mut ui, root, field, _) = interface(Element::number_field(1.5, 0.1).style(style));
+    ui.set_focus(Some(field));
+    ui.frame(TargetId::MAIN);
+    ui.outputs(TargetId::MAIN);
+    let reader = ui.add_meaning_reader(TargetId::MAIN).expect("a reader");
+    ui.take_meaning_changes(reader, true);
     ui.set_locale(locale("fr-FR"));
     assert_eq!(ui.field_text(field), Some("1,5"), "respelled");
-    ui.set_focus(Some(field));
+    let (list, _) = ui.frame(TargetId::MAIN);
+    let mut drawn = list.items().filter_map(|item| match item.primitive {
+        Primitive::Text(text) => Some(text.layout.text()),
+        _ => None,
+    });
+    assert!(drawn.any(|text| text == "1,5"), "drawn again");
+    let told = ui.take_meaning_changes(reader, false).expect("a reader");
+    let mut meant = told
+        .nodes
+        .iter()
+        .filter_map(|node| node.meaning.value.as_deref());
+    assert!(meant.any(|value| value == "1,5"), "told again: {told:?}");
+    let changed = |ui: &mut Ui| ui.outputs(TargetId::MAIN).text_changed;
+    assert_eq!(
+        changed(&mut ui),
+        Some(TextCause::Other),
+        "the input method too"
+    );
+    ui.set_locale(locale("de"));
+    assert_eq!(changed(&mut ui), None, "the same decimals");
     let type_number = |ui: &mut Ui, text: &str| {
         chord(ui, control(), &typed("a"));
         type_text(ui, text);

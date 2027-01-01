@@ -1,16 +1,21 @@
 //! How a field of numbers spells its number, in the locale of the application, and how a number is written at all.
 
 use super::Field;
+use crate::input::TextCause;
 use crate::text::Decimal;
 use crate::tree::Kind;
 
 impl Field {
     /// The decimals of this field of numbers follow `now` in place of `before`: what it holds, half typed or not,
     /// and the edits that an undo gives back read as the same numbers. Each character stays in its place, and with
-    /// them the selection and what an input method composes.
+    /// them the selection and what an input method composes, which is told that its text is another.
     pub(crate) fn respell(&mut self, before: Decimal, now: Decimal) {
         self.decimal = now;
-        self.text = respelled(&self.text, before, now);
+        let text = respelled(&self.text, before, now);
+        if text != self.text {
+            self.text = text;
+            self.changed_by = Some(TextCause::Other);
+        }
         for kept in self.undo.iter_mut().chain(&mut self.redo) {
             kept.text = respelled(&kept.text, before, now);
         }

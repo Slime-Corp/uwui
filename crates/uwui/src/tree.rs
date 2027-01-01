@@ -215,7 +215,7 @@ pub enum Kind {
         /// A field of several lines, or of search, is none.
         secret: bool,
     },
-    /// A field of a number, which shows the number whole, as Rust writes it, and which the user
+    /// A field of a number, which shows the number whole, as the locale writes it, and which the user
     /// types in, or drags left and right, a tenth of its step for each logical pixel while Shift is
     /// held and ten steps while Control is, going on from the number reached as they change. What is typed reads as an expression, `sqrt(2)/2`, its
     /// numbers in any unit of its family, `10cm`, which shows its result once committed
