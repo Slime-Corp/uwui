@@ -260,6 +260,8 @@ mod common;
 #[cfg(feature = "agents")]
 #[path = "windows/file_dialog.rs"]
 mod file_dialog;
+#[path = "windows/notification.rs"]
+mod notification;
 #[path = "windows/once.rs"]
 mod once;
 #[path = "windows/preferences.rs"]

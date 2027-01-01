@@ -26,6 +26,9 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// A client of UI Automation, on the test's thread.
 pub(super) struct Client(IUIAutomation);
 
+/// How long what the screen shows stays in its place before it counts as still.
+const IN_PLACE: Duration = Duration::from_millis(500);
+
 impl Client {
     pub(super) fn new() -> Self {
         // SAFETY: COM started on the test's thread, which keeps it until it ends.
@@ -95,6 +98,53 @@ impl Client {
             .find(|element| element.id() == id)
     }
 
+    /// The middle of what the screen shows, in any window, whose name and process `wanted` takes, once it is there and still, as
+    /// what slides in is not; the names of what it shows where none came.
+    pub(super) fn on_screen(
+        &self,
+        limit: Duration,
+        wanted: impl Fn(&str, u32) -> bool,
+    ) -> Result<[i32; 2], Vec<String>> {
+        let mut names = Vec::new();
+        let mut seen: Option<([i32; 2], Instant)> = None;
+        let still = within(limit, || {
+            names.clear();
+            let now = self
+                .all_shown()
+                .into_iter()
+                .find_map(|(name, process, at)| {
+                    let is_wanted = wanted(&name, process);
+                    names.push(name);
+                    is_wanted.then_some(at)
+                });
+            seen = now.map(|at| match seen {
+                Some((before, since)) if before == at => (at, since),
+                _ => (at, Instant::now()),
+            });
+            seen.is_some_and(|(_, since)| since.elapsed() >= IN_PLACE)
+        });
+        seen.filter(|_| still).map(|(at, _)| at).ok_or(names)
+    }
+
+    /// What the screen shows: the name of each element, its process and its middle, in pixels.
+    fn all_shown(&self) -> Vec<(String, u32, [i32; 2])> {
+        // SAFETY: calls on live objects of UI Automation, each index below the array's length.
+        let all = unsafe {
+            let all = || {
+                let every = self.0.CreateTrueCondition()?;
+                self.0.GetRootElement()?.FindAll(TreeScope_Subtree, &every)
+            };
+            let Ok::<_, Error>(all) = all() else {
+                return Vec::new();
+            };
+            let count = all.Length().unwrap_or(0);
+            (0..count)
+                .filter_map(|at| all.GetElement(at).ok().map(Element))
+                .collect::<Vec<_>>()
+        };
+        all.iter().filter_map(Element::shown).collect()
+    }
+
     /// Presses the button of `window` named `name`, once it takes a press.
     fn press(&self, window: HWND, name: &str) {
         let button = self.find(window, UIA_ButtonControlTypeId, name);
@@ -119,6 +169,17 @@ impl Element {
         unsafe { self.0.CurrentName() }
             .map(|name| name.to_string())
             .unwrap_or_default()
+    }
+
+    /// Its name, its process and its middle on the screen; none where it shows nowhere.
+    fn shown(&self) -> Option<(String, u32, [i32; 2])> {
+        // SAFETY: as above.
+        let (at, process) =
+            unsafe { (self.0.CurrentBoundingRectangle(), self.0.CurrentProcessId()) };
+        let (at, process) = (at.ok()?, u32::try_from(process.ok()?).ok()?);
+        let shows = at.right > at.left && at.bottom > at.top;
+        let middle = [(at.left + at.right) / 2, (at.top + at.bottom) / 2];
+        shows.then(|| (self.name(), process, middle))
     }
 
     /// What its program calls it, in every language.

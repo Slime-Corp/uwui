@@ -22,6 +22,24 @@ tracing.workspace = true
 # The messages to the desktop's server of notifications.
 uwui-dbus.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# What Windows refuses of an image or of what an earlier start left.
+tracing.workspace = true
+# Windows' toasts, and the registry, where it reads the name of a program that nothing installed.
+windows = { workspace = true, features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Notifications",
+] }
+# What the attribute that implements an interface of COM's writes paths into.
+windows-core.workspace = true
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The tests and the example wait for the bus's socket.
 rustix = { workspace = true, features = ["event"] }
