@@ -1306,7 +1306,7 @@ impl Ui {
         );
         let content = node.content_box();
         let bounds = if multiline {
-            TextBounds::width(content.width / scale)
+            super::long_text::drawn_in(node, scale)
         } else {
             TextBounds::default()
         };

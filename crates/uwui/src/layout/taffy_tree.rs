@@ -109,12 +109,13 @@ impl TraversePartialTree for Tree<'_> {
 
 impl TraverseTree for Tree<'_> {}
 
-/// The room that taffy gives an element's content, across a line.
-fn room(known: Size<Option<f32>>, available: Size<AvailableSpace>) -> Room {
-    match (known.width, available.width) {
-        (Some(width), _) | (None, AvailableSpace::Definite(width)) => Room::Width(width),
-        (None, AvailableSpace::MinContent) => Room::Least,
-        (None, AvailableSpace::MaxContent) => Room::Most,
+/// The room that taffy gives an element's content, across a line. The width that it knows, where it does, is that of
+/// the element's box, padding included; the space that it gives has neither.
+fn room(available: Size<AvailableSpace>) -> Room {
+    match available.width {
+        AvailableSpace::Definite(width) => Room::Width(width),
+        AvailableSpace::MinContent => Room::Least,
+        AvailableSpace::MaxContent => Room::Most,
     }
 }
 
@@ -176,8 +177,8 @@ fn measure_behaviour(
         inputs,
         style,
         |_, _| 0.0,
-        |known, available| {
-            let [width, height] = ui.measure_behaviour(id, room(known, available)).size;
+        |_, available| {
+            let [width, height] = ui.measure_behaviour(id, room(available)).size;
             Size { width, height }
         },
     )
@@ -304,10 +305,10 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                 inputs,
                 &style,
                 |_, _| 0.0,
-                |known, available| {
+                |_, available| {
                     let ui = &mut *tree.ui;
                     let id = ui.id_at(usize::from(node));
-                    let room = room(known, available);
+                    let room = room(available);
                     if let Some(size) = measure_long_text(ui, id, room, scale) {
                         return size;
                     }

@@ -58,11 +58,18 @@ pub struct TextCache {
     long: Vec<LongText>,
 }
 
-/// A long text in each of the last boxes that it was asked in, the latest last: as the cache keeps it, and as the
-/// element that shows it does. An element's own says what a person saw of it, and how tall the rest was taken for:
-/// another that shows the same text changes neither.
+/// A long text in each of the last boxes that it was asked in, the latest last.
 #[derive(Default)]
-pub(crate) struct LongText(Vec<Arc<TextLayout>>);
+struct LongText(Vec<Arc<TextLayout>>);
+
+/// The long text of an element, laid out for it alone: what a person saw of it, and how tall the rest was taken for,
+/// which another that shows the same text does not change.
+#[derive(Default)]
+pub(crate) struct ShownText {
+    now: LongText,
+    /// Its text before it last changed, in the boxes that it is not asked for in yet, or not any more.
+    before: LongText,
+}
 
 /// In how many boxes an element keeps its long text: a layout asks how wide it is at least and at most, and in the
 /// width that it gives it, more than one where boxes that share their room hold each other.
@@ -74,21 +81,56 @@ fn same_box(one: TextBounds, other: TextBounds) -> bool {
     bits(one) == bits(other) && one.max_lines == other.max_lines
 }
 
-impl LongText {
+impl ShownText {
     /// The one in the box `bounds`.
     pub(crate) fn in_box(&self, bounds: TextBounds) -> Option<&Arc<TextLayout>> {
+        self.now.in_box(bounds)
+    }
+
+    /// The box of those that it is laid out in which is `width` logical pixels wide, but for what a sum loses.
+    pub(crate) fn close_to(&self, width: f32) -> Option<TextBounds> {
+        let mut boxes = self.now.0.iter().rev().map(|each| each.bounds());
+        boxes.find(|bounds| (bounds.width).is_some_and(|each| (each - width).abs() < 0.01))
+    }
+
+    /// Puts `layout`, of the same text, in the place of the one in its box.
+    pub(crate) fn put(&mut self, layout: Arc<TextLayout>) {
+        self.now.put_within(layout, BOXES_OF_ELEMENT);
+    }
+
+    /// Keeps of it what serves `text` at `scale`, another than it holds: all but where its style is another.
+    fn change_to(&mut self, text: StyledText<'_>, scale: f32) {
+        let LongText(now) = std::mem::take(&mut self.now);
+        for layout in now {
+            self.before.put_within(layout, BOXES_OF_ELEMENT);
+        }
+        let shares = |layout: &Arc<TextLayout>| layout.bytes_shared(text.text()) > 0;
+        if !self.before.is_styled(text, scale) || !self.before.0.last().is_some_and(shares) {
+            self.before.0.clear();
+        }
+    }
+
+    /// What `text` is laid out from in the box `bounds`, its own beside `same`, which others laid out.
+    fn kin<'a>(&'a self, bounds: TextBounds, same: Option<&'a TextLayout>) -> Option<Kin<'a>> {
+        let in_box = self.before.in_box(bounds);
+        let closest = self.now.0.last().or(in_box).or(self.before.0.last())?;
+        Some(Kin {
+            closest: Some(closest),
+            in_box: in_box.map(|layout| &**layout),
+            same,
+        })
+    }
+}
+
+impl LongText {
+    fn in_box(&self, bounds: TextBounds) -> Option<&Arc<TextLayout>> {
         (self.0.iter()).rfind(|each| same_box(each.bounds(), bounds))
     }
 
-    /// Puts `layout` in the place of the one in its box, the latest from then on.
-    pub(crate) fn put(&mut self, layout: Arc<TextLayout>) {
-        self.0
-            .retain(|each| !same_box(each.bounds(), layout.bounds()));
-        self.0.push(layout);
-    }
-
+    /// Puts `layout` in the place of the one in its box, the latest from then on, among `most` at most.
     fn put_within(&mut self, layout: Arc<TextLayout>, most: usize) {
-        self.put(layout);
+        (self.0).retain(|each| !same_box(each.bounds(), layout.bounds()));
+        self.0.push(layout);
         if self.0.len() > most {
             self.0.remove(0);
         }
@@ -359,22 +401,20 @@ impl TextCache {
         text: StyledText<'_>,
         scale: f32,
         bounds: TextBounds,
-        held: &mut Option<Box<LongText>>,
+        held: &mut Option<Box<ShownText>>,
     ) -> Arc<TextLayout> {
         if !is_long(text.text()) {
             *held = None;
             return self.get(fonts, text, scale, bounds);
         }
         let held = held.get_or_insert_default();
-        let same = held.is(text, scale);
-        if same && let Some(layout) = held.in_box(bounds) {
+        if !held.now.is(text, scale) {
+            held.change_to(text, scale);
+        } else if let Some(layout) = held.in_box(bounds) {
             return Arc::clone(layout);
         }
         let layout = Arc::clone(self.long(fonts, text, scale, bounds, Some(held)));
-        if !same {
-            held.0.clear();
-        }
-        held.put_within(Arc::clone(&layout), BOXES_OF_ELEMENT);
+        held.put(Arc::clone(&layout));
         layout
     }
 
@@ -401,40 +441,33 @@ impl TextCache {
         if let Some(kept) = kept
             && kept.in_box(more.bounds()).is_some()
         {
-            kept.put(Arc::clone(&more));
+            kept.put_within(Arc::clone(&more), OTHER_BOXES + 1);
         }
         Some(more)
     }
 
     /// The long text `text` in the box `bounds`, the last of [`TextCache::long`] from then on: kept, or its start
     /// laid out with what those close to it have laid out. `own` is what the element that asks held until then: what
-    /// was seen of it stays laid out.
+    /// its text keeps of it stays as it is there, laid out or not, whatever others saw of the same text.
     fn long(
         &mut self,
         fonts: &mut Fonts,
         text: StyledText<'_>,
         scale: f32,
         bounds: TextBounds,
-        own: Option<&LongText>,
+        own: Option<&ShownText>,
     ) -> &mut Arc<TextLayout> {
-        let own = own.filter(|own| own.is_styled(text, scale));
         let at = self.long.iter().rposition(|long| long.is(text, scale));
         let mut entry = at.map(|at| self.long.remove(at)).unwrap_or_default();
-        let layout = if let Some(kept) = entry.in_box(bounds) {
-            let mut layout = Arc::clone(kept);
-            if layout.waits()
-                && let Some(own) = own.and_then(|own| own.in_box(bounds))
-            {
-                Arc::make_mut(&mut layout).take_laid_out(own);
-            }
-            layout
+        let kept = entry.in_box(bounds);
+        let own = own.and_then(|own| own.kin(bounds, kept.map(|kept| &**kept)));
+        let layout = if let Some(own) = own {
+            Arc::new(fonts.lay_out_start(text, scale, bounds, own))
+        } else if let Some(kept) = kept {
+            Arc::clone(kept)
         } else {
-            // What the element's own has laid out goes first, however close others are: a person saw it.
-            let shares = |layout: &&Arc<TextLayout>| layout.bytes_shared(text.text()) > 0;
-            let own_box = own.and_then(|own| own.in_box(bounds)).filter(shares);
             let (mut closest, mut in_box) = (None, None);
-            let kept = self.long.iter().rev().take(KIN_LOOKED_AT);
-            for long in own.into_iter().chain(kept) {
+            for long in self.long.iter().rev().take(KIN_LOOKED_AT) {
                 if !long.is_styled(text, scale) {
                     continue;
                 }
@@ -460,22 +493,26 @@ impl TextCache {
             let kin = Kin {
                 closest: (of_same_text.or(closest.map(|(_, layout)| layout)))
                     .map(|layout| &**layout),
-                in_box: (own_box.or(in_box.map(|(_, layout)| layout))).map(|layout| &**layout),
+                in_box: in_box.map(|(_, layout)| &**layout),
+                same: None,
             };
-            let layout = Arc::new(fonts.lay_out_start(text, scale, bounds, kin));
-            // Those that nothing holds any more go, but the last asked for.
-            let mut left = (self.long.len() + 1).saturating_sub(LONG_KEPT);
-            self.long.retain(|long| {
-                let old = left > 0;
-                left = left.saturating_sub(1);
-                !old || long.is_held()
-            });
-            layout
+            Arc::new(fonts.lay_out_start(text, scale, bounds, kin))
         };
         entry.put_within(layout, OTHER_BOXES + 1);
         self.long.push(entry);
+        self.forget_long();
         let LongText(boxes) = self.long.last_mut().expect("pushed above");
         boxes.last_mut().expect("one box at least")
+    }
+
+    /// Lets go of the long texts that nothing holds any more, but the last ones asked for.
+    pub(crate) fn forget_long(&mut self) {
+        let mut old = self.long.len().saturating_sub(LONG_KEPT);
+        self.long.retain(|long| {
+            let is_old = old > 0;
+            old = old.saturating_sub(1);
+            !is_old || long.is_held()
+        });
     }
 
     /// The memory that the texts kept within the budget take, as [`TextLayout::memory`] estimates it.
@@ -879,10 +916,16 @@ mod tests {
         let mut cache = TextCache::new(TEXT_CACHE_BUDGET);
         let mut text = "Every panel can be docked, and each of them moved.\n".repeat(2000);
         let boxes = [TextBounds::default(), TextBounds::width(200.0)];
-        let mut before: Vec<Arc<TextLayout>> = (boxes.iter())
-            .map(|&each| cache.get(&mut fonts, StyledText::new(&text, &style), 1.0, each))
-            .collect();
-        let mut held = None;
+        let (mut held, mut before) = (None, Vec::new());
+        for &bounds in &boxes {
+            let styled = StyledText::new(&text, &style);
+            let layout = cache.get_started(&mut fonts, styled, 1.0, bounds, &mut held);
+            let all: Vec<usize> = (0..layout.paragraphs().count()).collect();
+            let all = cache.lay_out_more(&mut fonts, &layout, &all);
+            let all = all.expect("some waited");
+            (held.as_mut().expect("a long text")).put(Arc::clone(&all));
+            before.push(all);
+        }
         for (at, piece) in [
             (51_000, "a"),
             (0, "b"),

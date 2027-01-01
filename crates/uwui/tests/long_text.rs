@@ -2,16 +2,17 @@
 //! shows it, the rest waits, and what a person sees stays where it is as the heights estimated become known.
 
 use std::ops::Range;
+use std::sync::{Arc, Weak};
 
 use uwui::Rect;
 use uwui::display::{DisplayList, Primitive, TextPrimitive};
 use uwui::host::{Answer, Event, Input, Person, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, Modifiers, NamedKey};
 use uwui::shortcuts::Platform;
-use uwui::style::{Dimension, FlexDirection, StyleBuilder};
-use uwui::text::{Fonts, StyledText};
+use uwui::style::{Align, Dimension, FlexDirection, StyleBuilder};
+use uwui::text::{Fonts, StyledText, TextLayout};
 use uwui::time::{EventTime, Instant};
-use uwui::tree::{Element, ElementId, RootSettings, Ui};
+use uwui::tree::{Children, Element, ElementId, RootSettings, Ui};
 
 const SIZE: [u32; 2] = [400, 300];
 
@@ -375,13 +376,23 @@ fn misjudged(seed: &mut u64, length: usize) -> String {
 }
 
 /// An interface whose root holds what `build` adds in a row.
-fn row(build: impl FnOnce(&mut uwui::tree::Children<'_>)) -> Ui {
-    let mut ui = Ui::new(fonts());
-    let size = TargetSize::new(SIZE, 1.0).expect("a size");
-    ui.set_target_size(TargetId::MAIN, size);
-    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+fn row(build: impl FnOnce(&mut Children<'_>)) -> Ui {
+    row_at(SIZE, 1.0, build)
+}
+
+fn row_at(size: [u32; 2], scale: f32, build: impl FnOnce(&mut Children<'_>)) -> Ui {
+    let (mut ui, root) = empty(size, scale);
     ui.build(root, 0, build);
     ui
+}
+
+/// An interface that holds nothing, and its root.
+fn empty(size: [u32; 2], scale: f32) -> (Ui, ElementId) {
+    let mut ui = Ui::new(fonts());
+    let size = TargetSize::new(size, scale).expect("a size");
+    ui.set_target_size(TargetId::MAIN, size);
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    (ui, root)
 }
 
 fn column(s: StyleBuilder, width: f32) -> StyleBuilder {
@@ -555,4 +566,409 @@ fn messages_read_upwards_stay_where_they_are_seen() {
         }
         assert!(read > 300, "{read}");
     }
+}
+
+/// The long texts drawn in `list`, each with the clip that it is cut to.
+fn long_ones(list: &DisplayList) -> Vec<(&TextPrimitive, Rect)> {
+    let window = Rect::new(0.0, 0.0, SIZE[0] as f32, SIZE[1] as f32);
+    let texts = list.items().filter_map(|item| match item.primitive {
+        Primitive::Text(text) if text.layout.text().len() > 1000 => {
+            Some((text, item.clip.unwrap_or(window)))
+        }
+        _ => None,
+    });
+    texts.collect()
+}
+
+/// Each paragraph of the long texts of `list` that shows, by its text's first line and its first byte, and the y where
+/// it is drawn: each is laid out.
+fn in_sight(list: &DisplayList) -> Vec<((&str, usize), f32)> {
+    let mut seen = Vec::new();
+    for (text, clip) in long_ones(list) {
+        let name = text.layout.text().lines().next().expect("a long text");
+        for paragraph in text.layout.paragraphs() {
+            let top = text.origin[1] + paragraph.top();
+            let bottom = text.origin[1] + paragraph.bottom();
+            if bottom > clip.y && top < clip.y + clip.height {
+                let start = paragraph.text().start;
+                assert!(
+                    paragraph.lines().is_some(),
+                    "{name}: {start} shows and waits"
+                );
+                seen.push(((name, start), top));
+            }
+        }
+    }
+    seen
+}
+
+/// Scrolls `around` by `by` at a time, upwards where it is less than 0, from where it is to its end or its start: each
+/// paragraph in sight moves by as much as was asked.
+fn read(ui: &mut Ui, around: ElementId, by: f32, scale: f32, case: &str) {
+    let mut before = settled(ui);
+    let (mut steps, mut compared) = (0, 0);
+    loop {
+        let [_, y] = ui.scroll(around).expect("a box that scrolls");
+        ui.scroll_to(around, [0.0, y + by]);
+        if ui.scroll(around) != Some([0.0, y + by]) {
+            break;
+        }
+        let now = settled(ui);
+        {
+            let (before, now) = (in_sight(&before), in_sight(&now));
+            for (paragraph, y) in before {
+                if let Some((_, now)) = now.iter().find(|(other, _)| *other == paragraph) {
+                    let moved = now - y;
+                    assert!(
+                        (moved + by * scale).abs() <= 1.0,
+                        "{case}, step {steps}: {paragraph:?} moved by {moved}"
+                    );
+                    compared += 1;
+                }
+            }
+        }
+        before = now;
+        steps += 1;
+    }
+    assert!(compared > 20, "{case}: {compared}");
+}
+
+/// A message's text whose first line is its own.
+fn message(seed: &mut u64, index: usize) -> String {
+    format!("message {index}\n{}", &long_text(seed)[..6_000])
+}
+
+/// Beside a message lies something as tall as it, or that moves as it grows, a time or a bar: its lines stay where they
+/// are seen all the same.
+#[test]
+fn messages_beside_a_time_stay_where_they_are_seen() {
+    for align in [Align::Start, Align::Center, Align::Stretch] {
+        let mut seed = 0x1234_5678_9abc_def1;
+        let mut around = None;
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = Some(children.add("scroll", scroll, |children| {
+                for index in 0..6_usize {
+                    let line = Element::container().style(|s| s.align_items(align).shrink(0.0));
+                    let text = message(&mut seed, index);
+                    children.add(index, line, |children| {
+                        let narrow = |s| style(s).width(Dimension::Pixels(60.0)).shrink(0.0);
+                        children.add("time", Element::label("12:04").style(narrow), |_| {});
+                        let wide = |s| style(s).width(Dimension::Pixels(300.0)).shrink(0.0);
+                        children.add("text", Element::label(text).style(wide), |_| {});
+                    });
+                }
+            }));
+        });
+        let around = around.expect("built above");
+        settled(&mut ui);
+        ui.scroll_to(around, [0.0, f32::MAX]);
+        read(&mut ui, around, -33.0, 1.0, &format!("{align:?}"));
+    }
+}
+
+/// At a scale that puts nothing on a whole pixel, and within a padding.
+#[test]
+fn padded_messages_stay_where_they_are_seen_at_any_scale() {
+    let cases = (0..30).map(|tenths| (7.0 + tenths as f32 / 10.0, [1.0, 1.25, 1.5][tenths % 3]));
+    for (padding, scale) in cases {
+        let mut seed = 0x1234_5678_9abc_def1;
+        let mut around = None;
+        let mut ui = row_at(SIZE, scale, |children| {
+            let fills = |s| column(s, 400.0 / scale).height(Dimension::Share(1.0));
+            around = Some(
+                children.add("scroll", Element::scroll().style(fills), |children| {
+                    for index in 0..8_usize {
+                        let label = Element::label(message(&mut seed, index));
+                        let label = label.style(|s| style(s).padding(padding).shrink(0.0));
+                        children.add(index, label, |_| {});
+                    }
+                }),
+            );
+        });
+        let around = around.expect("built above");
+        settled(&mut ui);
+        ui.scroll_to(around, [0.0, f32::MAX]);
+        read(
+            &mut ui,
+            around,
+            -33.0,
+            scale,
+            &format!("{padding} at {scale}"),
+        );
+    }
+}
+
+/// A box 400 pixels wide and `height` tall that scrolls `text`, between 400 pixels of something else above and below, in
+/// a box that scrolls them: the interface, the outer box and the inner one.
+fn nested(text: &str, height: f32) -> (Ui, ElementId, ElementId) {
+    let (mut outer, mut inner) = (None, None);
+    let mut ui = row(|children| {
+        let scroll = Element::scroll().style(|s| column(s, 400.0));
+        outer = Some(children.add("outer", scroll, |children| {
+            let fixed = |s: StyleBuilder| s.height(Dimension::Pixels(400.0)).shrink(0.0);
+            children.add("above", Element::label("above").style(fixed), |_| {});
+            let scroll = Element::scroll();
+            let scroll = scroll.style(|s| column(s, 400.0).height(Dimension::Pixels(height)));
+            inner = Some(children.add("inner", scroll, |children| {
+                let label = Element::label(text).style(|s| style(s).shrink(0.0));
+                children.add("text", label, |_| {});
+            }));
+            children.add("below", Element::label("below").style(fixed), |_| {});
+        }));
+    });
+    settled(&mut ui);
+    (ui, outer.expect("built above"), inner.expect("built above"))
+}
+
+/// A box that scrolls its own long text, taller than what shows of it, in another: what is seen of the text stays as the
+/// outer one goes up.
+#[test]
+fn a_box_that_scrolls_in_another_stays_where_it_is_seen() {
+    let text = long_text(&mut 0x1234_5678_9abc_def1);
+    for (height, down) in [
+        (200.0, 6000.0),
+        (600.0, 6000.0),
+        (4000.0, 6000.0),
+        (4000.0, f32::MAX),
+    ] {
+        let (mut ui, outer, inner) = nested(&text, height);
+        // The box's end in sight, then the middle of its text, or its end.
+        ui.scroll_to(outer, [0.0, f32::MAX]);
+        settled(&mut ui);
+        ui.scroll_to(inner, [0.0, down]);
+        read(&mut ui, outer, -33.0, 1.0, &format!("{height}, {down}"));
+    }
+}
+
+/// Scrolled to its end, out of sight, such a box keeps in place what is seen of it, and not its end, as the outer one
+/// goes down to a paragraph taller than it was taken for.
+#[test]
+fn a_box_at_an_end_out_of_sight_keeps_what_is_seen() {
+    let alike = ("a letter ".repeat(60) + "\n").repeat(10);
+    let taller = "WOMMAWW ".repeat(60) + "\n";
+    let text = alike.repeat(20) + &taller + &alike;
+    let (mut ui, outer, inner) = nested(&text, 4000.0);
+    ui.scroll_to(outer, [0.0, 400.0]);
+    settled(&mut ui);
+    ui.scroll_to(inner, [0.0, f32::MAX]);
+    read(&mut ui, outer, 33.0, 1.0, "downwards");
+}
+
+/// In a box of no whole width, at any scale, a text has the height that its lines take, and its box ends with it.
+#[test]
+fn a_long_text_in_a_box_of_no_whole_width_has_its_height() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    let widths = [
+        (Dimension::Share(1.0 / 3.0), 400, 1.0),
+        (Dimension::Pixels(133.3), 400, 1.25),
+        (Dimension::Share(0.5), 401, 1.5),
+    ];
+    for (width, window, scale) in widths {
+        for area in [false, true] {
+            let (mut around, mut held) = (None, None);
+            let mut ui = row_at([window, SIZE[1]], scale, |children| {
+                let fills = |s| {
+                    let s = column(s, 0.0).width(Dimension::Share(1.0));
+                    s.height(Dimension::Share(1.0))
+                };
+                around = Some(
+                    children.add("scroll", Element::scroll().style(fills), |children| {
+                        let element = match area {
+                            true => Element::text_area(text.as_str()),
+                            false => Element::label(text.as_str()),
+                        };
+                        let element = element.style(|s| style(s).width(width).shrink(0.0));
+                        held = Some(children.add("text", element, |_| {}));
+                    }),
+                );
+            });
+            let (around, held) = (around.expect("built above"), held.expect("built above"));
+            settled(&mut ui);
+            let mut last = -1.0;
+            loop {
+                let [_, y] = ui.scroll(around).expect("a box that scrolls");
+                if y == last {
+                    break;
+                }
+                last = y;
+                ui.scroll_to(around, [0.0, y + 150.0]);
+                in_sight(&settled(&mut ui));
+            }
+            let list = settled(&mut ui);
+            let (drawn, _) = drawn(&list);
+            assert!(!drawn.layout.paragraphs().any(|each| each.lines().is_none()));
+            let rect = ui.rect(held).expect("laid out");
+            assert_eq!(rect.y + rect.height, SIZE[1] as f32, "{width:?}, {area}");
+            assert!(
+                (rect.height - drawn.layout.height()).abs() <= 1.0,
+                "{width:?}, {area}: {rect:?}, {}",
+                drawn.layout.height()
+            );
+        }
+    }
+}
+
+/// A label with a padding is as tall as its lines and its padding, whether its text is long or not.
+#[test]
+fn a_padded_label_is_as_tall_as_its_lines() {
+    for count in [20, 200] {
+        let text = "WOMMAWW a letter ".repeat(count);
+        let mut label = None;
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            children.add("scroll", scroll, |children| {
+                let element = Element::label(text.as_str());
+                let element = element.style(|s| style(s).padding(40.0).shrink(0.0));
+                label = Some(children.add("text", element, |_| {}));
+            });
+        });
+        let list = settled(&mut ui);
+        let bounds = uwui::text::TextBounds::width(320.0);
+        let style = uwui::text::TextStyle::new(["Noto Sans"], 14.0);
+        let alone = fonts().lay_out(StyledText::new(&text, &style), 1.0, bounds);
+        let rect = ui.rect(label.expect("built above")).expect("laid out");
+        assert_eq!(rect.height, alone.height() + 80.0, "{count}");
+        assert!(list.items().count() > 0);
+    }
+}
+
+/// A label that its parent makes less tall than its text, or that has no width, draws past its box: what shows there
+/// is laid out.
+#[test]
+fn what_a_long_label_draws_past_its_box_is_laid_out() {
+    let text = message(&mut 0x1234_5678_9abc_def1, 0);
+    // A text of a letter on each line is some 50,000 pixels tall.
+    for (width, height, step) in [
+        (400.0, 50.0, 250.0),
+        (400.0, 0.0, 250.0),
+        (0.0, 50.0, 8_000.0),
+    ] {
+        let mut around = None;
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = Some(children.add("scroll", scroll, |children| {
+                let label = Element::label(text.as_str()).style(|s| {
+                    let s = style(s).width(Dimension::Pixels(width)).shrink(0.0);
+                    s.height(Dimension::Pixels(height))
+                });
+                children.add("text", label, |_| {});
+                // So that it scrolls, which a text past its box does not by itself.
+                let tall = |s: StyleBuilder| s.height(Dimension::Pixels(80_000.0)).shrink(0.0);
+                children.add("tall", Element::container().style(tall), |_| {});
+            }));
+        });
+        let around = around.expect("built above");
+        for down in 0..6 {
+            ui.scroll_to(around, [0.0, step * down as f32]);
+            let list = settled(&mut ui);
+            assert!(!in_sight(&list).is_empty(), "{width}, {height}, {down}");
+        }
+    }
+}
+
+/// What another view of the same text read moves nothing in this one, once the text is edited.
+#[test]
+fn another_view_moves_nothing_as_the_text_is_edited() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 40_000);
+    let (mut ui, root) = empty(SIZE, 1.0);
+    let build = |ui: &mut Ui, revision: u64, text: &str| {
+        let mut boxes = Vec::new();
+        ui.build(root, revision, |children| {
+            for index in 0..2_usize {
+                let scroll = Element::scroll().style(|s| column(s, 200.0));
+                boxes.push(children.add(index, scroll, |children| {
+                    let label = Element::label(text).style(|s| style(s).shrink(0.0));
+                    children.add("text", label, |_| {});
+                }));
+            }
+        });
+        boxes
+    };
+    let boxes = build(&mut ui, 1, &text);
+    for down in 0..200 {
+        ui.scroll_to(boxes[0], [0.0, 250.0 * down as f32]);
+        settled(&mut ui);
+    }
+    ui.scroll_to(boxes[1], [0.0, 12_000.0]);
+    let list = settled(&mut ui);
+    let seen = |list: &DisplayList| -> Vec<(usize, f32)> {
+        let (view, clip) = *long_ones(list).last().expect("the second view");
+        shown(view, clip, &mut fonts())
+            .into_iter()
+            .map(|(bytes, y)| (bytes.start, y))
+            .collect()
+    };
+    let before = seen(&list);
+    build(&mut ui, 2, &(text + "one more word"));
+    assert_eq!(seen(&settled(&mut ui)), before);
+}
+
+/// A screen reader that starts has the whole of an area laid out, and moves nothing of what a person reads in it.
+#[test]
+fn a_screen_reader_moves_nothing_as_it_starts() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 60_000);
+    let (mut ui, scroll, area) = interface(Element::text_area(text.as_str()));
+    settled(&mut ui);
+    ui.scroll_to(scroll, [0.0, 9000.0]);
+    let list = settled(&mut ui);
+    let before = in_sight(&list);
+    ui.field_runs(area).expect("a field");
+    let list = settled(&mut ui);
+    let now = in_sight(&list);
+    assert_eq!(now, before);
+}
+
+/// A caret set in a paragraph has those beside it laid out: where one is taller than it was taken for by as much as the
+/// other is shorter, the area keeps its height, and what is read its place.
+#[test]
+fn heights_whose_errors_make_up_for_each_other_move_nothing() {
+    let plain = "a letter ".repeat(30) + "\n";
+    let read = "a letter ".repeat(300) + "\n";
+    for wide in 14..24 {
+        let above = plain.repeat(40) + &"WOMMAWW ".repeat(wide) + "\n";
+        let below = "illicit ".repeat(2 * wide) + "\n" + &plain.repeat(20);
+        let text = format!("{above}{read}{below}");
+        let (mut ui, scroll, area) = interface(Element::text_area(text.as_str()));
+        let list = settled(&mut ui);
+        let (drawn_text, _) = drawn(&list);
+        let mut paragraphs = drawn_text.layout.paragraphs();
+        let paragraph = paragraphs.find(|each| each.text().start == above.len());
+        let top = paragraph.expect("its own paragraph").top();
+        ui.scroll_to(scroll, [0.0, 40.0 + top + 150.0]);
+        let list = settled(&mut ui);
+        let before = in_sight(&list);
+        assert_eq!(before.len(), 1);
+        ui.set_focus(Some(area));
+        ui.select_text(area, above.len() + 1500, above.len() + 1500);
+        let list = settled(&mut ui);
+        assert_eq!(in_sight(&list), before, "{wide}");
+    }
+}
+
+/// Once the elements that showed long texts are gone, so are their layouts, but for the few of a page that comes back.
+#[test]
+fn long_texts_go_with_their_elements() {
+    let mut seed = 0x1234_5678_9abc_def1;
+    let (mut ui, root) = empty(SIZE, 1.0);
+    ui.build(root, 1, |children| {
+        for index in 0..20_usize {
+            let narrow = |s| style(s).width(Dimension::Pixels(20.0)).shrink(0.0);
+            let label = Element::label(message(&mut seed, index)).style(narrow);
+            children.add(index, label, |_| {});
+        }
+    });
+    let list = settled(&mut ui);
+    let drawn = long_ones(&list).into_iter();
+    let held: Vec<Weak<TextLayout>> = drawn
+        .map(|(text, _)| Arc::downgrade(&text.layout))
+        .collect();
+    assert!(held.len() >= 20, "{}", held.len());
+    drop(list);
+    ui.build(root, 2, |children| {
+        children.add("other", Element::label("a short page"), |_| {});
+    });
+    settled(&mut ui);
+    let alive = held.iter().filter(|each| each.upgrade().is_some()).count();
+    assert!(alive <= 4, "{alive} of {}", held.len());
 }

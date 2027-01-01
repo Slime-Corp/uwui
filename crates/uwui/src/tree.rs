@@ -667,7 +667,7 @@ pub(crate) struct Node {
     /// What it keeps of the program's to run.
     held: Option<Box<live::Held>>,
     /// The long text of a label or an area, with what a person saw of it.
-    long: Option<Box<crate::text::LongText>>,
+    long: Option<Box<crate::text::ShownText>>,
 }
 
 /// A place in the arena.

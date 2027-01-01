@@ -259,6 +259,8 @@ pub(super) struct Kin<'a> {
     pub(super) closest: Option<&'a TextLayout>,
     /// One in the same box, whose lines serve again too.
     pub(super) in_box: Option<&'a TextLayout>,
+    /// One of the same text in the same box, whose paragraphs serve where `closest` has none.
+    pub(super) same: Option<&'a TextLayout>,
 }
 
 impl Fonts {
@@ -314,6 +316,9 @@ impl Fonts {
         );
         if let Some(kin) = in_box {
             layout.whole.take_laid_out(text, kin.text(), &kin.whole);
+        }
+        if let Some(same) = kin.same {
+            layout.take_these(same, &layout.whole.new.clone().collect::<Vec<_>>());
         }
         layout.gauge = closest.or(in_box).and_then(|kin| kin.gauge);
         layout.fit(self);
@@ -652,11 +657,6 @@ impl TextLayout {
             .min(list.len() - 1)
     }
 
-    /// The paragraph that holds the byte `index`.
-    pub(crate) fn paragraph_of(&self, index: usize) -> usize {
-        self.paragraphs_shown().holding(index)
-    }
-
     /// The paragraphs that an edit or a move of a caret at the byte `index` reads: its own, those beside it, and
     /// the nearest on each side that hold more than spaces, where a word is looked for.
     pub(crate) fn paragraphs_around(&self, index: usize) -> Vec<usize> {
@@ -722,15 +722,6 @@ impl TextLayout {
                     State::Shaped(Arc::clone(paragraph))
                 };
             }
-        }
-    }
-
-    /// Takes from `other`, of any text in the same style and box, each paragraph laid out there that waits here.
-    pub(super) fn take_laid_out(&mut self, other: &Self) {
-        if other.right_to_left == self.right_to_left {
-            self.whole
-                .take_laid_out(&self.text, other.text(), &other.whole);
-            self.place();
         }
     }
 
