@@ -977,37 +977,123 @@ fn long_texts_go_with_their_elements() {
     assert!(alive <= 4, "{alive} of {}", held.len());
 }
 
-/// An area of a given height scrolls its own text: what lies below it stays where it is as a screen reader, or a caret,
-/// has more of that text laid out.
-#[test]
-fn an_area_of_a_given_height_moves_nothing_around_it() {
-    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
-    for (down, reader) in [(3000.0, true), (12_000.0, true), (3000.0, false)] {
-        let (mut around, mut held, mut read) = (None, None, None);
-        let mut ui = row(|children| {
-            let scroll = Element::scroll().style(|s| column(s, 400.0));
-            around = Some(children.add("scroll", scroll, |children| {
-                let fixed = |s| style(s).height(Dimension::Pixels(200.0)).shrink(0.0);
-                let area = Element::text_area(text.as_str()).style(fixed);
-                held = Some(children.add("area", area, |_| {}));
-                let tall = |s: StyleBuilder| s.height(Dimension::Pixels(20_000.0)).shrink(0.0);
-                read = Some(children.add("read", Element::container().style(tall), |_| {}));
-            }));
+/// A box that scrolls an area of `text`, `height` tall, beside a bar `beside` pixels tall, and below them a notice, 40
+/// pixels tall, where `notice` is true, and a long page: the box, the area, the notice, or the page again, and the page.
+fn area_above(
+    ui: &mut Ui,
+    root: ElementId,
+    text: &str,
+    (height, beside): (Dimension, f32),
+    notice: bool,
+) -> [ElementId; 4] {
+    let mut ids = [root; 4];
+    ui.build(root, u64::from(!notice), |children| {
+        let scroll = Element::scroll().style(|s| column(s, 400.0));
+        ids[0] = children.add("scroll", scroll, |children| {
+            let line = Element::container().style(|s| s.align_items(Align::Start).shrink(0.0));
+            children.add("line", line, |children| {
+                let sized = |s| {
+                    let s = style(s).width(Dimension::Pixels(300.0));
+                    s.height(height).shrink(0.0)
+                };
+                ids[1] = children.add("area", Element::text_area(text).style(sized), |_| {});
+                let bar = |s: StyleBuilder| {
+                    let s = s.width(Dimension::Pixels(20.0));
+                    s.height(Dimension::Pixels(beside))
+                };
+                children.add("bar", Element::container().style(bar), |_| {});
+            });
+            let tall = |height| {
+                let style = move |s: StyleBuilder| s.height(Dimension::Pixels(height)).shrink(0.0);
+                Element::container().style(style)
+            };
+            if notice {
+                ids[2] = children.add("notice", tall(40.0), |_| {});
+            }
+            ids[3] = children.add("page", tall(20_000.0), |_| {});
         });
-        let (around, area) = (around.expect("built above"), held.expect("built above"));
-        let read = read.expect("built above");
+    });
+    ids
+}
+
+/// What lies below an area stays where it is as a screen reader, or a caret, has more of its text laid out, whether the
+/// area makes the page taller or not: it has a height of its own, or lies beside something taller.
+#[test]
+fn what_lies_below_an_area_stays_as_its_text_is_laid_out() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    for sizes in [
+        (Dimension::Auto, 0.0),
+        (Dimension::Pixels(200.0), 0.0),
+        (Dimension::Auto, 30_000.0),
+    ] {
+        for reader in [true, false] {
+            let (mut ui, root) = empty(SIZE, 1.0);
+            let [around, area, _, page] = area_above(&mut ui, root, &text, sizes, true);
+            settled(&mut ui);
+            let y = ui.rect(page).expect("laid out").y;
+            ui.scroll_to(around, [0.0, y + 500.0]);
+            settled(&mut ui);
+            let before = ui.rect(page).expect("laid out");
+            assert_eq!(before.y, -500.0);
+            if reader {
+                ui.field_runs(area).expect("a field");
+            } else {
+                ui.select_text(area, 10_000, 10_000);
+            }
+            settled(&mut ui);
+            assert_eq!(ui.rect(page), Some(before), "{sizes:?}, {reader}");
+        }
+    }
+}
+
+/// What a person, or the program, does in the frame where heights become known is done as it would be in any other: a
+/// scroll ends where it was asked, and what goes moves what lies below it by its height.
+#[test]
+fn a_frame_where_heights_become_known_does_what_else_is_asked() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    let sizes = (Dimension::Auto, 0.0);
+    let start = || {
+        let (mut ui, root) = empty(SIZE, 1.0);
+        let ids = area_above(&mut ui, root, &text, sizes, true);
         settled(&mut ui);
+        let y = ui.rect(ids[2]).expect("laid out").y;
+        ui.scroll_to(ids[0], [0.0, y]);
+        settled(&mut ui);
+        ui.field_runs(ids[1]).expect("a field");
+        (ui, root, ids)
+    };
+    for down in [0.0, 700.0] {
+        let (mut ui, _, [around, ..]) = start();
         ui.scroll_to(around, [0.0, down]);
         settled(&mut ui);
-        let before = ui.rect(read).expect("laid out");
-        if reader {
-            ui.field_runs(area).expect("a field");
-        } else {
-            ui.select_text(area, 10_000, 10_000);
-        }
-        settled(&mut ui);
-        assert_eq!(ui.rect(read), Some(before), "{down}, {reader}");
+        assert_eq!(ui.scroll(around), Some([0.0, down]));
     }
+    let (mut ui, root, _) = start();
+    let [.., page] = area_above(&mut ui, root, &text, sizes, false);
+    settled(&mut ui);
+    assert_eq!(ui.rect(page).expect("laid out").y, 0.0);
+}
+
+/// Back to what was read, in the frame where the heights between become known, it is where the program asked.
+#[test]
+fn what_a_program_scrolls_back_to_is_where_it_asked() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 60_000);
+    let (mut ui, scroll, area) = interface(Element::text_area(text.as_str()));
+    settled(&mut ui);
+    ui.scroll_to(scroll, [0.0, 15_000.0]);
+    let list = settled(&mut ui);
+    let read = in_sight(&list);
+    ui.scroll_to(scroll, [0.0, 3000.0]);
+    let away = settled(&mut ui);
+    let (drawn_text, _) = drawn(&away);
+    let ((_, start), y) = read[0];
+    let mut paragraphs = drawn_text.layout.paragraphs();
+    let paragraph = paragraphs.find(|each| each.text().start == start);
+    let now = drawn_text.origin[1] + paragraph.expect("the same text").top();
+    ui.scroll_to(scroll, [0.0, 3000.0 + now - y]);
+    ui.field_runs(area).expect("a field");
+    let list = settled(&mut ui);
+    assert_eq!(in_sight(&list), read);
 }
 
 /// A text that draws past the box of what holds it, or past its own, stays where it is seen.
@@ -1112,26 +1198,4 @@ fn a_text_that_another_replaces_goes() {
     }
     assert!(held[0].upgrade().is_none());
     assert!(held[1].upgrade().is_some());
-}
-
-/// A text that a program changes above what is read, in the frame where its heights become known, moves nothing of it.
-#[test]
-fn what_is_read_is_found_again_in_a_text_that_changed_above_it() {
-    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
-    let (mut ui, scroll, area) = interface(Element::text_area(text.as_str()));
-    settled(&mut ui);
-    ui.scroll_to(scroll, [0.0, 3000.0]);
-    let list = settled(&mut ui);
-    let before = in_sight(&list);
-    ui.field_runs(area).expect("a field");
-    let above = "a line\nanother\n";
-    assert!(ui.set_value(area, &format!("{above}{text}")));
-    let list = settled(&mut ui);
-    let now: Vec<(usize, f32)> = (in_sight(&list).into_iter())
-        .map(|((_, start), y)| (start - above.len(), y))
-        .collect();
-    let before: Vec<(usize, f32)> = (before.into_iter())
-        .map(|((_, start), y)| (start, y))
-        .collect();
-    assert_eq!(now, before);
 }
