@@ -270,19 +270,27 @@ fn settled(example: &Example) -> Result<Threads, String> {
 }
 
 /// The frame callbacks that the log asked and the compositor has not answered yet, by their
-/// object's number, which the protocol reuses once one is answered.
+/// object's number, which the protocol reuses once one is answered. Those of a surface that is gone
+/// are awaited no more: KWin answers none.
 fn awaited_callbacks(log: &str) -> Vec<String> {
-    let mut awaited = Vec::new();
+    let mut awaited: Vec<(String, String)> = Vec::new();
+    let surface = |before: &str| {
+        let (_, id) = before.rsplit_once("wl_surface#")?;
+        Some(id.to_owned())
+    };
     for line in log.lines() {
-        if let Some((_, asked)) = line.split_once(".frame(new id wl_callback#") {
-            awaited.push(asked.trim_end_matches(')').to_owned());
+        if let Some((before, asked)) = line.split_once(".frame(new id wl_callback#") {
+            let of = surface(before).unwrap_or_default();
+            awaited.push((of, asked.trim_end_matches(')').to_owned()));
+        } else if let Some(gone) = line.strip_suffix(".destroy()").and_then(surface) {
+            awaited.retain(|(of, _)| *of != gone);
         } else if let Some((before, _)) = line.split_once(".done(")
             && let Some((_, id)) = before.rsplit_once("wl_callback#")
         {
-            awaited.retain(|asked| asked != id);
+            awaited.retain(|(_, asked)| asked != id);
         }
     }
-    awaited
+    awaited.into_iter().map(|(_, asked)| asked).collect()
 }
 
 /// The wall clock's place against the monotonic clock, from `since`, in nanoseconds: it moves only
@@ -2773,6 +2781,8 @@ const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const ICON: &str = "org.kde.StatusNotifierItem";
 const MENU: &str = "com.canonical.dbusmenu";
 
+/// An icon's name, its images, the text, and what says more.
+type Tooltip = (String, Vec<(i32, i32, Vec<u8>)>, String, String);
 type Said = std::collections::HashMap<String, uwui_dbus::Variant>;
 /// A line of a menu: its number, what it says and the lines under it.
 type Line = (i32, Said, Vec<uwui_dbus::Variant>);
@@ -2819,8 +2829,7 @@ impl Bar {
                     panic!("the program refuses: {message:?}");
                 } else if image.is_some() && message.reply_serial == image {
                     let (said,) = message.body::<(Said,)>().expect("what it shows");
-                    let (.., tooltip, _): (String, Vec<(i32, i32, Vec<u8>)>, String, String) =
-                        said["ToolTip"].get().expect("a tooltip");
+                    let (.., tooltip, _): Tooltip = said["ToolTip"].get().expect("a tooltip");
                     let _ = shown.send(tooltip);
                 } else if let Some((asked, wanted)) = menu
                     && message.reply_serial == Some(asked)
@@ -3030,6 +3039,13 @@ fn a_frame_callback_awaits_its_done() {
 [17:42:15.3] -> wl_surface#7.frame(new id wl_callback#53)"
     );
     assert_eq!(awaited_callbacks(&answered), ["53"]);
+    // A window closed before its last frame was answered.
+    let closed = format!(
+        "{asked}
+[17:42:15.1] -> wl_surface#70.frame(new id wl_callback#54)
+[17:42:15.2] -> wl_surface#7.destroy()"
+    );
+    assert_eq!(awaited_callbacks(&closed), ["54"]);
     assert!(awaited_callbacks("").is_empty());
 }
 
