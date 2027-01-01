@@ -690,12 +690,12 @@ pub enum Room {
     Most,
 }
 
-/// What a behaviour's content takes, in pixels of the screen.
+/// What a behaviour's content takes, in pixels of the screen. Only its [constructor](Self::new) makes one, so that
+/// another may say one day that the content is not ready yet.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-#[non_exhaustive]
 pub struct Measured {
     /// Its width and height.
-    pub size: [f32; 2],
+    pub(crate) size: [f32; 2],
 }
 
 impl Measured {
