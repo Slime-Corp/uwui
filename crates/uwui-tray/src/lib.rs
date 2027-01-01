@@ -243,6 +243,9 @@ impl Tray {
     }
 
     /// Takes the icon away. A press that the program did not take yet goes with it.
+    ///
+    /// A program without a window then has no way back, and its host may have it show itself, even where it shows an icon again at once:
+    /// to change the icon, [`show`](Tray::show) alone is enough.
     pub fn hide(&self) {
         self.0.leave();
         self.0.desk.hide();
