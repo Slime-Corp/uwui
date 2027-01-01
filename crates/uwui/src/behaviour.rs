@@ -773,6 +773,8 @@ pub enum Act<'a> {
     /// press, as a button's.
     Press,
     /// It takes this value, as from a person who gave it and committed, of a kind that takes one
-    /// ([`KindSpec::sets_value`]).
+    /// ([`KindSpec::sets_value`]). A widget that holds a number reads it by the application's locale
+    /// ([`World::locale`], [`Locale::read_number`](crate::text::Locale::read_number)): a person gives it as it is
+    /// shown, a program with a point.
     SetValue(&'a str),
 }

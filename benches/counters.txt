@@ -11,9 +11,9 @@ ui.kdl.read	bytes taken reading the most nodes document	150994752
 ui.kdl.read	bytes that the large document holds	24117248
 ui.kdl.read	bytes that the look document holds	188416
 ui.kdl.read	bytes that the most nodes document holds	50331648
-ui.parts.list	allocations of three frames, a list of check boxes scrolled by 7 pixels a frame, as its crate draws it	759
-ui.parts.list	allocations of three frames, a list of check boxes scrolled by 7 pixels a frame, its parts styled	768
-ui.parts.list	allocations of three frames, a list of check boxes scrolled by 7 pixels a frame, its parts styled and three pieces more	789
+ui.parts.list	allocations of three frames, a list of check boxes scrolled by 7 pixels a frame, as its crate draws it	713
+ui.parts.list	allocations of three frames, a list of check boxes scrolled by 7 pixels a frame, its parts styled	722
+ui.parts.list	allocations of three frames, a list of check boxes scrolled by 7 pixels a frame, its parts styled and three pieces more	743
 ui.signals	allocations of the frame after one label changed	133
 ui.signals	allocations of the frame that closes the screen	100
 ui.signals	allocations of the frame that opens it given values that nothing follows	7153
@@ -78,7 +78,7 @@ ui.tree.list.100k	elements visited by the search under the pointer, a frame scro
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
 ui.tree.look	allocations of a frame of the transition	13571
-ui.tree.look	allocations of the first frame at twice the size of text	486764
+ui.tree.look	allocations of the first frame at twice the size of text	486765
 ui.tree.look	allocations of the frame after the size of text changed	486649
 ui.tree.look	allocations of the frame of the change	26156
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	26160
@@ -91,7 +91,7 @@ ui.tree.look	elements styled by the frame after the size of text changed	12487
 ui.tree.look	elements styled by the frame of the change	12487
 ui.tree.look	elements styled by the frame of the change, own styles naming tokens	12487
 ui.tree.look	frames of 240 Hz of the transition	29
-ui.widgets	allocations, 1000 check boxes given again, each changed	9482
-ui.widgets	allocations, 1000 check boxes given again, each the same	6464
+ui.widgets	allocations, 1000 check boxes given again, each changed	8482
+ui.widgets	allocations, 1000 check boxes given again, each the same	5464
 ui.widgets	elements drawn, 1000 check boxes given again, each changed	1000
 ui.widgets	elements drawn, 1000 check boxes given again, each the same	0

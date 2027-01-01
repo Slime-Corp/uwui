@@ -79,8 +79,6 @@ pub struct TextLine {
     pub bottom: f32,
     /// Whether the text breaks it, rather than the box: its paragraph ends there.
     ends_paragraph: bool,
-    /// How many runs of glyphs it has.
-    runs: usize,
 }
 
 /// A paragraph of a laid-out text ([`TextLayout::paragraphs`]).
@@ -319,8 +317,8 @@ impl TextLayout {
         self.lines
             .chunk_by(|line, _| !line.ends_paragraph)
             .map(move |lines| {
-                let held = lines.iter().map(|line| line.runs).sum();
-                let (own, rest) = runs.split_at(held);
+                let end = lines.last().map_or(0, |line| line.text.end);
+                let (own, rest) = runs.split_at(runs.partition_point(|run| run.text.start < end));
                 runs = rest;
                 TextParagraph { lines, runs: own }
             })
@@ -437,11 +435,7 @@ impl TextLayout {
         // marks.
         let mut ends: Vec<usize> = last
             .cluster_runs()
-            .flat_map(|run| {
-                run.clusters()
-                    .map(|cluster| cluster.text.start)
-                    .collect::<Vec<_>>()
-            })
+            .flat_map(|run| run.clusters().map(|cluster| cluster.text.start))
             .filter(|&start| start > range.start)
             .chain([range.end])
             .collect();
@@ -508,7 +502,6 @@ impl TextLayout {
         // The edges of what the glyphs reach: left, top, right, bottom.
         let mut reached = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
         for line in layout.lines() {
-            let before = self.runs.len();
             for run in line.glyph_runs() {
                 let font = fonts.intern(run.font(), run.variations());
                 let representation = if fonts.is_color(font) {
@@ -550,7 +543,6 @@ impl TextLayout {
                 top: line.top(),
                 bottom: line.bottom(),
                 ends_paragraph: line.ends_paragraph(),
-                runs: self.runs.len() - before,
             });
         }
         let [left, top, right, bottom] = reached;

@@ -33,7 +33,8 @@ fn interface() -> Ui {
 #[test]
 fn every_widget_of_uwuis_speaks_the_fake_language() {
     // A widget of each kind, with its texts.
-    let shown: [(&str, fn() -> Element); 1] = [(CHECK_BOX.name(), || {
+    type Shown = (&'static str, fn() -> Element);
+    let shown: [Shown; 1] = [(CHECK_BOX.name(), || {
         check_box(message!("loop", "Loop the whole playlist"), false)
     })];
     let kinds: Vec<&str> = KINDS.iter().map(|kind| kind.name()).collect();

@@ -176,7 +176,7 @@ impl Behaviour for Knob {
         let Act::SetValue(text) = act else {
             return Err(Refused::Unknown);
         };
-        let value: f64 = text.parse().map_err(|_| Refused::Value)?;
+        let value = cx.locale().read_number(text).ok_or(Refused::Value)?;
         state.value = value.clamp(0.0, 100.0);
         cx.changed(FieldValue::Number(state.value));
         cx.committed(FieldValue::Number(state.value));

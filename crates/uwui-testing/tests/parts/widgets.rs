@@ -136,7 +136,7 @@ impl Behaviour for Fader {
         cx.role(Role::Slider);
         cx.name(&literal("Volume"));
         cx.value(&literal(format!("{:.2}", state.value)));
-        cx.number(f64::from(state.value), ValueRange::new(0.0, 1.0, 0.1));
+        cx.number(state.value, ValueRange::new(0.0, 1.0, 0.1));
     }
 
     fn input(
@@ -192,7 +192,7 @@ impl Behaviour for Fader {
         let Act::SetValue(text) = act else {
             return Err(Refused::Unknown);
         };
-        let value: f64 = text.parse().map_err(|_| Refused::Value)?;
+        let value = cx.locale().read_number(text).ok_or(Refused::Value)?;
         if !(0.0..=1.0).contains(&value) {
             return Err(Refused::Value);
         }

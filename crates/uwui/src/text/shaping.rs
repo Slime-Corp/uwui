@@ -507,14 +507,14 @@ pub(crate) struct ShapedCluster {
     pub(crate) starts_word: bool,
 }
 
-impl ShapedClusters<'_> {
+impl<'a> ShapedClusters<'a> {
     /// Whether they are written from right to left.
     pub(crate) fn is_right_to_left(&self) -> bool {
         self.0.is_rtl()
     }
 
     /// The clusters, left to right.
-    pub(crate) fn clusters(&self) -> impl Iterator<Item = ShapedCluster> {
+    pub(crate) fn clusters(&self) -> impl Iterator<Item = ShapedCluster> + use<'a> {
         self.0.visual_clusters().map(|cluster| ShapedCluster {
             text: cluster.text_range(),
             advance: cluster.advance(),

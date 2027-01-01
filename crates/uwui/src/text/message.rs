@@ -146,6 +146,11 @@ pub struct Source {
     arguments: &'static [&'static str],
 }
 
+/// Each refuses, as the program is compiled, what [`message!`](crate::message!) says that it does.
+#[allow(
+    clippy::missing_panics_doc,
+    reason = "it runs as the program is compiled"
+)]
 impl Source {
     pub const fn new(
         identity: &'static str,
@@ -304,9 +309,12 @@ impl Text {
         let mut left = form;
         while let Some((before, after)) = left.split_once('{') {
             write_words(before, locale, &mut written);
-            let (name, after) = after.split_once('}').expect("checked as it was compiled");
+            // Both are there: the source was checked as it was compiled.
+            let (name, after) = after.split_once('}').unwrap_or((after, ""));
             let place = place_of(name.as_bytes(), source.arguments);
-            arguments[place.expect("checked as it was compiled")].write(locale, &mut written);
+            if let Some(argument) = place.and_then(|place| arguments.get(place)) {
+                argument.write(locale, &mut written);
+            }
             left = after;
         }
         write_words(left, locale, &mut written);
