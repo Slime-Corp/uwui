@@ -1116,6 +1116,26 @@ fn a_frame_where_heights_become_known_does_what_else_is_asked() {
     }
 }
 
+/// An area as tall as its text, whose caret is set at its end before its first frame, shows it from its first line.
+#[test]
+fn an_area_whose_caret_is_at_its_end_shows_its_first_line() {
+    for text in [
+        "a few\nlines",
+        &misjudged(&mut 0x1234_5678_9abc_def1, 20_000),
+    ] {
+        let (mut ui, _, area) = interface(Element::text_area(text));
+        ui.set_focus(Some(area));
+        ui.select_text(area, text.len(), text.len());
+        let list = settled(&mut ui);
+        let drawn = list.items().find_map(|item| match item.primitive {
+            Primitive::Text(drawn) if drawn.layout.text() == text => Some(drawn.origin),
+            _ => None,
+        });
+        let top = ui.rect(area).expect("laid out").y;
+        assert_eq!(drawn.expect("the text shows")[1], top);
+    }
+}
+
 /// A screen reader that starts asks for every area of a page at once, in the order of the page: whichever is read, its
 /// lines stay where they are.
 #[test]

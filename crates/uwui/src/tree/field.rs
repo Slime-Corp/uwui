@@ -1402,10 +1402,10 @@ impl Ui {
             TextPosition::default()
         };
         let caret = layout.caret(position);
-        // Where the caret would be, the text not scrolled: the caret, as wide as it is drawn, kept
-        // within the box; a single line, in the middle of its box, does not scroll up and down.
+        // Where the caret would be, the text not scrolled: the caret, as wide as it is drawn, which the height of the
+        // text holds already, kept within the box; a single line, in its middle, does not scroll up and down.
         let unscrolled = [origin[0] + field.offset[0], origin[1] + field.offset[1]];
-        let axes = if multiline { 2 } else { 1 };
+        let (axes, below_caret) = (1 + usize::from(multiline), layout.height() - caret.height);
         if !multiline {
             field.offset[1] = 0.0;
         }
@@ -1417,7 +1417,7 @@ impl Ui {
                     layout.width(),
                     content.width,
                 ),
-                _ => (caret.y, caret.height, layout.height(), content.height),
+                _ => (caret.y, caret.height, below_caret, content.height),
             };
             if at - *offset < 0.0 {
                 *offset = at;
