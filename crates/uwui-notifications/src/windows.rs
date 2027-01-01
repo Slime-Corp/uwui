@@ -26,6 +26,10 @@ const PARTING: Duration = Duration::from_secs(1);
 /// disturb" on or off, for one, which took 2 to 4 s on two processors.
 const STARTING: Duration = Duration::from_secs(10);
 
+/// How long a press on a notification waits for one on its button. Windows may tell of both for a single press on the button, in either
+/// order: it did for 348 of 480 presses, each the first that its shell took, and they came 8 ms apart at most, on GitHub's machines.
+const BUTTON: Duration = Duration::from_millis(100);
+
 /// How long the thread that shows sleeps before it asks again.
 const AGAIN: Duration = Duration::from_millis(250);
 
@@ -74,6 +78,8 @@ struct Live {
     next: Option<(Asked, Promise<Shown>)>,
     /// Whether the thread took one of that place, which Windows may then hold.
     taken: bool,
+    /// Whether Windows told of a press on it, which may wait for that of its button.
+    pressed: bool,
 }
 
 /// What the thread that shows is to do.
@@ -202,16 +208,21 @@ impl State {
                     buttons: Vec::new(),
                     next: None,
                     taken: false,
+                    pressed: false,
                 }
             });
         self.asks += 1;
         live.ask = self.asks;
+        live.pressed = false;
         live.buttons.clone_from(&asked.names);
         let former = live.next.replace((asked, promise));
         gave_way.0.extend(former.map(|(_, promise)| promise));
         self.live.push_back(live);
-        if self.live.len() > MOST
-            && let Some(oldest) = self.live.pop_front()
+        // One that the person just pressed waits for them no more, and ends with its press.
+        let waits = |each: &Live| !each.pressed;
+        if self.live.iter().filter(|each| waits(each)).count() > MOST
+            && let Some(oldest) = self.live.iter().position(waits)
+            && let Some(oldest) = self.live.remove(oldest)
         {
             self.leave(oldest, gave_way);
         }
@@ -266,7 +277,7 @@ impl State {
         self.presses.push_back(Press {
             notification,
             button,
-            // The program took the right to come to the front as Windows told of the press: no word hands it over.
+            // The program took the right to come to the front right before: no word hands it over.
             token: ActivationToken::none(),
         });
         self.waker.take()
@@ -428,7 +439,52 @@ impl Shared {
         }
     }
 
-    /// Windows says that the person pressed `key` of the notification `ask`.
+    /// Windows says that the person pressed `key` of the notification `ask`. It may say so twice, and the first counts. A press on the
+    /// notification itself waits, for as long as `wait` does, where it has buttons: one on a button may follow, and is the true one.
+    /// `forward` is called right before the program is told.
+    fn pressed(
+        self: &Arc<Self>,
+        ask: u64,
+        key: &str,
+        wait: impl FnOnce() + Send + 'static,
+        forward: fn(),
+    ) {
+        let tell = move |shared: &Self, key: &str| {
+            if shared.shows(ask) {
+                forward();
+            }
+            shared.press(ask, key);
+        };
+        if !key.is_empty() {
+            return tell(self, key);
+        }
+        let mut state = self.lock();
+        let Some(live) = state.live.iter_mut().find(|each| each.ask == ask) else {
+            return;
+        };
+        if std::mem::replace(&mut live.pressed, true) {
+            return;
+        }
+        let buttons = !live.buttons.is_empty();
+        drop(state);
+        if !buttons {
+            return tell(self, "");
+        }
+        // Not on this thread: Windows may tell of the button once this returns.
+        let shared = Arc::clone(self);
+        let waits = thread::Builder::new()
+            .name("uwui-notifications-press".to_owned())
+            .spawn(move || {
+                wait();
+                tell(&shared, "");
+            });
+        if let Err(error) = waits {
+            tracing::warn!(%error, "no thread to wait for the button of a notification that is pressed");
+            tell(self, "");
+        }
+    }
+
+    /// The person pressed `key` of the notification `ask`.
     fn press(&self, ask: u64, key: &str) {
         let waker = self.lock().press(ask, key);
         self.changed.notify_all();
@@ -437,9 +493,18 @@ impl Shared {
         }
     }
 
-    /// Windows says that the notification `ask` shows no more.
+    /// Windows says that the notification `ask` shows no more: one that was pressed ends with its press.
     fn leave(&self, ask: u64) {
-        let _live = self.lock().end(ask);
+        let mut state = self.lock();
+        if state
+            .live
+            .iter()
+            .any(|each| each.ask == ask && each.pressed)
+        {
+            return;
+        }
+        let _live = state.end(ask);
+        drop(state);
         self.changed.notify_all();
     }
 

@@ -804,6 +804,8 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   5 s with a notification shown. A press by a pointer, whose token a server alone gives, was not tried there; GNOME's and KDE's servers were not either.
 - **Windows' notifications were tried on GitHub's machines alone,** Windows Server 2025 and, by a program of trial, Windows 11 on ARM (`crates/uwui-notifications/src/windows`).
   They run as an administrator: under an ordinary account's rights, the trial's banner showed, and its press was not tried. Windows 10 was not tried at all, nor how a notification looks to a person on a real screen.
+- **On Windows, the test that presses a notification in the centre failed once at random** (`crates/uwui-desktop/tests/windows/notification.rs`), on 2027-01-01, in some forty runs on GitHub's machines:
+  once "do not disturb" had changed, the open centre said "No new notifications" for thirty seconds. Whether Windows had lost the notification or its centre did not show it is not known: the failure now says how many Windows holds.
 - **On Windows, a notification stays where its program is killed,** or ends in the two to four seconds that "do not disturb" takes to change, until a later start of the program's shows one (`crates/uwui-notifications/src/windows/board.rs`).
   Its press then does nothing. Left so until a press can start the program again, with Pluto.
 - **On Windows, what showed before "do not disturb" changed may answer no press** (`crates/uwui-notifications/src/windows/class.rs`): where two starts of a program, or two `Notifications` of one, show at once, since Windows calls the class of one;
