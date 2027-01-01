@@ -40,7 +40,7 @@ const READ_ONLY: &str = "org.freedesktop.DBus.Error.PropertyReadOnly";
 const INVALID: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 
 /// How many of those who read the icon are followed: more bars than a desktop has, and few enough for the rules that the bus keeps for
-/// each.
+/// each. One more counts for none, so that the program shows itself rather than run unseen.
 const READERS: usize = 8;
 
 /// What a call is answered: an error's name and why, where it is refused.
@@ -159,12 +159,20 @@ struct Talk {
     /// The call that has it know this icon.
     registering: Option<u32>,
     registered: bool,
-    /// Who read the icon's image, by their own names on the bus.
-    readers: Vec<String>,
+    /// Who read the icon's image.
+    readers: Vec<Reader>,
     /// What came just before a press.
     token: ActivationToken,
     /// The number of the menu's state.
     revision: u32,
+}
+
+/// One who read the icon's image.
+struct Reader {
+    /// Its own name on the bus.
+    name: String,
+    /// The call that asks the bus whether it is still there: it may have left before its end was listened to, and none would tell.
+    asked: Option<u32>,
 }
 
 /// Whether the icon's name is the program's.
@@ -243,13 +251,13 @@ impl Talk {
         self.registered = false;
         self.token = ActivationToken::none();
         for reader in std::mem::take(&mut self.readers) {
-            unfollow(bus, &reader);
+            unfollow(bus, &reader.name);
         }
     }
 
     /// Says whether a bar shows the icon, which leads a person back to the program.
     fn tell_the_way_back(&self) {
-        if self.registered && !self.readers.is_empty() {
+        if self.registered && self.readers.iter().any(|each| each.asked.is_none()) {
             self.shared.way_back.open();
         } else {
             self.shared.way_back.lose();
@@ -287,16 +295,26 @@ impl Talk {
             return;
         };
         if next.is_empty()
-            && let Some(place) = self.readers.iter().position(|each| *each == name)
+            && let Some(place) = self.readers.iter().position(|each| each.name == name)
         {
             self.readers.swap_remove(place);
             unfollow(bus, &name);
         }
     }
 
+    /// The bus's answer about the reader at `place`: whether it is still there.
+    fn hear_reader(&mut self, place: usize, answer: &Message, bus: &mut Bus) {
+        if matches!(answer.body(), Ok((true,))) {
+            self.readers[place].asked = None;
+        } else {
+            let reader = self.readers.swap_remove(place);
+            unfollow(bus, &reader.name);
+        }
+    }
+
     /// `reader` is given the icon's image: a bar, most often.
     fn follow(&mut self, reader: &str, bus: &mut Bus) {
-        if self.readers.len() == READERS || self.readers.iter().any(|each| each == reader) {
+        if self.readers.len() == READERS || self.readers.iter().any(|each| each.name == reader) {
             return;
         }
         // Before the answer that it waits for, so that the bus tells of its end however soon it comes.
@@ -304,7 +322,17 @@ impl Talk {
             tracing::debug!(%error, "the end of a bar will not be known");
             return;
         }
-        self.readers.push(reader.to_owned());
+        let asked = Body::new((reader,)).map_err(ConnectionError::from);
+        match asked.and_then(|body| bus.send(&to_bus("NameHasOwner", body))) {
+            Ok(call) => self.readers.push(Reader {
+                name: reader.to_owned(),
+                asked: Some(call),
+            }),
+            Err(error) => {
+                tracing::debug!(%error, "nothing says whether a bar is still there");
+                unfollow(bus, reader);
+            }
+        }
     }
 
     /// Answers `call`, made to the icon or to its menu.
@@ -364,22 +392,24 @@ impl Talk {
         bus: &mut Bus,
     ) -> Answered {
         const UNREADABLE: (&str, &str) = (INVALID, "its arguments do not read");
-        let all = |of: &str| match of {
-            ITEM if !on_menu => self.described(icon),
+        let all = |of: &str, images: bool| match of {
+            ITEM if !on_menu => self.described(icon, images),
             menu::MENU if on_menu => menu::properties(),
             _ => HashMap::new(),
         };
         let (answered, reads) = match call.member.as_deref() {
             Some("GetAll") => {
                 let (of,) = call.body::<(String,)>().map_err(|_| UNREADABLE)?;
-                let all = all(&of);
+                let all = all(&of, true);
                 let reads = all.contains_key(PIXMAP);
                 (answer((all,))?, reads)
             }
             Some("Get") => {
                 let (of, name) = call.body::<(String, String)>().map_err(|_| UNREADABLE)?;
-                let one = (all(&of).remove(&name)).ok_or((UNKNOWN_PROPERTY, "no such property"))?;
-                (answer((one,))?, name == PIXMAP)
+                let reads = name == PIXMAP;
+                let one = all(&of, reads).remove(&name);
+                let one = one.ok_or((UNKNOWN_PROPERTY, "no such property"))?;
+                (answer((one,))?, reads)
             }
             Some("Set") => return Err((READ_ONLY, "the program alone changes them")),
             _ => return Err((UNKNOWN_METHOD, "the program has no such method")),
@@ -390,9 +420,11 @@ impl Talk {
         Ok(answered)
     }
 
-    /// The icon's properties, those that a bar may ask for though the program has nothing to say there included.
-    fn described(&self, icon: &Numbered) -> HashMap<String, Variant> {
-        let images: Vec<Pixmap> = icon.images.iter().map(pixmap).collect();
+    /// The icon's properties, those that a bar may ask for though the program has nothing to say there included. Its `images`, which are
+    /// long to write, where they are wanted alone.
+    fn described(&self, icon: &Numbered, images: bool) -> HashMap<String, Variant> {
+        let images = icon.images.iter().filter(|_| images);
+        let images: Vec<Pixmap> = images.map(pixmap).collect();
         let none = Vec::<Pixmap>::new;
         let tooltip = ("", none(), icon.tooltip.as_str(), "");
         let menu = ObjectPath::new(menu::PATH);
@@ -459,6 +491,12 @@ impl Conversation for Talk {
                     && (message.sender == self.watcher || (from_bus && message.kind == Kind::Error))
                 {
                     self.hear_registered(message);
+                } else if from_bus
+                    && let Some(call) = message.reply_serial
+                    && let Some(place) =
+                        (self.readers.iter()).position(|each| each.asked == Some(call))
+                {
+                    self.hear_reader(place, message, bus);
                 }
             }
             Kind::Signal => {

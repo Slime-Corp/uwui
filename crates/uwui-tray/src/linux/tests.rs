@@ -250,7 +250,8 @@ impl Stage {
         stage.tray.show(icon).expect("a good icon");
         let name = stage.bar.registers(&stage.system, true);
         let _ = stage.bar.properties(&stage.system, &name);
-        assert!(stage.tray.is_shown());
+        stage.until_shown(true);
+        stage.settle();
         (stage, name)
     }
 
@@ -374,14 +375,16 @@ fn the_icon_shows_once_somebody_who_is_still_there_read_its_image() {
     let mut bar = Bar::apart(&stage.bus);
     let body = Body::new((ITEM, "Title")).expect("a body");
     let _ = bar.call(&stage.system, &name, PATH, PROPERTIES, "Get", body);
+    stage.settle();
     assert!(!stage.tray.is_shown(), "its title shows nothing");
     let body = Body::new((ITEM, PIXMAP)).expect("a body");
     let _ = bar.call(&stage.system, &name, PATH, PROPERTIES, "Get", body);
-    assert!(stage.tray.is_shown());
+    stage.until_shown(true);
     assert_eq!(stage.system.leads_back(), LeadsBack::Yes);
     let mut other = Bar::apart(&stage.bus);
     let _ = other.properties(&stage.system, &name);
 
+    stage.settle();
     drop(bar);
     stage.settle();
     assert!(stage.tray.is_shown(), "another shows it");
@@ -390,7 +393,7 @@ fn the_icon_shows_once_somebody_who_is_still_there_read_its_image() {
     assert!(matches!(stage.system.leads_back(), LeadsBack::Lost(_)));
     let mut bar = Bar::apart(&stage.bus);
     let _ = bar.properties(&stage.system, &name);
-    assert!(stage.tray.is_shown(), "it came again");
+    stage.until_shown(true);
 }
 
 #[test]
@@ -409,7 +412,7 @@ fn an_icon_comes_again_with_each_bar_that_starts() {
     };
     let name = stage.bar.registers(&stage.system, true);
     let _ = stage.bar.properties(&stage.system, &name);
-    assert!(stage.tray.is_shown());
+    stage.until_shown(true);
 
     // One that ends, then starts.
     stage.bar = Bar::apart(&stage.bus);
@@ -417,7 +420,7 @@ fn an_icon_comes_again_with_each_bar_that_starts() {
     stage.bar = Bar::watching(&stage.bus);
     assert_eq!(stage.bar.registers(&stage.system, true), name);
     let _ = stage.bar.properties(&stage.system, &name);
-    assert!(stage.tray.is_shown());
+    stage.until_shown(true);
 
     // One that takes the place of another at once.
     let mut second = Bar::watching(&stage.bus);
@@ -425,7 +428,7 @@ fn an_icon_comes_again_with_each_bar_that_starts() {
     drop(std::mem::replace(&mut stage.bar, second));
     stage.until_shown(false);
     let _ = stage.bar.properties(&stage.system, &name);
-    assert!(stage.tray.is_shown());
+    stage.until_shown(true);
 }
 
 /// A bar takes its icons from the list: one that stays once the list went shows none, though it read the image.
@@ -434,11 +437,62 @@ fn an_icon_shows_no_longer_once_the_list_of_the_icons_went() {
     let (mut stage, name) = Stage::showing("list", icon());
     let mut reader = Bar::apart(&stage.bus);
     let _ = reader.properties(&stage.system, &name);
+    stage.settle();
     stage.bar = Bar::apart(&stage.bus);
     stage.until_shown(false);
     stage.bar = Bar::watching(&stage.bus);
     assert_eq!(stage.bar.registers(&stage.system, true), name);
     stage.until_shown(true);
+}
+
+/// As a bar killed while it reads: the bus told of its end before the program listened to it.
+#[test]
+fn one_who_left_before_its_call_was_heard_shows_nothing() {
+    let mut stage = Stage::new("ghost");
+    stage.tray.show(icon()).expect("a good icon");
+    let name = stage.bar.registers(&stage.system, true);
+    stage.settle();
+    let mut gone = Bar::apart(&stage.bus);
+    // Once the bus answers it, its call is written at once.
+    let there = gone.call(
+        &stage.system,
+        BUS_NAME,
+        BUS_PATH,
+        BUS_INTERFACE,
+        "GetId",
+        Body::empty(),
+    );
+    assert_eq!(there.kind, Kind::MethodReturn);
+    let body = Body::new((ITEM,)).expect("a body");
+    let call = Message::method_call(&name, PATH, PROPERTIES, "GetAll", body);
+    gone.program.send(&call);
+    let left = gone.program.connection.unique_name().map(str::to_owned);
+    drop(gone);
+    // The program reads nothing meanwhile: another asks the bus until it is gone.
+    let left = left.expect("its own name");
+    let mut other = stage.bus.connect();
+    let limit = Instant::now() + PATIENCE;
+    loop {
+        assert!(Instant::now() < limit, "the bus keeps one that left");
+        let body = Body::new((left.as_str(),)).expect("a body");
+        let asked = other.send(&to_bus("NameHasOwner", body)).expect("sent");
+        other.flush().expect("a write");
+        let answer = loop {
+            let came = other.read().expect("a read");
+            let answer = (came.into_iter()).find(|each| each.reply_serial == Some(asked));
+            if let Some(answer) = answer {
+                break answer;
+            }
+            assert!(Instant::now() < limit, "the bus does not answer");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        if answer.body::<(bool,)>().expect("an answer") == (false,) {
+            break;
+        }
+    }
+    stage.settle();
+    assert!(!stage.tray.is_shown(), "nobody is there to show it");
+    assert!(stage.bar.calls.is_empty());
 }
 
 /// The bus keeps a rule for each, which a program that made many connections would pile up.
@@ -451,6 +505,8 @@ fn few_of_those_who_read_the_icon_are_followed() {
     for reader in &mut readers {
         let _ = reader.properties(&stage.system, &name);
     }
+    stage.until_shown(true);
+    stage.settle();
     drop(readers.drain(..READERS));
     stage.until_shown(false);
 }
@@ -592,7 +648,7 @@ fn an_icon_that_the_program_hides_leaves_the_bus_and_may_come_again() {
     stage.settle();
     assert!(!stage.tray.is_shown(), "it read the former alone");
     let _ = stage.bar.properties(&stage.system, &name);
-    assert!(stage.tray.is_shown());
+    stage.until_shown(true);
 
     // Hidden and shown in one turn, nothing of it is seen but the change.
     stage.tray.hide();
@@ -664,7 +720,7 @@ fn what_another_program_sends_in_the_place_of_the_list_s_keeper_is_left_out() {
     signal.destination = Some(name);
     stage.bar.program.send(&signal);
     stage.settle();
-    assert!(stage.tray.is_shown());
+    stage.until_shown(true);
 }
 
 #[test]
@@ -724,7 +780,7 @@ fn a_call_that_makes_no_sense_is_refused_and_changes_nothing() {
     let (none,) = answer.body::<(Properties,)>().expect("none");
     assert!(none.is_empty());
     assert_eq!(stage.pressed(), None);
-    assert!(stage.tray.is_shown());
+    stage.until_shown(true);
 }
 
 #[test]
