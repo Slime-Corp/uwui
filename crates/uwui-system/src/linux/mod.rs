@@ -111,6 +111,7 @@ impl System {
         Self(Rc::new(crate::Inner {
             session: Session::new(&identity, Some(address)).into(),
             absent: false,
+            back: crate::way_back::WaysBack::default(),
             identity,
         }))
     }

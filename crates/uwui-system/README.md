@@ -11,6 +11,8 @@ What the crates that tie a program to its system share, one for each function, [
   to stand on: named for the system once one asks, and told closed.
 - `ActivationToken` is what lets a window come to the front for a reason from outside.
 - `Image` is a picture in pixels, and `plain` a text of one line, as every system takes them.
+- `WayBack` is what one of these crates holds while the person sees of the program something but its windows; `System::leads_back` says whether
+  one does, for a host that would leave the program without a window, and `System::wake_by` wakes that host as one is lost.
 - `Answer` is what one of these crates gives at once for what comes later, and `promise` makes one with the `Promise` that tells it.
 - On Linux, `linux::Bus` is the bus of the person's session, joined at the first need, and `linux::Conversation` what one of these
   crates asks there, until it is answered. The bus alone is believed about who holds a service's name, and that holder alone about

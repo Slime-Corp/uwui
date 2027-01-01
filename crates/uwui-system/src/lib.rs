@@ -10,6 +10,7 @@ mod image;
 pub mod linux;
 mod parent;
 mod text;
+mod way_back;
 #[cfg(windows)]
 pub mod windows;
 
@@ -21,6 +22,7 @@ pub use identity::{Identity, IdentityError};
 pub use image::{Image, ImageError};
 pub use parent::{Parent, ParentWindow, WindowName};
 pub use text::plain;
+pub use way_back::{LeadsBack, WayBack};
 
 /// A program's tie to its system, which the crates beside this one ask: one for the whole program, whose clones are the same.
 ///
@@ -36,6 +38,7 @@ pub struct System(Rc<Inner>);
 struct Inner {
     identity: Identity,
     absent: bool,
+    back: way_back::WaysBack,
     #[cfg(target_os = "linux")]
     session: std::cell::RefCell<linux::Session>,
     #[cfg(windows)]
@@ -52,6 +55,7 @@ impl System {
             #[cfg(windows)]
             speakers: std::cell::RefCell::default(),
             absent: false,
+            back: way_back::WaysBack::default(),
             identity,
         }))
     }
@@ -66,6 +70,7 @@ impl System {
             #[cfg(windows)]
             speakers: std::cell::RefCell::default(),
             absent: true,
+            back: way_back::WaysBack::default(),
             identity,
         }))
     }
