@@ -33,6 +33,15 @@ const SLACK: f32 = 0.01;
 /// The longest line of a box, in pixels, which holds millions of letters.
 const LONGEST_LINE: f32 = 1e8;
 
+/// A coordinate that a program gives, as one that parley takes: 0 for what is not a number.
+fn place(at: f32) -> f32 {
+    if at.is_nan() {
+        0.0
+    } else {
+        at.clamp(-LONGEST_LINE, LONGEST_LINE)
+    }
+}
+
 /// What a text costs at most to be laid out whole wherever it lies, in bytes of letters, some 1 ms: more than most
 /// texts, whose box is then as wide as their lines.
 const LAID_OUT_WHOLE: usize = 4096;
@@ -469,13 +478,13 @@ impl TextLayout {
     /// glyphs draw together, a letter and its marks, a ligature, an emoji sequence. None where no
     /// glyph is.
     pub fn cluster_at(&self, x: f32, y: f32) -> Option<Range<usize>> {
-        self.paragraphs_shown().cluster_at(x, y)
+        self.paragraphs_shown().cluster_at(place(x), place(y))
     }
 
     /// The position nearest the point (`x`, `y`), where a click puts a caret: before or after the
-    /// cluster under it, whichever side is nearer, in the cluster's direction.
+    /// cluster under it, whichever side is nearer, in the cluster's direction. A number that is not one is taken as 0.
     pub fn position_at(&self, x: f32, y: f32) -> TextPosition {
-        self.paragraphs_shown().position_at(x, y)
+        self.paragraphs_shown().position_at(place(x), place(y))
     }
 
     /// The caret at `position`: one pixel wide, as tall as its line.

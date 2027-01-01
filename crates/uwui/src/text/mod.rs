@@ -58,5 +58,5 @@ pub use raster::{
     SUBPIXEL_POSITIONS,
 };
 pub use selection::{Affinity, TextMove, TextPiece, TextPosition, TextSelection};
-pub(crate) use style::TextStyleDeclaration;
 pub use style::{Alignment, Direction, StyledText, TextBounds, TextStyle};
+pub(crate) use style::{NotFinite, TextStyleDeclaration};

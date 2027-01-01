@@ -663,7 +663,6 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
 - **A caret between letters of both directions may show on the line beside its own,** at the place where a line breaks, and a selection from there show a line too many or too few.
   parley does so, whose ways uwui's carets follow. Followed at [1.16](plan/1.16-field-rules.md).
 - **A text that a program's own widget lays out is laid out whole,** however long, though an edit of it costs its paragraph alone (`crates/uwui/src/behaviour/context.rs`): nothing says to a widget what shows of it. Followed at [1.15](plan/1.15-field-moves.md), whose field is such a widget.
-- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. A text's width no longer does, since the audit of 2026-12-29. Followed at [1.13](plan/1.13-long-texts.md).
 - **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.
   To cut into its phases before it grows: what the windows told, the person's input, the agents, the step, the frames.

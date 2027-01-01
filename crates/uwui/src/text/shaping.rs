@@ -16,7 +16,7 @@ use parley::{
 };
 
 use super::fonts::FontBytes;
-use super::style::{Alignment, Direction, StyledText};
+use super::style::{Alignment, Direction, StyledText, TextStyle};
 use crate::Rect;
 
 /// The fonts that text is shaped with, and what shaping one text leaves for the next.
@@ -75,6 +75,13 @@ impl Shaper {
         found: &[(Range<usize>, String)],
     ) -> Shaped {
         let given = bounded(text.text());
+        // A program's numbers may be anything, and parley panics at some that are not finite.
+        let first = TextStyle::default();
+        let style = text.style();
+        let scale = within(scale, LARGEST, 1.0);
+        let size = within(style.size, LARGEST / scale.max(1.0), first.size);
+        let weight = within(style.weight, 1000.0, first.weight);
+        let line_height = within(style.line_height, LARGEST, first.line_height);
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, &given, scale, true);
@@ -84,18 +91,17 @@ impl Shaper {
             Direction::RightToLeft => BaseDirection::Rtl,
         });
         // One style for the whole text, until several are drawn: that of a range would be pushed on it here.
-        let style = text.style();
         builder.push_default(families(&style.fonts, None));
         for (range, family) in found {
             builder.push(families(&style.fonts, Some(family)), range.clone());
         }
-        builder.push_default(StyleProperty::FontSize(style.size));
-        builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
+        builder.push_default(StyleProperty::FontSize(size));
+        builder.push_default(StyleProperty::FontWeight(FontWeight::new(weight)));
         if style.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
         builder.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(
-            style.line_height,
+            line_height,
         )));
         if let Some(locale) = &style.locale {
             builder.push_default(StyleProperty::Locale(Language::parse(locale).ok()));
@@ -112,6 +118,19 @@ impl Shaper {
             )));
         }
         Shaped(builder.build(&given))
+    }
+}
+
+/// The largest size of a letter, in pixels, the largest scale and the largest height of a line, in heights of the
+/// font's: a text of millions of letters or lines then has a size that is still a number.
+const LARGEST: f32 = 1e4;
+
+/// `number` from 0 to `most`; `otherwise` for one that is not finite.
+fn within(number: f32, most: f32, otherwise: f32) -> f32 {
+    if number.is_finite() {
+        number.clamp(0.0, most)
+    } else {
+        otherwise
     }
 }
 

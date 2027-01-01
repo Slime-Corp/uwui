@@ -73,7 +73,9 @@ impl Long {
 
     fn is_styled(&self, text: StyledText<'_>, scale: f32) -> bool {
         let latest = self.latest();
-        latest.scale().to_bits() == scale.to_bits() && latest.style() == text.style()
+        // As the short ones are found: a number that is not one is the same as itself.
+        let styled = |style, scale| Lookup::new(StyledText::new("", style), scale);
+        styled(latest.style(), latest.scale()) == styled(text.style(), scale)
     }
 
     fn is_held(&self) -> bool {
@@ -703,6 +705,29 @@ mod tests {
             ),
             "{case}"
         );
+    }
+
+    /// A style whose numbers are not ones is still the same style: its text is found again, and what of it waits is
+    /// laid out once.
+    #[test]
+    fn a_long_text_whose_size_is_not_a_number_is_found_again() {
+        let (mut fonts, style) = fonts();
+        let style = TextStyle {
+            size: f32::NAN,
+            ..style
+        };
+        let text = "Every panel can be docked.\n".repeat(400);
+        let text = StyledText::new(&text, &style);
+        let bounds = TextBounds::width(200.0);
+        let mut cache = TextCache::new(TEXT_CACHE_BUDGET);
+        let started = cache.get_started(&mut fonts, text, 1.0, bounds);
+        assert!(started.waits());
+        let again = cache.get_started(&mut fonts, text, 1.0, bounds);
+        assert!(Arc::ptr_eq(&started, &again));
+        let more = cache.lay_out_more(&mut fonts, text, 1.0, bounds, &[399], 0);
+        assert!(!more.expect("the last waited").layout.is_waiting(399));
+        let more = cache.lay_out_more(&mut fonts, text, 1.0, bounds, &[399], 0);
+        assert!(more.is_none());
     }
 
     /// Whatever was typed, taken out or seen before, in whichever box, a long text edited is laid out as it is from

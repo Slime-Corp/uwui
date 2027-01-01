@@ -159,6 +159,9 @@ impl Ui {
         if gives.fontless {
             self.tell_no_font(id, &gives.style, persons);
         }
+        if let Some(wrong) = gives.style.text.style.not_finite() {
+            self.tell_not_finite(id, wrong, persons);
+        }
         self.selected = selected;
         gives
     }

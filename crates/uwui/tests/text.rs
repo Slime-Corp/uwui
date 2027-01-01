@@ -702,3 +702,50 @@ fn the_runs_of_some_rows_are_those_whose_letters_may_draw_there() {
     assert!(runs(height / 2.0..height / 2.0 + 1.0) < 15);
     assert_eq!(runs(height + 100.0..height + 200.0), 0);
 }
+
+/// A program's numbers may be anything: a share of nothing, a length never set.
+#[test]
+fn a_number_that_is_not_finite_lays_a_text_out_all_the_same() {
+    let mut fonts = fonts();
+    let text = "Every panel can be docked\nand העצים closed.";
+    for wrong in [
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::MAX,
+        -1.0,
+        0.0,
+    ] {
+        let latin = style(&[LATIN, HEBREW], None);
+        let mut line_height = latin.clone();
+        line_height.line_height = wrong;
+        for style in [
+            latin.clone().size(wrong),
+            latin.clone().weight(wrong),
+            line_height,
+            latin,
+        ] {
+            for (scale, width) in [(1.0, 60.0), (wrong, 60.0), (1.0, wrong)] {
+                let bounds = [
+                    TextBounds::width(width),
+                    TextBounds::line(width),
+                    TextBounds::default(),
+                ];
+                for bounds in bounds {
+                    let layout = fonts.lay_out(StyledText::new(text, &style), scale, bounds);
+                    let sides = [layout.width(), layout.height()];
+                    assert!(
+                        sides.iter().all(|side| side.is_finite()),
+                        "{wrong} {style:?}: {sides:?}"
+                    );
+                    for (x, y) in [(wrong, 3.0), (3.0, wrong), (wrong, wrong)] {
+                        let position = layout.position_at(x, y);
+                        assert!(text.is_char_boundary(position.index.min(text.len())));
+                        layout.cluster_at(x, y);
+                        layout.caret(position);
+                    }
+                }
+            }
+        }
+    }
+}

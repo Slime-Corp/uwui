@@ -15,7 +15,7 @@ mod own;
 mod properties;
 
 pub use own::{Base, LaysOut, OwnStyle, PointerState, State, StyleBuilder, Takes};
-pub(crate) use own::{OWN_STATES, state_bit};
+pub(crate) use own::{OWN_STATES, Own, state_bit};
 pub(crate) use properties::{PropertyValues, PropertyValuesDeclaration};
 
 /// How an element is laid out and drawn.

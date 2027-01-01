@@ -106,6 +106,8 @@ pub(crate) enum Cause {
     VainState(KindRef, StateName),
     /// A stack of fonts of which there is none.
     NoFont(Vec<String>),
+    /// A number of a text's style that is not finite, by the name of the method that sets it, where its code is known.
+    NotFinite(&'static str, Option<&'static Location<'static>>),
     /// An action that something names and that does not run.
     Action(String),
     /// A class that no rule and no scope of the shortcuts names.
@@ -157,6 +159,7 @@ impl Cause {
             | Self::Undeclared(_)
             | Self::VainState(..)
             | Self::NoFont(_)
+            | Self::NotFinite(..)
             | Self::Class(_) => Source::Look,
         }
     }
