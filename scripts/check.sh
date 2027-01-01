@@ -349,7 +349,8 @@ if runs lint || [ "$part" = --fast ]; then
     refuse "uwui's core speaks to a system through the crates above" 'windows|windows-sys|windows-core|rustix|libc|objc2[a-z-]*' \
         -p uwui --depth 1 "${whole[@]}"
     # What lays text out is named in one module of the core, so that uwui's own takes its place there.
-    if git grep -n -E '\b(parley|fontique)::' -- crates benches ':!crates/uwui/src/text/shaping.rs'; then
+    if git grep -n -E '\b(parley|fontique)::|\b(use|extern crate) +(::)?\{? *(parley|fontique)\b' \
+        -- '*.rs' ':!crates/uwui/src/text/shaping.rs'; then
         echo "the lines above name the library that lays text out: only crates/uwui/src/text/shaping.rs may"
         exit 1
     fi
