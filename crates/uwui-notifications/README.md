@@ -43,7 +43,7 @@ On Windows, the program's name is written in the person's registry until their s
 
 ## What it must not do
 
-- Take a press for the person's: any program of the session may make one.
+- Present a press as proof of the person: any program of the session may make one.
 - Tell of a press on what the program has replaced, withdrawn or heard pressed already.
 - Listen to the server while the program shows nothing, start a thread on Linux, wake a program at rest, or hold it while Windows answers, but as it ends.
 - Write in the log what a notification says.
