@@ -13,7 +13,7 @@ use std::os::unix::net::UnixListener;
 use std::path::Path;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use uwui_dbus::{BUS_INTERFACE, BUS_PATH, Body, Kind};
+use uwui_dbus::{BUS_INTERFACE, BUS_NAME, BUS_PATH, Body, Kind};
 
 use super::*;
 use desktop::{Bus as Daemon, PATH};
@@ -477,4 +477,72 @@ fn a_question_that_a_busy_bus_held_begins_once_it_frees() {
     assert_eq!(*fates.borrow(), [], "the first is under way");
     drop(taken);
     std::fs::remove_dir_all(&folder).expect("removed");
+}
+
+/// Two crates may serve an object each on the program's one connection, as its starts and its icon in the tray.
+#[test]
+fn a_call_is_answered_by_the_one_that_serves_its_object() {
+    /// Serves the object at its path, whose every method answers that path.
+    struct Serving(&'static str);
+    const CALLER: &str = "org.example.Caller";
+
+    impl Conversation for Serving {
+        fn begin(&mut self, bus: &mut Bus) -> Result<(), ConnectionError> {
+            let here = Message::method_call(CALLER, "/", "org.example.Echo", "Here", Body::empty());
+            bus.send(&here).map(drop)
+        }
+
+        fn hear(&mut self, message: &Message, bus: &mut Bus) -> bool {
+            if message.kind == Kind::MethodCall {
+                let body = Body::new((self.0,)).expect("a body");
+                let answer = Message::method_return(message, body);
+                bus.send(&answer).expect("sent");
+            }
+            false
+        }
+
+        fn left(&mut self, _: &str, _: &mut Bus) -> bool {
+            false
+        }
+
+        fn serves(&self, path: &str) -> bool {
+            path == self.0
+        }
+    }
+
+    let bus = Daemon::start("serving");
+    let mut caller = Program::holding(CALLER, bus.connect());
+    let system = System::on(identity(), bus.address.clone());
+    for path in ["/one", "/other"] {
+        system.converse(Serving(path));
+    }
+    let mut heard = Vec::new();
+    let mut hears = |count: usize, caller: &mut Program| -> Vec<Message> {
+        until(&system, || {
+            heard.extend(caller.connection.read().expect("a read"));
+            heard.retain(|each: &Message| {
+                matches!(
+                    each.kind,
+                    Kind::MethodCall | Kind::MethodReturn | Kind::Error
+                ) && each.sender.as_deref() != Some(BUS_NAME)
+            });
+            (heard.len() >= count).then(|| std::mem::take(&mut heard))
+        })
+    };
+    let program = hears(2, &mut caller)[0].sender.clone().expect("its name");
+    for path in ["/one", "/other", "/none"] {
+        let call = Message::method_call(&program, path, "org.example.Echo", "Ask", Body::empty());
+        caller.send(&call);
+    }
+    let answers = hears(3, &mut caller);
+    let given = answers.iter().map(|each| match each.kind {
+        Kind::MethodReturn => each.body::<(String,)>().expect("a path").0,
+        _ => "refused".to_owned(),
+    });
+    assert_eq!(given.collect::<Vec<_>>(), ["/one", "/other", "refused"]);
+    settle(&system);
+    assert!(
+        caller.connection.read().expect("a read").is_empty(),
+        "one is answered twice"
+    );
 }
