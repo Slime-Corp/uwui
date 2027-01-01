@@ -70,7 +70,7 @@ enum Held {
 }
 
 impl Argument {
-    /// `value` rounded to `decimals` decimals, all of them written, `0.50`.
+    /// `value` rounded to `decimals` decimals, all of them written, `0.50`, as [`Locale::rounded`] does.
     pub fn rounded(value: f64, decimals: usize) -> Self {
         Self(Held::Rounded(value, decimals))
     }
@@ -86,11 +86,13 @@ impl Argument {
         }
     }
 
-    /// Whether English says "one song" of it: of 1 and of -1, unless decimals are written after it.
+    /// Whether English says "one song" of it as it is written: of 1 and of -1, unless decimals are written after it.
     fn is_one(&self) -> bool {
         match self.0 {
             Held::Whole(value) => value.unsigned_abs() == 1,
-            Held::Number(value) | Held::Rounded(value, 0) => value.abs() == 1.0,
+            Held::Number(value) => value.abs() == 1.0,
+            // Half goes to the even number, as it is written.
+            Held::Rounded(value, 0) => value.round_ties_even().abs() == 1.0,
             Held::Rounded(..) | Held::Text(_) => false,
         }
     }
@@ -157,7 +159,10 @@ impl Source {
         source: &'static str,
         arguments: &'static [&'static str],
     ) -> Self {
-        check_identity(identity);
+        assert!(
+            is_name(identity),
+            "a message's identity is a letter, then letters, digits, `-` and `_`: \"playlist-songs\""
+        );
         check_arguments(source, arguments);
         Self {
             identity,
@@ -174,7 +179,10 @@ impl Source {
         [one, other]: [&'static str; 2],
         arguments: &'static [&'static str],
     ) -> Self {
-        check_identity(identity);
+        assert!(
+            is_name(identity),
+            "a message's identity is a letter, then letters, digits, `-` and `_`: \"playlist-songs\""
+        );
         check_places(one, arguments);
         check_arguments(other, arguments);
         let counted = place_of(by.as_bytes(), arguments);
@@ -192,19 +200,16 @@ impl Source {
     }
 }
 
-/// An identity as Fluent, the system of translation that uwui is to read, takes one.
-const fn check_identity(identity: &str) {
-    let bytes = identity.as_bytes();
+/// Whether Fluent, the system of translation that uwui is to read, takes `name` for a message or an argument.
+const fn is_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
     let mut valid = !bytes.is_empty() && bytes[0].is_ascii_alphabetic();
     let mut at = 0;
     while at < bytes.len() {
         valid &= bytes[at].is_ascii_alphanumeric() || bytes[at] == b'-' || bytes[at] == b'_';
         at += 1;
     }
-    assert!(
-        valid,
-        "a message's identity is a letter, then letters, digits, `-` and `_`: \"playlist-songs\""
-    );
+    valid
 }
 
 /// The place of `name` among `arguments`.
@@ -263,6 +268,14 @@ const fn check_places(source: &str, arguments: &[&str]) -> u64 {
 /// Refuses a `source` whose places and `arguments` are not the same.
 const fn check_arguments(source: &str, arguments: &[&str]) {
     assert!(arguments.len() < 64, "a message takes 63 arguments at most");
+    let mut at = 0;
+    while at < arguments.len() {
+        assert!(
+            is_name(arguments[at]),
+            "the name of a message's argument is a letter of English, then letters, digits and `_`: `count = n`"
+        );
+        at += 1;
+    }
     assert!(
         check_places(source, arguments) == (1 << arguments.len()) - 1,
         "a message has an argument that none of its places shows"
@@ -364,10 +377,15 @@ fn write_words(words: &str, locale: &Locale, into: &mut String) {
 /// A message is never put together from pieces, since another language orders them otherwise: what it is about is
 /// one of its arguments.
 ///
-/// What is wrong in one is refused as the program is compiled: an identity that no translation could hold,
+/// What is wrong in one is refused as the program is compiled: an identity or an argument's name that no translation
+/// could hold,
 ///
 /// ```compile_fail
 /// uwui::message!("save.the.song", "Save");
+/// ```
+///
+/// ```compile_fail
+/// uwui::message!("songs", "{_count} songs", _count = 3);
 /// ```
 ///
 /// a place that no argument fills, or an argument that no place shows.
@@ -459,6 +477,20 @@ mod tests {
         assert_eq!(written(1.0.into()), "1 song of Évora");
         assert_eq!(written(1.5.into()), "1.5 songs of Évora");
         assert_eq!(written(Argument::rounded(1.0, 1)), "1.0 songs of Évora");
+        // As it is written, and not as it was.
+        for tenths in -40..=40 {
+            let value = f64::from(tenths) / 10.0;
+            let shown = format!("{value:.0}");
+            let songs = match shown.as_str() {
+                "1" | "-1" => "song",
+                _ => "songs",
+            };
+            assert_eq!(
+                written(Argument::rounded(value, 0)),
+                format!("{shown} {songs} of Évora"),
+                "{value}"
+            );
+        }
         assert_eq!(
             written("1".into()),
             "1 songs of Évora",
@@ -481,13 +513,8 @@ mod tests {
         let fake = Locale::new("en-XA").expect("a tag");
         let file = message!("open", "Open {file}", file = "one.flac");
         let written = file.written(&fake);
-        assert!(written.starts_with("[Ópéñ one.flac "), "{written}");
+        assert!(written.starts_with("[\u{2060}Ópéñ one.flac "), "{written}");
         assert!(written.ends_with(']'), "{written}");
-        assert!(
-            message!("save", "Save")
-                .written(&fake)
-                .starts_with("[Sávé ")
-        );
     }
 
     #[test]

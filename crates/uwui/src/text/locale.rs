@@ -25,6 +25,9 @@ use std::sync::Arc;
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Locale(Arc<Known>);
 
+/// The most decimals that a number is written with: the least that an `f64` holds has 1,074.
+const MOST_DECIMALS: usize = 1_100;
+
 /// What is known of a locale.
 #[derive(PartialEq, Eq, Hash)]
 struct Known {
@@ -148,8 +151,9 @@ impl Locale {
         self.0.decimal.spelled(value.to_string())
     }
 
-    /// `value` rounded to `decimals` decimals, all of them written.
+    /// `value` rounded to `decimals` decimals, all of them written, 1,100 at most: no number has more.
     pub fn rounded(&self, value: f64, decimals: usize) -> String {
+        let decimals = decimals.min(MOST_DECIMALS);
         self.0.decimal.spelled(format!("{value:.decimals$}"))
     }
 

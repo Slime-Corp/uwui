@@ -1,6 +1,11 @@
 //! The fake language that tests show an interface in, `en-XA`: its messages in letters with accents, longer and
 //! between brackets, so that a text that is no message, and one that has no room, show.
 
+/// What a message starts and ends with. A word joiner, which draws nothing and where no line breaks, tells them from
+/// the brackets of a string that is no message.
+const START: &str = "[\u{2060}";
+const END: &str = "\u{2060}]";
+
 /// The words that a message is made longer with, which a layout breaks as it does any others.
 const WORDS: &str = "one two three four five six seven eight nine ten ";
 
@@ -26,21 +31,40 @@ pub(super) fn longer(text: &str) -> String {
         _ => (length * 2).div_ceil(5),
     };
     let words: String = WORDS.chars().cycle().take(more).collect();
-    format!("[{text} {}]", words.trim_end())
+    format!("{START}{text} {}{END}", words.trim_end())
+}
+
+/// Whether `text` is one message as the language writes it: no string, nor several put together.
+pub fn is_message(text: &str) -> bool {
+    let words = text
+        .strip_prefix(START)
+        .and_then(|text| text.strip_suffix(END));
+    words.is_some_and(|words| !words.contains(START) && !words.contains(END))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{changed, longer};
+    use super::{changed, is_message, longer};
 
     #[test]
     fn a_text_is_as_long_as_its_longest_translation_may_be() {
         for (length, least) in [(1, 2), (4, 8), (10, 20), (11, 18), (30, 48), (100, 140)] {
             let text = longer(&"x".repeat(length));
             let counted = text.chars().count();
-            assert!((least..least + 4).contains(&counted), "{length}: {text}");
+            assert!((least..least + 6).contains(&counted), "{length}: {text}");
         }
         assert_eq!(longer(""), "");
+        let save = longer("Save");
+        assert!(is_message(&save), "{save}");
+        for none in [
+            "",
+            "Save",
+            "[Save]",
+            &format!("{save} or {save}"),
+            &format!("{save}."),
+        ] {
+            assert!(!is_message(none), "{none}");
+        }
         assert_eq!(
             "Cañon 7".chars().map(changed).collect::<String>(),
             "Çáñóñ 7"

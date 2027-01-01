@@ -14,9 +14,9 @@ use uwui::display::ImageKey;
 use uwui::input::{Key, NamedKey};
 use uwui::message;
 use uwui::signals::Signal;
-use uwui::style::Dimension;
+use uwui::style::{Align, Dimension};
 use uwui::tasks;
-use uwui::text::{Fonts, literal};
+use uwui::text::{Fonts, Locale, Text, literal};
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::{Element, ItemMark, Role, Ui, ValueRange};
 
@@ -669,6 +669,38 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
     assert_eq!(faults.len(), 1, "{faults:?}");
     assert!(faults[0].starts_with("it draws \"[Lóóp"), "{faults:?}");
     assert!(faults[0].contains("cut"), "{faults:?}");
+
+    // One that nothing cuts, and that goes past its box by its end, by both sides, by its bottom, or past the window.
+    fn button(width: Option<f32>, height: Option<f32>, words: Text) -> Element {
+        let pixels = |size: Option<f32>| size.map_or(Dimension::Auto, Dimension::Pixels);
+        let fake = Locale::new("en-XA").expect("a tag");
+        Element::button(words.written(&fake).into_owned()).style(|s| {
+            s.width(pixels(width))
+                .height(pixels(height))
+                .align_self(Some(Align::Start))
+                .shrink(0.0)
+        })
+    }
+    let whole = || button(None, None, message!("save-the-song", "Save the song"));
+    let none: [String; 0] = [];
+    assert_eq!(texts_faults(&[], whole), none);
+    let low = || {
+        button(
+            Some(90.0),
+            Some(20.0),
+            message!("save-the-song", "Save the song"),
+        )
+    };
+    let narrow = || button(Some(60.0), None, message!("disconnect", "Disconnect"));
+    let wide = || {
+        let words = "W".repeat(90);
+        button(None, None, message!("long", "{words}", words = words))
+    };
+    for without_room in [low as fn() -> Element, narrow, wide] {
+        let faults = texts_faults(&[], without_room);
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert!(faults[0].contains("past its box"), "{faults:?}");
+    }
 
     let none: [String; 0] = [];
     assert_eq!(

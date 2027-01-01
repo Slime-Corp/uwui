@@ -40,6 +40,8 @@ mod shaping;
 mod style;
 
 pub use cache::{TEXT_CACHE_BUDGET, TextCache};
+#[doc(hidden)]
+pub use fake::is_message as is_message_of_tests;
 pub(crate) use fonts::FontBytes;
 pub use fonts::{FontError, FontId, Fonts};
 pub use layout::{Glyph, GlyphRun, PlacedGlyph, TextLayout, TextLine, TextParagraph};

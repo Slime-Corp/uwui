@@ -118,6 +118,6 @@ fn a_widget_writes_its_texts_again_once_the_locale_changes_and_never_before() {
     // Longer in the language of tests, it takes more room.
     let before = app.ui.rect(app.widget()).expect("laid out").width;
     app.ui.set_locale(locale("en-XA"));
-    assert_eq!(drawn(&mut app.ui), ["[-1.5 dB one two]"]);
+    assert_eq!(drawn(&mut app.ui), ["[\u{2060}-1.5 dB one two\u{2060}]"]);
     assert!(app.ui.rect(app.widget()).expect("laid out").width >= before);
 }

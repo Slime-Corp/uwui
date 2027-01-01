@@ -16,5 +16,5 @@ How who writes a widget, uwui's or their own, knows that it keeps an agent out o
   feature `test-input` builds what throws.
 - **Each widget of uwui's that stands alone, and that a press or a key reaches, has a test that runs the kit,** in the crate's own tests, and so should each that a program writes. What stands only within another, a tab, a segment, a splitter, the header of a section, a
   floating panel, a window's own buttons, is [not tried yet](../debt.md#what-is-missing-or-wrong).
-- **`Kit::check_texts` shows a widget in the [fake language](messages.md),** first as it is made, then after each way: a text that stays as it was, or is cut, fails. The test names the literals that it expects.
+- **`Kit::check_texts` shows a widget in the [fake language](messages.md),** first as it is made, then after each way: a text that stays as it was, is cut, or goes past its box fails. The test names the literals that it expects.
 - What only the messages of agents refuse, while the person types, is tried in `crates/uwui/src/agents.rs`.
