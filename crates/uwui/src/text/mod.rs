@@ -41,7 +41,7 @@ mod selection;
 mod shaping;
 mod style;
 
-pub(crate) use cache::LaidOut;
+pub(crate) use cache::LongText;
 pub use cache::{TEXT_CACHE_BUDGET, TextCache};
 #[doc(hidden)]
 pub use fake::is_message as is_message_of_tests;

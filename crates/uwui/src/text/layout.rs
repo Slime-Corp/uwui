@@ -679,9 +679,14 @@ impl TextLayout {
         around
     }
 
-    /// The y of the top of its paragraph `index`.
-    pub(super) fn top_of(&self, index: usize) -> f32 {
-        self.paragraphs_shown().list[index].top()
+    /// The y of the top of its paragraph `index`; none where it has fewer.
+    pub(crate) fn top_of(&self, index: usize) -> Option<f32> {
+        self.paragraphs_shown().list.get(index).map(Placed::top)
+    }
+
+    /// The paragraph at the height `y`: the first above it, the last below.
+    pub(crate) fn paragraph_at(&self, y: f32) -> usize {
+        self.paragraphs_shown().at(y)
     }
 
     /// How many bytes its text shares with the start and the end of `text`.
@@ -702,15 +707,30 @@ impl TextLayout {
         now.filter(|each| !before.contains(each)).count()
     }
 
-    /// Takes from `other`, the same text in another box, the shaping of the paragraphs `these` that wait.
-    pub(super) fn take_shaping(&mut self, other: &Self, these: &[usize]) {
+    /// Takes from `other`, the same text, its paragraphs `these` that wait here: as they are laid out in a box as
+    /// wide, or their shaping alone.
+    pub(super) fn take_these(&mut self, other: &Self, these: &[usize]) {
+        let same_width = self.width_of_lines() == other.width_of_lines();
         for &index in these {
             let placed = &mut self.whole.list[index];
-            if let (State::Waiting, State::LaidOut(paragraph)) =
-                (&placed.state, &other.whole.list[index].state)
+            if placed.laid_out().is_none()
+                && let State::LaidOut(paragraph) = &other.whole.list[index].state
             {
-                placed.state = State::Shaped(Arc::clone(paragraph));
+                placed.state = if same_width {
+                    State::LaidOut(Arc::clone(paragraph))
+                } else {
+                    State::Shaped(Arc::clone(paragraph))
+                };
             }
+        }
+    }
+
+    /// Takes from `other`, of any text in the same style and box, each paragraph laid out there that waits here.
+    pub(super) fn take_laid_out(&mut self, other: &Self) {
+        if other.right_to_left == self.right_to_left {
+            self.whole
+                .take_laid_out(&self.text, other.text(), &other.whole);
+            self.place();
         }
     }
 

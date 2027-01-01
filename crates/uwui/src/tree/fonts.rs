@@ -1,6 +1,6 @@
 //! The fonts of an interface: more registered after its first frame, and which elements write a text.
 
-use super::{Fonts, Kind, TEXT_CACHE_BUDGET, TextCache, Ui};
+use super::{ElementId, Fonts, Kind, Node, TEXT_CACHE_BUDGET, TextCache, Ui};
 
 impl Ui {
     /// The fonts that its texts are laid out with, which the program that draws its display list
@@ -15,6 +15,19 @@ impl Ui {
         &mut self.fonts
     }
 
+    /// The node of `id` beside the interface's fonts and laid-out texts, borrowed apart, so that
+    /// its text is laid out without being copied.
+    pub(crate) fn node_and_texts(
+        &mut self,
+        id: ElementId,
+    ) -> Option<(&Node, &mut Fonts, &mut TextCache)> {
+        let slot = self.slots.get(id.index as usize)?;
+        let node = (slot.generation == id.generation)
+            .then_some(slot.node.as_ref())
+            .flatten()?;
+        Some((node, &mut self.fonts, &mut self.texts))
+    }
+
     /// Styles, lays out and draws every element again where fonts were registered since the last frame.
     pub(super) fn settle_fonts(&mut self) {
         if !self.fonts.take_added() {
@@ -22,6 +35,9 @@ impl Ui {
         }
         self.problems.fonts_changed();
         self.texts = TextCache::new(TEXT_CACHE_BUDGET);
+        for node in self.slots.iter_mut().filter_map(|slot| slot.node.as_mut()) {
+            node.long = None;
+        }
         self.style_all_again();
         self.behaviours_ask_again();
         for root in self.roots.clone() {

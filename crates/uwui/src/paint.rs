@@ -54,6 +54,8 @@ fn primitives(
     scale: f32,
     direction: LayoutDirection,
 ) -> Vec<(Primitive, Option<Rect>)> {
+    // What shows of a label, of any length, was laid out before it is drawn.
+    let label = ui.label_layout(id);
     // The node beside the fonts and the texts, so that its text is laid out without a copy.
     let (node, fonts, texts) = ui.node_and_texts(id).expect("an element");
     let rect = node.rect;
@@ -76,15 +78,11 @@ fn primitives(
         }
         | Kind::ToggleButton { label: text, .. }
         | Kind::Segment { title: text } => {
-            let centred = !matches!(element.kind, Kind::Label(_));
-            let text = StyledText::new(text, &node.style.text.style);
-            let bounds = TextBounds::width(content.width / scale);
-            // What shows of a label, of any length, was laid out before it is drawn.
-            let layout = if centred {
-                texts.get(fonts, text, scale, bounds)
-            } else {
-                texts.get_started(fonts, text, scale, bounds)
-            };
+            let centred = label.is_none();
+            let layout = label.unwrap_or_else(|| {
+                let text = StyledText::new(text, &node.style.text.style);
+                texts.get(fonts, text, scale, TextBounds::width(content.width / scale))
+            });
             // A button's label in the middle of its box, as browsers place it; a label's at its
             // top, as CSS does.
             let y = if centred {

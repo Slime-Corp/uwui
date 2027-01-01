@@ -666,6 +666,8 @@ pub(crate) struct Node {
     pub(crate) layer: Option<Box<layer::Held>>,
     /// What it keeps of the program's to run.
     held: Option<Box<live::Held>>,
+    /// The long text of a label or an area, with what a person saw of it.
+    long: Option<Box<crate::text::LongText>>,
 }
 
 /// A place in the arena.
@@ -746,8 +748,8 @@ pub struct Ui {
     asked: Vec<ElementId>,
     /// The elements whose content scrolled: what lies below them is placed again.
     scrolled: Vec<ElementId>,
-    /// The elements whose text has paragraphs that wait to be seen.
-    long_texts: Vec<ElementId>,
+    /// Which texts have paragraphs that wait to be seen, and what stays in sight as they are.
+    long_texts: long_text::LongTexts,
     /// The elements whose style is to be made again.
     restyled: Vec<ElementId>,
     /// What it is dressed in, read for each scheme that its look gives.
@@ -839,7 +841,7 @@ impl Ui {
             relaid: Vec::new(),
             asked: Vec::new(),
             scrolled: Vec::new(),
-            long_texts: Vec::new(),
+            long_texts: long_text::LongTexts::default(),
             restyled: Vec::new(),
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
@@ -1473,19 +1475,6 @@ impl Ui {
         (slot.generation == id.generation)
             .then_some(slot.node.as_ref())
             .flatten()
-    }
-
-    /// The node of `id` beside the interface's fonts and laid-out texts, borrowed apart, so that
-    /// its text is laid out without being copied.
-    pub(crate) fn node_and_texts(
-        &mut self,
-        id: ElementId,
-    ) -> Option<(&Node, &mut Fonts, &mut TextCache)> {
-        let slot = self.slots.get(id.index as usize)?;
-        let node = (slot.generation == id.generation)
-            .then_some(slot.node.as_ref())
-            .flatten()?;
-        Some((node, &mut self.fonts, &mut self.texts))
     }
 
     pub(crate) fn node_mut(&mut self, id: ElementId) -> Option<&mut Node> {

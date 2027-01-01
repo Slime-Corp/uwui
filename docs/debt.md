@@ -422,7 +422,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   While a screen reader runs, a long text pasted in an area is laid out whole for it: a frame of 50 to 80 ms for 100,000 characters in the example `application`, where it takes 5 without one, from the key to the picture. A letter typed then costs its paragraph alone.
   An area of text does not scroll with the wheel, nor shows a bar: its caret alone brings the rest of a long text into sight.
   A field undoes up to 100 edits, each a whole copy of its text, and forgets them when the program gives it another text.
-  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Before the layout by paragraph, a paste of 4 MB took 1.6 s and 1.4 GB; not measured again.
+  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). A paste of 4 MB takes 31 ms and 15 MB, and each letter typed then 4 MB more, by the copy that undoes it.
   A field that the program builds empty, as it did before the person typed, keeps what they typed, and nothing says so: the program empties it by `Ui::set_value`, or, where a closure gives the field its text, by the signal's `update`, which tells even an equal value. The task `tag_field` of [the bench of agents](../benches/agents/README.md) holds it, and three runs of DeepSeek's six fell into it.
   Followed at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
   A field of numbers has no bounds.
@@ -662,6 +662,8 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
   Followed at the next release of polling.
 - **A caret between letters of both directions may show on the line beside its own,** at the place where a line breaks, and a selection from there show a line too many or too few.
   parley does so, whose ways uwui's carets follow. Followed at [1.16](plan/1.16-field-rules.md).
+- **What was read of a long text stays laid out while its element lives:** some 75 bytes for each letter, so that 200 messages of 6,000 letters, all read, hold 90 MB. A paragraph far from what shows could keep its height alone.
+  Followed at [1.20](plan/1.20-trial-of-pluto.md), whose conversations say whether it weighs.
 - **A text that a program's own widget lays out is laid out whole,** however long, though an edit of it costs its paragraph alone (`crates/uwui/src/behaviour/context.rs`): nothing says to a widget what shows of it. Followed at [1.15](plan/1.15-field-moves.md), whose field is such a widget.
 - **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.

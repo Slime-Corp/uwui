@@ -13,6 +13,7 @@ impl Ui {
         stats: &mut FrameStats,
         lists: &mut Vec<ElementId>,
     ) {
+        self.note_scrolled_from();
         let mut laid_out = Vec::new();
         for root in self.roots.clone() {
             if self

@@ -1313,16 +1313,16 @@ impl Ui {
         let (anchor, focus) = field.ends();
         let ends = [field.to_shown(anchor), field.to_shown(focus)];
         let (offset, alignment) = (field.offset, node.style.text.style.alignment);
-        let (node, fonts, texts) = self.node_and_texts(id)?;
-        let text = node.field.as_ref()?.shown();
-        let text = StyledText::new(&text, &node.style.text.style);
         if multiline {
-            let layout = texts.get_started(fonts, text, scale, bounds);
+            let layout = self.long_text(id, scale, bounds)?;
             let layout = self.laid_out_around(id, layout, ends);
             // Scrolled with what was laid out above it.
             let offset = self.node(id)?.field.as_ref()?.offset;
             return Some((layout, [content.x - offset[0], content.y - offset[1]]));
         }
+        let (node, fonts, texts) = self.node_and_texts(id)?;
+        let text = node.field.as_ref()?.shown();
+        let text = StyledText::new(&text, &node.style.text.style);
         let layout = texts.get(fonts, text, scale, bounds);
         // One line, laid out as wide as its text, placed across its box as its alignment says,
         // from the end of a text written from right to left, the caret's width kept in the box,

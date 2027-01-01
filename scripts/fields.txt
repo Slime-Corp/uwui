@@ -9,7 +9,7 @@ Ui.built
 Ui.relaid
 Ui.asked
 Ui.scrolled
-Ui.long_texts: a frame asks which of the texts that wait now show, and would otherwise walk every element to find them
+Ui.long_texts: a frame asks which of the texts that wait now show, and would otherwise walk every element to find them; what stays in sight meanwhile goes with it
 Ui.restyled
 Ui.rules
 Ui.interaction
@@ -75,3 +75,4 @@ Node.held: the closures and the handlers that go with the element, freed with it
 Ui.behaviours: the kinds known, and the widgets that wait for a frame; one a tree, all of it in a structure of its own
 Node.living: what the tree keeps of a widget on the contract, its state and the calls kept; a pointer, empty for every other element
 Ui.locale: what every text of the tree is written by, and each number read; one a tree, beside what the person prefers
+Node.long: an element's long text says what a person saw of it, and the height that the rest was taken for; kept in the cache of texts alone, another element that shows the same text would change them

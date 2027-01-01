@@ -8,6 +8,7 @@ use uwui::action::{Action, ActionKind, Origin};
 use uwui::behaviour::{Behaviour, DrawCx, KindSpec, LaidCx, Lent, MeaningCx, MountCx};
 use uwui::color::Color;
 use uwui::declaration::{Actions, Call, Declaration, Parameter};
+use uwui::display::Primitive;
 use uwui::dock::{self, Dock, Layout, Node, Reading};
 use uwui::host::{Event, Input, TargetId, TargetSize, WindowFrame};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
@@ -332,18 +333,25 @@ fn a_number_of_a_text_that_is_not_finite() {
 
 #[test]
 fn a_font_registered_after_a_frame_draws_what_lacked_it() {
-    let mut ui = shown(Fonts::new(), "Geist", Element::label("a"));
-    assert_eq!(problems(&ui).len(), 1);
-    ui.fonts_mut()
-        .register(include_bytes!("look/Geist.ttf"))
-        .expect("a font that reads");
-    assert!(ui.needs_frame(TargetId::MAIN), "to draw it");
-    ui.frame(TargetId::MAIN);
-    assert!(!ui.needs_frame(TargetId::MAIN));
-    assert_eq!(problems(&ui), [""; 0]);
-    let label = ui.element_by_path("main/element").expect("the label");
-    let rect = ui.rect(label).expect("laid out");
-    assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
+    for text in ["a".to_owned(), "a letter\n".repeat(1_000)] {
+        let mut ui = shown(Fonts::new(), "Geist", Element::label(text.as_str()));
+        assert_eq!(problems(&ui).len(), 1);
+        ui.fonts_mut()
+            .register(include_bytes!("look/Geist.ttf"))
+            .expect("a font that reads");
+        assert!(ui.needs_frame(TargetId::MAIN), "to draw it");
+        let (list, _) = ui.frame(TargetId::MAIN);
+        assert!(!ui.needs_frame(TargetId::MAIN));
+        assert_eq!(problems(&ui), [""; 0]);
+        let label = ui.element_by_path("main/element").expect("the label");
+        let rect = ui.rect(label).expect("laid out");
+        assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
+        let drawn = list.items().any(|item| match item.primitive {
+            Primitive::Text(text) => text.layout.runs().next().is_some(),
+            _ => false,
+        });
+        assert!(drawn, "no glyph of {} letters", text.len());
+    }
 }
 
 #[test]

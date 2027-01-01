@@ -144,23 +144,12 @@ fn text_measured(node: &Node) -> Option<Cow<'_, str>> {
 /// The size of `id`, a label or an area of text, whose text may be of any length: what nobody sees of it waits. None
 /// for another element.
 fn measure_long_text(ui: &mut Ui, id: ElementId, room: Room, scale: f32) -> Option<Size<f32>> {
-    let (at, fonts, texts) = ui.node_and_texts(id)?;
-    let long = matches!(
-        at.element.kind,
-        Kind::Label(_)
-            | Kind::TextField {
-                multiline: true,
-                ..
-            }
-    );
-    let text = text_measured(at).filter(|_| long)?;
-    let text = StyledText::new(&text, &at.style.text.style);
     let bounds = match room {
         Room::Width(width) => TextBounds::width(width.max(0.0) / scale),
         Room::Least => TextBounds::width(0.0),
         Room::Most => TextBounds::default(),
     };
-    let layout = texts.get_started(fonts, text, scale, bounds);
+    let layout = ui.long_text(id, scale, bounds)?;
     if layout.waits() {
         ui.note_long_text(id);
     }

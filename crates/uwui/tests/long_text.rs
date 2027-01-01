@@ -278,6 +278,49 @@ fn a_caret_goes_through_a_long_text_pasted_in_an_area() {
     }
 }
 
+/// A caret that stays well within an area scrolls nothing, though it has the paragraph above its own, which nobody
+/// saw, laid out.
+#[test]
+fn a_caret_within_an_area_moves_nothing_else() {
+    let mut text = String::new();
+    for index in 0..300 {
+        let (word, count) = [("illicit ", 70), ("WOMMAWW ", 40), ("a letter ", 60)][index % 3];
+        text.push_str(&word.repeat(count));
+        text.push('\n');
+    }
+    let area = Element::text_area(text.as_str());
+    let (mut ui, _, area) = interface(area.style(|s| s.height(Dimension::Pixels(250.0))));
+    ui.frame(TargetId::MAIN);
+    ui.set_focus(Some(area));
+    ui.select_text(area, text.len(), text.len());
+    let mut fonts = fonts();
+    let rect = ui.rect(area).expect("laid out");
+    let (mut at, mut before) = (Rect::default(), Vec::new());
+    let mut stayed = 0;
+    for step in 0..600 {
+        // Three lines up, two down.
+        let key = [NamedKey::ArrowUp, NamedKey::ArrowDown][usize::from(step % 5 > 2)];
+        ui.key(&pressed(Key::Named(key), None));
+        let (list, _) = ui.frame(TargetId::MAIN);
+        let now = caret(&mut ui, at);
+        let (text, clip) = drawn(&list);
+        let paragraphs = shown(text, clip, &mut fonts);
+        let within = |caret: Rect| {
+            let (above, below) = (caret.y - rect.y, rect.y + rect.height - caret.y);
+            above > 2.0 * caret.height && below > 3.0 * caret.height
+        };
+        if within(at) && within(now) {
+            for (paragraph, y) in &before {
+                let now = paragraphs.iter().find(|(other, _)| other == paragraph);
+                assert_eq!(now.map(|(_, now)| *now), Some(*y), "step {step}");
+                stayed += 1;
+            }
+        }
+        (at, before) = (now, paragraphs);
+    }
+    assert!(stayed > 100, "{stayed}");
+}
+
 /// An area as tall as its text, in a box that scrolls, is laid out where the box shows it, and its caret stays where
 /// it is while paragraphs above it are seen for the first time.
 #[test]
@@ -311,4 +354,205 @@ fn an_area_as_tall_as_its_text_is_laid_out_where_it_shows() {
         "{height} {}",
         whole.height()
     );
+}
+
+/// Draws frames until none is asked for; the last, which comes soon.
+fn settled(ui: &mut Ui) -> DisplayList {
+    for _ in 0..4 {
+        let (list, _) = ui.frame(TargetId::MAIN);
+        if !ui.needs_frame(TargetId::MAIN) {
+            return list;
+        }
+    }
+    panic!("frames without end");
+}
+
+/// A text whose first letters, narrow, take the rest for shorter than it is.
+fn misjudged(seed: &mut u64, length: usize) -> String {
+    let mut text = ("illicit ".repeat(20) + "\n").repeat(20);
+    text.push_str(&long_text(seed)[..length]);
+    text
+}
+
+/// An interface whose root holds what `build` adds in a row.
+fn row(build: impl FnOnce(&mut uwui::tree::Children<'_>)) -> Ui {
+    let mut ui = Ui::new(fonts());
+    let size = TargetSize::new(SIZE, 1.0).expect("a size");
+    ui.set_target_size(TargetId::MAIN, size);
+    let root = ui.add_root("main", RootSettings::on(TargetId::MAIN), |s| s);
+    ui.build(root, 0, build);
+    ui
+}
+
+fn column(s: StyleBuilder, width: f32) -> StyleBuilder {
+    s.direction(FlexDirection::Column)
+        .width(Dimension::Pixels(width))
+        .height(Dimension::Pixels(SIZE[1] as f32))
+        .shrink(0.0)
+}
+
+/// Whatever width a program gives, a number or not, what shows is laid out, in frames that end.
+#[test]
+fn a_long_text_shows_in_a_box_of_any_width() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    for width in [f32::NAN, f32::INFINITY, -5.0, 1e30, 0.0] {
+        for element in [
+            Element::label(text.as_str()),
+            Element::text_area(text.as_str()),
+        ] {
+            let element = element.style(|s| s.width(Dimension::Pixels(width)));
+            let (mut ui, scroll, _) = interface(element);
+            settled(&mut ui);
+            ui.scroll_to(scroll, [0.0, 3000.0]);
+            let list = settled(&mut ui);
+            for item in list.items() {
+                let Primitive::Text(text) = item.primitive else {
+                    continue;
+                };
+                let rows = -text.origin[1]..SIZE[1] as f32 - text.origin[1];
+                let mut paragraphs = text.layout.paragraphs();
+                assert!(
+                    paragraphs.all(|each| each.bottom() <= rows.start
+                        || each.top() >= rows.end
+                        || each.lines().is_some()),
+                    "{width}"
+                );
+            }
+        }
+    }
+}
+
+/// Each element that shows a text goes through it for itself, whatever the others saw: one reaches its end though
+/// another read it all, and none asks for frames without end, in however many widths.
+#[test]
+fn one_text_shown_several_times_is_gone_through_by_each() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    for widths in [[66.0; 6], [60.0, 63.0, 66.0, 69.0, 72.0, 75.0]] {
+        let (mut boxes, mut labels) = (Vec::new(), Vec::new());
+        let mut ui = row(|children| {
+            for (index, width) in widths.into_iter().enumerate() {
+                let around = Element::scroll().style(|s| column(s, width));
+                boxes.push(children.add(index, around, |children| {
+                    let label = Element::label(text.as_str()).style(|s| style(s).shrink(0.0));
+                    labels.push(children.add("text", label, |_| {}));
+                }));
+            }
+        });
+        settled(&mut ui);
+        for down in 0..100 {
+            ui.scroll_to(boxes[0], [0.0, 250.0 * down as f32]);
+            settled(&mut ui);
+        }
+        for down in [4000.0, 9000.0, 3000.0, f32::MAX] {
+            for &around in &boxes {
+                ui.scroll_to(around, [0.0, down]);
+            }
+            settled(&mut ui);
+        }
+        for &label in &labels {
+            let rect = ui.rect(label).expect("laid out");
+            assert_eq!(rect.y + rect.height, SIZE[1] as f32, "{widths:?}");
+        }
+    }
+}
+
+/// A label as wide as its text, which a row asks for its least and its most width, keeps the one that it was first
+/// given as the rest is seen.
+#[test]
+fn labels_in_rows_keep_their_width_as_they_are_read() {
+    let mut text = "ab cd\n".repeat(900);
+    for words in 0..200 {
+        text.push_str(&("WOMMAWW ".repeat(1 + words % 5) + "\n"));
+    }
+    let (mut around, mut labels) = (None, Vec::new());
+    let mut ui = row(|children| {
+        let scroll = Element::scroll().style(|s| column(s, 400.0));
+        around = Some(children.add("scroll", scroll, |children| {
+            for index in 0..3_usize {
+                let line = Element::container().style(|s| s.shrink(0.0));
+                children.add(index, line, |children| {
+                    let label = Element::label(text.as_str()).style(style);
+                    labels.push(children.add("text", label, |_| {}));
+                });
+            }
+        }));
+    });
+    let around = around.expect("built above");
+    settled(&mut ui);
+    let width = |ui: &Ui, label| ui.rect(label).expect("laid out").width;
+    let before: Vec<f32> = labels.iter().map(|&label| width(&ui, label)).collect();
+    for down in 0..120 {
+        ui.scroll_to(around, [0.0, 600.0 * down as f32]);
+        settled(&mut ui);
+        let now: Vec<f32> = labels.iter().map(|&label| width(&ui, label)).collect();
+        assert_eq!(now, before);
+    }
+}
+
+/// Messages of any length, one below the other, each in a box that scrolls across or not, short ones between them:
+/// going up, whatever was in sight moves by as much as the person asked, though what comes above it is taller or
+/// shorter than it was taken for.
+#[test]
+fn messages_read_upwards_stay_where_they_are_seen() {
+    for across in [false, true] {
+        let mut seed = 0x1234_5678_9abc_def1;
+        let mut shown = Vec::new();
+        let mut around = None;
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = Some(children.add("scroll", scroll, |children| {
+                for index in 0..12_usize {
+                    let text = match index % 3 {
+                        0 => "a short answer".to_owned(),
+                        _ => {
+                            let length = 4_000 + random(&mut seed, 4_000);
+                            misjudged(&mut seed, length)
+                        }
+                    };
+                    let message = match across {
+                        true => Element::scroll(),
+                        false => Element::container(),
+                    };
+                    let message = message.style(|s| {
+                        s.direction(FlexDirection::Column)
+                            .width(Dimension::Share(1.0))
+                            .shrink(0.0)
+                    });
+                    children.add(index, message, |children| {
+                        let label = Element::label(text.trim_end());
+                        let label = label.style(|s| style(s).shrink(0.0));
+                        shown.push(children.add("text", label, |_| {}));
+                    });
+                }
+            }));
+        });
+        let around = around.expect("built above");
+        settled(&mut ui);
+        ui.scroll_to(around, [0.0, f32::MAX]);
+        settled(&mut ui);
+        let ends = |ui: &Ui| -> Vec<[f32; 2]> {
+            let rects = shown.iter().map(|&id| ui.rect(id).expect("laid out"));
+            rects.map(|rect| [rect.y, rect.y + rect.height]).collect()
+        };
+        let mut read = 0;
+        loop {
+            let before = ends(&ui);
+            let [_, y] = ui.scroll(around).expect("a box that scrolls");
+            let by = (10 + random(&mut seed, 60)) as f32;
+            if y < by {
+                break;
+            }
+            ui.scroll_to(around, [0.0, y - by]);
+            settled(&mut ui);
+            read += 1;
+            for (before, now) in before.into_iter().zip(ends(&ui)) {
+                for (before, now) in before.into_iter().zip(now) {
+                    if (0.0..SIZE[1] as f32).contains(&before) {
+                        assert!((now - before - by).abs() <= 1.0, "{before} {now} {by}");
+                    }
+                }
+            }
+        }
+        assert!(read > 300, "{read}");
+    }
 }

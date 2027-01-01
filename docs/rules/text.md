@@ -20,17 +20,18 @@ several joined, an emoji. The module is `uwui::text`; what a text says, in which
 - **A number that is not finite never reaches parley,** which panics at some: a style's own gives way to the default's, and the
   interface tells it as a [problem](crashes.md), with the line that wrote it.
 - **A text laid out is shared, not copied:** the display list holds the one that the cache of texts keeps, in each of the last
-  four boxes that it was asked in: a layout asks for a text in several, a drawing in another, each frame. Past the cache's budget of memory, the texts used
-  least recently leave. A text past 1 KB stays outside that budget, which it would take from hundreds of labels: it is kept while something holds it.
+  four boxes that it was asked in, since a frame asks for several. Past the cache's budget of memory, the texts used
+  least recently leave. A text past 1 KB stays outside that budget, which it would take from hundreds of labels: it is kept while an element shows it.
 
 ## Long texts
 
 - **A text is laid out by paragraph (owner),** shown or edited; code, line by line. Only the paragraph that changed is laid out again: a letter typed in
-  100,000 characters takes 0.2 ms, where the same in one paragraph takes 23. It stays on the interface's thread, as the web needs: a huge paragraph in one piece stays slow. Refused: texts laid out in the background,
-  which each component would have to handle; and fields alone.
+  100,000 characters takes 0.13 ms, where the same in one paragraph takes 22. Refused: texts laid out in the background,
+  which the web cannot do and each component would have to handle; and fields alone.
 - **What nobody sees waits, its height estimated,** in a label and an area of text past some 4,000 letters: the frame that shows it lays it out. A screen reader has a field's whole text laid out.
-- **What a person sees stays where it is** as heights become known: what holds the text scrolls by as much; what was scrolled to its end stays there. Checked by `tests/long_text.rs`. The estimate is made once: one that changed would move the rest.
-- **A text that may wait takes the whole width of its box:** a wide line first seen would widen it.
+- **What a person sees stays where it is** as heights become known: each box that scrolls follows the first row that it showed already; one scrolled to its end stays there. Checked by `tests/long_text.rs`.
+- **Each element keeps its own long text laid out.** Refused: the cache alone, where others that show the same text change its height: frames follow without end.
+- **No line first seen widens a text that may wait:** it takes its box's width, or keeps the one estimated first.
 - **Nothing in a paragraph knows where the paragraph is:** its lines, glyphs and bytes count from its own start, so a letter typed above costs nothing below.
 - **Carets, words and selections across paragraphs are uwui's own,** and go where parley's do on the text laid out whole.
 
