@@ -276,7 +276,7 @@ impl<'a> Children<'a> {
             .ui
             .node(self.parent)
             .map_or(TargetId::MAIN, |parent| parent.drawn_on);
-        let mut node = Node::new(key, element, drawn_on);
+        let mut node = Node::new(key, element, drawn_on, self.ui.locale.decimal());
         node.parent = Some(self.parent);
         node.owner = Some(self.owner);
         let id = self.ui.insert(node);

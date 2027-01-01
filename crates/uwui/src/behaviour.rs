@@ -16,6 +16,7 @@
 //!     Act, ActCx, Behaviour, Boxed, DrawCx, KindSpec, Lent, MeaningCx, Measured, MeasureCx, MountCx,
 //!     Refused, Room, StyleLeaf, World,
 //! };
+//! use uwui::message;
 //! use uwui::theme::{ACCENT, BUTTON_FACE};
 //! use uwui::tree::{Element, Role};
 //!
@@ -48,7 +49,7 @@
 //!
 //!     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
 //!         cx.role(Role::ToggleButton);
-//!         cx.name("Lamp");
+//!         cx.name(&message!("lamp", "Lamp"));
 //!     }
 //!
 //!     fn act(
@@ -690,12 +691,12 @@ pub enum Room {
     Most,
 }
 
-/// What a behaviour's content takes, in pixels of the screen.
+/// What a behaviour's content takes, in pixels of the screen. Only its [constructor](Self::new) makes one, so that
+/// another may say one day that the content is not ready yet.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-#[non_exhaustive]
 pub struct Measured {
     /// Its width and height.
-    pub size: [f32; 2],
+    pub(crate) size: [f32; 2],
 }
 
 impl Measured {
@@ -772,6 +773,8 @@ pub enum Act<'a> {
     /// press, as a button's.
     Press,
     /// It takes this value, as from a person who gave it and committed, of a kind that takes one
-    /// ([`KindSpec::sets_value`]).
+    /// ([`KindSpec::sets_value`]). A widget that holds a number reads it by the application's locale
+    /// ([`World::locale`], [`Locale::read_number`](crate::text::Locale::read_number)): a person gives it as it is
+    /// shown, a program with a point.
     SetValue(&'a str),
 }

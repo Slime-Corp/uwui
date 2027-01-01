@@ -647,7 +647,6 @@ fn a_section_s_title_lies_beside_its_mark_from_either_side() {
             let first = text
                 .layout
                 .runs()
-                .iter()
                 .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.x))
                 .fold(f32::INFINITY, f32::min);
             let start = text.origin[0] + first;

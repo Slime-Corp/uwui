@@ -12,7 +12,7 @@ use uwui::behaviour::{
 };
 use uwui::color::Color;
 use uwui::style::{LaysOut, StyleBuilder};
-use uwui::text::Fonts;
+use uwui::text::{Fonts, literal};
 use uwui::theme::{ACCENT, CANVAS_TEXT, Fallback, Number, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{FrameShown, Instant};
 use uwui::tree::{Element, Role, RootSettings, Ui};
@@ -92,7 +92,7 @@ impl Behaviour for Dial {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
-        cx.name("Gain");
+        cx.name(&literal("Gain"));
     }
 
     fn act(&self, _: &mut Lent<'_, ()>, _: &Act<'_>, cx: &mut ActCx<'_>) -> Result<(), Refused> {

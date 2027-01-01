@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use uwui::host::TargetId;
 use uwui::style::FlexDirection;
+use uwui::text::literal;
 use uwui::tree::{Element, ElementId, FrameStats, RootSettings, Ui};
 use uwui_components::check_box;
 
@@ -54,7 +55,7 @@ impl Panel {
                 let holder = Element::container().style(|s| s.direction(FlexDirection::Column));
                 children.add(column, holder, |children| {
                     for row in 0..COLUMN {
-                        let element = check_box("On", (row + turn).is_multiple_of(2));
+                        let element = check_box(literal("On"), (row + turn).is_multiple_of(2));
                         let element = element.style(|s| s.fonts(look.fonts.clone()));
                         children.add(row, element, |_| {});
                     }

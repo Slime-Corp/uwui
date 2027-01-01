@@ -1,23 +1,25 @@
 //! The kit on widgets that keep what it asks, and on some that do not.
 
+use std::cell::Cell;
 use std::panic::catch_unwind;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
-    Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, Lent, MeaningCx,
-    MountCx, Refused, World,
+    Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, LayOut, Lent,
+    MeaningCx, MeasureCx, Measured, MountCx, Refused, Room, World,
 };
 use uwui::color::Color;
 use uwui::display::ImageKey;
 use uwui::input::{Key, NamedKey};
+use uwui::message;
 use uwui::signals::Signal;
-use uwui::style::Dimension;
+use uwui::style::{Align, Dimension, FlexDirection};
 use uwui::tasks;
-use uwui::text::Fonts;
+use uwui::text::{Fonts, Locale, Text, TextBounds, literal};
 use uwui::theme::{StyleSheet, Theme};
-use uwui::tree::{Element, ItemMark, Role, Ui, ValueRange};
+use uwui::tree::{Along, Children, Element, ItemMark, Layer, Place, Role, Side, Ui, ValueRange};
 
 use super::{Holds, Kit, Tried, Way};
 
@@ -122,8 +124,8 @@ impl Behaviour for Knob {
 
     fn meaning(&self, state: &Turned, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
-        cx.name("Knob");
-        cx.value(state.value.to_string());
+        cx.name(&literal("Knob"));
+        cx.number(state.value);
         cx.range(ValueRange::new(0.0, 100.0, 1.0));
     }
 
@@ -176,7 +178,7 @@ impl Behaviour for Knob {
         let Act::SetValue(text) = act else {
             return Err(Refused::Unknown);
         };
-        let value: f64 = text.parse().map_err(|_| Refused::Value)?;
+        let value = cx.locale().read_number(text).ok_or(Refused::Value)?;
         state.value = value.clamp(0.0, 100.0);
         cx.changed(FieldValue::Number(state.value));
         cx.committed(FieldValue::Number(state.value));
@@ -229,7 +231,7 @@ fn a_widget_written_outside_uwui_keeps_an_agent_out_by_each_way() {
 
 #[test]
 fn a_component_of_uwui_s_keeps_it_too() {
-    let check_box = || sized(uwui_components::check_box("Loop", false));
+    let check_box = || sized(uwui_components::check_box(literal("Loop"), false));
     let tried = Kit::new(interface, check_box).run();
     assert_eq!(
         told(&tried),
@@ -454,11 +456,14 @@ impl Behaviour for Watch {
     fn meaning(&self, state: &Watched, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Button);
         let number = if self.numbered { state.number } else { 0 };
-        cx.name(format!("Watch {number}"));
+        cx.name(&literal(format!("Watch {number}")));
         let focus = [cx.focused(), state.left].map(|it| self.by_focus && it);
         // One that ticks says that it stopped by standing still.
         let stopped = self.ticks.is_none() && state.stopped.get();
-        cx.value(format!("{} {stopped} {focus:?}", state.ticks.get()));
+        cx.value(&literal(format!(
+            "{} {stopped} {focus:?}",
+            state.ticks.get()
+        )));
     }
 
     fn input(
@@ -596,4 +601,431 @@ fn a_widget_whose_state_panics_as_it_goes_is_told() {
 #[test]
 fn a_widget_that_panics_by_itself_ends_its_test_with_its_own_words() {
     assert_eq!(refusal(Fault::PanicsOnAKey), "a key too many");
+}
+
+/// The faults of the texts of `widget`, whose literals are `literals`, each by its first line.
+fn texts_faults(literals: &[&str], widget: fn() -> Element) -> Vec<String> {
+    let kit = Kit::new(interface, widget).literals(literals);
+    let first = |fault: String| fault.lines().next().unwrap_or_default().to_owned();
+    kit.texts_faults().into_iter().map(first).collect()
+}
+
+#[test]
+fn a_text_that_no_translation_would_change_is_found_wherever_it_shows() {
+    let none: [String; 0] = [];
+    let ready = || uwui_components::check_box(message!("loop", "Loop the playlist"), false);
+    assert_eq!(texts_faults(&[], ready), none);
+
+    // A string of a kind of the core's, drawn and meant.
+    assert_eq!(
+        texts_faults(&[], || Element::button("Save")),
+        [
+            "it draws \"Save\", which no translation would change",
+            "it means \"Save\", which no translation would change",
+        ]
+    );
+    // A literal, where the test does not expect it, and where it does.
+    let file = || uwui_components::check_box(literal("one.flac"), false);
+    assert_eq!(texts_faults(&[], file).len(), 2);
+    assert_eq!(texts_faults(&["one.flac"], file), none);
+    // One that only means it, one that shows once it is pressed, and what its tooltip says.
+    let named = || {
+        Element::surface(ImageKey(7))
+            .named("Cover")
+            .style(|s| s.grow(1.0))
+    };
+    assert_eq!(
+        texts_faults(&[], named),
+        ["it means \"Cover\", which no translation would change"]
+    );
+    let pressed = || {
+        let on = Signal::new(false);
+        let label = move || match on.get() {
+            true => literal("Pressed"),
+            false => message!("press", "Press"),
+        };
+        uwui_components::check_box(label, move || on.get()).on_action(move |_, _| on.set(true))
+    };
+    assert_eq!(
+        texts_faults(&[], pressed),
+        [
+            "it draws \"Pressed\", which no translation would change",
+            "it means \"Pressed\", which no translation would change",
+        ]
+    );
+}
+
+/// `text` in the fake language, for a kind that takes a string.
+fn fake(text: &Text) -> String {
+    let locale = Locale::new("en-XA").expect("a tag");
+    text.written(&locale).into_owned()
+}
+
+/// A message on one line, which keeps its size.
+fn song() -> Element {
+    Element::label(fake(&message!("song", "Song"))).style(|s| {
+        s.width(Dimension::Pixels(120.0))
+            .height(Dimension::Pixels(20.0))
+            .shrink(0.0)
+    })
+}
+
+/// A button that opens a layer that holds what `hold` adds.
+fn opens(hold: fn(&mut Children<'_>)) -> Element {
+    sized(Element::button("")).on_action(move |ui, action| {
+        let place = Place::Beside {
+            element: action.element.expect("the button"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let root = ui.open_layer("menu", Layer::new(place), |s| s);
+        ui.build(root, 1, hold);
+    })
+}
+
+/// A button that says for a second that it was pressed, without the room for it.
+fn says_for_a_while() -> Element {
+    let said = Signal::new(false);
+    sized(Element::button("")).on_action(move |ui, action| {
+        said.set(true);
+        tasks::spawn(async move {
+            tasks::sleep(Duration::from_secs(1)).await;
+            said.set(false);
+        });
+        let place = Place::Beside {
+            element: action.element.expect("the button"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let root = ui.open_layer("said", Layer::new(place), |s| s);
+        ui.build(root, 1, |children| {
+            let words = move || match said.get() {
+                true => fake(&message!("copied", "Copied_to_the_clipboard")),
+                false => String::new(),
+            };
+            let label = Element::label(words).style(|s| {
+                s.width(Dimension::Pixels(60.0))
+                    .height(Dimension::Pixels(20.0))
+                    .shrink(0.0)
+            });
+            children.add("said", label, |_| {});
+        });
+    })
+}
+
+/// A button that gives a hint by itself, a second after it is made and until it is pressed, without the room for it.
+fn hints() -> Element {
+    let (waited, pressed) = (Signal::new(false), Signal::new(false));
+    tasks::spawn(async move {
+        tasks::sleep(Duration::from_secs(1)).await;
+        waited.set(true);
+    });
+    let words = move || match waited.get() && !pressed.get() {
+        true => fake(&message!("copied", "Copied_to_the_clipboard")),
+        false => String::new(),
+    };
+    sized(Element::button(words)).on_action(move |_, _| pressed.set(true))
+}
+
+/// A text with a word wider than the window.
+fn too_wide() -> String {
+    fake(&message!("word", "{word}", word = "W".repeat(90)))
+}
+
+/// A button whose tooltip is wider than the window.
+fn tells_too_much() -> Element {
+    sized(Element::button("")).tooltip(too_wide())
+}
+
+/// The same, until the button is pressed.
+fn tells_too_much_at_first() -> Element {
+    let pressed = Signal::new(false);
+    let words = move || match pressed.get() {
+        true => fake(&message!("short", "Short")),
+        false => too_wide(),
+    };
+    sized(Element::button(""))
+        .tooltip(words)
+        .on_action(move |_, _| pressed.set(true))
+}
+
+/// The same, once the button is pressed.
+fn tells_too_much_at_last() -> Element {
+    let pressed = Signal::new(false);
+    let words = move || match pressed.get() {
+        true => too_wide(),
+        false => fake(&message!("short", "Short")),
+    };
+    sized(Element::button(""))
+        .tooltip(words)
+        .on_action(move |_, _| pressed.set(true))
+}
+
+/// A button that opens a layer that holds a section, which it unfolds then folds at each press.
+fn unfolds() -> Element {
+    let section = Cell::new(None);
+    sized(Element::button("")).on_action(move |ui, action| {
+        if let Some(section) = section.get()
+            && let Some(state) = ui.state(section)
+        {
+            ui.set_open(section, !state.expanded);
+            return;
+        }
+        let place = Place::Beside {
+            element: action.element.expect("the button"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let root = ui.open_layer("section", Layer::new(place), |s| s);
+        ui.build(root, 1, |children| {
+            let title = fake(&message!("songs", "Songs"));
+            let folded = Element::section(title, false).style(|s| {
+                s.direction(FlexDirection::Column)
+                    .width(Dimension::Pixels(200.0))
+            });
+            section.set(Some(children.add("section", folded, |children| {
+                for row in 0..4_u64 {
+                    children.add(row, song(), |_| {});
+                }
+            })));
+        });
+    })
+}
+
+/// A box as wide as it is told, whose message lies past where a mark would, in the room that it is told.
+#[derive(Clone, Debug, PartialEq)]
+struct Board {
+    width: f32,
+    text: TextBounds,
+}
+
+static BOARD: KindSpec = KindSpec::new("tried.board");
+
+impl Behaviour for Board {
+    type State = ();
+    const KIND: &'static KindSpec = &BOARD;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn measure(&self, (): &(), _: Room, _: &mut MeasureCx<'_>) -> Measured {
+        Measured::new([self.width, 20.0])
+    }
+
+    fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
+        let text = cx.lay_out_own(&message!("song", "Song"), self.text);
+        cx.text([24.0, 0.0], text, Color::WHITE);
+    }
+
+    fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Image);
+    }
+}
+
+fn board(width: f32) -> Element {
+    board_of(width, TextBounds::default())
+}
+
+fn board_of(width: f32, text: TextBounds) -> Element {
+    Element::behaviour(Board { width, text }, |values| values)
+        .style(|s| s.align_self(Some(Align::Start)).shrink(0.0))
+}
+
+#[test]
+fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons_text_is_not() {
+    // As wide as its English, on one line.
+    let narrow = || {
+        let check = uwui_components::check_box(message!("loop", "Loop the playlist"), false);
+        check.style(|s| {
+            s.width(Dimension::Pixels(140.0))
+                .height(Dimension::Pixels(20.0))
+                .shrink(0.0)
+        })
+    };
+    let faults = texts_faults(&[], narrow);
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert!(faults[0].starts_with("it draws \"[Lóóp"), "{faults:?}");
+    assert!(faults[0].contains("cut"), "{faults:?}");
+
+    // One that nothing cuts, and that goes past its box by its end, by both sides, by its bottom, or past the window.
+    fn button(width: Option<f32>, height: Option<f32>, words: Text) -> Element {
+        let pixels = |size: Option<f32>| size.map_or(Dimension::Auto, Dimension::Pixels);
+        Element::button(fake(&words)).style(|s| {
+            s.width(pixels(width))
+                .height(pixels(height))
+                .align_self(Some(Align::Start))
+                .shrink(0.0)
+        })
+    }
+    let whole = || button(None, None, message!("save-the-song", "Save the song"));
+    let none: [String; 0] = [];
+    assert_eq!(texts_faults(&[], whole), none);
+    let low = || {
+        button(
+            Some(90.0),
+            Some(20.0),
+            message!("save-the-song", "Save the song"),
+        )
+    };
+    let narrow = || button(Some(60.0), None, message!("disconnect", "Disconnect"));
+    let wide = || {
+        let words = "W".repeat(90);
+        button(None, None, message!("long", "{words}", words = words))
+    };
+    let beside = || board(20.0);
+    let in_a_layer = || {
+        opens(|children| {
+            let narrow = Element::container().style(|s| s.width(Dimension::Pixels(40.0)));
+            children.add("narrow", narrow, |children| {
+                children.add("save", song(), |_| {});
+            });
+        })
+    };
+    // In a box that scrolls, which none of its scrolls shows: past a list that goes up and down alone, in a box that
+    // lies out of the window, and past the end of one that is wider than the window.
+    let past_a_list = || {
+        opens(|children| {
+            let list = Element::list(9_usize, 20.0).style(|s| {
+                s.width(Dimension::Pixels(60.0))
+                    .height(Dimension::Pixels(50.0))
+            });
+            children.add("rows", list, |children| {
+                children.add(0_u64, song(), |_| {});
+            });
+        })
+    };
+    let out_of_the_window = || {
+        opens(|children| {
+            let scroll = Element::scroll().style(|s| {
+                s.direction(FlexDirection::Column)
+                    .margin_top(500.0)
+                    .height(Dimension::Pixels(50.0))
+                    .shrink(0.0)
+            });
+            children.add("rows", scroll, |children| {
+                children.add("song", song(), |_| {});
+                let below =
+                    Element::container().style(|s| s.height(Dimension::Pixels(200.0)).shrink(0.0));
+                children.add("below", below, |_| {});
+            });
+        })
+    };
+    let wider_than_the_window = || {
+        opens(|children| {
+            let scroll = Element::scroll().style(|s| s.width(Dimension::Pixels(900.0)).shrink(0.0));
+            children.add("rows", scroll, |children| {
+                let end = Element::container().style(|s| s.margin_start(700.0).shrink(0.0));
+                children.add("end", end, |children| {
+                    children.add("song", song(), |_| {});
+                });
+            });
+        })
+    };
+    for without_room in [
+        low as fn() -> Element,
+        narrow,
+        wide,
+        beside,
+        in_a_layer,
+        past_a_list,
+        out_of_the_window,
+        wider_than_the_window,
+        says_for_a_while,
+        hints,
+        tells_too_much,
+        tells_too_much_at_first,
+        tells_too_much_at_last,
+    ] {
+        let faults = texts_faults(&[], without_room);
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert!(faults[0].contains("past its box"), "{faults:?}");
+    }
+
+    let cut = || board_of(200.0, TextBounds::line(40.0));
+    assert!(texts_faults(&[], cut)[0].contains("cut"));
+
+    // Each row that a box scrolls to, those half in sight too; what a field holds, longer than it; each option of a
+    // list over its widget; and what a section holds once it is unfolded.
+    let rows = || {
+        opens(|children| {
+            let scroll = Element::scroll().style(|s| {
+                s.direction(FlexDirection::Column)
+                    .height(Dimension::Pixels(50.0))
+            });
+            children.add("rows", scroll, |children| {
+                for row in 0..9_u64 {
+                    children.add(row, song(), |_| {});
+                }
+            });
+        })
+    };
+    let listed = || {
+        opens(|children| {
+            let list = Element::list(9_usize, 20.0).style(|s| {
+                s.width(Dimension::Pixels(130.0))
+                    .height(Dimension::Pixels(50.0))
+            });
+            children.add("rows", list, |children| {
+                for row in 0..3_u64 {
+                    children.add(row, song(), |_| {});
+                }
+            });
+        })
+    };
+    let options = || {
+        let option = |number: u32| fake(&message!("option", "Option {number}", number = number));
+        Element::choice((0..12).map(option).collect::<Vec<_>>(), 1)
+            .style(|s| s.align_self(Some(Align::Start)).shrink(0.0))
+    };
+    let with_room = || board(200.0);
+    let held = || {
+        sized(Element::text_field(fake(&message!(
+            "name",
+            "A name longer than its field"
+        ))))
+    };
+    let helps = || {
+        let title = fake(&message!("loop", "Loop"));
+        let text = fake(&message!("loop-help", "Plays the song again: once it ends"));
+        sized(Element::button("")).help(title, text)
+    };
+    for whole in [
+        rows as fn() -> Element,
+        helps,
+        listed,
+        options,
+        with_room,
+        held,
+        unfolds,
+    ] {
+        assert_eq!(texts_faults(&[], whole), none);
+    }
+
+    let half_translated =
+        || sized(Element::button("")).help("Loop", fake(&message!("loop", "Plays it again")));
+    let faults = texts_faults(&[], half_translated);
+    assert!(
+        faults.iter().any(|fault| fault.contains("it means")),
+        "{faults:?}"
+    );
+
+    // Two messages that a widget joins by itself leave what joins them to no translation.
+    let joined = || {
+        let [first, last] = [message!("a", "One"), message!("b", "Two")];
+        sized(Element::button("")).named(format!("{}: {}", fake(&first), fake(&last)))
+    };
+    let faults = texts_faults(&[], joined);
+    assert!(
+        faults.iter().any(|fault| fault.contains("it means")),
+        "{faults:?}"
+    );
+
+    let none: [String; 0] = [];
+    assert_eq!(
+        texts_faults(&[], || sized(Element::number_field(5.0, 1.0))),
+        none
+    );
+    assert_eq!(
+        texts_faults(&[], || sized(Element::text_field("mine"))),
+        none
+    );
 }

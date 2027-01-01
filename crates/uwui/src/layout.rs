@@ -14,7 +14,7 @@ use crate::Rect;
 use crate::style::{
     Align, Dimension, Display, FlexDirection, GridPlace, Justify, LayoutStyle, Sides, Track,
 };
-use crate::text::TextBounds;
+use crate::text::{StyledText, TextBounds};
 use crate::tree::{ElementId, Key, Kind, LayoutDirection, RootBox, Ui, Visits};
 
 mod taffy_tree;
@@ -292,8 +292,7 @@ fn section_header(ui: &mut Ui, id: ElementId, scale: f32) -> Option<f32> {
         .texts
         .get(
             &mut ui.fonts,
-            &title,
-            &text_style,
+            StyledText::new(&title, &text_style),
             scale,
             TextBounds::default(),
         )
@@ -331,8 +330,7 @@ fn field_room(ui: &mut Ui, id: ElementId, scale: f32) -> Option<[f32; 2]> {
                     .texts
                     .get(
                         &mut ui.fonts,
-                        text,
-                        &text_style,
+                        StyledText::new(text, &text_style),
                         scale,
                         TextBounds::default(),
                     )

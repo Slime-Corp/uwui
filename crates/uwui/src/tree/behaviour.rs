@@ -253,6 +253,7 @@ impl Ui {
             slots: filled.collect(),
             tokens: Some(Rc::clone(&self.tokens)),
             reduced_motion: self.preferences.reduced_motion == Some(true),
+            locale: self.locale.clone(),
         })
     }
 
@@ -460,8 +461,7 @@ impl Ui {
         }
     }
 
-    /// Fonts were registered, or the look changed as something wrong was told: every call of every behaviour is made
-    /// again, since what it read and laid out before tells nothing more.
+    /// What a call read and laid out before tells nothing more: every one of every behaviour is made again.
     pub(super) fn behaviours_ask_again(&mut self) {
         let of = |index| self.living_at(index);
         let living: Vec<ElementId> = (0..self.slots.len()).filter_map(of).collect();

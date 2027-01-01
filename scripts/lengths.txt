@@ -35,22 +35,20 @@
 142 crates/uwui/src/dock.rs build_node
 136 crates/uwui/src/layout.rs convert
 105 crates/uwui/src/layout.rs place
-154 crates/uwui/src/layout/taffy_tree.rs compute_child_layout
-153 crates/uwui/src/paint.rs primitives
+151 crates/uwui/src/layout/taffy_tree.rs compute_child_layout
+150 crates/uwui/src/paint.rs primitives
 103 crates/uwui/src/theme.rs read_by
 112 crates/uwui/src/theme/values.rs read
 106 crates/uwui/src/theme/values.rs resolve
-1785 crates/uwui/src/tree.rs
+1723 crates/uwui/src/tree.rs
 103 crates/uwui/src/tree.rs frame
-1432 crates/uwui/src/tree/control.rs
-350 crates/uwui/src/tree/control.rs control_primitives
+1431 crates/uwui/src/tree/control.rs
+344 crates/uwui/src/tree/control.rs control_primitives
 117 crates/uwui/src/tree/control.rs give
-1909 crates/uwui/src/tree/field.rs
-140 crates/uwui/src/tree/field.rs field_key
-102 crates/uwui/src/tree/field.rs field_primitives
-102 crates/uwui/src/tree/field.rs text_runs
+1819 crates/uwui/src/tree/field.rs
+130 crates/uwui/src/tree/field.rs field_key
+101 crates/uwui/src/tree/field.rs field_primitives
 2284 crates/uwui/src/tree/interact.rs
 216 crates/uwui/src/tree/interact.rs pointer_button_input
 121 crates/uwui/src/tree/interact.rs press_key
-1111 crates/uwui/src/tree/meaning.rs
-108 crates/uwui/src/tree/meaning.rs meaning_with
+1084 crates/uwui/src/tree/meaning.rs

@@ -5,8 +5,9 @@
 use std::num::NonZeroUsize;
 
 use uwui::text::{
-    Affinity, Alignment, Direction, Fonts, GlyphPixels, GlyphRasterizer, GlyphTooLarge,
-    Representation, SUBPIXEL_POSITIONS, TextBounds, TextCache, TextLayout, TextPosition, TextStyle,
+    Affinity, Alignment, Direction, Fonts, GlyphPixels, GlyphRasterizer, GlyphRun, GlyphTooLarge,
+    Representation, SUBPIXEL_POSITIONS, StyledText, TextBounds, TextCache, TextLayout, TextLine,
+    TextPosition, TextStyle,
 };
 
 /// The test fonts' families, by script.
@@ -55,7 +56,15 @@ fn style(families: &[&str], locale: Option<&str>) -> TextStyle {
 
 /// `text` laid out on lines that break only where it does, at scale 1.
 fn line(fonts: &mut Fonts, text: &str, style: &TextStyle) -> TextLayout {
-    fonts.lay_out(text, style, 1.0, TextBounds::default())
+    fonts.lay_out(StyledText::new(text, style), 1.0, TextBounds::default())
+}
+
+fn lines(layout: &TextLayout) -> Vec<TextLine> {
+    layout.lines().collect()
+}
+
+fn runs(layout: &TextLayout) -> Vec<&GlyphRun> {
+    layout.runs().collect()
 }
 
 /// The x of the caret before the byte `index`.
@@ -72,7 +81,6 @@ fn caret_x(layout: &TextLayout, index: usize) -> f32 {
 fn glyphs(layout: &TextLayout) -> Vec<u32> {
     layout
         .runs()
-        .iter()
         .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.id))
         .collect()
 }
@@ -120,7 +128,7 @@ fn arabic_is_joined_and_laid_out_right_to_left_with_latin_words_and_numbers_in_i
     assert!(caret_x(&layout, vulkan) < caret_x(&layout, vulkan + 3));
     let twelve = text.find("12").expect("a number");
     assert!(caret_x(&layout, twelve) < caret_x(&layout, twelve + 1));
-    let runs = layout.runs();
+    let runs = runs(&layout);
     assert!(runs.iter().any(|run| run.right_to_left));
     assert!(runs.iter().any(|run| !run.right_to_left));
 }
@@ -141,7 +149,7 @@ fn devanagari_letters_and_their_signs_make_one_cluster() {
     // क, the virama ्, and ष: one conjunct, क्ष.
     let text = "क्ष";
     let layout = line(&mut fonts, text, &style(&[DEVANAGARI, LATIN], Some("hi")));
-    let line = &layout.lines()[0];
+    let line = &lines(&layout)[0];
     let middle = (line.top + line.bottom) / 2.0;
     assert_eq!(
         layout.cluster_at(layout.width() / 2.0, middle),
@@ -185,13 +193,12 @@ fn thai_breaks_between_its_words() {
         })
         .collect();
     let layout = fonts.lay_out(
-        &text,
-        &style(&[THAI, LATIN], Some("th")),
+        StyledText::new(&text, &style(&[THAI, LATIN], Some("th"))),
         1.0,
         TextBounds::width(60.0),
     );
-    assert!(layout.lines().len() > 2, "{} lines", layout.lines().len());
-    for line in &layout.lines()[1..] {
+    assert!(lines(&layout).len() > 2, "{} lines", lines(&layout).len());
+    for line in &lines(&layout)[1..] {
         assert!(
             boundaries.contains(&line.text.start),
             "a line starts within a word, at byte {}",
@@ -206,12 +213,11 @@ fn japanese_and_chinese_break_between_characters() {
     for (font, locale, name) in [(JAPANESE, "ja", "japanese"), (CHINESE, "zh-CN", "chinese")] {
         let text = sample(name).replace('\n', "");
         let layout = fonts.lay_out(
-            &text,
-            &style(&[font, LATIN], Some(locale)),
+            StyledText::new(&text, &style(&[font, LATIN], Some(locale))),
             1.0,
             TextBounds::width(120.0),
         );
-        let lines = layout.lines();
+        let lines = lines(&layout);
         assert!(lines.len() > 10, "{name}: {} lines", lines.len());
         assert!(layout.width() <= 120.0 + 0.01, "{name}: {}", layout.width());
         let mut within = 0;
@@ -250,7 +256,7 @@ fn japanese_and_chinese_break_between_characters() {
 fn an_emoji_sequence_is_one_color_glyph() {
     let mut fonts = fonts();
     let layout = line(&mut fonts, "👨‍👩‍👧‍👦", &style(&[LATIN, EMOJI], None));
-    let runs = layout.runs();
+    let runs = runs(&layout);
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].glyphs.len(), 1);
     assert_ne!(runs[0].glyphs[0].id, 0);
@@ -273,8 +279,7 @@ fn no_glyph_is_missing_from_the_test_texts() {
     ] {
         for sentence in sample(name).lines() {
             let layout = fonts.lay_out(
-                sentence,
-                &style(&stack, Some(locale)),
+                StyledText::new(sentence, &style(&stack, Some(locale))),
                 1.0,
                 TextBounds::width(300.0),
             );
@@ -292,51 +297,60 @@ fn a_text_too_long_for_its_box_ends_with_an_ellipsis() {
     let mut fonts = fonts();
     let latin = style(&[LATIN], None);
     let text = "Every panel can be docked, undocked, resized, or grouped into tabs";
-    let label = fonts.lay_out(text, &latin, 1.0, TextBounds::line(120.0));
+    let label = fonts.lay_out(StyledText::new(text, &latin), 1.0, TextBounds::line(120.0));
     assert!(label.shown().ends_with('…'), "{}", label.shown());
     // Cut after a word, the space before the ellipsis left out.
     assert_eq!(label.cut(), Some(label.shown().len() - '…'.len_utf8()));
     assert!(text[label.cut().expect("cut")..].starts_with(' '));
     assert!(text.starts_with(label.shown().trim_end_matches('…')));
-    assert_eq!(label.lines().len(), 1);
+    assert_eq!(lines(&label).len(), 1);
     assert!(label.width() <= 120.0 + 0.01, "{}", label.width());
     // At twice the scale, the same box in logical pixels.
-    let sharp = fonts.lay_out(text, &latin, 2.0, TextBounds::line(120.0));
+    let sharp = fonts.lay_out(StyledText::new(text, &latin), 2.0, TextBounds::line(120.0));
     assert!(sharp.width() <= 240.0 + 0.01);
     assert_eq!(sharp.shown(), label.shown());
 
     // Several lines: the last one shown is cut.
     let paragraph = sample("english").replace('\n', " ");
     let bounds = TextBounds::lines(200.0, NonZeroUsize::new(3).expect("not 0"));
-    let three = fonts.lay_out(&paragraph, &latin, 1.0, bounds);
-    assert_eq!(three.lines().len(), 3);
+    let three = fonts.lay_out(StyledText::new(&paragraph, &latin), 1.0, bounds);
+    assert_eq!(lines(&three).len(), 3);
     assert!(three.shown().ends_with('…'));
 
     // A text that fits is not cut, nor one that ends in a line break, nor an empty one.
-    let short = fonts.lay_out("Docked", &latin, 1.0, TextBounds::line(120.0));
+    let short = fonts.lay_out(
+        StyledText::new("Docked", &latin),
+        1.0,
+        TextBounds::line(120.0),
+    );
     assert_eq!((short.cut(), short.shown()), (None, "Docked"));
-    let ended = fonts.lay_out("Docked\n", &latin, 1.0, TextBounds::line(120.0));
+    let ended = fonts.lay_out(
+        StyledText::new("Docked\n", &latin),
+        1.0,
+        TextBounds::line(120.0),
+    );
     assert_eq!(ended.cut(), None);
-    let empty = fonts.lay_out("", &latin, 1.0, TextBounds::line(120.0));
-    assert_eq!((empty.cut(), empty.runs().len()), (None, 0));
+    let empty = fonts.lay_out(StyledText::new("", &latin), 1.0, TextBounds::line(120.0));
+    assert_eq!((empty.cut(), runs(&empty).len()), (None, 0));
 
     // A box narrower than a word: the ellipsis alone where the line starts.
     let narrow = fonts.lay_out(
-        &paragraph,
-        &latin,
+        StyledText::new(&paragraph, &latin),
         1.0,
         TextBounds::lines(2.0, NonZeroUsize::new(2).expect("not 0")),
     );
     assert!(
-        narrow.shown().ends_with('…') && narrow.lines().len() <= 2,
+        narrow.shown().ends_with('…') && lines(&narrow).len() <= 2,
         "{}",
         narrow.shown()
     );
 
     // A font without the ellipsis, Noto Sans Arabic: three full stops, which it has.
     let arabic = fonts.lay_out(
-        sample("arabic").lines().next().expect("a sentence"),
-        &style(&[ARABIC], Some("ar")),
+        StyledText::new(
+            sample("arabic").lines().next().expect("a sentence"),
+            &style(&[ARABIC], Some("ar")),
+        ),
         1.0,
         TextBounds::line(150.0),
     );
@@ -347,8 +361,7 @@ fn a_text_too_long_for_its_box_ends_with_an_ellipsis() {
     let arabic = sample("arabic");
     let first = arabic.lines().next().expect("a sentence");
     let cut = fonts.lay_out(
-        first,
-        &style(&[ARABIC, LATIN], Some("ar")),
+        StyledText::new(first, &style(&[ARABIC, LATIN], Some("ar"))),
         1.0,
         TextBounds::line(150.0),
     );
@@ -378,13 +391,21 @@ fn a_box_that_changes_breaks_the_lines_again() {
     let mut fonts = fonts();
     let latin = style(&[LATIN], None);
     let paragraph = sample("english").replace('\n', " ");
-    let mut layout = fonts.lay_out(&paragraph, &latin, 1.0, TextBounds::width(400.0));
-    let wide = layout.lines().len();
+    let mut layout = fonts.lay_out(
+        StyledText::new(&paragraph, &latin),
+        1.0,
+        TextBounds::width(400.0),
+    );
+    let wide = lines(&layout).len();
     layout.set_bounds(&mut fonts, TextBounds::width(200.0));
-    let narrow = fonts.lay_out(&paragraph, &latin, 1.0, TextBounds::width(200.0));
-    assert!(layout.lines().len() > wide);
-    assert_eq!(layout.lines(), narrow.lines());
-    assert_eq!(layout.runs(), narrow.runs());
+    let narrow = fonts.lay_out(
+        StyledText::new(&paragraph, &latin),
+        1.0,
+        TextBounds::width(200.0),
+    );
+    assert!(lines(&layout).len() > wide);
+    assert_eq!(lines(&layout), lines(&narrow));
+    assert_eq!(runs(&layout), runs(&narrow));
     // Cut, then whole again.
     layout.set_bounds(&mut fonts, TextBounds::line(200.0));
     assert!(layout.cut().is_some());
@@ -396,7 +417,7 @@ fn a_box_that_changes_breaks_the_lines_again() {
 fn carets_and_the_cluster_under_a_point_follow_the_text_s_direction() {
     let mut fonts = fonts();
     let latin = line(&mut fonts, "Docked", &style(&[LATIN], None));
-    let middle = (latin.lines()[0].top + latin.lines()[0].bottom) / 2.0;
+    let middle = (lines(&latin)[0].top + lines(&latin)[0].bottom) / 2.0;
     let xs: Vec<f32> = (0..=6).map(|index| caret_x(&latin, index)).collect();
     assert!(xs.windows(2).all(|pair| pair[0] < pair[1]), "{xs:?}");
     assert_eq!(latin.cluster_at((xs[0] + xs[1]) / 2.0, middle), Some(0..1));
@@ -434,12 +455,11 @@ fn a_style_s_weight_alignment_and_direction_change_the_layout() {
     let regular = line(&mut fonts, "Docked", &style(&[LATIN], None));
     let bold = line(&mut fonts, "Docked", &style(&[LATIN], None).weight(700.0));
     // A variable font drawn bold is another face: its glyphs have other images.
-    assert_ne!(regular.runs()[0].font, bold.runs()[0].font);
+    assert_ne!(runs(&regular)[0].font, runs(&bold)[0].font);
     assert!(bold.width() > regular.width());
 
     let end = fonts.lay_out(
-        "Docked",
-        &style(&[LATIN], None).alignment(Alignment::End),
+        StyledText::new("Docked", &style(&[LATIN], None).alignment(Alignment::End)),
         1.0,
         TextBounds::width(300.0),
     );
@@ -461,10 +481,18 @@ fn a_style_s_weight_alignment_and_direction_change_the_layout() {
 fn a_scale_multiplies_sizes_and_positions() {
     let mut fonts = fonts();
     let latin = style(&[LATIN], None);
-    let one = fonts.lay_out("Docked", &latin, 1.0, TextBounds::default());
-    let two = fonts.lay_out("Docked", &latin, 2.0, TextBounds::default());
-    assert_eq!(one.runs()[0].size, 14.0);
-    assert_eq!(two.runs()[0].size, 28.0);
+    let one = fonts.lay_out(
+        StyledText::new("Docked", &latin),
+        1.0,
+        TextBounds::default(),
+    );
+    let two = fonts.lay_out(
+        StyledText::new("Docked", &latin),
+        2.0,
+        TextBounds::default(),
+    );
+    assert_eq!(runs(&one)[0].size, 14.0);
+    assert_eq!(runs(&two)[0].size, 28.0);
     assert!((two.width() - one.width() * 2.0).abs() < 1.0);
 }
 
@@ -472,7 +500,7 @@ fn a_scale_multiplies_sizes_and_positions() {
 fn glyphs_are_rasterized_at_their_positions_between_pixels() {
     let mut fonts = fonts();
     let layout = line(&mut fonts, "Docked", &style(&[LATIN], None));
-    let placed: Vec<_> = layout.runs()[0].placed().collect();
+    let placed: Vec<_> = runs(&layout)[0].placed().collect();
     assert_eq!(placed.len(), 6);
     let mut rasterizer = GlyphRasterizer::new();
     let image = rasterizer
@@ -486,13 +514,13 @@ fn glyphs_are_rasterized_at_their_positions_between_pixels() {
     assert!(pixels.contains(&255));
     assert!(image.top > 0 && image.height > 0);
     // The glyphs' origins, a whole pixel and a position between two.
-    for (glyph, run) in placed.iter().zip(&layout.runs()[0].glyphs) {
+    for (glyph, run) in placed.iter().zip(&runs(&layout)[0].glyphs) {
         let x = glyph.x as f32 + f32::from(glyph.key.subpixel()) / f32::from(SUBPIXEL_POSITIONS);
         assert!((x - run.x).abs() <= 0.5 / f32::from(SUBPIXEL_POSITIONS) + 1e-4);
     }
     // A space draws nothing.
     let space = line(&mut fonts, "a b", &style(&[LATIN], None));
-    let keys: Vec<_> = space.runs()[0].placed().map(|glyph| glyph.key).collect();
+    let keys: Vec<_> = runs(&space)[0].placed().map(|glyph| glyph.key).collect();
     assert_eq!(rasterizer.rasterize(&fonts, keys[1], 1024), Ok(None));
 }
 
@@ -503,7 +531,7 @@ fn a_glyph_of_no_size_draws_nothing_and_one_too_large_is_refused_undrawn() {
     let mut image = |size: f32, longest: u32| {
         let style = style(&[LATIN], None).size(size);
         let layout = line(&mut fonts, "D", &style);
-        let glyph = layout.runs().first().and_then(|run| run.placed().next());
+        let glyph = runs(&layout).first().and_then(|run| run.placed().next());
         glyph.map(|glyph| rasterizer.rasterize(&fonts, glyph.key, longest))
     };
     for size in [0.0, -20.0] {
@@ -546,9 +574,13 @@ fn the_glyphs_of_a_damaged_font_end() {
     let mut fonts = Fonts::new();
     let bytes = damaged("NotoSansDevanagari.ttf", 3907);
     let style = TextStyle::new(fonts.register(bytes).expect("taken"), 14.0);
-    let layout = fonts.lay_out("क्षत्रिय", &style, 1.0, TextBounds::default());
+    let layout = fonts.lay_out(
+        StyledText::new("क्षत्रिय", &style),
+        1.0,
+        TextBounds::default(),
+    );
     let mut rasterizer = GlyphRasterizer::new();
-    let glyphs = layout.runs().iter().flat_map(|run| run.placed());
+    let glyphs = layout.runs().flat_map(|run| run.placed());
     let refused = glyphs
         .filter(|glyph| rasterizer.rasterize(&fonts, glyph.key, 1022).is_err())
         .count();
@@ -559,7 +591,7 @@ fn the_glyphs_of_a_damaged_font_end() {
 fn an_emoji_is_rasterized_in_color() {
     let mut fonts = fonts();
     let layout = line(&mut fonts, "🦊", &style(&[LATIN, EMOJI], None));
-    let key = layout.runs()[0].placed().next().expect("a glyph").key;
+    let key = runs(&layout)[0].placed().next().expect("a glyph").key;
     let image = GlyphRasterizer::new()
         .rasterize(&fonts, key, 1024)
         .expect("small")
@@ -589,31 +621,66 @@ fn a_text_cache_keeps_its_texts_within_its_budget_least_recently_used_first() {
     let mut fonts = fonts();
     let latin = style(&[LATIN], None);
     let one = fonts
-        .lay_out("one", &latin, 1.0, TextBounds::default())
+        .lay_out(StyledText::new("one", &latin), 1.0, TextBounds::default())
         .memory();
     // Room for three such texts.
     let mut cache = TextCache::new(one * 3 + one / 2);
     for text in ["one", "two", "six"] {
-        cache.get(&mut fonts, text, &latin, 1.0, TextBounds::default());
+        cache.get(
+            &mut fonts,
+            StyledText::new(text, &latin),
+            1.0,
+            TextBounds::default(),
+        );
     }
     assert_eq!(cache.len(), 3);
     // "one" used again, then a fourth: "two", the least recently used, leaves.
-    cache.get(&mut fonts, "one", &latin, 1.0, TextBounds::default());
-    cache.get(&mut fonts, "ten", &latin, 1.0, TextBounds::default());
+    cache.get(
+        &mut fonts,
+        StyledText::new("one", &latin),
+        1.0,
+        TextBounds::default(),
+    );
+    cache.get(
+        &mut fonts,
+        StyledText::new("ten", &latin),
+        1.0,
+        TextBounds::default(),
+    );
     assert_eq!(cache.len(), 3);
     assert!(cache.memory() <= one * 3 + one / 2);
     // Kept in another box, it is laid out in that box.
-    let layout = cache.get(&mut fonts, "one", &latin, 1.0, TextBounds::line(10.0));
+    let layout = cache.get(
+        &mut fonts,
+        StyledText::new("one", &latin),
+        1.0,
+        TextBounds::line(10.0),
+    );
     assert!(layout.cut().is_some());
     assert_eq!(cache.len(), 3);
     // A text larger than the budget is kept alone.
     let mut small = TextCache::new(1);
-    small.get(&mut fonts, "one", &latin, 1.0, TextBounds::default());
-    small.get(&mut fonts, "two", &latin, 1.0, TextBounds::default());
+    small.get(
+        &mut fonts,
+        StyledText::new("one", &latin),
+        1.0,
+        TextBounds::default(),
+    );
+    small.get(
+        &mut fonts,
+        StyledText::new("two", &latin),
+        1.0,
+        TextBounds::default(),
+    );
     assert_eq!(small.len(), 1);
     assert_eq!(
         small
-            .get(&mut fonts, "two", &latin, 1.0, TextBounds::default())
+            .get(
+                &mut fonts,
+                StyledText::new("two", &latin),
+                1.0,
+                TextBounds::default()
+            )
             .text(),
         "two"
     );

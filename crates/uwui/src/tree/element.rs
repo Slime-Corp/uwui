@@ -165,8 +165,9 @@ impl Element {
 
     /// A field of a number, holding `value`, which a drag of one logical pixel changes by `step`.
     /// What the user types reads as an expression: the four operations, parentheses, a sign, `pi`,
-    /// and `sqrt`, `sin`, `cos`, `abs`, `min` and `max`, whose angles are in radians; its numbers
-    /// as Rust writes them, their decimals after a full stop: `2,5` reads as none.
+    /// and `sqrt`, `sin`, `cos`, `abs`, `min` and `max`, whose angles are in radians. Its decimals follow a point,
+    /// or a comma where the application's [locale](crate::text::Locale) has one: `2,5` reads there, `2.5` does
+    /// everywhere, and a semicolon parts the arguments of a function, `max(1,5; 2)`.
     #[track_caller]
     pub fn number_field<M>(value: impl Given<f64, M>, step: f64) -> Self {
         let kind = Kind::NumberField {

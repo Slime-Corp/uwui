@@ -1,20 +1,15 @@
 //! Text laid out: shaped, ordered, broken into lines, aligned, and cut with an ellipsis where its
 //! box asks.
 
-use std::borrow::Cow;
 use std::ops::Range;
-
-use parley::{
-    Affinity as ParleyAffinity, Alignment as ParleyAlignment, AlignmentOptions, BaseDirection,
-    BoundingBox, Cluster, Cursor, FontFamily, FontFamilyName, FontFeatures, FontStyle, FontWeight,
-    Language, Layout, LineHeight, PositionedLayoutItem, Selection, StyleProperty,
-};
 
 use crate::Rect;
 
 use super::fonts::{FontId, Fonts};
 use super::raster::{GlyphKey, Representation};
-use super::style::{Alignment, Direction, TextBounds, TextStyle};
+use super::selection::TextPosition;
+use super::shaping::{Shaped, ShapedLine};
+use super::style::{Direction, StyledText, TextBounds, TextStyle};
 
 /// The character that ends a text cut to its box, and what ends it when the fonts lack it.
 const ELLIPSIS: &str = "…";
@@ -26,8 +21,8 @@ const FULL_STOPS: &str = "...";
 /// cut, kept within 12 % of it (SlimeEngine's `docs/measurements.md`, M6b.2).
 const FIXED_MEMORY: usize = 3 << 10;
 const MEMORY_PER_BYTE: usize = 50;
-const PARLEY_PER_GLYPH: usize = 4;
-const PARLEY_PER_RUN: usize = 350;
+const SHAPED_PER_GLYPH: usize = 4;
+const SHAPED_PER_RUN: usize = 350;
 
 /// How much wider than its box a line may be, in pixels, before it is taken as wider: the widths
 /// that shaping adds up are not exact.
@@ -49,7 +44,7 @@ pub struct TextLayout {
     scale: f32,
     bounds: TextBounds,
     /// The whole text, shaped, broken into lines for the box's width.
-    whole: Layout<()>,
+    whole: Shaped,
     /// The text cut, when it is: where, and what is shown.
     cut: Option<Cut>,
     lines: Vec<TextLine>,
@@ -67,7 +62,7 @@ struct Cut {
     /// The text shown: the whole text's start, then the ellipsis, or three full stops when the
     /// fonts lack it.
     text: String,
-    layout: Layout<()>,
+    layout: Shaped,
 }
 
 /// A line of a laid-out text.
@@ -82,6 +77,39 @@ pub struct TextLine {
     pub top: f32,
     /// The y of its bottom.
     pub bottom: f32,
+    /// Whether the text breaks it, rather than the box: its paragraph ends there.
+    ends_paragraph: bool,
+}
+
+/// A paragraph of a laid-out text ([`TextLayout::paragraphs`]).
+#[derive(Clone, Copy, Debug)]
+pub struct TextParagraph<'a> {
+    /// At least one.
+    lines: &'a [TextLine],
+}
+
+impl<'a> TextParagraph<'a> {
+    /// The bytes of the text shown that it holds, the line break that ends it among them.
+    pub fn text(&self) -> Range<usize> {
+        self.lines[0].text.start..self.lines[self.lines.len() - 1].text.end
+    }
+
+    /// The y of its top, where the paragraph before it ends. An estimate, as its bottom is, below a paragraph
+    /// that is not laid out.
+    pub fn top(&self) -> f32 {
+        self.lines[0].top
+    }
+
+    /// The y of its bottom.
+    pub fn bottom(&self) -> f32 {
+        self.lines[self.lines.len() - 1].bottom
+    }
+
+    /// Its lines, top to bottom; none for a paragraph not laid out yet, whose height is then an estimate. Every
+    /// one is laid out today; those of a long text that nobody sees will wait.
+    pub fn lines(&self) -> Option<impl ExactSizeIterator<Item = TextLine> + 'a> {
+        Some(self.lines.iter().cloned())
+    }
 }
 
 /// Glyphs of one face, size and direction, in the order they are drawn.
@@ -144,49 +172,14 @@ impl GlyphRun {
     }
 }
 
-/// A position in a text: between two characters, attached to the one that follows it,
-/// downstream, or to the one before it, upstream. The two differ where the text's direction
-/// changes, or at the end of a line that breaks within the text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[allow(
-    clippy::exhaustive_structs,
-    reason = "a place between two characters is an index and the side it holds to"
-)]
-pub struct TextPosition {
-    /// The byte of the text before which the position is.
-    pub index: usize,
-    /// Which side the position is attached to.
-    pub affinity: Affinity,
-}
-
-/// The character that a [`TextPosition`] is attached to.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[allow(
-    clippy::exhaustive_enums,
-    reason = "a caret leans to the text before it or to the text after it"
-)]
-pub enum Affinity {
-    /// The character that follows it.
-    #[default]
-    Downstream,
-    /// The character before it.
-    Upstream,
-}
-
 impl Fonts {
-    /// Lays out `text` in the style `style`, at `scale` pixels of the screen per logical pixel,
-    /// in the box `bounds`.
-    pub fn lay_out(
-        &mut self,
-        text: &str,
-        style: &TextStyle,
-        scale: f32,
-        bounds: TextBounds,
-    ) -> TextLayout {
+    /// Lays out `text` at `scale` pixels of the screen per logical pixel, in the box `bounds`.
+    pub fn lay_out(&mut self, text: StyledText<'_>, scale: f32, bounds: TextBounds) -> TextLayout {
+        let style = text.style();
         self.check(&style.fonts);
-        let whole = self.shape(text, style, scale, direction(style.direction));
+        let whole = self.shape(text, scale, style.direction);
         let mut layout = TextLayout {
-            text: text.to_owned(),
+            text: text.text().to_owned(),
             style: style.clone(),
             scale,
             bounds,
@@ -205,63 +198,9 @@ impl Fonts {
         );
         layout
     }
-
-    /// `text` shaped in `style`, at `scale`, in `direction`: with the style's stack, which names,
-    /// for the writing systems that the system's fallback found a family for, that family after
-    /// its own.
-    fn shape(
-        &mut self,
-        text: &str,
-        style: &TextStyle,
-        scale: f32,
-        direction: BaseDirection,
-    ) -> Layout<()> {
-        let found = self.found(text, &style.fonts, style.locale.as_deref());
-        let names = named(&style.fonts, None);
-        let pieces: Vec<(Range<usize>, Vec<FontFamilyName<'_>>)> = found
-            .iter()
-            .map(|(range, family)| (range.clone(), named(&style.fonts, Some(family))))
-            .collect();
-        let mut builder = self
-            .layouts
-            .ranged_builder(&mut self.context, text, scale, true);
-        builder.set_base_direction(direction);
-        builder.push_default(StyleProperty::FontFamily(FontFamily::List(Cow::Borrowed(
-            &names,
-        ))));
-        for (range, names) in &pieces {
-            builder.push(
-                StyleProperty::FontFamily(FontFamily::List(Cow::Borrowed(names))),
-                range.clone(),
-            );
-        }
-        builder.push_default(StyleProperty::FontSize(style.size));
-        builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
-        if style.italic {
-            builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
-        }
-        builder.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(
-            style.line_height,
-        )));
-        if let Some(locale) = &style.locale {
-            builder.push_default(StyleProperty::Locale(Language::parse(locale).ok()));
-        }
-        if !style.features.is_empty() {
-            // As CSS's `font-feature-settings` writes them, which parley reads.
-            let features: Vec<String> = style
-                .features
-                .iter()
-                .map(|tag| format!("\"{tag}\" 1"))
-                .collect();
-            builder.push_default(StyleProperty::FontFeatures(FontFeatures::Source(
-                Cow::Owned(features.join(", ")),
-            )));
-        }
-        builder.build(text)
-    }
 }
 
-/// The text shown, its scale and its box: its shaping is parley's, which says nothing readable.
+/// The text shown, its scale and its box: its shaping says nothing readable.
 impl std::fmt::Debug for TextLayout {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -307,7 +246,7 @@ impl TextLayout {
 
     /// The width of its widest line, without the spaces that end a line.
     pub fn width(&self) -> f32 {
-        self.shown_layout().width()
+        self.shaped().width()
     }
 
     /// The box that its glyphs lie in, from its origin: where its lines are drawn, which an
@@ -315,35 +254,20 @@ impl TextLayout {
     /// without moving the box ([`TextLayout::width`]), as far as their glyphs' advances reach,
     /// without the spaces that end a line. Empty for a text of no glyph but spaces.
     pub fn drawn_box(&self) -> Rect {
-        let layout = self.shown_layout();
-        let right_to_left = layout.is_rtl();
+        let layout = self.shaped();
+        let right_to_left = layout.is_right_to_left();
         // A line reaches from the first glyph of its runs to the advance of the last, less the
         // spaces that end it, at its right from left to right and its left from right to left: its
         // metrics give the width that it is aligned in, not that of its glyphs.
-        let box_of = |line: parley::Line<'_, ()>| {
-            let metrics = line.metrics();
-            let (mut start, mut end) = line
-                .items()
-                .filter_map(|item| match item {
-                    PositionedLayoutItem::GlyphRun(run) => {
-                        Some((run.offset(), run.offset() + run.advance()))
-                    }
-                    PositionedLayoutItem::InlineBox(_) => None,
-                })
-                .reduce(|(start, end), (from, to)| (start.min(from), end.max(to)))?;
+        let box_of = |line: ShapedLine<'_>| {
+            let (mut start, mut end, spaces) = line.reach()?;
             if right_to_left {
-                start += metrics.hanging_advance;
+                start += spaces;
             } else {
-                end -= metrics.hanging_advance;
+                end -= spaces;
             }
-            (end > start).then(|| {
-                Rect::new(
-                    start,
-                    metrics.block_min_coord,
-                    end - start,
-                    metrics.block_max_coord - metrics.block_min_coord,
-                )
-            })
+            let (top, bottom) = (line.top(), line.bottom());
+            (end > start).then(|| Rect::new(start, top, end - start, bottom - top))
         };
         layout
             .lines()
@@ -370,35 +294,44 @@ impl TextLayout {
 
     /// The height of its lines together.
     pub fn height(&self) -> f32 {
-        self.shown_layout().height()
+        self.shaped().height()
     }
 
     /// Whether the text is written from right to left, as its style's direction or its first
     /// letter that has a direction says.
     pub fn is_right_to_left(&self) -> bool {
-        self.shown_layout().is_rtl()
+        self.shaped().is_right_to_left()
     }
 
-    /// Its lines, top to bottom.
-    pub fn lines(&self) -> &[TextLine] {
-        &self.lines
+    /// Its paragraphs, top to bottom: what lies between two line breaks of its text, a text without one being a
+    /// single paragraph.
+    pub fn paragraphs(&self) -> impl Iterator<Item = TextParagraph<'_>> {
+        self.lines
+            .chunk_by(|line, _| !line.ends_paragraph)
+            .map(|lines| TextParagraph { lines })
     }
 
-    /// Its glyphs, by runs of one face, size and direction, line by line, left to right in each.
-    pub fn runs(&self) -> &[GlyphRun] {
-        &self.runs
+    /// The lines of its paragraphs laid out, top to bottom.
+    pub fn lines(&self) -> impl Iterator<Item = TextLine> {
+        self.lines.iter().cloned()
+    }
+
+    /// The glyphs of its paragraphs laid out, by runs of one face, size and direction, line by line, left to right
+    /// in each.
+    pub fn runs(&self) -> impl Iterator<Item = &GlyphRun> {
+        self.runs.iter()
     }
 
     /// An estimate of the memory it holds, in bytes: its texts, the whole one and the one shown
-    /// when cut, what parley keeps of each, its glyphs and its runs. Within some 12 % of what a
+    /// when cut, what its shaping keeps of each, its glyphs and its runs. Within some 12 % of what a
     /// text not cut holds, as measured; a cut text's whole layout is counted by its text alone.
     pub fn memory(&self) -> usize {
         let glyphs: usize = self.runs.iter().map(|run| run.glyphs.len()).sum();
         let text = self.text.len() + self.cut.as_ref().map_or(0, |cut| cut.text.len());
         FIXED_MEMORY
             + text * MEMORY_PER_BYTE
-            + glyphs * (size_of::<Glyph>() + PARLEY_PER_GLYPH)
-            + self.runs.len() * (size_of::<GlyphRun>() + PARLEY_PER_RUN)
+            + glyphs * (size_of::<Glyph>() + SHAPED_PER_GLYPH)
+            + self.runs.len() * (size_of::<GlyphRun>() + SHAPED_PER_RUN)
             + self.lines.len() * size_of::<TextLine>()
     }
 
@@ -416,39 +349,23 @@ impl TextLayout {
     /// glyphs draw together, a letter and its marks, a ligature, an emoji sequence. None where no
     /// glyph is.
     pub fn cluster_at(&self, x: f32, y: f32) -> Option<Range<usize>> {
-        Cluster::from_point_exact(self.shown_layout(), x, y)
-            .map(|(cluster, _)| cluster.text_range())
+        self.shaped().cluster_at(x, y)
     }
 
     /// The position nearest the point (`x`, `y`), where a click puts a caret: before or after the
     /// cluster under it, whichever side is nearer, in the cluster's direction.
     pub fn position_at(&self, x: f32, y: f32) -> TextPosition {
-        let cursor = Cursor::from_point(self.shown_layout(), x, y);
-        TextPosition {
-            index: cursor.index(),
-            affinity: match cursor.affinity() {
-                ParleyAffinity::Downstream => Affinity::Downstream,
-                ParleyAffinity::Upstream => Affinity::Upstream,
-            },
-        }
+        self.shaped().position_at(x, y)
     }
 
     /// The caret at `position`: one pixel wide, as tall as its line.
     pub fn caret(&self, position: TextPosition) -> Rect {
-        let layout = self.shown_layout();
-        rect(cursor(layout, position).geometry(layout, 1.0))
+        self.shaped().caret(position)
     }
 
     /// The rectangles that show the bytes `range` selected, one per line and direction's piece.
     pub fn selection(&self, range: Range<usize>) -> Vec<Rect> {
-        let layout = self.shown_layout();
-        let start = Cursor::from_byte_index(layout, range.start, ParleyAffinity::Downstream);
-        let end = Cursor::from_byte_index(layout, range.end, ParleyAffinity::Upstream);
-        Selection::new(start, end)
-            .geometry(layout)
-            .into_iter()
-            .map(|(bounds, _)| rect(bounds))
-            .collect()
+        self.shaped().selected(range)
     }
 
     /// The box of the bytes `range` on their first line, and the byte where their part on it
@@ -457,71 +374,30 @@ impl TextLayout {
     /// by a selection's walk of the whole line, a sixth of its cost on a line of 4,000 bytes
     /// (SlimeEngine's `docs/measurements.md`, M6d.5c2).
     pub fn first_line_box(&self, range: Range<usize>) -> (Rect, usize) {
-        let layout = self.shown_layout();
-        let start = Cursor::from_byte_index(layout, range.start, ParleyAffinity::Downstream);
-        let first = (!range.is_empty())
-            .then(|| Cluster::from_byte_index(layout, range.start))
-            .flatten();
-        let Some(first) = first else {
-            return (rect(start.geometry(layout, 1.0)), range.start);
-        };
-        let line = first.path().line_index();
-        let rtl = first.is_rtl();
-        let line_end = first.line().text_range().end;
-        let end = range.end.min(line_end);
-        // A caret at a line's end that a break follows stands at the next line's start: the walk
-        // then boxes the line's end.
-        let last_line = line + 1 == layout.len();
-        // One direction on one line: the clusters between, read in logical order.
-        let mut cluster = Some(first);
-        let mut one_direction = end < line_end || last_line;
-        while one_direction && let Some(each) = cluster.filter(|each| each.text_range().start < end)
-        {
-            if each.path().line_index() != line || each.is_rtl() != rtl {
-                one_direction = false;
-                break;
-            }
-            cluster = each.next_logical();
-        }
-        if one_direction {
-            let a = start.geometry(layout, 1.0);
-            let b = Cursor::from_byte_index(layout, end, ParleyAffinity::Upstream)
-                .geometry(layout, 1.0);
-            let bounds = BoundingBox::new(
-                a.x0.min(b.x0),
-                a.y0.min(b.y0),
-                a.x0.max(b.x0),
-                a.y1.max(b.y1),
-            );
-            return (rect(bounds), end);
-        }
-        let end_cursor = Cursor::from_byte_index(layout, end, ParleyAffinity::Upstream);
-        let mut union: Option<BoundingBox> = None;
-        Selection::new(start, end_cursor).geometry_with(layout, |bounds, each| {
-            if each == line {
-                union = Some(union.map_or(bounds, |union| union.union(bounds)));
-            }
-        });
-        (rect(union.unwrap_or(start.geometry(layout, 1.0))), end)
+        self.shaped().first_line_box(range)
     }
 
-    /// The layout of the text shown, as parley holds it, which a field moves its selection on.
-    pub(crate) fn shown_layout(&self) -> &Layout<()> {
+    /// The lines of its paragraphs laid out, with their clusters, which a screen reader is told of.
+    pub(crate) fn shaped_lines(&self) -> impl Iterator<Item = ShapedLine<'_>> {
+        self.shaped().lines()
+    }
+
+    /// The shaping of the text shown.
+    pub(super) fn shaped(&self) -> &Shaped {
         self.cut.as_ref().map_or(&self.whole, |cut| &cut.layout)
     }
 
     /// Breaks the lines for the box, cuts the text if the box asks, aligns, and gathers the
     /// lines and the glyphs shown.
     fn fit(&mut self, fonts: &mut Fonts) {
-        // Shares of shares of a parent's width may pass what a number holds, and parley panics at a
+        // Shares of shares of a parent's width may pass what a number holds, and the shaping panics at a
         // line of no finite width: what is not a number takes the longest.
         let width = self.bounds.width.map(|width| match width * self.scale {
             width if width.is_finite() => width.clamp(0.0, LONGEST_LINE),
             _ => LONGEST_LINE,
         });
-        self.whole.break_all_lines(width);
-        self.whole
-            .align(alignment(self.style.alignment), AlignmentOptions::default());
+        self.whole.break_lines(width);
+        self.whole.align(self.style.alignment);
         self.cut = match (width, self.bounds.max_lines) {
             (Some(width), Some(max)) => self.cut_to(fonts, width, max.get()),
             _ => None,
@@ -534,42 +410,40 @@ impl TextLayout {
     fn cut_to(&mut self, fonts: &mut Fonts, width: f32, max: usize) -> Option<Cut> {
         let mut lines = self.whole.len();
         // A text that ends in a line break ends in an empty line, which shows nothing.
-        if lines > 1
-            && self
-                .whole
-                .get(lines - 1)
-                .is_some_and(|line| line.text_range().is_empty())
-        {
+        if lines > 1 && (self.whole.line(lines - 1)).is_some_and(|line| line.text().is_empty()) {
             lines -= 1;
         }
-        let last = self.whole.get(lines.min(max).checked_sub(1)?)?;
-        let metrics = last.metrics();
-        if lines <= max && metrics.advance - metrics.hanging_advance <= width + SLACK {
+        let last = self.whole.line(lines.min(max).checked_sub(1)?)?;
+        if lines <= max && last.advance() <= width + SLACK {
             return None;
         }
-        let range = last.text_range();
+        let range = last.text();
         // A cut falls between clusters, never within one, which would part a letter from its
         // marks.
         let mut ends: Vec<usize> = last
-            .runs()
-            .flat_map(|run| run.clusters().map(|cluster| cluster.text_range().start))
+            .cluster_runs()
+            .flat_map(|run| run.clusters().map(|cluster| cluster.text.start))
             .filter(|&start| start > range.start)
             .chain([range.end])
             .collect();
         ends.sort_unstable();
         ends.dedup();
-        let direction = if self.whole.is_rtl() {
-            BaseDirection::Rtl
+        let direction = if self.whole.is_right_to_left() {
+            Direction::RightToLeft
         } else {
-            BaseDirection::Ltr
+            Direction::LeftToRight
         };
         let ellipsis = ellipsis(fonts, &self.style, self.scale, direction);
         // The longest start of the line that fits with the ellipsis, laid out alone: shaped again,
         // since a letter of Arabic before a cut takes its final form.
         let fits = |layout: &mut Self, fonts: &mut Fonts, end: usize| {
             let piece = cut_text(&layout.text[range.start..end], ellipsis);
-            let mut alone = fonts.shape(&piece, &layout.style, layout.scale, direction);
-            alone.break_all_lines(None);
+            let mut alone = fonts.shape(
+                StyledText::new(&piece, &layout.style),
+                layout.scale,
+                direction,
+            );
+            alone.break_lines(None);
             alone.width() <= width + SLACK
         };
         let mut low = 0;
@@ -586,9 +460,10 @@ impl TextLayout {
         let mut end = low.checked_sub(1).map_or(range.start, |index| ends[index]);
         loop {
             let text = cut_text(&self.text[..end], ellipsis);
-            let mut layout = fonts.shape(&text, &self.style, self.scale, direction);
-            layout.break_all_lines(Some(width));
-            layout.align(alignment(self.style.alignment), AlignmentOptions::default());
+            let mut layout =
+                fonts.shape(StyledText::new(&text, &self.style), self.scale, direction);
+            layout.break_lines(Some(width));
+            layout.align(self.style.alignment);
             // Shaped again, the start may break into more lines than it did in the whole text.
             if layout.len() <= max || end <= range.start {
                 return Some(Cut {
@@ -608,39 +483,26 @@ impl TextLayout {
 
     /// The lines and glyph runs of the text shown.
     fn gather(&mut self, fonts: &mut Fonts) {
-        let layout = self.cut.as_ref().map_or(&self.whole, |cut| &cut.layout);
+        let (layout, shown) = match &self.cut {
+            Some(cut) => (&cut.layout, &cut.text),
+            None => (&self.whole, &self.text),
+        };
         self.lines.clear();
         self.runs.clear();
         // The edges of what the glyphs reach: left, top, right, bottom.
         let mut reached = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
         for line in layout.lines() {
-            let metrics = line.metrics();
-            self.lines.push(TextLine {
-                text: line.text_range(),
-                baseline: metrics.baseline,
-                top: metrics.block_min_coord,
-                bottom: metrics.block_max_coord,
-            });
-            for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
-                    continue;
-                };
-                let run = glyph_run.run();
-                let coords: Vec<i16> = run
-                    .normalized_coords()
-                    .iter()
-                    .map(|coord| coord.to_bits())
-                    .collect();
-                let font = fonts.intern(run.font(), &coords);
+            for run in line.glyph_runs() {
+                let font = fonts.intern(run.font(), run.variations());
                 let representation = if fonts.is_color(font) {
                     Representation::Color
                 } else {
                     Representation::Coverage
                 };
                 let reach = fonts.face(font).reach;
-                let size = run.font_size();
-                let glyphs: Vec<Glyph> = glyph_run
-                    .positioned_glyphs()
+                let size = run.size();
+                let glyphs: Vec<Glyph> = run
+                    .glyphs()
                     .map(|glyph| {
                         let right = reach.right_of(glyph.advance / size) * size;
                         reached = [
@@ -660,11 +522,20 @@ impl TextLayout {
                     font,
                     size,
                     representation,
-                    right_to_left: run.is_rtl(),
-                    text: run.text_range(),
+                    right_to_left: run.is_right_to_left(),
+                    text: run.text(),
                     glyphs,
                 });
             }
+            // An empty text is shaped as a space, for a line of its height.
+            let Range { start, end } = line.text();
+            self.lines.push(TextLine {
+                text: start.min(shown.len())..end.min(shown.len()),
+                baseline: line.baseline(),
+                top: line.top(),
+                bottom: line.bottom(),
+                ends_paragraph: line.ends_paragraph(),
+            });
         }
         let [left, top, right, bottom] = reached;
         // Two pixels more: each glyph, and the text, drawn from a whole pixel, and the pixels that an
@@ -680,15 +551,6 @@ impl TextLayout {
     }
 }
 
-/// The families of `stack`, then `extra`, as parley names them.
-fn named<'a>(stack: &'a [String], extra: Option<&'a String>) -> Vec<FontFamilyName<'a>> {
-    stack
-        .iter()
-        .chain(extra)
-        .map(|name| FontFamilyName::Named(Cow::Borrowed(name)))
-        .collect()
-}
-
 /// `start` with `ellipsis`, the spaces before it left out.
 fn cut_text(start: &str, ellipsis: &str) -> String {
     let mut text = start.trim_end().to_owned();
@@ -702,60 +564,17 @@ fn ellipsis(
     fonts: &mut Fonts,
     style: &TextStyle,
     scale: f32,
-    direction: BaseDirection,
+    direction: Direction,
 ) -> &'static str {
     let mut drawn = |text: &str| {
-        let mut alone = fonts.shape(text, style, scale, direction);
-        alone.break_all_lines(None);
-        let mut glyphs = alone
-            .lines()
-            .flat_map(|line| line.runs().collect::<Vec<_>>())
-            .flat_map(|run| {
-                run.clusters()
-                    .flat_map(|cluster| cluster.glyphs())
-                    .collect::<Vec<_>>()
-            })
-            .peekable();
-        glyphs.peek().is_some() && glyphs.all(|glyph| glyph.id != 0)
+        let mut alone = fonts.shape(StyledText::new(text, style), scale, direction);
+        alone.break_lines(None);
+        alone.is_drawn_whole()
     };
     if drawn(ELLIPSIS) || !drawn(FULL_STOPS) {
         ELLIPSIS
     } else {
         FULL_STOPS
-    }
-}
-
-fn cursor(layout: &Layout<()>, position: TextPosition) -> Cursor {
-    let affinity = match position.affinity {
-        Affinity::Downstream => ParleyAffinity::Downstream,
-        Affinity::Upstream => ParleyAffinity::Upstream,
-    };
-    Cursor::from_byte_index(layout, position.index, affinity)
-}
-
-fn rect(bounds: BoundingBox) -> Rect {
-    Rect::new(
-        bounds.x0 as f32,
-        bounds.y0 as f32,
-        (bounds.x1 - bounds.x0) as f32,
-        (bounds.y1 - bounds.y0) as f32,
-    )
-}
-
-fn alignment(alignment: Alignment) -> ParleyAlignment {
-    match alignment {
-        Alignment::Start => ParleyAlignment::Start,
-        Alignment::End => ParleyAlignment::End,
-        Alignment::Center => ParleyAlignment::Center,
-        Alignment::Justify => ParleyAlignment::Justify,
-    }
-}
-
-fn direction(direction: Direction) -> BaseDirection {
-    match direction {
-        Direction::Auto => BaseDirection::Auto,
-        Direction::LeftToRight => BaseDirection::Ltr,
-        Direction::RightToLeft => BaseDirection::Rtl,
     }
 }
 
@@ -785,10 +604,13 @@ mod tests {
         latin(&mut fonts);
         let style = style("Noto Sans");
         // Georgian, which Noto Sans does not hold.
-        let layout = fonts.lay_out("ქართული", &style, 1.0, TextBounds::default());
+        let layout = fonts.lay_out(
+            StyledText::new("ქართული", &style),
+            1.0,
+            TextBounds::default(),
+        );
         let glyphs: Vec<u32> = layout
             .runs()
-            .iter()
             .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.id))
             .collect();
         assert_eq!(glyphs, [0; 7]);
@@ -799,15 +621,23 @@ mod tests {
     fn a_stack_of_families_that_the_fonts_lack_draws_nothing() {
         let mut fonts = Fonts::new();
         latin(&mut fonts);
-        let layout = fonts.lay_out("Docked", &style("Noto Sanss"), 1.0, TextBounds::default());
-        assert!(layout.runs().is_empty());
+        let layout = fonts.lay_out(
+            StyledText::new("Docked", &style("Noto Sanss")),
+            1.0,
+            TextBounds::default(),
+        );
+        assert!(layout.runs().next().is_none());
         assert_eq!(layout.width(), 0.0);
     }
 
     /// The family of the first run of `text`, laid out in a stack that names no font.
     fn fallen_back(fonts: &mut Fonts, text: &str) -> Option<String> {
-        let layout = fonts.lay_out(text, &style("No Such Family"), 1.0, TextBounds::default());
-        let run = layout.runs().first()?;
+        let layout = fonts.lay_out(
+            StyledText::new(text, &style("No Such Family")),
+            1.0,
+            TextBounds::default(),
+        );
+        let run = layout.runs().next()?;
         run.glyphs
             .iter()
             .all(|glyph| glyph.id != 0)

@@ -18,7 +18,7 @@ use crate::paint;
 use crate::preferences::Preferences;
 use crate::problem::Problems;
 use crate::style::{Style, StyleBuilder};
-use crate::text::{Fonts, TEXT_CACHE_BUDGET, TextCache};
+use crate::text::{Fonts, Locale, TEXT_CACHE_BUDGET, TextCache};
 use crate::theme::rules::Rules;
 use crate::theme::{self, Erased, KindName, StateName, TokenValues};
 use crate::time::{FrameShown, Instant, RootClock};
@@ -59,6 +59,7 @@ mod look;
 mod meaning;
 mod menu;
 mod motion;
+mod node;
 mod notify;
 mod palette;
 mod panel;
@@ -79,6 +80,8 @@ mod size;
 pub(crate) use size::RootBox;
 mod state;
 mod tell;
+#[cfg(feature = "test-input")]
+mod texts_drawn;
 mod tooltip;
 mod visits;
 
@@ -107,6 +110,8 @@ pub use notify::{Notification, NotificationId, NotificationKind};
 pub use person::PERSON_ROOT_DELAY;
 pub use root::{LayoutDirection, RootSettings};
 pub use state::ElementState;
+#[cfg(feature = "test-input")]
+pub use texts_drawn::TextDrawn;
 pub use tooltip::Tooltip;
 pub use visits::Visits;
 
@@ -214,28 +219,25 @@ pub enum Kind {
         /// A field of several lines, or of search, is none.
         secret: bool,
     },
-    /// A field of a number, which shows the number whole, as Rust writes it, and which the user
-    /// types in, or drags left and right, a tenth of its step for each logical pixel while Shift is
-    /// held and ten steps while Control is, going on from the number reached as they change. What is typed reads as an expression, `sqrt(2)/2`, its
-    /// numbers in any unit of its family, `10cm`, which shows its result once committed
-    /// (`docs/adr/0151-rich-widgets.md`). As a field of text, it keeps what the user types, and
-    /// the program reads it as actions, a number.
+    /// A field of a number, which shows the number whole, as the locale writes it, and which the user types in, or
+    /// drags left and right, a tenth of its step for each logical pixel while Shift is held and ten steps while
+    /// Control is, going on from the number reached as they change. What is typed reads as an expression,
+    /// `sqrt(2)/2`, its numbers in any unit of its family, `10cm`, which shows its result once committed. As a field
+    /// of text, it keeps what the user types, and the program reads it as actions, a number.
     NumberField {
         /// Its number, as the program gives it, under the same rule as a field of text's text.
         value: f64,
         /// How much a drag of one logical pixel adds to it; a drag gives multiples of it.
         step: f64,
-        /// A short text before its number, `X`, in its control's mark color, which the pointer
-        /// drags to change the number whether or not the field holds the focus
-        /// (`docs/adr/0151-rich-widgets.md`); empty for none.
+        /// A short text before its number, `X`, in its control's mark color, which the pointer drags to change the
+        /// number whether or not the field holds the focus; empty for none.
         prefix: String,
-        /// The family of units of its number, whose base unit it shows after the number, and whose
-        /// every unit it reads in what is typed (`docs/adr/0151-rich-widgets.md`).
+        /// The family of units of its number, whose base unit it shows after the number, and whose every unit it
+        /// reads in what is typed.
         units: Units,
-        /// Whether the program holds the number in an `f32`: the field shows the shortest text
-        /// that reads back to that `f32`, `0.1` rather than the `0.10000000149011612` that its
-        /// `f64` is, and keeps the `0.1` that the user committed when the program gives it back
-        /// (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
+        /// Whether the program holds the number in an `f32`: the field shows the shortest text that reads back to
+        /// that `f32`, `0.1` rather than the `0.10000000149011612` that its `f64` is, and keeps the `0.1` that the
+        /// user committed when the program gives it back.
         single_precision: bool,
     },
     /// A slider: a track from its least value to its most, or from its most to its least, linear or
@@ -319,10 +321,9 @@ pub enum Kind {
         /// program gives it.
         share: f32,
     },
-    /// A menu, laid out as a container, that holds its items ([`Kind::MenuItem`]), and boxes
-    /// between them that only part them (`docs/adr/0150-layers.md`). The arrows up and down move
-    /// the focus among its items, around, Home and End to the first and the last. A layer that the
-    /// program opens holds it, beside what opens it or at the pointer ([`Ui::open_layer`]).
+    /// A menu, laid out as a container, that holds its items ([`Kind::MenuItem`]), and boxes between them that only part
+    /// them. The arrows up and down move the focus among its items, around, Home and End to the first and the last. A
+    /// layer that the program opens holds it, beside what opens it or at the pointer ([`Ui::open_layer`]).
     Menu,
     /// A bar of menus, laid out as a container, whose items ([`Kind::MenuItem`]) open its menus
     /// below them: their labels alone, in the middle of their boxes, as buttons' (`docs/adr/0150-
@@ -804,6 +805,8 @@ pub struct Ui {
     clocks: Vec<(ElementId, RootClock)>,
     /// What the user chose over every look ([`Ui::set_preferences`]).
     preferences: Preferences,
+    /// What its texts are written by ([`Ui::set_locale`]).
+    locale: Locale,
     /// The elements whose transition is under way.
     moving: Vec<ElementId>,
     /// The styles that transitions show at this frame, one for the elements that move alike,
@@ -859,6 +862,7 @@ impl Ui {
             frames: Vec::new(),
             clocks: Vec::new(),
             preferences: Preferences::default(),
+            locale: Locale::default(),
             moving: Vec::new(),
             shown: motion::ShownStyles::default(),
             tab_enters: true,
@@ -900,7 +904,8 @@ impl Ui {
             !self.interaction.is_removed(settings.target),
             "a root added on a target removed"
         );
-        let mut node = Node::new(self.free_root_key(key), element, settings.target);
+        let (key, decimal) = (self.free_root_key(key), self.locale.decimal());
+        let mut node = Node::new(key, element, settings.target, decimal);
         node.root = Some(settings);
         let id = self.insert(node);
         self.roots.push(id);
@@ -1714,73 +1719,6 @@ impl Ui {
             }
             self.lives.graph.note();
         }
-    }
-}
-
-impl Node {
-    fn new(key: Key, element: Element, drawn_on: TargetId) -> Self {
-        let field = field::given(&element.kind)
-            .map(|text| Box::new(field::Field::new(text, &element.kind)));
-        let mut state = ElementState::default();
-        let control = control::Control::new(&element.kind, &mut state);
-        Self {
-            number: 0,
-            key,
-            parent: None,
-            children: Vec::new(),
-            style: Arc::new(Style::default()),
-            element,
-            state,
-            root: None,
-            drawn_on,
-            built: None,
-            rebuild: false,
-            owner: None,
-            rows_built: 0..0,
-            scroll: [0.0; 2],
-            laid_scroll: [0.0; 2],
-            changed: Changed {
-                style: true,
-                layout: true,
-                paint: true,
-                meaning: 0,
-            },
-            taffy: taffy::Style::default(),
-            cache: taffy::Cache::new(),
-            unrounded: taffy::Layout::with_order(0),
-            layout: taffy::Layout::with_order(0),
-            rect: Rect::default(),
-            clip: None,
-            primitives: Vec::new(),
-            field,
-            control,
-            living: None,
-            styled: false,
-            person_states: 0,
-            text_ratio: 1.0,
-            motion: None,
-            reveal: None,
-            layer: None,
-            held: None,
-        }
-    }
-
-    /// The style that it goes to: its own, or the end of its transition under way.
-    pub(crate) fn target(&self) -> &Arc<Style> {
-        self.motion
-            .as_ref()
-            .map_or(&self.style, |motion| &motion.target)
-    }
-
-    /// Its content box, its box less its padding, in pixels of the screen.
-    pub(crate) fn content_box(&self) -> Rect {
-        let padding = self.layout.padding;
-        Rect::new(
-            self.rect.x + padding.left,
-            self.rect.y + padding.top,
-            self.layout.content_box_width(),
-            self.layout.content_box_height(),
-        )
     }
 }
 

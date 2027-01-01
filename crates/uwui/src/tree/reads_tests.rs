@@ -1253,8 +1253,8 @@ fn describe(list: &DisplayList) -> Vec<String> {
                     text.layout.shown(),
                     text.origin,
                     text.color,
-                    text.layout.lines(),
-                    text.layout.runs(),
+                    text.layout.lines().collect::<Vec<_>>(),
+                    text.layout.runs().collect::<Vec<_>>(),
                 ),
                 other => format!("{other:?}"),
             };

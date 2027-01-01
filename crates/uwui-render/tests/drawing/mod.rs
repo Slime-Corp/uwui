@@ -34,7 +34,9 @@ use uwui::display::{
 use uwui::host::TargetId;
 use uwui::host::TargetSize;
 use uwui::style::{Align, Dimension, Shadow};
-use uwui::text::{Fonts, GlyphPixels, GlyphRasterizer, TextBounds, TextLayout, TextStyle};
+use uwui::text::{
+    Fonts, GlyphPixels, GlyphRasterizer, StyledText, TextBounds, TextLayout, TextStyle,
+};
 use uwui::tree::{Element, LayoutDirection, RootSettings, Ui};
 use uwui_render::canvas::CanvasStats;
 use uwui_render::canvas::{Canvas, ImageId, ImagePart, ImageQuad, PixelRect};
@@ -204,13 +206,16 @@ pub fn crowding(fonts: &mut Fonts) -> [Arc<TextLayout>; 2] {
     let sentence = text.collect::<Vec<_>>().join(" ");
     let lay_out = |fonts: &mut Fonts, size: f32| {
         let style = TextStyle::new(vec!["Noto Sans".to_owned()], size);
-        Arc::new(fonts.lay_out(&sentence, &style, 1.0, TextBounds::default()))
+        Arc::new(fonts.lay_out(
+            StyledText::new(&sentence, &style),
+            1.0,
+            TextBounds::default(),
+        ))
     };
     let footprint = |fonts: &Fonts, layout: &TextLayout| {
         let mut rasterizer = GlyphRasterizer::new();
         let keys: std::collections::HashSet<_> = layout
             .runs()
-            .iter()
             .flat_map(|run| run.placed())
             .map(|glyph| glyph.key)
             .collect();
@@ -429,7 +434,11 @@ async fn what_a_clip_is_said_to_hide_draws_nothing() {
         ['\u{e48}', '\u{e38}'].map(|mark| format!("\u{e01}{}", mark.to_string().repeat(6)));
     let stacked = stacked.join(" ");
     let texts = [(stacked.as_str(), 10.0), ("jÅf", 14.0), ("🦊", 12.0)].map(|(text, size)| {
-        Arc::new(fonts.lay_out(text, &style(size), 1.0, TextBounds::default()))
+        Arc::new(fonts.lay_out(
+            StyledText::new(text, &style(size)),
+            1.0,
+            TextBounds::default(),
+        ))
     });
     let rect = Rect::new(300.3, 70.6, 21.0, 11.5);
     let shadow = |offset, blur, spread| {
@@ -511,7 +520,7 @@ async fn each_image_is_asked_for_once_a_draw_and_a_glyph_larger_than_a_page_is_l
     }
     // A letter of 1 500 pixels, whose image no page holds.
     let style = TextStyle::new(vec!["Noto Sans".to_owned()], 1500.0);
-    let huge = Arc::new(fonts.lay_out("A", &style, 1.0, TextBounds::default()));
+    let huge = Arc::new(fonts.lay_out(StyledText::new("A", &style), 1.0, TextBounds::default()));
     list.push(TextPrimitive::new([0.0, 0.0], huge, Color::WHITE), None);
     let target = setup.target();
     for _ in 0..2 {
@@ -537,7 +546,7 @@ async fn each_image_is_asked_for_once_a_draw_and_a_glyph_larger_than_a_page_is_l
 pub fn emoji(fonts: &mut Fonts) -> Arc<TextLayout> {
     let style = TextStyle::new(vec!["Noto Color Emoji".to_owned()], 32.0);
     let text = "\u{2705}\u{1F7E2}\u{1F4BB}";
-    Arc::new(fonts.lay_out(text, &style, 1.0, TextBounds::default()))
+    Arc::new(fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::default()))
 }
 
 async fn a_page_whose_glyphs_a_draw_does_not_draw_makes_room_for_a_page_of_another_kind() {

@@ -248,7 +248,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   clipboard, which the program writes and reads too (`Ui::write_clipboard`, `Ui::read_clipboard`,
   its answer an `action::ActionKind::ClipboardText`), and composes through an input
   method (`host::Input::InputMethod`), what is composed kept as typed when the focus leaves; its
-  text is laid out as a label's, parley moving its selection. The program reads it as actions, changed and committed (`action::FieldValue`). A
+  text is laid out as a label's, its selection moved on that layout (`text::TextLayout::moved`). The program reads it as actions, changed and committed (`action::FieldValue`). A
   field that the program removes, or makes another kind, while it holds what the user typed, gives
   that text as committed; `Ui::restore_typed` gives a field what the user typed in another, as
   theirs. A field of a secret (`Element::secret_field`), as a password, draws one `tree::MASK` for
@@ -363,15 +363,19 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   grid properties with start and end sides, its paint, a box's fill, border, corners and shadow,
   and its text; a style sheet's rules set its parts through the declarations that
   `uwui-macros` derives, and the code that reads them.
+- `text::Text` is what a person reads: a message (`message!`), which has an identity that a translation is to find it by and
+  shows its English until then, or a `text::literal`, the same in every language. A widget on the contract takes no other.
+- `text::Locale` is the language and the region that the texts are written by (`Ui::set_locale`): a number shows with its
+  decimals after a point or a comma, and a field of numbers reads them so. `en-XA` is the fake language of tests.
 - `text::Fonts` holds the fonts that text is laid out with: those registered from their bytes,
   named by their families in a style's stack, and the system's where a program asks for them, as
   the editor will, the font found for a writing system named for it from then on. A game draws
   with the fonts it ships, never the system's.
-- `Fonts::lay_out` lays a text out in a `text::TextStyle` and a box, `text::TextBounds`: shaped,
+- `Fonts::lay_out` lays a text out, a `text::StyledText`, in its `text::TextStyle` and a box, `text::TextBounds`: shaped,
   put in the order of its directions, broken into lines, aligned, and cut with an ellipsis when
-  the box holds fewer lines than the text. The `text::TextLayout` gives its lines and its glyph
-  runs, the cluster under a point, the position nearest it, carets and the rectangles of a
-  selection.
+  the box holds fewer lines than the text. The `text::TextLayout` gives its paragraphs, their lines and their
+  glyph runs, which one not laid out yet will lack, the cluster under a point, the position nearest it, carets, the
+  rectangles of a selection, and a `text::TextSelection` moved as the keys and the pointer move a field's.
 - `text::GlyphRasterizer` draws a glyph's image, coverage or color, from the `text::GlyphKey` that
   a placed glyph carries: its face, size and position between two pixels.
 - `text::TextCache` keeps laid-out text from one frame to the next within a budget of memory, and
@@ -445,7 +449,7 @@ Its logo is not under the code's licenses: its author keeps its rights, and
 ## Depends on
 
 parley, fontique and swash, the text; taffy, the tree's flexbox and grid, run through its traits on
-the tree's arena; their types stay inside the crate (`docs/adr/0132-the-engines-ui-framework.md`).
+the tree's arena; their types stay inside the crate, and parley's and fontique's inside `src/text/shaping.rs`, so that uwui's own code may replace them there.
 icu_properties, for the writing system of a character; `uwui-types`, the colors, the input,
 the times, a window's frame and a person's preferences, which it gives again under the same names,
 `uwui::color` or `uwui::window`; `uwui-kdl`, the reader of its documents in KDL, its themes, style sheets,

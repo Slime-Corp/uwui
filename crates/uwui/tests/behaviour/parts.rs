@@ -14,7 +14,7 @@ use uwui::display::{BoxPrimitive, Primitive};
 use uwui::host::{Person as _, TargetId, TargetSize};
 use uwui::preferences::Preferences;
 use uwui::style::{Dimension, Display, PaintStyle};
-use uwui::text::TextBounds;
+use uwui::text::{TextBounds, literal};
 use uwui::theme::{ACCENT, BUTTON_FACE, CANVAS_TEXT, StyleSheet};
 use uwui::time::{FrameShown, Instant, RootClock, RootTime};
 use uwui::tree::{Element, ElementState, Role, RootSettings};
@@ -61,7 +61,9 @@ impl Behaviour for Dial {
 
     fn measure(&self, (): &(), _: Room, cx: &mut MeasureCx<'_>) -> Measured {
         let [width, height] = cx.part_size("body", [40.0, 40.0]);
-        let name = cx.within_part("name", |cx| cx.lay_out_own("Gain", TextBounds::default()));
+        let name = cx.within_part("name", |cx| {
+            cx.lay_out_own(&literal("Gain"), TextBounds::default())
+        });
         Measured::new([
             width + name.width().ceil(),
             height.max(name.height().ceil()),
@@ -90,7 +92,7 @@ impl Behaviour for Dial {
                 let mark = cx.within_part("tip", |cx| cx.control().mark);
                 let tip = Rect::new(needle.x, needle.y, 2.0, 2.0);
                 cx.part("tip", tip, PaintStyle::filled(mark), |cx| {
-                    let letter = cx.lay_out_own("T", TextBounds::default());
+                    let letter = cx.lay_out_own(&literal("T"), TextBounds::default());
                     let color = cx.text_look().color;
                     cx.text([needle.x, needle.y], letter, color);
                 });
@@ -98,7 +100,7 @@ impl Behaviour for Dial {
         });
         let at = [width, 0.0];
         cx.part("name", beside(at), PaintStyle::default(), |cx| {
-            let name = cx.lay_out_own("Gain", TextBounds::default());
+            let name = cx.lay_out_own(&literal("Gain"), TextBounds::default());
             let color = cx.text_look().color;
             cx.text(at, name, color);
         });
@@ -106,7 +108,7 @@ impl Behaviour for Dial {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Button);
-        cx.name("Gain");
+        cx.name(&literal("Gain"));
     }
 }
 
@@ -564,7 +566,7 @@ impl Behaviour for Bars {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Image);
-        cx.name("Bars");
+        cx.name(&literal("Bars"));
     }
 }
 
@@ -590,7 +592,7 @@ impl Behaviour for Lamp {
 
     fn meaning(&self, _: &bool, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Image);
-        cx.name("Lamp");
+        cx.name(&literal("Lamp"));
     }
 }
 
@@ -616,7 +618,7 @@ impl Behaviour for Flicker {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Image);
-        cx.name("Flicker");
+        cx.name(&literal("Flicker"));
     }
 }
 

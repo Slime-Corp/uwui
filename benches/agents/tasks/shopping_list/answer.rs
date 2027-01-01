@@ -3,6 +3,7 @@ use std::error::Error;
 use uwui::action::{ActionKind, FieldValue};
 use uwui::host::TargetId;
 use uwui::style::{Align, Dimension};
+use uwui::text::literal;
 use uwui::tree::{Element, ElementId, Ui};
 use uwui_components::check_box;
 use uwui_desktop::{App, Windows};
@@ -161,7 +162,7 @@ impl Program {
                 let line = row().style(|s| s.grow(1.0).align_items(Align::Center).column_gap(8.0));
                 let key = if grows { item.number } else { place as u64 };
                 children.add(key, line, |children| {
-                    let box_ = check_box(&item.name, item.checked)
+                    let box_ = check_box(literal(item.name.clone()), item.checked)
                         .style(|s| s.width(Dimension::Pixels(300.0)));
                     let check = children.add(format!("check-{}", item.number), box_, |_| {});
                     acts.push((check, Act::Check(item.number)));

@@ -9,7 +9,7 @@ use crate::Rect;
 use crate::action::{ActionKind, FieldValue};
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
 use crate::style::{Dimension, Icons};
-use crate::text::{TextBounds, TextLayout, TextStyle};
+use crate::text::{StyledText, TextBounds, TextLayout, TextStyle};
 
 mod progress;
 
@@ -1096,8 +1096,7 @@ impl Ui {
                     .texts
                     .get(
                         &mut self.fonts,
-                        &title,
-                        &look.style,
+                        StyledText::new(&title, &look.style),
                         scale,
                         TextBounds::width(width / scale),
                     )
@@ -1155,8 +1154,7 @@ impl Ui {
                         .texts
                         .get(
                             &mut self.fonts,
-                            &label,
-                            &look.style,
+                            StyledText::new(&label, &look.style),
                             scale,
                             TextBounds::default(),
                         )
@@ -1199,8 +1197,7 @@ impl Ui {
                     self.texts
                         .get(
                             &mut self.fonts,
-                            &shortcut,
-                            &look.style,
+                            StyledText::new(&shortcut, &look.style),
                             scale,
                             TextBounds::default(),
                         )
@@ -1214,8 +1211,7 @@ impl Ui {
                     .texts
                     .get(
                         &mut self.fonts,
-                        &label,
-                        &look.style,
+                        StyledText::new(&label, &look.style),
                         scale,
                         TextBounds::default(),
                     )
@@ -1271,8 +1267,7 @@ impl Ui {
                     .texts
                     .get(
                         &mut self.fonts,
-                        &shown,
-                        &look.style,
+                        StyledText::new(&shown, &look.style),
                         scale,
                         TextBounds::default(),
                     )
@@ -1302,8 +1297,7 @@ impl Ui {
                     ui.texts
                         .get(
                             &mut ui.fonts,
-                            text,
-                            &look.style,
+                            StyledText::new(text, &look.style),
                             scale,
                             TextBounds::default(),
                         )
@@ -1405,7 +1399,12 @@ impl Ui {
         };
         let layout = self
             .texts
-            .get(&mut self.fonts, glyph, &style, scale, TextBounds::default())
+            .get(
+                &mut self.fonts,
+                StyledText::new(glyph, &style),
+                scale,
+                TextBounds::default(),
+            )
             .clone();
         let drawn = layout.drawn_box();
         Some(Primitive::Text(TextPrimitive {

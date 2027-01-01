@@ -585,7 +585,7 @@ fn page_bytes_of<T>(page: &Option<Page<T>>) -> u64 {
 mod tests {
     use std::path::Path;
 
-    use uwui::text::{TextBounds, TextStyle};
+    use uwui::text::{StyledText, TextBounds, TextStyle};
 
     use super::*;
 
@@ -615,9 +615,9 @@ mod tests {
         let font = std::fs::read(folder.join(file)).expect("the font is there");
         fonts.register(font).expect("a font");
         let style = TextStyle::new(vec![family.to_owned()], size);
-        let layout = fonts.lay_out(text, &style, 1.0, TextBounds::default());
+        let layout = fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::default());
         let mut rasterizer = GlyphRasterizer::new();
-        let keys = layout.runs().iter().flat_map(|run| run.placed());
+        let keys = layout.runs().flat_map(|run| run.placed());
         keys.filter_map(|glyph| {
             // The font is a part of its family's, without some of the glyphs.
             let image = rasterizer

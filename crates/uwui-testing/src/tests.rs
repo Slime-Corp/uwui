@@ -6,7 +6,7 @@ use uwui::action::{ActionKind, FieldValue};
 use uwui::declaration::{Actions, Declaration};
 use uwui::host::{TargetId, TargetSize};
 use uwui::style::{Dimension, FlexDirection};
-use uwui::text::Fonts;
+use uwui::text::{Fonts, literal};
 use uwui::theme::{StyleSheet, Theme};
 use uwui::time::{FrameShown, Instant};
 use uwui::tree::{
@@ -84,7 +84,11 @@ impl Small {
             if let Some(later) = later {
                 children.add("later", Element::button("Later").runs(later), |_| {});
             }
-            children.add("done", uwui_components::check_box("Done", checked), |_| {});
+            children.add(
+                "done",
+                uwui_components::check_box(literal("Done"), checked),
+                |_| {},
+            );
             children.add("given", Element::label(given), |_| {});
             let below = Element::scroll().style(|s| {
                 s.direction(FlexDirection::Column)

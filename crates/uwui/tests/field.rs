@@ -15,10 +15,11 @@ use uwui::host::TargetSize;
 use uwui::host::{InputMethod, Person, TargetId, TextInput};
 use uwui::input::{
     ButtonState, CursorShape, Ime, Key, KeyCode, KeyEvent, Modifiers, MouseButton, NamedKey,
+    TextCause,
 };
 use uwui::shortcuts::{Platform, Shortcuts};
 use uwui::style::{Dimension, StyleBuilder};
-use uwui::text::Fonts;
+use uwui::text::{Fonts, Locale};
 use uwui::tree::{Element, ElementId, RootSettings, Ui};
 
 /// An interface whose fonts are the tests' Noto Sans and Noto Sans Hebrew, following Linux's ways
@@ -719,6 +720,127 @@ fn ctrl_reads_a_letter_of_another_script_by_its_place_and_altgr_types() {
     ui.set_platform(Platform::Windows);
     assert!(chord(&mut ui, altgr, &typed("€")));
     assert_eq!(ui.field_text(field), Some("@€"));
+}
+
+/// The locale that `tag` names.
+fn locale(tag: &str) -> Locale {
+    Locale::new(tag).expect("a tag")
+}
+
+#[test]
+fn a_field_of_numbers_takes_and_shows_the_decimals_of_the_locale() {
+    let (mut ui, root, field, _) = interface(Element::number_field(1.5, 0.1).style(style));
+    ui.set_focus(Some(field));
+    ui.frame(TargetId::MAIN);
+    ui.outputs(TargetId::MAIN);
+    let reader = ui.add_meaning_reader(TargetId::MAIN).expect("a reader");
+    ui.take_meaning_changes(reader, true);
+    ui.set_locale(locale("fr-FR"));
+    assert_eq!(ui.field_text(field), Some("1,5"), "respelled");
+    let (list, _) = ui.frame(TargetId::MAIN);
+    let mut drawn = list.items().filter_map(|item| match item.primitive {
+        Primitive::Text(text) => Some(text.layout.text()),
+        _ => None,
+    });
+    assert!(drawn.any(|text| text == "1,5"), "drawn again");
+    let told = ui.take_meaning_changes(reader, false).expect("a reader");
+    let mut meant = told
+        .nodes
+        .iter()
+        .filter_map(|node| node.meaning.value.as_deref());
+    assert!(meant.any(|value| value == "1,5"), "told again: {told:?}");
+    let changed = |ui: &mut Ui| ui.outputs(TargetId::MAIN).text_changed;
+    assert_eq!(
+        changed(&mut ui),
+        Some(TextCause::Other),
+        "the input method too"
+    );
+    ui.set_locale(locale("de"));
+    assert_eq!(changed(&mut ui), None, "the same decimals");
+    let type_number = |ui: &mut Ui, text: &str| {
+        chord(ui, control(), &typed("a"));
+        type_text(ui, text);
+        ui.key(&named(NamedKey::Enter));
+        (
+            ui.field_text(field).unwrap_or_default().to_owned(),
+            values(ui).pop(),
+        )
+    };
+    let committed = |number: &str| Some(format!("committed {number}"));
+    // Kept as typed where it is the locale's own spelling, and shown in it otherwise.
+    for (text, shown, number) in [
+        ("2,50", "2,50", "2.5"),
+        ("1.000", "1", "1"),
+        ("7,5/2", "3,75", "3.75"),
+        ("max(1,5; 1,25)", "1,5", "1.5"),
+    ] {
+        assert_eq!(
+            type_number(&mut ui, text),
+            (shown.to_owned(), committed(number)),
+            "{text}"
+        );
+    }
+    // What reads as no number: the last one again.
+    let (shown, _) = type_number(&mut ui, "1.000,5");
+    assert_eq!(shown, "1,5");
+
+    // The program gives back what it was told, then another number.
+    for (revision, value, shown) in [(1, 1.5, "1,5"), (2, 0.25, "0,25")] {
+        ui.build(root, revision, |children| {
+            children.add(
+                "field",
+                Element::number_field(value, 0.1).style(style),
+                |_| {},
+            );
+        });
+        assert_eq!(ui.field_text(field), Some(shown));
+    }
+    // An agent and a screen reader give a number with a point, whatever the locale.
+    assert!(ui.set_value(field, "2.5"));
+    assert_eq!(ui.field_text(field), Some("2,5"));
+    assert!(!ui.set_value(field, "2,5,1"));
+
+    // Dragged, by tenths.
+    ui.set_focus(None);
+    ui.pointer_moved(100.0, 15.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Pressed);
+    ui.pointer_moved(104.0, 15.0);
+    ui.pointer_button(MouseButton::Left, ButtonState::Released);
+    assert_eq!(ui.field_text(field), Some("2,9"));
+}
+
+#[test]
+fn what_a_person_was_typing_reads_as_the_same_number_once_the_locale_changes() {
+    let (mut ui, _, field, _) = interface(Element::number_field(1.5, 0.1).style(style));
+    ui.set_focus(Some(field));
+    chord(&mut ui, control(), &typed("a"));
+    type_text(&mut ui, "max(2.5, 1)");
+    ui.key(&named(NamedKey::ArrowLeft));
+    values(&mut ui);
+    ui.set_locale(locale("de"));
+    ui.frame(TargetId::MAIN);
+    assert_eq!(ui.field_text(field), Some("max(2,5; 1)"));
+    // The caret stays where it was.
+    type_text(&mut ui, "0");
+    assert_eq!(ui.field_text(field), Some("max(2,5; 10)"));
+    assert_eq!(values(&mut ui), ["changed 10"]);
+    // An undo gives back what reads in the locale of now.
+    while ui.field_text(field) != Some("1,5") {
+        let before = ui.field_text(field).map(str::to_owned);
+        chord(&mut ui, control(), &typed("z"));
+        assert_ne!(
+            ui.field_text(field),
+            before.as_deref(),
+            "nothing left to undo"
+        );
+    }
+    ui.set_locale(locale("en"));
+    assert_eq!(ui.field_text(field), Some("1.5"));
+    // A field of text keeps its commas.
+    let (mut ui, _, field, _) = interface(Element::text_field("1,5. Then").style(style));
+    ui.set_locale(locale("fr"));
+    ui.set_locale(locale("en"));
+    assert_eq!(ui.field_text(field), Some("1,5. Then"));
 }
 
 #[test]

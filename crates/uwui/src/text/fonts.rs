@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use icu_properties::CodePointMapData;
 use icu_properties::props::Script;
-use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
-use parley::{FontContext, FontData, LayoutContext};
 use swash::StringId;
 
 use super::layout::GlyphRun;
+use super::shaping::{FontFile, Shaped, Shaper};
+use super::style::{Direction, StyledText};
 use crate::document::{Fault, one_of};
 use crate::theme::KindRef;
 
@@ -29,8 +29,7 @@ use crate::theme::KindRef;
 /// language is named for that writing system's characters from then on, after the stack's own, so
 /// that the system's fallback, slow for some scripts, is asked once for each.
 pub struct Fonts {
-    pub(crate) context: FontContext,
-    pub(crate) layouts: LayoutContext<()>,
+    shaper: Shaper,
     /// The faces that laid-out text uses, by [`FontId`]: a few, one per font and weight drawn,
     /// which a search finds faster than a map whose key would be allocated for each run.
     faces: Vec<Face>,
@@ -66,14 +65,13 @@ type Found = HashMap<(Script, Option<String>), String>;
 pub struct FontId(pub(crate) u32);
 
 /// What a [`FontId`] names.
-pub(crate) struct Face {
-    pub(crate) data: Blob<u8>,
-    pub(crate) index: u32,
+pub(super) struct Face {
+    pub(super) file: FontFile,
     /// The point of the variations, normalized as the font's tables give them.
     pub(crate) coords: Vec<i16>,
     /// Whether the face holds color glyphs: bitmaps (`CBDT`, `sbix`) or layers (`COLR`).
     pub(crate) color: bool,
-    /// The family's name, as fontique, and so a stack, names it.
+    /// The family's name, as a stack names it.
     pub(crate) family: String,
     /// How far its glyphs may draw from their origins.
     pub(crate) reach: Reach,
@@ -155,17 +153,10 @@ impl Fonts {
         // Reading the system's fonts is part of a program's start, which a trace shows apart
         // (`docs/adr/0189-first-measures-of-time.md`).
         let span = system.then(|| tracing::trace_span!("system_fonts").entered());
-        let collection = Collection::new(CollectionOptions {
-            shared: false,
-            system_fonts: system,
-        });
+        let shaper = Shaper::new(system);
         drop(span);
         Self {
-            context: FontContext {
-                collection,
-                source_cache: SourceCache::default(),
-            },
-            layouts: LayoutContext::new(),
+            shaper,
             faces: Vec::new(),
             registered: Vec::new(),
             of_looks: Vec::new(),
@@ -219,23 +210,8 @@ impl Fonts {
     }
 
     fn register_shared(&mut self, bytes: FontBytes) -> Result<Vec<String>, FontError> {
-        let registered = self
-            .context
-            .collection
-            .register_fonts(Blob::new(bytes), None);
-        if registered.is_empty() {
-            return Err(FontError::NoFont);
-        }
+        let names = self.shaper.register(bytes).ok_or(FontError::NoFont)?;
         self.added = true;
-        let mut names = Vec::new();
-        for (family, _) in registered {
-            if let Some(info) = self.context.collection.family(family) {
-                let name = info.name().to_owned();
-                if !names.contains(&name) {
-                    names.push(name);
-                }
-            }
-        }
         for name in &names {
             if !self.registered.contains(name) {
                 self.registered.push(name.clone());
@@ -283,7 +259,7 @@ impl Fonts {
         self.face(font).color
     }
 
-    pub(crate) fn face(&self, font: FontId) -> &Face {
+    pub(super) fn face(&self, font: FontId) -> &Face {
         &self.faces[font.0 as usize]
     }
 
@@ -291,8 +267,7 @@ impl Fonts {
     /// left out of it, and a stack of none of them draws nothing.
     pub(crate) fn check(&mut self, stack: &[String]) {
         for family in stack {
-            if !self.unknown.contains(family) && self.context.collection.family_id(family).is_none()
-            {
+            if !self.unknown.contains(family) && !self.shaper.has_family(family) {
                 tracing::warn!(%family, "no font of this family: text that names it draws without it");
                 self.unknown.insert(family.clone());
             }
@@ -302,11 +277,7 @@ impl Fonts {
     /// Whether `stack` draws nothing of any text: none of its families is there, nor the system's fonts
     /// to fall back on.
     pub(crate) fn lack(&mut self, stack: &[String]) -> bool {
-        let families = &mut self.context.collection;
-        self.found.is_none()
-            && !stack
-                .iter()
-                .any(|family| families.family_id(family).is_some())
+        self.found.is_none() && !stack.iter().any(|family| self.shaper.has_family(family))
     }
 
     /// What is wrong with an element of `kind` whose style names `stack`, which draws nothing.
@@ -337,6 +308,19 @@ impl Fonts {
             )
         };
         Fault::new(message, fix)
+    }
+
+    /// `text` shaped at `scale`, in `direction`: with its style's stack, which names, for the writing systems that
+    /// the system's fallback found a family for, that family after its own.
+    pub(super) fn shape(
+        &mut self,
+        text: StyledText<'_>,
+        scale: f32,
+        direction: Direction,
+    ) -> Shaped {
+        let style = text.style();
+        let found = self.found(text.text(), &style.fonts, style.locale.as_deref());
+        self.shaper.shape(text, scale, direction, &found)
     }
 
     /// With the system's fonts, the pieces of `text` whose writing system, in `locale`, the
@@ -395,26 +379,26 @@ impl Fonts {
 
     /// The id of the face of `font` at the point `coords` of its variations, given a new one the
     /// first time.
-    pub(crate) fn intern(&mut self, font: &FontData, coords: &[i16]) -> FontId {
-        let blob = font.data.id();
-        let found = self.faces.iter().position(|face| {
-            face.data.id() == blob && face.index == font.index && face.coords == coords
-        });
+    pub(super) fn intern(&mut self, font: FontFile, coords: Vec<i16>) -> FontId {
+        let read = (font.id(), font.index());
+        let found = self
+            .faces
+            .iter()
+            .position(|face| (face.file.id(), face.file.index()) == read && face.coords == coords);
         let index = match found {
             Some(index) => index,
             None => {
-                let (color, names, reach) = describe(font.data.data(), font.index);
-                // The name that fontique knows, so that a stack names the family by it.
+                let (color, names, reach) = describe(font.data(), font.index());
+                // The name that the shaper knows, so that a stack names the family by it.
                 let family = names
                     .iter()
-                    .find(|name| self.context.collection.family_id(name).is_some())
+                    .find(|name| self.shaper.has_family(name))
                     .or(names.first())
                     .cloned()
                     .unwrap_or_default();
                 self.faces.push(Face {
-                    data: font.data.clone(),
-                    index: font.index,
-                    coords: coords.to_vec(),
+                    file: font,
+                    coords,
                     color,
                     family,
                     reach,
@@ -529,9 +513,9 @@ mod tests {
                     weight,
                     ..TextStyle::default()
                 };
-                fonts.lay_out("a", &style, 1.0, TextBounds::default());
+                fonts.lay_out(StyledText::new("a", &style), 1.0, TextBounds::default());
                 let face = fonts.face(FontId(0));
-                let font = swash::FontRef::from_index(face.data.data(), face.index as usize)
+                let font = swash::FontRef::from_index(face.file.data(), face.file.index() as usize)
                     .expect("a font");
                 let glyphs = font.metrics(&[]).glyph_count;
                 let advances = font.glyph_metrics(&face.coords).linear_scale(1.0);
@@ -584,7 +568,7 @@ mod tests {
             size: 100.0,
             ..TextStyle::default()
         };
-        let layout = fonts.lay_out("🦊", &style, 1.0, TextBounds::default());
+        let layout = fonts.lay_out(StyledText::new("🦊", &style), 1.0, TextBounds::default());
         let advance = layout.width();
         assert!(advance > 100.0, "wider than what a box gives: {advance}");
         let reach = layout.reach().expect("a glyph");

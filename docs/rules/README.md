@@ -32,7 +32,7 @@ ADRs that the page cites rule, not the page;** a milestone that touches one chec
   [linux](linux.md), [macos](macos.md), [measures](measures.md), [motion](motion.md),
   [offer](offer.md), [platforms](platforms.md),
   [reload](reload.md), [resume](resume.md), [scope](scope.md), [stages](stages.md),
-  [start](start.md), [targets](targets.md), [text](text.md),
+  [start](start.md), [targets](targets.md),
   [windows-bar](windows-bar.md), [windows-input](windows-input.md),
   [windows](windows.md).
 

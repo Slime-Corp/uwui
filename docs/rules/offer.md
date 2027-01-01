@@ -113,4 +113,4 @@ Stage 4 is Pluto on the desktop.
 - [What uwui is, and what may enter it](scope.md): the core, and what is optional
 - [What draws a component, and who may replace it](parts.md)
 - [Code and files reloaded in development](reload.md): `uwui dev`
-- [Text](text.md): translation, languages; [Screens in Rust; in files for games](screens.md)
+- [Messages and the locale](messages.md): translation, languages; [Screens in Rust; in files for games](screens.md)

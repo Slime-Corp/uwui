@@ -13,6 +13,7 @@ use uwui::input::{ButtonState, MouseButton};
 use uwui::preferences::{ColorScheme, Contrast, Preferences};
 use uwui::signals::Signal;
 use uwui::style::{Align, Dimension, FlexDirection, Sides};
+use uwui::text::literal;
 use uwui::theme::{Look, StyleSheet};
 use uwui::tree::{Children, Element, ElementId, LayoutDirection, RootSettings, Ui};
 use uwui_components::check_box;
@@ -179,7 +180,7 @@ fn a_chooser_and_its_options_are_drawn_by_the_pieces_of_a_look() {
 #[test]
 fn a_check_box_is_drawn_by_the_pieces_of_a_look() {
     let check = |children: &mut Children<'_>| {
-        children.add("check", alone(check_box("Loop", false)), |_| {});
+        children.add("check", alone(check_box(literal("Loop"), false)), |_| {});
     };
     let mut ui = shown(look::look(), LTR, check);
     let off = boxes(&mut ui);
@@ -265,7 +266,7 @@ fn a_look_follows_what_the_person_prefers() {
 #[test]
 fn a_look_takes_the_place_of_another_and_the_widgets_keep_what_they_hold() {
     let view = |children: &mut Children<'_>| {
-        children.add("check", alone(check_box("Loop", false)), |_| {});
+        children.add("check", alone(check_box(literal("Loop"), false)), |_| {});
     };
     let mut ui = shown(look::look(), LTR, view);
     press(&mut ui, "check");
@@ -298,7 +299,7 @@ fn each_is_sound_as_the_look_draws_it() {
         ("0.7", || widgets::fader(0.5), Way::AgentValue),
         ("1", widgets::head, Way::AgentPress),
         ("1", || widgets::option("Red", false), Way::AgentPress),
-        ("1", || check_box("Loop", false), Way::AgentPress),
+        ("1", || check_box(literal("Loop"), false), Way::AgentPress),
     ];
     std::thread::scope(|threads| {
         for (value, made, by) in widgets {

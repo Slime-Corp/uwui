@@ -4,6 +4,7 @@ use uwui::behaviour::{
     Act, ActCx, Behaviour, DrawCx, GivenCx, KindSpec, Lent, MeaningCx, MountCx, Refused, StyleLeaf,
     World,
 };
+use uwui::text::literal;
 use uwui::theme::{ACCENT, StyleSheet};
 use uwui::tree::{Children, Element, Role};
 
@@ -48,7 +49,7 @@ impl Behaviour for Meter {
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Label);
         let clipped = cx.state("clipped");
-        cx.name(if clipped { "Clipped" } else { "Level" });
+        cx.name(&literal(if clipped { "Clipped" } else { "Level" }));
     }
 
     fn act(&self, _: &mut Lent<'_, ()>, _: &Act<'_>, cx: &mut ActCx<'_>) -> Result<(), Refused> {

@@ -4,6 +4,7 @@
 use uwui::behaviour::{Parts, Piece};
 use uwui::host::TargetId;
 use uwui::style::Align;
+use uwui::text::literal;
 use uwui::theme::{Look, StyleSheet};
 use uwui::tree::{Element, Ui};
 use uwui_components::{CHECK_BOX, check_box};
@@ -91,7 +92,7 @@ fn scrolled(context: &Context, what: &str, look: Look) -> Result<Vec<Row>, Strin
                 for row in rows.rows() {
                     let item = Element::container().style(|s| s.align_items(Align::Center));
                     rows.add(row, item, |children| {
-                        let element = check_box("Shown", row % 2 == 0);
+                        let element = check_box(literal("Shown"), row % 2 == 0);
                         let element = element.style(|s| s.fonts(fonts.clone()));
                         children.add("shown", element, |_| {});
                     });

@@ -11,6 +11,7 @@ use uwui::color::Color;
 use uwui::host::{self, Input, Person as _, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer, PointerId};
 use uwui::style::Dimension;
+use uwui::text::literal;
 use uwui::time::{EventTime, Instant};
 use uwui::tree::{Element, ElementAction, ElementId, Role, RootSettings, ValueRange};
 
@@ -52,8 +53,8 @@ impl Behaviour for Knob {
 
     fn meaning(&self, state: &Turned, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
-        cx.name("Knob");
-        cx.value(state.value.to_string());
+        cx.name(&literal("Knob"));
+        cx.number(state.value);
         cx.range(ValueRange::new(0.0, 100.0, 1.0));
     }
 
@@ -117,7 +118,7 @@ impl Behaviour for Knob {
         let Act::SetValue(text) = act else {
             return Err(Refused::Unknown);
         };
-        let value: f64 = text.parse().map_err(|_| Refused::Value)?;
+        let value = cx.locale().read_number(text).ok_or(Refused::Value)?;
         state.value = value.clamp(0.0, 100.0);
         cx.changed(FieldValue::Number(state.value));
         cx.committed(FieldValue::Number(state.value));

@@ -2,9 +2,9 @@ use accesskit_consumer::Tree;
 use uwui::action::FieldValue;
 use uwui::color::Color;
 use uwui::style::{Dimension, FlexDirection, StyleBuilder};
-use uwui::text::Fonts;
+use uwui::text::{Fonts, Locale, literal};
 use uwui::time::{FrameShown, Instant};
-use uwui::tree::{Element, ItemMark, RootSettings};
+use uwui::tree::{Element, ItemMark, RootSettings, Units};
 
 use super::*;
 use uwui::host::TargetSize;
@@ -604,7 +604,8 @@ fn widgets_are_given_with_their_states_and_values_and_take_what_a_screen_reader_
     ui.build(root, 0, |children| {
         let page = Element::container().style(|s| s.direction(FlexDirection::Column));
         children.add("page", page, |children| {
-            let check = uwui_components::check_box("Shadows", true).style(|s| sized(s, 200.0));
+            let check =
+                uwui_components::check_box(literal("Shadows"), true).style(|s| sized(s, 200.0));
             children.add("check", check, |_| {});
             let slider = Element::slider(0.5, 0.0, 1.0, 0.1)
                 .style(|s| sized(s, 200.0))
@@ -1076,12 +1077,39 @@ fn rich_widgets_are_given_with_their_roles_states_and_values() {
 }
 
 #[test]
-fn a_value_with_the_symbol_of_its_unit_gives_its_number() {
-    assert_eq!(number_of("1.5 m"), Some(1.5));
-    assert_eq!(number_of(" 2 "), Some(2.0));
-    assert_eq!(number_of("90 °"), Some(90.0));
-    assert_eq!(number_of("1 + 2"), None);
-    assert_eq!(number_of("10cm"), None);
+fn a_number_is_given_as_one_whatever_its_unit_and_the_locale() {
+    for (tag, length, share) in [("en", "1.5 m", "0.25"), ("fr", "1,5 m", "0,25")] {
+        let (mut ui, root) = empty();
+        ui.set_locale(Locale::new(tag).expect("a tag"));
+        ui.build(root, 0, |children| {
+            let field = Element::number_field(1.5, 0.1).units(Units::Length);
+            children.add("field", field, |_| {});
+            children.add("slider", Element::slider(0.25, 0.0, 1.0, 0.25), |_| {});
+        });
+        ui.frame(TargetId::MAIN);
+        let mut readers = ScreenReaderTree::new(TargetId::MAIN);
+        let changes = whole(&mut ui);
+        let tree = Tree::new(readers.translate(changes, false, || window(SIZE)), true);
+        let state = tree.state();
+        let nodes: Vec<_> = state.root().children().collect();
+        for (node, text, number) in [(&nodes[0], length, 1.5), (&nodes[1], share, 0.25)] {
+            assert_eq!(node.value().as_deref(), Some(text));
+            assert_eq!(node.numeric_value(), Some(number));
+        }
+    }
+}
+
+#[test]
+fn what_a_program_divided_by_zero_is_no_number() {
+    let (mut ui, root) = empty();
+    ui.build(root, 0, |children| {
+        children.add("share", Element::progress(Some(f32::NAN)), |_| {});
+    });
+    ui.frame(TargetId::MAIN);
+    let mut readers = ScreenReaderTree::new(TargetId::MAIN);
+    let tree = Tree::new(readers.read(&mut ui, true, false, SIZE), true);
+    let bar = tree.state().root().children().next().expect("a bar");
+    assert_eq!(bar.numeric_value(), None);
 }
 
 #[test]

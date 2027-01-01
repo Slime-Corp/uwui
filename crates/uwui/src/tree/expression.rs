@@ -3,6 +3,7 @@
 //! in parentheses written with a unit of the field's family, converted to its base unit.
 
 use super::Units;
+use crate::text::Decimal;
 
 /// The functions that an expression calls, by their names, and how many arguments each takes at
 /// least: `min` and `max` take two or more.
@@ -27,11 +28,15 @@ const DEPTH: usize = 64;
 /// expression is in the field's base unit: `sin` and `cos` take degrees in a field of angles, and
 /// radians elsewhere, as Rust's do. None for a text that reads as no expression, nested more than
 /// 64 deep, a unit of another family, or a part or a result that is not a finite number.
-pub(crate) fn evaluate(text: &str, units: Units) -> Option<f64> {
+///
+/// Decimals follow a point. Where the locale's follow a comma, `decimal`, they follow that too, and the arguments
+/// of a function are between semicolons alone, as spreadsheets have them: `max(1,5; 2)`.
+pub(crate) fn evaluate(text: &str, units: Units, decimal: Decimal) -> Option<f64> {
     let mut reader = Reader {
         text: text.as_bytes(),
         at: 0,
         units,
+        decimal,
         depth: 0,
     };
     let value = reader.sum()?;
@@ -74,6 +79,7 @@ struct Reader<'a> {
     text: &'a [u8],
     at: usize,
     units: Units,
+    decimal: Decimal,
     /// How deep the reading nests now.
     depth: usize,
 }
@@ -145,7 +151,7 @@ impl Reader<'_> {
                 self.expect(b')')?;
                 Some(value)
             }
-            byte if byte.is_ascii_digit() || byte == b'.' => self.number(),
+            byte if byte.is_ascii_digit() || self.is_decimal(byte) => self.number(),
             byte if byte.is_ascii_alphabetic() => {
                 let name = self.word();
                 if name == "pi" {
@@ -154,7 +160,7 @@ impl Reader<'_> {
                 let &(_, least) = FUNCTIONS.iter().find(|(function, _)| *function == name)?;
                 self.expect(b'(')?;
                 let mut arguments = vec![self.sum()?];
-                while self.peek() == Some(b',') {
+                while self.peek().is_some_and(|byte| self.parts_arguments(byte)) {
                     self.at += 1;
                     arguments.push(self.sum()?);
                 }
@@ -181,7 +187,17 @@ impl Reader<'_> {
         }
     }
 
-    /// A number as Rust writes it: digits, a decimal point, an exponent.
+    /// Whether `byte` stands between a number's whole part and its decimals.
+    fn is_decimal(&self, byte: u8) -> bool {
+        byte == b'.' || (byte == b',' && self.decimal == Decimal::Comma)
+    }
+
+    /// Whether `byte` stands between two arguments of a function.
+    fn parts_arguments(&self, byte: u8) -> bool {
+        byte == b';' || (byte == b',' && self.decimal == Decimal::Point)
+    }
+
+    /// A number as Rust writes it, or as the locale does: digits, a decimal point, an exponent.
     fn number(&mut self) -> Option<f64> {
         let start = self.at;
         let digits = |reader: &mut Self| {
@@ -194,7 +210,8 @@ impl Reader<'_> {
             }
         };
         digits(self);
-        if self.text.get(self.at) == Some(&b'.') {
+        let after = self.text.get(self.at);
+        if after.is_some_and(|&byte| self.is_decimal(byte)) {
             self.at += 1;
             digits(self);
         }
@@ -213,10 +230,8 @@ impl Reader<'_> {
                 digits(self);
             }
         }
-        std::str::from_utf8(&self.text[start..self.at])
-            .ok()?
-            .parse()
-            .ok()
+        let number = std::str::from_utf8(&self.text[start..self.at]).ok()?;
+        self.decimal.plain(number).parse().ok()
     }
 
     /// The factor of the unit after a factor: 1 for none, none for a unit that the field's family
@@ -278,7 +293,12 @@ impl Reader<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Units, evaluate};
+    use super::{Decimal, Units};
+
+    /// What a field of a locale whose decimals follow a point reads.
+    fn evaluate(text: &str, units: Units) -> Option<f64> {
+        super::evaluate(text, units, Decimal::Point)
+    }
 
     fn near(a: Option<f64>, b: f64) -> bool {
         a.is_some_and(|a| (a - b).abs() < 1e-9)
@@ -362,5 +382,36 @@ mod tests {
         assert_eq!(evaluate("90 °", Units::Angle), Some(90.0));
         assert_eq!(evaluate("1e3cm", Units::Length), Some(10.0));
         assert_eq!(evaluate("(1 + 1) m", Units::Length), Some(2.0));
+    }
+
+    #[test]
+    fn where_decimals_follow_a_comma_a_point_reads_too_and_arguments_are_between_semicolons() {
+        let evaluate = |text| super::evaluate(text, Units::Length, Decimal::Comma);
+        for (text, value) in [
+            ("2,5", 2.5),
+            ("2.5", 2.5),
+            (",5 + 1,25e1", 13.0),
+            ("2,5 cm", 0.025),
+            ("max(1,5; 2)", 2.0),
+            ("min(1,5;1.25)", 1.25),
+        ] {
+            assert!(near(evaluate(text), value), "{text}");
+        }
+        for text in [
+            "1.000,5",
+            "1,000,5",
+            "max(1,2)",
+            "max(1, 2)",
+            "max(1;2,3,4)",
+            ",",
+            "1,5,",
+        ] {
+            assert_eq!(evaluate(text), None, "{text}");
+        }
+        // A semicolon stands between arguments in every locale.
+        assert_eq!(
+            super::evaluate("max(1.5; 2, 3)", Units::None, Decimal::Point),
+            Some(3.0)
+        );
     }
 }

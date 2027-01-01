@@ -1,5 +1,6 @@
 //! A kit of tests for who writes a widget: that it keeps an agent out of what is the person's, by each
-//! [way](Way) that an act reaches it, and that its interface goes whole whichever of its calls panics.
+//! [way](Way) that an act reaches it, that its interface goes whole whichever of its calls panics, and that its
+//! texts are ready for a translation.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -10,16 +11,17 @@ use std::time::Duration;
 
 use uwui::action::{Action, Origin};
 use uwui::behaviour::trial::{self, Thrown};
-use uwui::host::{Person, TargetId, TargetSize};
-use uwui::input::{ButtonState, MouseButton};
+use uwui::host::{Event, Input, Person, TargetId, TargetSize};
+use uwui::input::{ButtonState, MouseButton, Pointer};
 use uwui::style::{Dimension, FlexDirection};
-use uwui::time::{FrameShown, Instant};
+use uwui::time::{EventTime, FrameShown, Instant};
 use uwui::tree::{Element, ElementId, PERSON_ROOT_DELAY, RootSettings, Ui, ValueRange};
 
 use crate::BEFORE_A_PRESS;
 
 #[cfg(test)]
 mod tests;
+mod texts;
 mod ways;
 
 use ways::AGENT;
@@ -51,6 +53,8 @@ pub struct Kit<'a> {
     interface: Box<dyn Fn() -> Ui + 'a>,
     widget: Box<dyn Fn() -> Element + 'a>,
     value: String,
+    /// The texts that it shows as they are in every language.
+    literals: Vec<String>,
     holds: Holds,
 }
 
@@ -104,6 +108,7 @@ impl<'a> Kit<'a> {
             interface: Box::new(interface),
             widget: Box::new(widget),
             value: "1".to_owned(),
+            literals: Vec::new(),
             holds: Holds::ALL,
         }
     }
@@ -603,6 +608,17 @@ impl Stage {
         let shown = FrameShown::simulated(self.now);
         self.ui.set_frame_shown(TargetId::MAIN, shown);
         let _ = self.ui.frame(TargetId::MAIN);
+    }
+
+    /// The mouse comes to the middle of the widget, and stays there.
+    fn rest_the_mouse(&mut self) {
+        let [x, y] = self.middle();
+        let pointer = Pointer::MOUSE;
+        let moved = Input::PointerMoved { pointer, x, y };
+        let event = Event::new(TargetId::MAIN, EventTime::simulated(self.now), moved);
+        // Taken or not: some widgets take no pointer.
+        let _ = self.ui.event(event);
+        self.frame();
     }
 
     fn wait(&mut self, time: Duration) {

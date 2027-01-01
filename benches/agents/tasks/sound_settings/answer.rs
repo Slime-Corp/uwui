@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use uwui::action::{ActionKind, FieldValue};
+use uwui::message;
 use uwui::tree::{Element, Ui};
 use uwui_components::check_box;
 use uwui_desktop::{App, Windows};
@@ -150,7 +151,10 @@ impl Program {
                         let language = Element::choice(LANGUAGES, settings.language);
                         let language = wide(language).named("Language");
                         acts.push((children.add("language", language, |_| {}), Act::Language));
-                        let starts = check_box("Start with the system", settings.starts);
+                        let starts = check_box(
+                            message!("start-with-system", "Start with the system"),
+                            settings.starts,
+                        );
                         acts.push((children.add("starts", starts, |_| {}), Act::Starts));
                     });
                 }
@@ -165,7 +169,7 @@ impl Program {
                             format!("Volume: {} %", settings.volume)
                         };
                         children.add("told", Element::label(told), |_| {});
-                        let mute = check_box("Mute", settings.mute);
+                        let mute = check_box(message!("mute", "Mute"), settings.mute);
                         acts.push((children.add("mute", mute, |_| {}), Act::Mute));
                     });
                 }

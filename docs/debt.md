@@ -248,6 +248,9 @@ names again first, since one of them may have settled it. Once answered, it goes
   arrow within 0.7 s, never that one. Another program that starts on the runner may show it, over any
   window; not confirmed. If it comes again, the test may wait for that cursor to end, the owner's
   choice, as it waits longer.
+- **A hidden window draws a frame at random in a test on CI's Windows runner** ([#78](https://github.com/Slime-Corp/uwui/issues/78), which lists the runs).
+  `a_hidden_window_holds_its_frames_and_draws_again_once_shown` (`crates/uwui-desktop/tests/windows.rs`) counts one frame or two in the two seconds after a whole second without any, its session locked or the window cloaked.
+  Not known: a frame on its way, late on a slow machine, or the one that an event of the window runs while it is hidden, which is meant (`crates/uwui-desktop/src/pacing.rs`) and which the test would then count wrongly.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, up to three times if a screen reader reads it, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.
@@ -419,7 +422,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again. Measured at the audit of 2026-12-29: a paste of 4 MB in an area takes 1.6 s and 1.4 GB, and one of 16 MB, which the clipboard accepts, passes 3 GB at the first letter typed after it.
   A field that the program builds empty, as it did before the person typed, keeps what they typed, and nothing says so: the program empties it by `Ui::set_value`, or, where a closure gives the field its text, by the signal's `update`, which tells even an equal value. The task `tag_field` of [the bench of agents](../benches/agents/README.md) holds it, and three runs of DeepSeek's six fell into it.
   Followed at [1.13](plan/1.13-long-texts.md), the layout by paragraph and a large layout outside the cache's budget, then at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
-  A field of numbers has no bounds, and reads a full stop alone as its decimal mark, whatever the user's language.
+  A field of numbers has no bounds.
   A field of numbers without a prefix is dragged only while it does not hold the focus.
   A line break followed by a combining mark, which an input method or a paste may write, stops a debug build in a field: parley 0.12 asserts, as it moves the caret there, that a line's end is a cluster's; a release build does not check it.
   An edit that leaves the caret inside a joined emoji, between two of its parts, is told to input methods there until the next key moves it to the emoji's edge.
@@ -476,7 +479,8 @@ names again first, since one of them may have settled it. Once answered, it goes
   Followed at [1.19](plan/1.19-layers.md).
 - **Starting many transitions at once looks each one up in the list of those under way** ([ADR-0232](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0232-transitions-read-the-derives-colours-and-share-what-they-show.md)).
   `Ui`'s styling and a section's reveal search the list of transitions under way before adding an element to it: a change of look that starts a transition on each of the 12,487 elements of SlimeEngine's editor makes about 78 million comparisons, inside the frame of the change that `ui.tree.look` times.
-  Its share of that frame is not measured; found by M6d.5c3b's closing review, outside its change.
+  That loop is 16 % of the instructions of the whole bench. It was 14 % before 1.12, whose build gives it one instruction more at each turn, and that frame some 5 % more time, where no code of it changed.
+  A mark on the element that it is in the list would end it.
   Followed at [1.26](plan/1.26-visit-what-changed.md), which takes away the walks over the whole tree.
 - **A color of an infinite number, which code alone can give, turns black during a transition,** where the canvas shows the infinite as the brightest: `between`, in `crates/uwui/src/tree/motion.rs`.
   Found by the review of the encoded transitions; nobody gives such a color today.
@@ -677,10 +681,12 @@ How SlimeEngine follows uwui is [ADR-0276](https://github.com/Slime-Corp/SlimeEn
   A surface declares its role and name, but not its actions: a screen reader or an agent cannot use what a program draws in it (`tree/meaning.rs`).
   A widget that types, scrolls, holds rows or opens a layer still needs a kind of the core, and no kind of the core has [parts](rules/parts.md).
   The rest is decided ([ADR-0401](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0401-uwuis-widgets-composed-or-one-public-trait-its-own-kinds-on-it-ui-build-closed-at-its-first-stage.md)) and built, the rest from [1.14](plan/1.14-pointers.md) on; the surface's actions come at [1.21](plan/1.21-simple-controls.md).
-- **The interface's text has no identity for translation** ([ADR-0284](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0284-uwuis-text-a-message-or-a-literal-from-its-authoring-api-fluent-later.md)).
-  A label is a `String`; uwui has no catalogue of messages, no plurals and no formatting by locale ([`uwui-needs.md`](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/uwui-needs.md) asks for Fluent).
-  Every label written before them is to be found and keyed again.
-  uwui's authoring API carries messages, a locale and a fake language of test from [1.12](plan/1.12-texts.md), Fluent before its 1.0.
+- **The core's own kinds show strings, which no translation reaches.** A widget on the contract takes [messages and literals](rules/messages.md); a label, a button, a name, a tooltip or a placeholder is still a `String`, which its program writes by `Text::written` and gives again itself as the locale changes.
+  The words that the core itself writes stay English: the picker of colors (`crates/uwui/src/tree/color.rs`), the agents' prompt, the palette, the sheet of shortcuts. Each leaves as its kind moves, the last at [1.25](plan/1.25-the-old-way-closes.md); a program's actions, their labels and their descriptions, with them.
+  There is no catalogue, no plural but English's two forms, and no format of a date: Fluent brings them before uwui's 1.0.
+- **An agent reads a number in its text alone.** `Meaning::number` stops at `uwui-accesskit`: in the interface's family, an element's value is the text that the locale writes, `1,234` for 1.234 in French, and nothing tells the locale.
+  The number, or the locale, comes with the family's next version, whose format the owner decides. What an agent gives is safe: `1,234.5` is refused, and the tool's text says what a comma is.
+- **The application's locale reaches neither its fonts nor its host.** The language of a text, which chooses between the Chinese and the Japanese shape of a character, is its style's alone (`TextStyle::locale`), and no host reads the person's language from the system: a program that knows it calls `Ui::set_locale`.
 - **uwui's input follows one pointer at a time** ([ADR-0285](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0285-every-pointer-named-in-the-hosts-events-the-tree-following-each-with-touch.md)).
   Since M6d.7a2b1, `Input`'s pointer events name their `Pointer`, the mouse, a finger or a stylus; each target follows the first finger or stylus down, else the mouse, and a second finger on a screen does nothing (`crates/uwui/src/tree/interact.rs`).
   A touch that the compositor cancels, for a gesture of its own, leaves without lifting, and lets go of what it pressed without an action; touch is checked by unit tests alone, no compositor of the series injecting it.

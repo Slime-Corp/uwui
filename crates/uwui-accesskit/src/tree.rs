@@ -201,10 +201,7 @@ impl ScreenReaderTree {
                 let Some(meaning) = ui.meaning_of(id) else {
                     return;
                 };
-                let (Some(value), Some(range)) = (
-                    meaning.value.and_then(|value| value.parse::<f64>().ok()),
-                    meaning.range,
-                ) else {
+                let (Some(value), Some(range)) = (meaning.number, meaning.range) else {
                     return;
                 };
                 let step = if range.step > 0.0 {
@@ -314,7 +311,7 @@ fn element_nodes(node: &MeaningNode, nodes: &mut Vec<(NodeId, Node)>) {
         if matches!(
             meaning.role,
             Role::SpinButton | Role::Slider | Role::Splitter | Role::ProgressIndicator
-        ) && let Some(number) = number_of(value)
+        ) && let Some(number) = meaning.number
         {
             element.set_numeric_value(number);
         }
@@ -501,21 +498,6 @@ fn run_nodes(text: &FieldText, nodes: &mut Vec<(NodeId, Node)>) {
         );
         nodes.push((NodeId(run.number), node));
     }
-}
-
-/// The number that a value gives: the whole of it, or the number before the symbol of its unit,
-/// `1.5 m`; none where it reads as neither.
-fn number_of(value: &str) -> Option<f64> {
-    let value = value.trim();
-    value
-        .parse::<f64>()
-        .ok()
-        .or_else(|| {
-            let (number, unit) = value.rsplit_once(' ')?;
-            let unit = !unit.is_empty() && !unit.chars().any(|c| c.is_ascii_digit());
-            unit.then(|| number.trim().parse::<f64>().ok()).flatten()
-        })
-        .filter(|number| number.is_finite())
 }
 
 /// Whether an element of `role` opens and folds as it is pressed: a section, a floating panel.

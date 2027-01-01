@@ -12,7 +12,7 @@ use crate::color::Color;
 use crate::display::{BoxPrimitive, Primitive, TextPrimitive};
 use crate::input::Modifiers;
 use crate::style::{ControlStyle, Icons, PaintStyle, Style, TextLook};
-use crate::text::{Fonts, TextBounds, TextCache, TextLayout, TextStyle};
+use crate::text::{Fonts, Locale, StyledText, Text, TextBounds, TextCache, TextLayout, TextStyle};
 use crate::theme::{Token, TokenKind, unwrapped};
 use crate::tree::{LayoutDirection, Moment, Motion, Role, ValueRange};
 use sealed::Context as _;
@@ -171,6 +171,13 @@ pub trait World: sealed::Context {
         self.noted(bit::REDUCED_MOTION).reduced_motion
     }
 
+    /// The locale of the application ([`Ui::set_locale`](crate::tree::Ui::set_locale)), by which its context writes
+    /// the [texts](Text) given to it: for a widget that reads a number, or orders names. Every call is made again
+    /// once it changes.
+    fn locale(&mut self) -> &Locale {
+        &self.reads_mut().facts.locale
+    }
+
     /// The pixels of the screen in a logical pixel.
     fn scale(&mut self) -> f32 {
         self.noted(bit::SCALE).scale
@@ -266,12 +273,12 @@ pub trait World: sealed::Context {
 
 /// What a context that lays texts out gives besides.
 pub trait LayOut: World {
-    /// `text` laid out in `style` within `bounds`, in logical pixels, at the scale of the screen; kept by the
-    /// interface from one call to the next.
-    fn lay_out(&mut self, text: &str, style: &TextStyle, bounds: TextBounds) -> Arc<TextLayout>;
+    /// `text`, as the application's locale writes it, laid out in `style` within `bounds`, in logical pixels, at
+    /// the scale of the screen; kept by the interface from one call to the next.
+    fn lay_out(&mut self, text: &Text, style: &TextStyle, bounds: TextBounds) -> Arc<TextLayout>;
 
     /// `text` laid out in the element's own style.
-    fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout>;
+    fn lay_out_own(&mut self, text: &Text, bounds: TextBounds) -> Arc<TextLayout>;
 }
 
 /// What a context whose element has a box gives besides, in pixels of the screen.
@@ -331,16 +338,17 @@ macro_rules! reads_the_world {
         impl LayOut for $name<'_> {
             fn lay_out(
                 &mut self,
-                text: &str,
+                text: &Text,
                 style: &TextStyle,
                 bounds: TextBounds,
             ) -> Arc<TextLayout> {
                 let scale = self.scale();
                 let core = &mut self.0;
-                core.texts.get(core.fonts, text, style, scale, bounds)
+                let text = text.written(&core.held.reads.facts.locale);
+                core.texts.get(core.fonts, StyledText::new(&text, style), scale, bounds)
             }
 
-            fn lay_out_own(&mut self, text: &str, bounds: TextBounds) -> Arc<TextLayout> {
+            fn lay_out_own(&mut self, text: &Text, bounds: TextBounds) -> Arc<TextLayout> {
                 let style = Arc::clone(&self.noted(bit::TEXT_STYLE).style);
                 if !text.is_empty() {
                     let held = &mut *self.0.held;
@@ -490,7 +498,10 @@ impl DrawCx<'_> {
             size: size / self.scale(),
             ..TextStyle::default()
         };
-        let layout = self.lay_out(glyph, &style, TextBounds::default());
+        let scale = self.scale();
+        let core = &mut self.0;
+        let glyph = StyledText::new(glyph, &style);
+        let layout = (core.texts).get(core.fonts, glyph, scale, TextBounds::default());
         let drawn = layout.drawn_box();
         let origin = [
             rect.x + (rect.width - drawn.width) / 2.0 - drawn.x,
@@ -605,6 +616,7 @@ pub(crate) struct Meant {
     pub(crate) role: Option<Role>,
     pub(crate) name: String,
     pub(crate) value: Option<String>,
+    pub(crate) number: Option<f64>,
     pub(crate) range: Option<ValueRange>,
 }
 
@@ -631,16 +643,25 @@ impl MeaningCx<'_> {
     }
 
     /// Its name, where the program gives none ([`Element::named`](crate::tree::Element::named)).
-    pub fn name(&mut self, name: impl Into<String>) {
-        self.meant.name = name.into();
+    pub fn name(&mut self, name: &Text) {
+        self.meant.name = name.written(&self.reads.facts.locale).into_owned();
     }
 
-    /// Its value, as a person reads it.
-    pub fn value(&mut self, value: impl Into<String>) {
-        self.meant.value = Some(value.into());
+    /// Its value, as a person reads it. One that is a [number](Self::number) needs it only where a person reads
+    /// more than that number, `-3 dB`.
+    pub fn value(&mut self, value: &Text) {
+        self.meant.value = Some(value.written(&self.reads.facts.locale).into_owned());
     }
 
-    /// The bounds and the step of its value, for one that is a number.
+    /// Its value as a number. A person reads it as the application's locale writes it, where no
+    /// [`value`](Self::value) says it otherwise.
+    pub fn number(&mut self, value: f64) {
+        let locale = &self.reads.facts.locale;
+        (self.meant.value).get_or_insert_with(|| locale.number(value));
+        self.meant.number = Some(value);
+    }
+
+    /// The bounds and the step of its [number](Self::number), where it has any.
     pub fn range(&mut self, range: ValueRange) {
         self.meant.range = Some(range);
     }

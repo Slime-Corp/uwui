@@ -169,14 +169,15 @@ impl GlyphRasterizer {
             return Ok(None);
         }
         let face = fonts.face(key.font);
-        let Some(font) = swash::FontRef::from_index(face.data.data(), face.index as usize) else {
+        let Some(font) = swash::FontRef::from_index(face.file.data(), face.file.index() as usize)
+        else {
             return Ok(None);
         };
         let mut scaler = self
             .context
             // Keyed by the font's bytes and index, unique across fonts, so that swash finds what it
             // learnt of the face: a `FontRef` made again takes a new key each time.
-            .builder_with_id(font, [face.data.id(), u64::from(face.index)])
+            .builder_with_id(font, [face.file.id(), u64::from(face.file.index())])
             .size(key.size())
             .hint(false)
             .normalized_coords(face.coords.iter())
