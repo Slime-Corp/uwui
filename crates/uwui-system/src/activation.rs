@@ -23,8 +23,8 @@ impl ActivationToken {
         Self(good.then_some(text))
     }
 
-    /// A reason that came without a token: always on Windows, where the program that the person used lends its right to this
-    /// one.
+    /// A reason that came without a token: always on Windows, where the right to come to the front is the program's own, lent
+    /// by another or taken before it is told the reason.
     #[must_use]
     pub fn none() -> Self {
         Self::default()

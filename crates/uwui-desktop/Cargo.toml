@@ -137,6 +137,9 @@ uwui-dbus.workspace = true
 # The session's input method, which the Windows test changes through COM's interfaces, and UI
 # Automation, through which it reads the example as a screen reader does (ADR-0397).
 windows = { workspace = true, features = [
+    # The notifications that Windows holds of the example's.
+    "Foundation_Collections",
+    "UI_Notifications",
     "Win32_System_Com",
     "Win32_UI_Accessibility",
     "Win32_UI_Input_KeyboardAndMouse",

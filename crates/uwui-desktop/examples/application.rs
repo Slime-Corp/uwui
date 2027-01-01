@@ -251,14 +251,15 @@ impl App for Application {
             let (send, lines) = mpsc::channel();
             let waker = ui.waker().clone();
             // Blocked in its read while nothing comes, which leaves the program at rest.
-            std::thread::spawn(move || {
+            let reader = std::thread::Builder::new().name("commands".to_owned());
+            reader.spawn(move || {
                 for line in std::io::stdin().lock().lines().map_while(Result::ok) {
                     if send.send(line).is_err() {
                         break;
                     }
                     waker.wake_by_ref();
                 }
-            });
+            })?;
             self.commands = Commands::Reading(lines);
         }
         if let Some(starts) = self.starts.take() {
