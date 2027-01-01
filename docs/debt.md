@@ -248,11 +248,12 @@ names again first, since one of them may have settled it. Once answered, it goes
   arrow within 0.7 s, never that one. Another program that starts on the runner may show it, over any
   window; not confirmed. If it comes again, the test may wait for that cursor to end, the owner's
   choice, as it waits longer.
-- **A cloaked window once drew a frame on CI's Windows runner.**
-  On 2027-01-01, on the run of `b19f371b`, `a_hidden_window_holds_its_frames_and_draws_again_once_shown`
-  (`crates/uwui-desktop/tests/windows.rs`) counted one frame in the two seconds after a whole second without any; seven other runs read that day counted none.
-  A frame on its way as the window was cloaked, late by more than a second on a slow runner, would do so, and so would a wake that draws a hidden window; neither is confirmed.
-  If it comes again, the test should tell the time of each frame and what woke the loop.
+- **A hidden window draws a frame at random in a test on CI's Windows runner** ([#78](https://github.com/Slime-Corp/uwui/issues/78), which lists the runs).
+  `a_hidden_window_holds_its_frames_and_draws_again_once_shown` (`crates/uwui-desktop/tests/windows.rs`) counts one frame or two in the two seconds after a whole second without any, its session locked or the window cloaked.
+  Not known: a frame on its way, late on a slow machine, or the one that an event of the window runs while it is hidden, which is meant (`crates/uwui-desktop/src/pacing.rs`) and which the test would then count wrongly.
+- **Starting many transitions at once takes a time that grows with the square of their number** (`crates/uwui/src/tree/motion.rs`, `show_style`): each element looks for itself in the whole list of those that move, `Ui::moving`.
+  As the colours of 12,487 elements change, that loop is 16 % of the instructions of the bench `ui.tree.look`. It was 14 % before 1.12, whose build gives it one instruction more at each turn, and that frame some 5 % more time.
+  A mark on the element that it is in the list would end it. Left to the next change of the transitions.
 - **uwui's desktop host's several windows share one thread and their costs are not measured** ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
   One turn runs the application's step once, then draws each window whose frame is due, one after the other: under Fifo, which the host takes where a surface offers no Mailbox, a window whose image waits blocks the others' frames, and a hidden window whose interface moves draws once its signal is late after a wake, up to three times if a screen reader reads it, which on a driver without `wp_fifo_v1` may wait for a frame callback that a hidden surface never gets. Mesa's Vulkan driver offers Mailbox on Wayland.
   Each window's swap chain holds its images: the memory of several windows at 4K, and the turns and wakes of ten windows that move, are not measured; the quality bar sets no figure for them.
