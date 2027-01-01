@@ -54,7 +54,8 @@ impl Behaviour for Knob {
     fn meaning(&self, state: &Turned, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
         cx.name(&literal("Knob"));
-        cx.number(state.value, ValueRange::new(0.0, 100.0, 1.0));
+        cx.number(state.value);
+        cx.range(ValueRange::new(0.0, 100.0, 1.0));
     }
 
     fn input(

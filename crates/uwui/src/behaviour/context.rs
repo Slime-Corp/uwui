@@ -653,11 +653,16 @@ impl MeaningCx<'_> {
         self.meant.value = Some(value.written(&self.reads.facts.locale).into_owned());
     }
 
-    /// Its value as a number, with its bounds and its step. A person reads it as the application's locale writes
-    /// it, where no [`value`](Self::value) says it otherwise.
-    pub fn number(&mut self, value: f64, range: ValueRange) {
+    /// Its value as a number. A person reads it as the application's locale writes it, where no
+    /// [`value`](Self::value) says it otherwise.
+    pub fn number(&mut self, value: f64) {
         let locale = &self.reads.facts.locale;
         (self.meant.value).get_or_insert_with(|| locale.number(value));
-        (self.meant.number, self.meant.range) = (Some(value), Some(range));
+        self.meant.number = Some(value);
+    }
+
+    /// The bounds and the step of its [number](Self::number), where it has any.
+    pub fn range(&mut self, range: ValueRange) {
+        self.meant.range = Some(range);
     }
 }

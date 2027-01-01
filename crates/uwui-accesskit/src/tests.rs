@@ -1100,6 +1100,19 @@ fn a_number_is_given_as_one_whatever_its_unit_and_the_locale() {
 }
 
 #[test]
+fn what_a_program_divided_by_zero_is_no_number() {
+    let (mut ui, root) = empty();
+    ui.build(root, 0, |children| {
+        children.add("share", Element::progress(Some(f32::NAN)), |_| {});
+    });
+    ui.frame(TargetId::MAIN);
+    let mut readers = ScreenReaderTree::new(TargetId::MAIN);
+    let tree = Tree::new(readers.read(&mut ui, true, false, SIZE), true);
+    let bar = tree.state().root().children().next().expect("a bar");
+    assert_eq!(bar.numeric_value(), None);
+}
+
+#[test]
 fn notifications_are_read_as_they_come_a_warning_at_once() {
     let (mut ui, _) = empty();
     ui.notify(uwui::tree::Notification::new(

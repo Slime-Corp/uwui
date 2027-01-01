@@ -76,8 +76,9 @@ pub struct ActOnInterface {
     pub at: Option<f32>,
     /// For `set_value`, the text that the field holds then, as a person who replaced what it holds
     /// and committed would leave it; for a field of numbers, an expression of a finite number, in
-    /// a unit of its family where it has one: `2.5`, `sqrt(2)/2`, `10cm`; for a slider, a finite
-    /// number; for two panels, the share of the first, from 0 to 1; for a splitter, the share of
+    /// a unit of its family where it has one: `2.5`, `sqrt(2)/2`, `10cm`, and, where the program
+    /// shows its decimals after a comma, `2,5` or `2.5`, never a thousand's comma, and `;` between
+    /// the arguments of a function, `max(1; 2)`; for a slider, a finite number; for two panels, the share of the first, from 0 to 1; for a splitter, the share of
     /// the two panels beside it that the first takes, from 0 to 1; for a list to choose from, one
     /// of its options, `High`, or the place of one, from 0; for a color well, a hexadecimal code,
     /// `#ff8000`.

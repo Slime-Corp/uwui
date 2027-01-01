@@ -136,7 +136,8 @@ impl Behaviour for Fader {
         cx.role(Role::Slider);
         cx.name(&literal("Volume"));
         cx.value(&literal(format!("{:.2}", state.value)));
-        cx.number(state.value, ValueRange::new(0.0, 1.0, 0.1));
+        cx.number(state.value);
+        cx.range(ValueRange::new(0.0, 1.0, 0.1));
     }
 
     fn input(

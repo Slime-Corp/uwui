@@ -47,7 +47,8 @@ impl Behaviour for Gain {
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
         cx.name(&self.text());
-        cx.number(self.gain, ValueRange::new(-60.0, 6.0, 0.5));
+        cx.number(self.gain);
+        cx.range(ValueRange::new(-60.0, 6.0, 0.5));
     }
 }
 
