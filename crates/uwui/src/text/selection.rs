@@ -19,6 +19,16 @@ pub struct TextPosition {
     pub affinity: Affinity,
 }
 
+impl TextPosition {
+    /// Before the byte `index`, attached to what follows it.
+    pub(crate) fn at(index: usize) -> Self {
+        Self {
+            index,
+            affinity: Affinity::Downstream,
+        }
+    }
+}
+
 /// The character that a [`TextPosition`] is attached to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[allow(
@@ -143,7 +153,7 @@ impl TextLayout {
     /// of the characters drawn together that it falls in, and within the text. Its ends hold to what is selected.
     pub fn select(&self, anchor: usize, focus: usize) -> TextSelection {
         let end = |index: usize, other: usize| {
-            self.shaped().settled(TextPosition {
+            self.settled(TextPosition {
                 index,
                 affinity: if index > other {
                     Affinity::Upstream
@@ -170,11 +180,11 @@ impl TextLayout {
     /// `selection` after `step`, its caret alone, or, where it `extends`, as Shift does, with its anchor kept.
     /// A caret that leaves a selection by [`TextMove::Left`] or [`TextMove::Right`] goes to its end on that side.
     pub fn moved(&self, selection: TextSelection, step: TextMove, extends: bool) -> TextSelection {
-        self.shaped().moved(selection, step, extends)
+        self.selection_moved(selection, step, extends)
     }
 
     /// The bytes of `piece` beside the caret of `selection`; an empty range at the text's ends.
     pub fn beside(&self, selection: TextSelection, piece: TextPiece) -> Range<usize> {
-        self.shaped().beside(selection.focus(), piece)
+        self.piece_beside(selection.focus(), piece)
     }
 }

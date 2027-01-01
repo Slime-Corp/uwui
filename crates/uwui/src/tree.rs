@@ -53,8 +53,10 @@ mod host;
 mod image;
 mod interact;
 mod key;
+mod lay_out;
 mod layer;
 mod live;
+mod long_text;
 mod look;
 mod meaning;
 mod menu;
@@ -744,6 +746,8 @@ pub struct Ui {
     asked: Vec<ElementId>,
     /// The elements whose content scrolled: what lies below them is placed again.
     scrolled: Vec<ElementId>,
+    /// The elements whose text has paragraphs that wait to be seen.
+    long_texts: Vec<ElementId>,
     /// The elements whose style is to be made again.
     restyled: Vec<ElementId>,
     /// What it is dressed in, read for each scheme that its look gives.
@@ -835,6 +839,7 @@ impl Ui {
             relaid: Vec::new(),
             asked: Vec::new(),
             scrolled: Vec::new(),
+            long_texts: Vec::new(),
             restyled: Vec::new(),
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
@@ -1351,46 +1356,9 @@ impl Ui {
         self.settle_input(t);
         stats.styled += self.restyle_marked(t);
         self.settle_behaviours(t);
-        let (mut laid_out, mut lists) = (Vec::new(), Vec::new());
-        for root in self.roots.clone() {
-            if self
-                .node(root)
-                .is_some_and(|node| node.drawn_on == t && node.changed.layout)
-            {
-                lists.extend(layout::lay_out(self, root, &mut stats.visits));
-                stats.layouts += 1;
-                laid_out.push(root);
-            }
-        }
-        for list in std::mem::take(&mut self.relaid) {
-            match self.target_of(list) {
-                Some(on) if on != t => self.relaid.push(list),
-                // A list of a root laid out above has had its rows laid out with it.
-                Some(_)
-                    if self
-                        .root_of(list)
-                        .is_some_and(|root| !laid_out.contains(&root)) =>
-                {
-                    lists.extend(layout::lay_out_list(self, list, &mut stats.visits));
-                    stats.lists += 1;
-                }
-                _ => {}
-            }
-        }
-        for id in std::mem::take(&mut self.scrolled) {
-            match self.target_of(id) {
-                Some(on) if on == t => {
-                    layout::place_below(self, id, &mut stats.visits);
-                    lists.push(id);
-                }
-                Some(_) => self.scrolled.push(id),
-                None => {}
-            }
-        }
-        // A layer follows its anchor, which a layout or a scroll may have moved.
-        let followed = self.follow_anchors(t, &mut stats.visits);
-        stats.layouts += followed.len();
-        lists.extend(followed);
+        let mut lists = Vec::new();
+        self.lay_out_changed(t, &mut stats, &mut lists);
+        let waits = self.lay_out_long_texts(t, &mut stats, &mut lists);
         if stats.layouts + stats.lists > 0 || !lists.is_empty() {
             self.moved(t);
         }
@@ -1410,7 +1378,7 @@ impl Ui {
         stats.visits.gathering = self.gather_told(t, &mut list);
         self.interaction.searched.take(&mut stats.visits);
         self.drew(t);
-        if let_go {
+        if let_go || waits {
             self.changed_on(t);
         }
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();
@@ -1530,6 +1498,14 @@ impl Ui {
     /// The node at an arena index that taffy names, which holds one.
     pub(crate) fn node_at(&self, index: usize) -> &Node {
         self.slots[index].node.as_ref().expect("an element there")
+    }
+
+    /// The element there, at a place of the arena that holds one.
+    pub(crate) fn id_at(&self, index: usize) -> ElementId {
+        ElementId {
+            index: index as u32,
+            generation: self.slots[index].generation,
+        }
     }
 
     pub(crate) fn node_at_mut(&mut self, index: usize) -> &mut Node {

@@ -26,8 +26,8 @@ typed in one.
 - **A field's undo is its own;** typing joins in one step, as the steps of one drag do. uwui keeps no other history: [undoing
   what the program did](actions.md#undo-and-what-cannot-run-now) is the program's. ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md),
   [ADR-0293](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0293-actions-declared-once-in-uwuis-core-undo-and-the-journal-the-programs.md))
-- **One way to lay a text out:** a field's goes by the same path as a label's, its fonts named the same way. The library
-  parley only moves the selection on it; its own editor would show the same text in other fonts.
+- **One way to lay a text out:** a field's goes by the same path as a label's, its fonts named the same way. uwui moves the
+  selection on it, [across its paragraphs](text.md#long-texts); the library parley's own editor would show the same text in other fonts.
   ([ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md))
 
 ## Numbers

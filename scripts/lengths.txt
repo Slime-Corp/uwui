@@ -35,13 +35,12 @@
 142 crates/uwui/src/dock.rs build_node
 136 crates/uwui/src/layout.rs convert
 105 crates/uwui/src/layout.rs place
-151 crates/uwui/src/layout/taffy_tree.rs compute_child_layout
-150 crates/uwui/src/paint.rs primitives
+140 crates/uwui/src/layout/taffy_tree.rs compute_child_layout
+149 crates/uwui/src/paint.rs primitives
 103 crates/uwui/src/theme.rs read_by
 112 crates/uwui/src/theme/values.rs read
 106 crates/uwui/src/theme/values.rs resolve
-1723 crates/uwui/src/tree.rs
-103 crates/uwui/src/tree.rs frame
+1699 crates/uwui/src/tree.rs
 1431 crates/uwui/src/tree/control.rs
 344 crates/uwui/src/tree/control.rs control_primitives
 117 crates/uwui/src/tree/control.rs give

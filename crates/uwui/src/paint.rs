@@ -79,7 +79,12 @@ fn primitives(
             let centred = !matches!(element.kind, Kind::Label(_));
             let text = StyledText::new(text, &node.style.text.style);
             let bounds = TextBounds::width(content.width / scale);
-            let layout = texts.get(fonts, text, scale, bounds);
+            // What shows of a label, of any length, was laid out before it is drawn.
+            let layout = if centred {
+                texts.get(fonts, text, scale, bounds)
+            } else {
+                texts.get_started(fonts, text, scale, bounds)
+            };
             // A button's label in the middle of its box, as browsers place it; a label's at its
             // top, as CSS does.
             let y = if centred {
@@ -87,14 +92,8 @@ fn primitives(
             } else {
                 content.y
             };
-            primitives.push((
-                Primitive::Text(TextPrimitive {
-                    origin: [content.x, y],
-                    layout,
-                    color,
-                }),
-                None,
-            ));
+            let text = TextPrimitive::new([content.x, y], layout, color);
+            primitives.push((Primitive::Text(text), None));
         }
         // A button of a window's frame: its glyph of the icons' font, in the middle of its box.
         Kind::WindowButton { button, restore } => {

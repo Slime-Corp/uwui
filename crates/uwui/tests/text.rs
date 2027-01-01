@@ -63,7 +63,7 @@ fn lines(layout: &TextLayout) -> Vec<TextLine> {
     layout.lines().collect()
 }
 
-fn runs(layout: &TextLayout) -> Vec<&GlyphRun> {
+fn runs(layout: &TextLayout) -> Vec<GlyphRun<'_>> {
     layout.runs().collect()
 }
 
@@ -81,7 +81,7 @@ fn caret_x(layout: &TextLayout, index: usize) -> f32 {
 fn glyphs(layout: &TextLayout) -> Vec<u32> {
     layout
         .runs()
-        .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.id))
+        .flat_map(|run| run.glyphs().map(|glyph| glyph.id))
         .collect()
 }
 
@@ -258,8 +258,8 @@ fn an_emoji_sequence_is_one_color_glyph() {
     let layout = line(&mut fonts, "👨‍👩‍👧‍👦", &style(&[LATIN, EMOJI], None));
     let runs = runs(&layout);
     assert_eq!(runs.len(), 1);
-    assert_eq!(runs[0].glyphs.len(), 1);
-    assert_ne!(runs[0].glyphs[0].id, 0);
+    assert_eq!(runs[0].glyphs().len(), 1);
+    assert_ne!(runs[0].glyphs().next().expect("a glyph").id, 0);
     assert_eq!(runs[0].representation, Representation::Color);
     assert_eq!(fonts.family(runs[0].font), EMOJI);
 }
@@ -514,7 +514,7 @@ fn glyphs_are_rasterized_at_their_positions_between_pixels() {
     assert!(pixels.contains(&255));
     assert!(image.top > 0 && image.height > 0);
     // The glyphs' origins, a whole pixel and a position between two.
-    for (glyph, run) in placed.iter().zip(&runs(&layout)[0].glyphs) {
+    for (glyph, run) in placed.iter().zip(runs(&layout)[0].glyphs()) {
         let x = glyph.x as f32 + f32::from(glyph.key.subpixel()) / f32::from(SUBPIXEL_POSITIONS);
         assert!((x - run.x).abs() <= 0.5 / f32::from(SUBPIXEL_POSITIONS) + 1e-4);
     }
@@ -684,4 +684,21 @@ fn a_text_cache_keeps_its_texts_within_its_budget_least_recently_used_first() {
             .text(),
         "two"
     );
+}
+
+/// Lines closer than their letters are tall: those of a line outside some rows may draw there all the same.
+#[test]
+fn the_runs_of_some_rows_are_those_whose_letters_may_draw_there() {
+    let mut fonts = fonts();
+    let mut tight = style(&[LATIN], None);
+    tight.line_height = 0.3;
+    let text = "gypsum\n".repeat(20) + "gypsum";
+    let layout = line(&mut fonts, &text, &tight);
+    let height = layout.height();
+    let runs = |rows: std::ops::Range<f32>| layout.runs_in(rows).count();
+    assert_eq!(runs(0.0..height), layout.runs().count());
+    assert!(runs(height..height + 1.0) > 0);
+    assert!(runs(-1.0..0.0) > 0);
+    assert!(runs(height / 2.0..height / 2.0 + 1.0) < 15);
+    assert_eq!(runs(height + 100.0..height + 200.0), 0);
 }

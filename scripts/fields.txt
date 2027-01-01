@@ -9,6 +9,7 @@ Ui.built
 Ui.relaid
 Ui.asked
 Ui.scrolled
+Ui.long_texts: a frame asks which of the texts that wait now show, and would otherwise walk every element to find them
 Ui.restyled
 Ui.rules
 Ui.interaction

@@ -10,13 +10,12 @@ use std::ops::Range;
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
 use parley::{
     Affinity as ParleyAffinity, Alignment as ParleyAlignment, AlignmentOptions, BaseDirection,
-    BoundingBox, BreakReason, Cluster, Cursor, FontContext, FontData, FontFamily, FontFamilyName,
-    FontFeatures, FontStyle, FontWeight, Language, Layout, LayoutContext, Line, LineHeight,
-    PositionedLayoutItem, Run, Selection, StyleProperty,
+    BoundingBox, BreakReason, Cluster, ClusterSide, Cursor, FontContext, FontData, FontFamily,
+    FontFamilyName, FontFeatures, FontStyle, FontWeight, Language, Layout, LayoutContext, Line,
+    LineHeight, LineMetrics, PositionedLayoutItem, Run, Selection, StyleProperty,
 };
 
 use super::fonts::FontBytes;
-use super::selection::{Affinity, TextMove, TextPiece, TextPosition, TextSelection};
 use super::style::{Alignment, Direction, StyledText};
 use crate::Rect;
 
@@ -216,16 +215,6 @@ impl Shaped {
         self.0.width()
     }
 
-    /// The height of its lines together.
-    pub(super) fn height(&self) -> f32 {
-        self.0.height()
-    }
-
-    /// Whether it is written from right to left.
-    pub(super) fn is_right_to_left(&self) -> bool {
-        self.0.is_rtl()
-    }
-
     /// How many lines it has.
     pub(super) fn len(&self) -> usize {
         self.0.len()
@@ -250,25 +239,56 @@ impl Shaped {
         glyphs.peek().is_some() && glyphs.all(|glyph| glyph.id != 0)
     }
 
-    /// The bytes of the cluster under a point; none where no glyph is.
-    pub(super) fn cluster_at(&self, x: f32, y: f32) -> Option<Range<usize>> {
-        Cluster::from_point_exact(&self.0, x, y).map(|(cluster, _)| cluster.text_range())
+    /// What holds the byte `index`; none past the end.
+    pub(super) fn place_of(&self, index: usize) -> Option<ShapedPlace<'_>> {
+        Cluster::from_byte_index(&self.0, index).map(ShapedPlace)
     }
 
-    /// The position nearest a point.
-    pub(super) fn position_at(&self, x: f32, y: f32) -> TextPosition {
-        position(Cursor::from_point(&self.0, x, y))
+    /// What is drawn first, on the left of the first line.
+    pub(super) fn first_place(&self) -> Option<ShapedPlace<'_>> {
+        let mut runs = self.0.lines().flat_map(|line| line.runs());
+        runs.find_map(|run| run.visual_clusters().next())
+            .map(ShapedPlace)
     }
 
-    /// The caret at `position`, one pixel wide.
-    pub(super) fn caret(&self, position: TextPosition) -> Rect {
-        rect(self.cursor(position).geometry(&self.0, 1.0))
+    /// What is drawn last, on the right of the last line that holds something.
+    pub(super) fn last_place(&self) -> Option<ShapedPlace<'_>> {
+        let mut lines = (0..self.0.len()).rev().filter_map(|line| self.0.get(line));
+        lines
+            .find_map(|line| line.runs().flat_map(|run| run.visual_clusters()).last())
+            .map(ShapedPlace)
     }
 
-    /// The rectangles that show the bytes `range` selected, line by line.
-    pub(super) fn selected(&self, range: Range<usize>) -> Vec<Rect> {
-        let boxes = self.selection(range.start, range.end).geometry(&self.0);
-        boxes.into_iter().map(|(bounds, _)| rect(bounds)).collect()
+    /// What lies nearest `x` on the line `line`, and whether `x` is on its left half, its middle included; where
+    /// `exact`, under it only.
+    pub(super) fn place_at(
+        &self,
+        x: f32,
+        line: usize,
+        exact: bool,
+    ) -> Option<(ShapedPlace<'_>, bool)> {
+        let metrics = self.0.get(line)?.metrics();
+        let y = (metrics.block_min_coord + metrics.block_max_coord) / 2.0;
+        let (cluster, side) = if exact {
+            Cluster::from_point_exact(&self.0, x, y)
+        } else {
+            Cluster::from_point(&self.0, x, y)
+        }?;
+        Some((ShapedPlace(cluster), side == ClusterSide::Left))
+    }
+
+    /// Where the word that the byte `index` of `text`, its own, is in, or past, starts.
+    pub(super) fn word_before(&self, text: &str, index: usize) -> Option<usize> {
+        let last = Cluster::from_byte_index(&self.0, index.checked_sub(1)?);
+        std::iter::successors(last, Cluster::previous_logical)
+            .find_map(|cluster| word_at(text, &cluster))
+    }
+
+    /// Where the first word of `text`, its own, that starts at the byte `from` or after starts.
+    pub(super) fn word_from(&self, text: &str, from: usize) -> Option<usize> {
+        let here = Cluster::from_byte_index(&self.0, from);
+        std::iter::successors(here, Cluster::next_logical)
+            .find_map(|cluster| word_at(text, &cluster).filter(|&start| start >= from))
     }
 
     /// The box of the bytes `range` on their first line, and where their part on it ends
@@ -322,109 +342,93 @@ impl Shaped {
         (rect(union.unwrap_or(start.geometry(layout, 1.0))), end)
     }
 
-    /// `position` as the text has one: at the start of the cluster that it falls in, within the text.
-    pub(super) fn settled(&self, position: TextPosition) -> TextPosition {
-        self::position(self.cursor(position))
-    }
-
-    /// `selection` after `step`, its anchor kept where it `extends`.
-    pub(super) fn moved(
-        &self,
-        selection: TextSelection,
-        step: TextMove,
-        extends: bool,
-    ) -> TextSelection {
-        type Move = fn(&Selection, &Layout<()>, bool) -> Selection;
-        let to: Move = match step {
-            TextMove::Left => Selection::previous_visual,
-            TextMove::Right => Selection::next_visual,
-            TextMove::WordLeft => Selection::previous_visual_word,
-            TextMove::WordRight => Selection::next_visual_word,
-            TextMove::LineStart => Selection::line_start,
-            TextMove::LineEnd => Selection::line_end,
-            TextMove::Up | TextMove::Down => {
-                return self.moved_by_line(selection, step == TextMove::Down, extends);
-            }
-            TextMove::TextStart | TextMove::TextEnd => {
-                let (index, affinity) = match step {
-                    TextMove::TextStart => (0, Affinity::Downstream),
-                    _ => (self.0.text_len(), Affinity::Upstream),
-                };
-                let end = self.settled(TextPosition { index, affinity });
-                return selection.to(end, extends);
-            }
-        };
-        let ends = [selection.anchor(), selection.focus()].map(|end| self.cursor(end));
-        let moved = to(&Selection::new(ends[0], ends[1]), &self.0, extends);
-        TextSelection::new(position(moved.anchor()), position(moved.focus()))
-    }
-
-    /// `selection` with its caret on the line above or the one `below`, at the column that it kept from the line
-    /// where it began to move so; at the text's start above its first line, at its end below its last.
-    fn moved_by_line(&self, selection: TextSelection, below: bool, extends: bool) -> TextSelection {
-        let caret = self.caret(selection.focus());
-        let lines = self.0.len();
-        let middle = caret.y + caret.height / 2.0;
-        // The last line that starts above the caret's middle.
-        let on = (0..lines)
-            .rev()
-            .find(|&line| {
-                self.0
-                    .get(line)
-                    .is_some_and(|line| line.metrics().block_min_coord <= middle)
-            })
-            .unwrap_or(0);
-        let to = if below {
-            Some(on + 1).filter(|&line| line < lines)
-        } else {
-            on.checked_sub(1)
-        };
-        let Some(line) = to.and_then(|line| self.0.get(line)) else {
-            let end = if below {
-                TextMove::LineEnd
-            } else {
-                TextMove::LineStart
-            };
-            return self.moved(selection, end, extends);
-        };
-        let column = selection.column().unwrap_or(caret.x);
-        let metrics = line.metrics();
-        let middle = (metrics.block_max_coord + metrics.block_min_coord) / 2.0;
-        selection
-            .to(self.position_at(column, middle), extends)
-            .keeping(column)
-    }
-
-    /// The bytes of `piece` beside the caret `focus`: none at the text's ends.
-    pub(super) fn beside(&self, focus: TextPosition, piece: TextPiece) -> Range<usize> {
-        let (layout, caret) = (&self.0, self.cursor(focus));
-        let other = match piece {
-            TextPiece::WordBefore => caret.previous_logical_word(layout).index(),
-            TextPiece::WordAfter => caret.next_logical_word(layout).index(),
-            TextPiece::ClusterBefore => caret
-                .upstream_cluster(layout)
-                .map_or(caret.index(), |cluster| cluster.text_range().start),
-            TextPiece::ClusterAfter => caret
-                .downstream_cluster(layout)
-                .map_or(caret.index(), |cluster| cluster.text_range().end),
-        };
-        caret.index().min(other)..caret.index().max(other)
-    }
-
-    fn cursor(&self, position: TextPosition) -> Cursor {
-        let affinity = match position.affinity {
-            Affinity::Downstream => ParleyAffinity::Downstream,
-            Affinity::Upstream => ParleyAffinity::Upstream,
-        };
-        Cursor::from_byte_index(&self.0, position.index, affinity)
-    }
-
     fn selection(&self, start: usize, end: usize) -> Selection {
         Selection::new(
             Cursor::from_byte_index(&self.0, start, ParleyAffinity::Downstream),
             Cursor::from_byte_index(&self.0, end, ParleyAffinity::Upstream),
         )
     }
+}
+
+/// The characters drawn together at one place of a [`Shaped`].
+#[derive(Clone, Copy)]
+pub(super) struct ShapedPlace<'a>(Cluster<'a, ()>);
+
+impl<'a> ShapedPlace<'a> {
+    /// Their bytes.
+    pub(super) fn text(&self) -> Range<usize> {
+        self.0.text_range()
+    }
+
+    /// Whether they are written from right to left.
+    pub(super) fn is_right_to_left(&self) -> bool {
+        self.0.is_rtl()
+    }
+
+    /// What is drawn at their right, or first on the line below.
+    pub(super) fn next_visual(&self) -> Option<ShapedPlace<'a>> {
+        self.0.next_visual().map(Self)
+    }
+
+    /// What is drawn at their left, or last on the line above.
+    pub(super) fn previous_visual(&self) -> Option<ShapedPlace<'a>> {
+        self.0.previous_visual().map(Self)
+    }
+
+    /// Whether they are the last of their line, at its right.
+    pub(super) fn ends_line(&self) -> bool {
+        self.0.is_end_of_line()
+    }
+
+    /// Whether they are the last of a line that the width breaks.
+    pub(super) fn ends_broken_line(&self) -> bool {
+        self.0.is_soft_line_break()
+    }
+
+    /// Whether they are the last of a line that the text breaks.
+    pub(super) fn ends_line_by_break(&self) -> bool {
+        self.0.is_line_break() == Some(BreakReason::Explicit)
+    }
+
+    /// Whether they are a line break.
+    pub(super) fn is_line_break(&self) -> bool {
+        self.0.is_hard_line_break()
+    }
+
+    /// Whether a word, or what lies between two, starts there.
+    pub(super) fn is_word_boundary(&self) -> bool {
+        self.0.is_word_boundary()
+    }
+
+    pub(super) fn is_space(&self) -> bool {
+        self.0.is_space_or_nbsp()
+    }
+
+    /// A caret one pixel wide at their left, or `at_their_right`.
+    pub(super) fn caret(&self, at_their_right: bool) -> Rect {
+        let x = self.0.visual_offset().unwrap_or_default();
+        let advance = if at_their_right {
+            self.0.advance()
+        } else {
+            0.0
+        };
+        let (top, bottom) = drawn_rows(self.0.line().metrics());
+        Rect::new(x + advance, top, 1.0, bottom - top)
+    }
+}
+
+/// Where the word of `text` that `cluster` starts does; none where it starts none.
+fn word_at(text: &str, cluster: &Cluster<'_, ()>) -> Option<usize> {
+    let start = cluster.text_range().start;
+    let starts = cluster.is_word_boundary() && !text[start..].starts_with(char::is_whitespace);
+    starts.then_some(start)
+}
+
+/// From which y to which a line is drawn: its box, or its letters where they are taller.
+fn drawn_rows(metrics: &LineMetrics) -> (f32, f32) {
+    let top = metrics.block_min_coord.min(metrics.content_block_min_coord);
+    let bottom = metrics.block_max_coord.max(metrics.content_block_max_coord);
+    (top, bottom)
 }
 
 /// A line of a [`Shaped`].
@@ -436,9 +440,66 @@ impl<'a> ShapedLine<'a> {
         self.0.text_range()
     }
 
-    /// Whether the text breaks the line, rather than the width: a paragraph ends with it.
-    pub(super) fn ends_paragraph(&self) -> bool {
+    /// Whether the text breaks the line, rather than the width.
+    pub(super) fn ends_by_break(&self) -> bool {
         self.0.break_reason() == BreakReason::Explicit
+    }
+
+    /// The height that it takes, before it is placed on whole pixels.
+    pub(super) fn height(&self) -> f32 {
+        self.0.metrics().line_height
+    }
+
+    /// A caret one pixel wide at its start, where it holds nothing.
+    pub(super) fn caret(&self) -> Rect {
+        let metrics = self.0.metrics();
+        let (top, bottom) = drawn_rows(metrics);
+        Rect::new(metrics.offset, top, 1.0, bottom - top)
+    }
+
+    /// Gives `add` the rectangles that show the part of the bytes `range` that it holds selected, one for each
+    /// piece that is drawn whole, a little wider where the break that ends it is selected too.
+    pub(super) fn selected(&self, range: &Range<usize>, mut add: impl FnMut(Rect)) {
+        let metrics = self.0.metrics();
+        let (top, bottom) = drawn_rows(metrics);
+        let text = self.text();
+        let mut add = |from: f32, to: f32| {
+            if to != from {
+                add(Rect::new(from, top, to - from, bottom - top));
+            }
+        };
+        let to_its_end = range.end >= text.end;
+        let past = if to_its_end && self.ends_by_break() {
+            self.break_width()
+        } else {
+            0.0
+        };
+        let left = self.left();
+        if range.start <= text.start && to_its_end {
+            add(left, left + metrics.advance + past);
+            return;
+        }
+        let (mut from, mut x) = (left, left);
+        for cluster in self.0.runs().flat_map(|run| run.visual_clusters()) {
+            let advance = cluster.advance();
+            if range.contains(&cluster.text_range().start) {
+                x += advance;
+            } else {
+                add(from, x);
+                x += advance;
+                from = x;
+            }
+        }
+        add(from, x + past);
+    }
+
+    /// How wide the break that ends it shows selected: a quarter of the height of its font's letters, as parley's.
+    fn break_width(&self) -> f32 {
+        let run = self.0.runs().max_by_key(|run| run.text_range().end);
+        run.map_or(0.0, |run| {
+            let metrics = run.font_metrics();
+            (metrics.ascent + metrics.descent) / 4.0
+        })
     }
 
     /// The y of its baseline.
@@ -570,16 +631,6 @@ impl<'a> ShapedClusters<'a> {
     }
 }
 
-fn position(cursor: Cursor) -> TextPosition {
-    TextPosition {
-        index: cursor.index(),
-        affinity: match cursor.affinity() {
-            ParleyAffinity::Downstream => Affinity::Downstream,
-            ParleyAffinity::Upstream => Affinity::Upstream,
-        },
-    }
-}
-
 fn rect(bounds: BoundingBox) -> Rect {
     Rect::new(
         bounds.x0 as f32,
@@ -592,7 +643,7 @@ fn rect(bounds: BoundingBox) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::{Fonts, TextBounds, TextLayout, TextStyle};
+    use crate::text::{Fonts, TextBounds, TextLayout, TextMove, TextStyle};
 
     /// A number below `most`, another at each call.
     fn random(seed: &mut u64, most: usize) -> usize {
@@ -622,8 +673,103 @@ mod tests {
         fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::width(width))
     }
 
-    /// What uwui keeps of a selection, its two ends and a column, loses nothing that the library keeps: any
-    /// sequence of moves ends where its own does.
+    /// `text` laid out by the library alone, all its paragraphs together, as `layout` is paragraph by paragraph.
+    fn library(fonts: &mut Fonts, text: &str, layout: &TextLayout) -> Layout<()> {
+        let style = layout.style();
+        let mut whole = fonts.shape(StyledText::new(text, style), 1.0, style.direction);
+        whole.break_lines(layout.bounds().width, style.alignment);
+        whole.0
+    }
+
+    /// Texts of several paragraphs, directions and line breaks.
+    const TEXTS: [&str; 9] = [
+        "",
+        "\n",
+        "Every panel can be docked, and each of them moved.\n\nThen closed\n",
+        "של העצים shadows של trees צל ועוד, the end שלום",
+        "office e\u{301}te\u{301} الظلال of the أشجار 12 345\nשלום world",
+        "של העצים ועוד\n\nshadows של trees\r\nצל ועוד 12 345, the end\n  \nשלום\n",
+        "one\rtwo\u{85}three  \u{2029}four\u{2028}five\u{b}six\u{2028}",
+        "12 345, \u{2067}שלום\u{2069}\n(the first) letter says it\nצל",
+        "a  b \n  \n\n   c\u{a0}d  ",
+    ];
+
+    /// Whether two lengths are the same, but for what adding widths up in another order changes.
+    fn near(one: f32, other: f32) -> bool {
+        (one - other).abs() < 0.01
+    }
+
+    fn same(one: Rect, other: Rect) -> bool {
+        near(one.x, other.x)
+            && near(one.y, other.y)
+            && near(one.width, other.width)
+            && near(one.height, other.height)
+    }
+
+    /// Every line, glyph and box lies where the library puts it, laying the text out whole.
+    #[test]
+    fn paragraphs_laid_out_alone_lie_as_in_a_text_laid_out_whole() {
+        let (mut fonts, style) = fonts();
+        let alignments = [
+            Alignment::Start,
+            Alignment::Center,
+            Alignment::End,
+            Alignment::Justify,
+        ];
+        let directions = [
+            Direction::Auto,
+            Direction::LeftToRight,
+            Direction::RightToLeft,
+        ];
+        for text in TEXTS {
+            for width in [None, Some(40.0), Some(90.0), Some(1000.0)] {
+                for (alignment, direction) in
+                    (alignments.iter()).flat_map(|&each| directions.map(|other| (each, other)))
+                {
+                    let style = style.clone().alignment(alignment).direction(direction);
+                    let bounds = width.map_or(TextBounds::default(), TextBounds::width);
+                    let layout = fonts.lay_out(StyledText::new(text, &style), 1.0, bounds);
+                    let library = library(&mut fonts, text, &layout);
+                    let case = format!("{text:?} at {width:?}, {alignment:?}, {direction:?}");
+                    assert_eq!(layout.is_right_to_left(), library.is_rtl(), "{case}");
+                    let widths = (layout.width(), library.width());
+                    assert!(near(widths.0, widths.1), "{case}: {widths:?}");
+                    assert!(
+                        near(layout.height(), library.height()),
+                        "{case}: {} {}",
+                        layout.height(),
+                        library.height()
+                    );
+                    let theirs: Vec<_> = library.lines().map(ShapedLine).collect();
+                    let own: Vec<_> = layout.placed_lines().collect();
+                    assert_eq!(own.len(), theirs.len(), "{case}");
+                    for (own, theirs) in own.iter().zip(&theirs) {
+                        let bytes = theirs.text();
+                        let bytes = bytes.start.min(text.len())..bytes.end.min(text.len());
+                        assert_eq!(own.text, bytes, "{case}");
+                        assert!(near(own.top, theirs.top()), "{case}");
+                        assert!(near(own.bottom, theirs.bottom()), "{case}");
+                        assert!(near(own.left, theirs.left()), "{case}");
+                    }
+                    let glyphs = theirs.iter().flat_map(|line| {
+                        let runs = line.glyph_runs();
+                        runs.flat_map(|run| run.glyphs().collect::<Vec<_>>())
+                    });
+                    let own = layout.runs().flat_map(|run| run.glyphs());
+                    let pairs: Vec<_> = own.zip(glyphs).collect();
+                    for (own, theirs) in &pairs {
+                        assert_eq!(own.id, theirs.id, "{case}");
+                        assert!(near(own.x, theirs.x) && near(own.y, theirs.y), "{case}");
+                    }
+                    let count: usize = layout.runs().map(|run| run.glyphs().len()).sum();
+                    assert_eq!(pairs.len(), count, "{case}");
+                }
+            }
+        }
+    }
+
+    /// Whatever the paragraphs that it crosses, a caret goes where the library's own does, which lays them out
+    /// together, and a selection shows the same.
     #[test]
     fn a_selection_moved_at_random_goes_where_the_librarys_own_does() {
         const MOVES: [TextMove; 10] = [
@@ -638,47 +784,84 @@ mod tests {
             TextMove::TextStart,
             TextMove::TextEnd,
         ];
-        let texts = [
-            "",
-            "\n",
-            "Every panel can be docked, and each of them moved.\n\nThen closed\n",
-            "של העצים shadows של trees צל ועוד, the end שלום",
-            "office e\u{301}te\u{301} الظلال of the أشجار 12 345\nשלום world",
-        ];
+        let (mut fonts, style) = fonts();
         let mut seed = 0x1234_5678_9abc_def1;
-        for text in texts {
+        for text in TEXTS {
             for width in [40.0, 90.0, 1000.0] {
-                let layout = layout(text, width);
-                let library = &layout.shaped().0;
-                for _ in 0..12 {
+                let bounds = TextBounds::width(width);
+                let layout = fonts.lay_out(StyledText::new(text, &style), 1.0, bounds);
+                let library = &library(&mut fonts, text, &layout);
+                for _ in 0..40 {
                     let start = random(&mut seed, text.len() + 1);
                     let mut own = layout.select(start, start);
                     let mut theirs: Selection =
                         Cursor::from_byte_index(library, start, ParleyAffinity::Downstream).into();
                     for _ in 0..40 {
                         let extends = random(&mut seed, 2) == 0;
+                        let what;
                         if random(&mut seed, 8) == 0 {
                             let x = random(&mut seed, 1100) as f32 - 20.0;
                             let y = random(&mut seed, 200) as f32 - 20.0;
+                            what = format!("pressed at {x}, {y}");
                             own = layout.moved_to(own, x, y, extends);
                             theirs = if extends {
                                 theirs.extend_to_point(library, x, y)
                             } else {
                                 Selection::from_point(library, x, y)
                             };
+                            let under = Cluster::from_point_exact(library, x, y)
+                                .map(|(cluster, _)| cluster.text_range());
+                            assert_eq!(layout.cluster_at(x, y), under, "{text:?}, {x}, {y}");
                         } else {
                             let step = MOVES[random(&mut seed, MOVES.len())];
+                            what = format!("{step:?} from {own:?}");
                             own = layout.moved(own, step, extends);
                             theirs = library_moved(&theirs, library, step, extends);
                         }
+                        // At the text's end, a place has the one side that uwui gives it.
+                        theirs = theirs.refresh(library);
+                        let case = format!("{text:?} at {width}, {what}");
                         let caret = |position| layout.caret(position);
-                        assert_eq!(own.range(), theirs.text_range(), "{text:?} at {width}");
+                        assert_eq!(own.range(), theirs.text_range(), "{case}");
+                        let ends = [theirs.anchor(), theirs.focus()];
+                        for (own, theirs) in [own.anchor(), own.focus()].into_iter().zip(ends) {
+                            let (own, theirs) = (caret(own), rect(theirs.geometry(library, 1.0)));
+                            assert!(same(own, theirs), "{case}: {own:?} {theirs:?}");
+                        }
+                        // Beside letters written from right to left, the library may take another line for that of
+                        // an end, and then shows too much selected, or too little.
+                        let line_of = |end: &Cursor| {
+                            let drawn = end.geometry(library, 0.0);
+                            let middle = ((drawn.y0 + drawn.y1) / 2.0) as f32;
+                            let mut lines = library.lines();
+                            let on = lines.rfind(|line| line.metrics().block_min_coord <= middle);
+                            on.expect("a line").text_range()
+                        };
+                        let Range { start, end } = own.range();
+                        let in_order = ends.iter().min_by_key(|end| end.index());
+                        let first = line_of(in_order.expect("two ends"));
+                        let in_order = ends.iter().max_by_key(|end| end.index());
+                        let last = line_of(in_order.expect("two ends"));
+                        let to_a_break = text[..end].ends_with(['\n', '\r', '\u{2029}']);
+                        if start < end
+                            && (!first.contains(&start)
+                                || !(last.start..=last.end).contains(&end)
+                                || library.is_rtl() && to_a_break)
+                        {
+                            continue;
+                        }
+                        let shown = layout.selection(own.range());
+                        let of_library: Vec<Rect> = (theirs.geometry(library).into_iter())
+                            .map(|(bounds, _)| rect(bounds))
+                            .collect();
                         assert_eq!(
-                            [own.anchor(), own.focus()].map(caret),
-                            [theirs.anchor(), theirs.focus()]
-                                .map(|end| rect(end.geometry(library, 1.0))),
-                            "{text:?} at {width}"
+                            shown.len(),
+                            of_library.len(),
+                            "{case}: {shown:?} {of_library:?}"
                         );
+                        for (own, theirs) in shown.iter().zip(&of_library) {
+                            assert!(same(*own, *theirs), "{case}: {own:?} {theirs:?}");
+                        }
                     }
                 }
             }
@@ -717,7 +900,7 @@ mod tests {
         let layout = fonts.lay_out(StyledText::new(text, style), 1.0, TextBounds::default());
         let mut order = Vec::new();
         for run in layout
-            .shaped_lines()
+            .placed_lines()
             .flat_map(|line| line.cluster_runs().collect::<Vec<_>>())
         {
             for cluster in run.clusters() {
@@ -789,8 +972,8 @@ mod tests {
         let whole = fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::default());
         let bounds = TextBounds::width(whole.width() * 0.7);
         let broken = fonts.lay_out(StyledText::new(text, &style), 1.0, bounds);
-        let first = broken.shaped_lines().next().expect("a line");
-        assert_eq!(&text[first.text()], "ab \u{5d0}\u{5d1}\u{5d2} ");
+        let first = broken.placed_lines().next().expect("a line");
+        assert_eq!(&text[first.text.clone()], "ab \u{5d0}\u{5d1}\u{5d2} ");
         let runs: Vec<_> = first.cluster_runs().collect();
         let last = runs
             .last()

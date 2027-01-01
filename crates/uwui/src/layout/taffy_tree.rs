@@ -1,6 +1,8 @@
 //! The tree as taffy sees it: what its traits ask of an element, and the size of what is no box, a
 //! text or a control.
 
+use std::borrow::Cow;
+
 use taffy::prelude::{AvailableSpace, Layout, NodeId, Size};
 use taffy::{
     CacheTree, LayoutInput, LayoutOutput, RoundTree, RunMode, TraversePartialTree, TraverseTree,
@@ -10,7 +12,7 @@ use taffy::{
 
 use crate::behaviour::Room;
 use crate::text::{StyledText, TextBounds, TextStyle};
-use crate::tree::{ChoiceOption, ElementId, Kind, Ui};
+use crate::tree::{ChoiceOption, ElementId, Kind, Node, Ui};
 
 /// The tree as taffy walks it, at the scale of the root it lays out.
 pub(super) struct Tree<'a> {
@@ -114,6 +116,64 @@ fn room(known: Size<Option<f32>>, available: Size<AvailableSpace>) -> Room {
         (None, AvailableSpace::MinContent) => Room::Least,
         (None, AvailableSpace::MaxContent) => Room::Most,
     }
+}
+
+/// The text that an element is measured by, its own; none for what has none, and for a list to choose from, which is
+/// as wide as its widest option.
+fn text_measured(node: &Node) -> Option<Cow<'_, str>> {
+    match &node.element.kind {
+        Kind::Label(text) => Some(Cow::Borrowed(text)),
+        Kind::Button { label, .. }
+        | Kind::Tab { title: label, .. }
+        | Kind::MenuItem { label, .. }
+        | Kind::ToggleButton { label, .. }
+        | Kind::Segment { title: label } => Some(Cow::Borrowed(label)),
+        // A field as tall as a line of its text, even empty.
+        Kind::TextField { .. } | Kind::NumberField { .. } => {
+            let shown = node.field.as_ref()?.shown();
+            Some(if shown.is_empty() {
+                Cow::Borrowed(" ")
+            } else {
+                shown
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The size of `id`, a label or an area of text, whose text may be of any length: what nobody sees of it waits. None
+/// for another element.
+fn measure_long_text(ui: &mut Ui, id: ElementId, room: Room, scale: f32) -> Option<Size<f32>> {
+    let (at, fonts, texts) = ui.node_and_texts(id)?;
+    let long = matches!(
+        at.element.kind,
+        Kind::Label(_)
+            | Kind::TextField {
+                multiline: true,
+                ..
+            }
+    );
+    let text = text_measured(at).filter(|_| long)?;
+    let text = StyledText::new(&text, &at.style.text.style);
+    let bounds = match room {
+        Room::Width(width) => TextBounds::width(width.max(0.0) / scale),
+        Room::Least => TextBounds::width(0.0),
+        Room::Most => TextBounds::default(),
+    };
+    let layout = texts.get_started(fonts, text, scale, bounds);
+    if layout.waits() {
+        ui.note_long_text(id);
+    }
+    let width = match room {
+        // The box where it is drawn is then the one where it was measured, and no line seen for the first time
+        // widens it.
+        Room::Width(width) if layout.may_wait() => width,
+        _ => layout.width().ceil(),
+    };
+    Some(Size {
+        width,
+        height: layout.height().ceil(),
+    })
 }
 
 /// Lays out `id`, whose behaviour measures its content.
@@ -229,23 +289,6 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                 _ => None,
             };
             let at = tree.ui.node_at(usize::from(node));
-            let text = match &at.element.kind {
-                Kind::Choice { .. } => widest,
-                Kind::Label(text) => Some(text.clone()),
-                Kind::Button { label, .. }
-                | Kind::Tab { title: label, .. }
-                | Kind::MenuItem { label, .. }
-                | Kind::ToggleButton { label, .. }
-                | Kind::Segment { title: label } => Some(label.clone()),
-                // A field as tall as a line of its text, even empty.
-                Kind::TextField { .. } | Kind::NumberField { .. } => {
-                    at.field.as_ref().map(|field| match field.shown().as_ref() {
-                        "" => " ".to_owned(),
-                        text => text.to_owned(),
-                    })
-                }
-                _ => None,
-            };
             // A field of one line does not break its text: it scrolls it; nor does an item of a
             // menu, nor a list to choose from.
             let breaks = !matches!(
@@ -267,20 +310,27 @@ impl taffy::LayoutPartialTree for Tree<'_> {
             if let Some(id) = tree.ui.living_at(usize::from(node)) {
                 return measure_behaviour(tree.ui, id, inputs, &style);
             }
-            let text_style = at.style.text.style.clone();
             let scale = tree.scale;
             compute_leaf_layout(
                 inputs,
                 &style,
                 |_, _| 0.0,
                 |known, available| {
-                    let Some(text) = text else {
+                    let ui = &mut *tree.ui;
+                    let id = ui.id_at(usize::from(node));
+                    let room = room(known, available);
+                    if let Some(size) = measure_long_text(ui, id, room, scale) {
+                        return size;
+                    }
+                    let (at, fonts, texts) = ui.node_and_texts(id).expect("an element there");
+                    let widest = widest.as_deref().map(Cow::Borrowed);
+                    let Some(text) = widest.or_else(|| text_measured(at)) else {
                         return Size {
                             width: beside,
                             height: least,
                         };
                     };
-                    let width = match room(known, available) {
+                    let width = match room {
                         Room::Width(width) => Some((width - beside).max(0.0)),
                         Room::Least => Some(0.0),
                         Room::Most => None,
@@ -290,9 +340,8 @@ impl taffy::LayoutPartialTree for Tree<'_> {
                         .map_or(TextBounds::default(), |width| {
                             TextBounds::width(width / scale)
                         });
-                    let ui = &mut *tree.ui;
-                    let text = StyledText::new(&text, &text_style);
-                    let layout = ui.texts.get(&mut ui.fonts, text, scale, bounds);
+                    let text = StyledText::new(&text, &at.style.text.style);
+                    let layout = texts.get(fonts, text, scale, bounds);
                     Size {
                         width: layout.width().ceil() + beside,
                         height: layout.height().ceil().max(least),
