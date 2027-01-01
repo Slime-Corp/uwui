@@ -59,12 +59,12 @@ pub struct TextCache {
 }
 
 /// A long text in each of the last boxes that it was asked in, the latest last.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct LongText(Vec<Arc<TextLayout>>);
 
 /// The long text of an element, laid out for it alone: what a person saw of it, and how tall the rest was taken for,
 /// which another that shows the same text does not change.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct ShownText {
     now: LongText,
     /// Its text before it last changed, in the boxes that it is not asked for in yet, or not any more.

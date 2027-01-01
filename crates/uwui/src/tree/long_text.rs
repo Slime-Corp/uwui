@@ -8,8 +8,7 @@ use super::{ElementId, FrameStats, Kind, Node, Ui};
 use crate::Rect;
 use crate::host::TargetId;
 use crate::layout::{intersect, scroll_most};
-use crate::style::Display;
-use crate::text::{StyledText, TextBounds, TextLayout};
+use crate::text::{ShownText, StyledText, TextBounds, TextLayout};
 
 /// How many times a frame lays its texts out again at most: a paragraph shorter than its estimate shows the next
 /// one, seldom more than twice. What is left waits for the next frame, which is asked for.
@@ -25,8 +24,8 @@ pub(super) struct LongTexts {
     /// The boxes scrolled since the last frame, and how far down each was in it, in logical pixels.
     scrolled_from: Vec<(ElementId, f32)>,
     /// The texts whose heights became known since the last frame, which a caret or a screen reader asked for, as they
-    /// were laid out before, where the last frame drew them.
-    grown: Vec<(ElementId, Arc<TextLayout>)>,
+    /// were before.
+    grown: Vec<(ElementId, Box<ShownText>)>,
     /// What stays where it is in each box that scrolls and holds a text of the frame under way.
     anchors: Vec<Anchor>,
     /// Whether a frame is laying the long texts out.
@@ -80,7 +79,7 @@ impl Ui {
         lists: &mut Vec<ElementId>,
     ) -> bool {
         self.long_texts.under_way = true;
-        self.note_what_grew(t);
+        self.lay_out_before_growth(t, stats, lists);
         self.lay_out_in_place(t, stats, lists);
         self.long_texts.anchors.clear();
         let mut left = true;
@@ -258,12 +257,14 @@ impl Ui {
             return None;
         }
         let more = (self.texts).lay_out_more(&mut self.fonts, layout, &wanted(layout))?;
-        let grown = &mut self.long_texts.grown;
-        if !self.long_texts.under_way && grown.iter().all(|(each, _)| *each != id) {
-            grown.push((id, Arc::clone(layout)));
+        let between_frames = !self.long_texts.under_way;
+        let noted = (self.long_texts.grown.iter()).any(|(grown, _)| *grown == id);
+        let held = self.node_mut(id)?.long.get_or_insert_default();
+        let before = (between_frames && !noted).then(|| held.clone());
+        held.put(Arc::clone(&more));
+        if let Some(before) = before {
+            self.long_texts.grown.push((id, before));
         }
-        let node = self.node_mut(id)?;
-        node.long.get_or_insert_default().put(Arc::clone(&more));
         self.mark_paint(id);
         if [layout.width(), layout.height()] != [more.width(), more.height()] {
             self.mark_layout(id);
@@ -316,21 +317,41 @@ impl Ui {
         }
     }
 
-    /// Notes what is to stay where it is in the boxes around the texts of `t` that grew since the last frame: what lies, in
-    /// the content as that frame drew it, where each box is scrolled to now.
-    fn note_what_grew(&mut self, t: TargetId) {
-        if self.long_texts.grown.is_empty() {
+    /// Lays out what changed on `t` as if the texts that grew since the last frame had not, and notes what is to stay
+    /// where it is in the boxes around them: what a person, or the program, added, took away or scrolled moves what it
+    /// has to, and the growth alone is made up for.
+    fn lay_out_before_growth(
+        &mut self,
+        t: TargetId,
+        stats: &mut FrameStats,
+        lists: &mut Vec<ElementId>,
+    ) {
+        let mut grown = std::mem::take(&mut self.long_texts.grown);
+        grown.retain(|&(id, _)| self.target_of(id).is_some());
+        let here = |(id, _): &mut (ElementId, _)| self.target_of(*id) == Some(t);
+        let mut here: Vec<_> = grown.extract_if(.., here).collect();
+        self.long_texts.grown = grown;
+        if here.is_empty() {
             return;
         }
-        for index in 0..self.long_texts.grown.len() {
-            let id = self.long_texts.grown[index].0;
-            if self.target_of(id) == Some(t) {
-                self.note_anchors(id);
+        self.exchange_long_texts(&mut here);
+        self.lay_out_changed(t, stats, lists);
+        for &(id, _) in &here {
+            self.note_anchors(id);
+        }
+        self.exchange_long_texts(&mut here);
+        for (id, _) in here {
+            self.mark_layout(id);
+        }
+    }
+
+    /// Gives each element the long text beside it, and takes the one that it held.
+    fn exchange_long_texts(&mut self, others: &mut [(ElementId, Box<ShownText>)]) {
+        for (id, other) in others {
+            if let Some(node) = self.node_mut(*id) {
+                std::mem::swap(node.long.get_or_insert_default(), other);
             }
         }
-        let mut grown = std::mem::take(&mut self.long_texts.grown);
-        grown.retain(|&(id, _)| self.target_of(id).is_some_and(|on| on != t));
-        self.long_texts.grown = grown;
     }
 
     /// Notes what is to stay where it is in the boxes around `id`, as they stand before any height in them becomes
@@ -367,47 +388,32 @@ impl Ui {
     }
 
     /// The first row of the content of `around` that shows and that the last frame showed too, or the first that shows
-    /// where none did, as far as the boxes around it let it show, in pixels of the surface, where its content is placed
-    /// now; and the last row that they let show of `around` itself.
+    /// where none did, as far as the boxes around it let it show; and the last. In pixels of the surface.
     fn first_row_seen(&self, around: ElementId) -> Option<(f32, f32)> {
         let drawn_on = self.node(around)?.drawn_on;
-        let height = self.laid_out_size(drawn_on).pixels()[1] as f32;
-        // The rows that show and those that showed, and where its content is from where it is placed: as it will be,
-        // for a box that scrolled and was not placed since, and as it was.
-        let (mut shows, mut showed, mut end) = (f32::MIN, f32::MIN, f32::MAX);
-        let (mut will_move, mut moved) = (0.0, 0.0);
-        let mut bottom = height;
+        let (mut shows, mut showed) = (0.0_f32, 0.0_f32);
+        let mut bottom = self.laid_out_size(drawn_on).pixels()[1] as f32;
+        // By how much its content moved down since, as each of them scrolled.
+        let mut moved = 0.0;
         let mut at = Some(around);
         while let Some(id) = at {
             let node = self.node(id)?;
             if matches!(node.element.kind, Kind::Scroll | Kind::List { .. }) {
                 let scale = self.scale_of(id);
-                // To whole pixels, as its content is placed.
-                let pixels = |down: f32| (down * scale).round();
-                let placed = pixels(node.laid_scroll[1]);
                 let mut from = self.long_texts.scrolled_from.iter();
                 if let Some((_, from)) = from.find(|(noted, _)| *noted == id) {
-                    moved += pixels(*from) - placed;
+                    // To whole pixels, as its content is placed.
+                    moved += (from * scale).round() - (node.laid_scroll[1] * scale).round();
                 }
-                will_move += pixels(node.scroll[1]).min(scroll_most(self, id)[1]) - placed;
                 let border = node.style.paint.border_width * scale;
-                let (top, below) = (
-                    node.rect.y + border,
-                    node.rect.y + node.rect.height - border,
-                );
-                shows = shows.max(top + will_move);
-                showed = showed.max(top + moved);
-                end = end.min(below + will_move);
-                bottom = bottom.min(below);
+                shows = shows.max(node.rect.y + border);
+                showed = showed.max(node.rect.y + border + moved);
+                bottom = bottom.min(node.rect.y + node.rect.height - border);
             }
             at = node.parent;
         }
-        (shows, showed, end) = (
-            shows.max(will_move),
-            showed.max(moved),
-            end.min(height + will_move),
-        );
-        let row = if showed < end {
+        showed = showed.max(moved);
+        let row = if showed < bottom {
             shows.max(showed)
         } else {
             shows
@@ -429,10 +435,6 @@ impl Ui {
             let Some(node) = self.node(id) else {
                 continue;
             };
-            // Where the last frame drew it, if this one does.
-            if node.style.layout.display == Display::None {
-                continue;
-            }
             let Rect { y: top, height, .. } = node.rect;
             // What scrolls by itself, or cuts what it holds, stays where its box does; another may draw below its own.
             let cuts = matches!(node.element.kind, Kind::List { .. })
@@ -482,15 +484,11 @@ impl Ui {
         })
     }
 
-    /// The long text of `id` as it is laid out where its box is placed: as it was before it grew, until the frame places
-    /// it again. None for an area that scrolls its own.
+    /// The long text of `id` as it is laid out where its box is placed. None for an area that scrolls its own.
     fn long_text_drawn(&self, id: ElementId) -> Option<&Arc<TextLayout>> {
         let node = self.node(id)?;
         if (node.field.as_ref()).is_some_and(|field| field.offset[1] > 0.0) {
             return None;
-        }
-        if let Some((_, before)) = (self.long_texts.grown.iter()).find(|(grown, _)| *grown == id) {
-            return Some(before);
         }
         let bounds = drawn_in(node, self.scale_of(id));
         node.long.as_ref()?.in_box(bounds)

@@ -1084,7 +1084,7 @@ fn what_lies_below_an_area_stays_as_its_text_is_laid_out() {
 }
 
 /// In the frame where heights become known, a scroll goes to what lay where it was asked; and where what was seen first
-/// goes, what was seen below it stays.
+/// goes, what was below it comes in its place, as in any frame.
 #[test]
 fn a_frame_where_heights_become_known_does_what_else_is_asked() {
     let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
@@ -1112,8 +1112,19 @@ fn a_frame_where_heights_become_known_does_what_else_is_asked() {
         let [.., page] = area_above(&mut ui, root, &text, Placed::Alone, notice);
         settled(&mut ui);
         let y = ui.rect(page).expect("laid out").y;
-        assert_eq!(y, 40.0, "{notice:?}");
+        assert_eq!(y, 0.0, "{notice:?}");
     }
+}
+
+/// What a program, or a person, does in the frame where heights become known, before they are asked for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Act {
+    Nothing,
+    AddsANotice,
+    AddsALongText,
+    OpensAnotherText,
+    ChangesTheText,
+    ScrollsTo(f32),
 }
 
 /// An area as tall as its text, whose caret is set at its end before its first frame, shows it from its first line.
@@ -1133,6 +1144,120 @@ fn an_area_whose_caret_is_at_its_end_shows_its_first_line() {
         });
         let top = ui.rect(area).expect("laid out").y;
         assert_eq!(drawn.expect("the text shows")[1], top);
+    }
+}
+
+/// When a caret or a screen reader asks for heights.
+#[derive(Clone, Copy, PartialEq)]
+enum Asks {
+    BeforeTheAct,
+    AfterTheAct,
+    InTheNextFrame { of_the_added: bool },
+}
+
+/// Whatever is done in the frame where a caret or a screen reader has heights known ends as where they ask for them in
+/// the next frame: the growth is made up for, and nothing else.
+#[test]
+fn heights_known_with_an_act_move_nothing_more_than_the_act() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    let other = misjudged(&mut 0x0fed_cba9_8765_4321, 20_000);
+    let build = |ui: &mut Ui, root: ElementId, revision: u64, act: Act| {
+        let (mut around, mut asked, mut page) = (root, root, root);
+        ui.build(root, revision, |children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = children.add("scroll", scroll, |children| {
+                let tall = |height| {
+                    let style = move |s: StyleBuilder| s.height(Dimension::Pixels(height));
+                    Element::container().style(move |s| style(s).shrink(0.0))
+                };
+                let area = |text: &str| Element::text_area(text).style(|s| style(s).shrink(0.0));
+                if act == Act::AddsANotice {
+                    children.add("notice", tall(40.0), |_| {});
+                }
+                let added = (act == Act::AddsALongText)
+                    .then(|| children.add("added", area(&other), |_| {}));
+                let shown = match act {
+                    Act::OpensAnotherText => children.add("other", area(&other), |_| {}),
+                    _ => children.add("text", area(&text), |_| {}),
+                };
+                asked = added.unwrap_or(shown);
+                page = children.add("page", tall(20_000.0), |_| {});
+            });
+        });
+        (around, asked, page)
+    };
+    let without_its_start = &text[text.find('\n').expect("its paragraphs") + 1..];
+    let acts = [
+        Act::Nothing,
+        Act::AddsANotice,
+        Act::AddsALongText,
+        Act::OpensAnotherText,
+        Act::ChangesTheText,
+        Act::ScrollsTo(0.0),
+        Act::ScrollsTo(2_500.0),
+        Act::ScrollsTo(f32::MAX),
+    ];
+    let ask = |ui: &mut Ui, of: ElementId, caret: Option<usize>| match caret {
+        Some(at) => assert!(ui.select_text(of, at, at)),
+        None => assert!(ui.field_runs(of).is_some()),
+    };
+    // What shows in the end, where heights are asked for in the frame of the act, before or after it, or in the next.
+    let ends = |act: Act, down: f32, caret: Option<usize>, asks: Asks| {
+        let (mut ui, root) = empty(SIZE, 1.0);
+        let (around, shown, _) = build(&mut ui, root, 0, Act::Nothing);
+        settled(&mut ui);
+        ui.scroll_to(around, [0.0, down]);
+        settled(&mut ui);
+        if asks == Asks::BeforeTheAct {
+            ask(&mut ui, shown, caret);
+        }
+        let (_, added, page) = build(&mut ui, root, 1, act);
+        match act {
+            Act::ScrollsTo(to) => ui.scroll_to(around, [0.0, to]),
+            Act::ChangesTheText => assert!(ui.set_value(shown, without_its_start)),
+            _ => {}
+        }
+        match asks {
+            Asks::BeforeTheAct => {}
+            Asks::AfterTheAct => ask(&mut ui, added, caret),
+            Asks::InTheNextFrame { of_the_added } => {
+                settled(&mut ui);
+                ask(&mut ui, if of_the_added { added } else { shown }, caret);
+            }
+        }
+        let list = settled(&mut ui);
+        let seen = in_sight(&list).into_iter();
+        let seen = seen.map(|((text, start), y)| (text.to_owned(), start, y));
+        let page = ui.rect(page).expect("laid out").y;
+        let page = (page < SIZE[1] as f32).then_some(page);
+        let [_, scrolled] = ui.scroll(around).expect("a box that scrolls");
+        (scrolled, (seen.collect::<Vec<_>>(), page))
+    };
+    for act in acts {
+        for down in [0.0, 3_000.0, 15_000.0] {
+            for caret in [None, Some(0), Some(10_000)] {
+                let told = format!("{act:?}, {down}, {caret:?}");
+                let (scrolled, after) = ends(act, down, caret, Asks::AfterTheAct);
+                let is_new = matches!(act, Act::AddsALongText | Act::OpensAnotherText);
+                if is_new && down > 0.0 {
+                    // Nobody saw it yet: its box stays where it was, but for the height of a paragraph.
+                    assert!((scrolled - down).abs() < 200.0, "{told}: {scrolled}");
+                } else {
+                    let of_the_added = true;
+                    let (_, apart) = ends(act, down, caret, Asks::InTheNextFrame { of_the_added });
+                    assert_eq!(after, apart, "{told}");
+                }
+                // The text asked about goes, or its caret does.
+                let is_lost =
+                    act == Act::OpensAnotherText || act == Act::ChangesTheText && caret.is_some();
+                if !is_lost {
+                    let of_the_added = false;
+                    let (_, apart) = ends(act, down, caret, Asks::InTheNextFrame { of_the_added });
+                    let (_, before) = ends(act, down, caret, Asks::BeforeTheAct);
+                    assert_eq!(before, apart, "{told}");
+                }
+            }
+        }
     }
 }
 
