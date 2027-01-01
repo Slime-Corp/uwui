@@ -244,7 +244,14 @@ fn a_notification_is_pressed_in_the_centre_once_do_not_disturb_changed() {
     let shown = client.on_screen(SHOWS, |name, process| {
         name == "Still there?" && process != pid
     });
-    presses(shown.expect("the notification in the centre"));
+    let shown = shown.unwrap_or_else(|names| {
+        println!("the screen shows {names:?}");
+        panic!(
+            "the notification is not in the centre: Windows holds {}",
+            held()
+        )
+    });
+    presses(shown);
     assert_eq!(next(&example), "pressed list");
     assert!(front(window), "the window stays behind");
     assert!(holds(0), "Windows still holds {}", held());
