@@ -34,12 +34,30 @@ pub(super) fn longer(text: &str) -> String {
     format!("{START}{text} {}{END}", words.trim_end())
 }
 
-/// Whether `text` is one message as the language writes it: no string, nor several put together.
+/// Whether `text` is one message as the language writes it, which may hold others: no string, nor several put
+/// together.
 pub fn is_message(text: &str) -> bool {
-    let words = text
-        .strip_prefix(START)
-        .and_then(|text| text.strip_suffix(END));
-    words.is_some_and(|words| !words.contains(START) && !words.contains(END))
+    let mut left = text;
+    // How many messages are open.
+    let mut depth = 0;
+    loop {
+        if let Some(after) = left.strip_prefix(START) {
+            (left, depth) = (after, depth + 1);
+        } else if depth == 0 {
+            return false;
+        } else if let Some(after) = left.strip_prefix(END) {
+            (left, depth) = (after, depth - 1);
+            if depth == 0 {
+                return left.is_empty();
+            }
+        } else {
+            let mut characters = left.chars();
+            if characters.next().is_none() {
+                return false;
+            }
+            left = characters.as_str();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -56,12 +74,17 @@ mod tests {
         assert_eq!(longer(""), "");
         let save = longer("Save");
         assert!(is_message(&save), "{save}");
+        assert!(
+            is_message(&longer(&format!("Undo {save} now"))),
+            "one within"
+        );
         for none in [
             "",
             "Save",
             "[Save]",
             &format!("{save} or {save}"),
             &format!("{save}."),
+            &save[..save.len() - 1],
         ] {
             assert!(!is_message(none), "{none}");
         }

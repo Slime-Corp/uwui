@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use uwui::action::{ActionKind, FieldValue, Origin};
 use uwui::behaviour::{
-    Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, Lent, MeaningCx,
-    MountCx, Refused, World,
+    Act, ActCx, Behaviour, Boxed, DrawCx, Event, Handled, InputCx, KindSpec, LayOut, Lent,
+    MeaningCx, MeasureCx, Measured, MountCx, Refused, Room, World,
 };
 use uwui::color::Color;
 use uwui::display::ImageKey;
@@ -16,9 +16,9 @@ use uwui::message;
 use uwui::signals::Signal;
 use uwui::style::{Align, Dimension};
 use uwui::tasks;
-use uwui::text::{Fonts, Locale, Text, literal};
+use uwui::text::{Fonts, Locale, Text, TextBounds, literal};
 use uwui::theme::{StyleSheet, Theme};
-use uwui::tree::{Element, ItemMark, Role, Ui, ValueRange};
+use uwui::tree::{Along, Children, Element, ItemMark, Layer, Place, Role, Side, Ui, ValueRange};
 
 use super::{Holds, Kit, Tried, Way};
 
@@ -654,6 +654,67 @@ fn a_text_that_no_translation_would_change_is_found_wherever_it_shows() {
     );
 }
 
+/// `text` in the fake language, for a kind that takes a string.
+fn fake(text: &Text) -> String {
+    let locale = Locale::new("en-XA").expect("a tag");
+    text.written(&locale).into_owned()
+}
+
+/// A message on one line, which keeps its size.
+fn song() -> Element {
+    Element::label(fake(&message!("song", "Song"))).style(|s| {
+        s.width(Dimension::Pixels(120.0))
+            .height(Dimension::Pixels(20.0))
+            .shrink(0.0)
+    })
+}
+
+/// A button that opens a layer that holds what `hold` adds.
+fn opens(hold: fn(&mut Children<'_>)) -> Element {
+    sized(Element::button("")).on_action(move |ui, action| {
+        let place = Place::Beside {
+            element: action.element.expect("the button"),
+            side: Side::Below,
+            along: Along::Start,
+        };
+        let root = ui.open_layer("menu", Layer::new(place), |s| s);
+        ui.build(root, 1, hold);
+    })
+}
+
+/// A box as wide as it is told, whose message lies past where a mark would.
+#[derive(Clone, Debug, PartialEq)]
+struct Board {
+    width: f32,
+}
+
+static BOARD: KindSpec = KindSpec::new("tried.board");
+
+impl Behaviour for Board {
+    type State = ();
+    const KIND: &'static KindSpec = &BOARD;
+
+    fn mount(&self, _: &mut MountCx<'_>) {}
+
+    fn measure(&self, (): &(), _: Room, _: &mut MeasureCx<'_>) -> Measured {
+        Measured::new([self.width, 20.0])
+    }
+
+    fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
+        let text = cx.lay_out_own(&message!("song", "Song"), TextBounds::default());
+        cx.text([24.0, 0.0], text, Color::WHITE);
+    }
+
+    fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
+        cx.role(Role::Image);
+    }
+}
+
+fn board(width: f32) -> Element {
+    Element::behaviour(Board { width }, |values| values)
+        .style(|s| s.align_self(Some(Align::Start)).shrink(0.0))
+}
+
 #[test]
 fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons_text_is_not() {
     // As wide as its English, on one line.
@@ -673,8 +734,7 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
     // One that nothing cuts, and that goes past its box by its end, by both sides, by its bottom, or past the window.
     fn button(width: Option<f32>, height: Option<f32>, words: Text) -> Element {
         let pixels = |size: Option<f32>| size.map_or(Dimension::Auto, Dimension::Pixels);
-        let fake = Locale::new("en-XA").expect("a tag");
-        Element::button(words.written(&fake).into_owned()).style(|s| {
+        Element::button(fake(&words)).style(|s| {
             s.width(pixels(width))
                 .height(pixels(height))
                 .align_self(Some(Align::Start))
@@ -696,10 +756,40 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
         let words = "W".repeat(90);
         button(None, None, message!("long", "{words}", words = words))
     };
-    for without_room in [low as fn() -> Element, narrow, wide] {
+    let beside = || board(20.0);
+    let in_a_layer = || {
+        opens(|children| {
+            let narrow = Element::container().style(|s| s.width(Dimension::Pixels(40.0)));
+            children.add("narrow", narrow, |children| {
+                children.add("save", song(), |_| {});
+            });
+        })
+    };
+    for without_room in [low as fn() -> Element, narrow, wide, beside, in_a_layer] {
         let faults = texts_faults(&[], without_room);
         assert_eq!(faults.len(), 1, "{faults:?}");
         assert!(faults[0].contains("past its box"), "{faults:?}");
+    }
+
+    // Each row of a box that scrolls is whole, those half in sight too, and each option of a list over its widget.
+    let rows = || {
+        opens(|children| {
+            let scroll = Element::scroll().style(|s| s.height(Dimension::Pixels(50.0)));
+            children.add("rows", scroll, |children| {
+                for row in 0..9_u64 {
+                    children.add(row, song(), |_| {});
+                }
+            });
+        })
+    };
+    let options = || {
+        let option = |number: u32| fake(&message!("option", "Option {number}", number = number));
+        Element::choice((0..12).map(option).collect::<Vec<_>>(), 1)
+            .style(|s| s.align_self(Some(Align::Start)).shrink(0.0))
+    };
+    let with_room = || board(200.0);
+    for whole in [rows as fn() -> Element, options, with_room] {
+        assert_eq!(texts_faults(&[], whole), none);
     }
 
     let none: [String; 0] = [];

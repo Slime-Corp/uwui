@@ -19,7 +19,7 @@ What a text for a person is, so that a program can be translated, and the langua
   A program reads a number as a number, never in the text that shows it: `Meaning::number`. An agent still [reads the text alone](../debt.md).
 - **A fake language runs in CI** (owner): in `en-XA`, each message shows with accents, between brackets and longer, by as much as a
   translation may be. `crates/uwui-testing/tests/texts.rs` shows each of uwui's widgets in it and fails where a text stays as it was, is
-  cut, or goes past its box or the window; a kind without its case fails too.
+  cut, or goes past its box, those that hold it or the window; a kind without its case fails too.
 
 ## Not built yet
 

@@ -80,6 +80,8 @@ mod size;
 pub(crate) use size::RootBox;
 mod state;
 mod tell;
+#[cfg(feature = "test-input")]
+mod texts_drawn;
 mod tooltip;
 mod visits;
 
@@ -108,6 +110,8 @@ pub use notify::{Notification, NotificationId, NotificationKind};
 pub use person::PERSON_ROOT_DELAY;
 pub use root::{LayoutDirection, RootSettings};
 pub use state::ElementState;
+#[cfg(feature = "test-input")]
+pub use texts_drawn::TextDrawn;
 pub use tooltip::Tooltip;
 pub use visits::Visits;
 
@@ -215,28 +219,25 @@ pub enum Kind {
         /// A field of several lines, or of search, is none.
         secret: bool,
     },
-    /// A field of a number, which shows the number whole, as the locale writes it, and which the user
-    /// types in, or drags left and right, a tenth of its step for each logical pixel while Shift is
-    /// held and ten steps while Control is, going on from the number reached as they change. What is typed reads as an expression, `sqrt(2)/2`, its
-    /// numbers in any unit of its family, `10cm`, which shows its result once committed
-    /// (`docs/adr/0151-rich-widgets.md`). As a field of text, it keeps what the user types, and
-    /// the program reads it as actions, a number.
+    /// A field of a number, which shows the number whole, as the locale writes it, and which the user types in, or
+    /// drags left and right, a tenth of its step for each logical pixel while Shift is held and ten steps while
+    /// Control is, going on from the number reached as they change. What is typed reads as an expression,
+    /// `sqrt(2)/2`, its numbers in any unit of its family, `10cm`, which shows its result once committed. As a field
+    /// of text, it keeps what the user types, and the program reads it as actions, a number.
     NumberField {
         /// Its number, as the program gives it, under the same rule as a field of text's text.
         value: f64,
         /// How much a drag of one logical pixel adds to it; a drag gives multiples of it.
         step: f64,
-        /// A short text before its number, `X`, in its control's mark color, which the pointer
-        /// drags to change the number whether or not the field holds the focus
-        /// (`docs/adr/0151-rich-widgets.md`); empty for none.
+        /// A short text before its number, `X`, in its control's mark color, which the pointer drags to change the
+        /// number whether or not the field holds the focus; empty for none.
         prefix: String,
-        /// The family of units of its number, whose base unit it shows after the number, and whose
-        /// every unit it reads in what is typed (`docs/adr/0151-rich-widgets.md`).
+        /// The family of units of its number, whose base unit it shows after the number, and whose every unit it
+        /// reads in what is typed.
         units: Units,
-        /// Whether the program holds the number in an `f32`: the field shows the shortest text
-        /// that reads back to that `f32`, `0.1` rather than the `0.10000000149011612` that its
-        /// `f64` is, and keeps the `0.1` that the user committed when the program gives it back
-        /// (`docs/adr/0152-the-dev-overlay-on-the-engines-interface.md`).
+        /// Whether the program holds the number in an `f32`: the field shows the shortest text that reads back to
+        /// that `f32`, `0.1` rather than the `0.10000000149011612` that its `f64` is, and keeps the `0.1` that the
+        /// user committed when the program gives it back.
         single_precision: bool,
     },
     /// A slider: a track from its least value to its most, or from its most to its least, linear or
@@ -320,10 +321,9 @@ pub enum Kind {
         /// program gives it.
         share: f32,
     },
-    /// A menu, laid out as a container, that holds its items ([`Kind::MenuItem`]), and boxes
-    /// between them that only part them (`docs/adr/0150-layers.md`). The arrows up and down move
-    /// the focus among its items, around, Home and End to the first and the last. A layer that the
-    /// program opens holds it, beside what opens it or at the pointer ([`Ui::open_layer`]).
+    /// A menu, laid out as a container, that holds its items ([`Kind::MenuItem`]), and boxes between them that only part
+    /// them. The arrows up and down move the focus among its items, around, Home and End to the first and the last. A
+    /// layer that the program opens holds it, beside what opens it or at the pointer ([`Ui::open_layer`]).
     Menu,
     /// A bar of menus, laid out as a container, whose items ([`Kind::MenuItem`]) open its menus
     /// below them: their labels alone, in the middle of their boxes, as buttons' (`docs/adr/0150-
