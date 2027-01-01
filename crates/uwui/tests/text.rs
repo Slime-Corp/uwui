@@ -59,7 +59,7 @@ fn line(fonts: &mut Fonts, text: &str, style: &TextStyle) -> TextLayout {
     fonts.lay_out(StyledText::new(text, style), 1.0, TextBounds::default())
 }
 
-fn lines(layout: &TextLayout) -> Vec<&TextLine> {
+fn lines(layout: &TextLayout) -> Vec<TextLine> {
     layout.lines().collect()
 }
 

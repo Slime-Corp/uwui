@@ -13,7 +13,7 @@ several joined, an emoji. The module is `uwui::text`; what a text says, in which
 - **One module names parley,** and fontique, which finds fonts: `crates/uwui/src/text/shaping.rs`, held by `scripts/check.sh`, so that another
   library may take their place. None of their types, nor of swash's, which draws glyphs, is shown outside `uwui`. Text is a module there until a second user asks for a crate.
 - **uwui's own interface leaves room for what comes:** a text is asked for as a `StyledText`, which ranges of other styles will join, and a layout gives its
-  paragraphs, each with no lines where it is not laid out yet. None is in that case before [long texts](../plan/1.13-long-texts.md).
+  paragraphs, each with no lines where it is not laid out yet, and its lines by value, so that they may be kept from the paragraph's own start. None is in that case before [long texts](../plan/1.13-long-texts.md).
 - **All of it on the processor, without a window or a GPU.**
 - **uwui cuts a text to its box itself,** which parley does not do. The text ends in `…`, and what is left of it is shaped
   again: an Arabic letter before the cut takes its final form.

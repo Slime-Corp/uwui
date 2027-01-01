@@ -660,7 +660,7 @@ mod tests {
         }
     }
 
-    /// Each paragraph ends with its line break, holds its own lines and glyphs, and begins where the one before
+    /// Each paragraph ends with its line break, holds its own lines, and begins where the one before
     /// it ends, whatever its lines are broken into.
     #[test]
     fn a_text_is_made_of_the_paragraphs_that_its_line_breaks_end() {
@@ -683,14 +683,14 @@ mod tests {
                 assert_eq!(pair[0].bottom(), pair[1].top());
             }
             assert_eq!(paragraphs[3].bottom(), layout.height());
-            let mut runs = 0;
-            for each in &paragraphs {
-                for run in each.runs().expect("laid out") {
-                    assert!(each.text().start <= run.text.start && run.text.end <= each.text().end);
-                    runs += 1;
-                }
-            }
-            assert_eq!(runs, layout.runs().count());
         }
+        let layout = layout("", 60.0);
+        let mut empty = layout.paragraphs().map(|each| each.text());
+        assert_eq!(
+            (empty.next(), empty.next()),
+            (Some(0..0), None),
+            "a line, of no byte"
+        );
+        assert!(layout.height() > 0.0);
     }
 }

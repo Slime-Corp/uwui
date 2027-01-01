@@ -86,7 +86,6 @@ pub struct TextLine {
 pub struct TextParagraph<'a> {
     /// At least one.
     lines: &'a [TextLine],
-    runs: &'a [GlyphRun],
 }
 
 impl<'a> TextParagraph<'a> {
@@ -108,14 +107,8 @@ impl<'a> TextParagraph<'a> {
 
     /// Its lines, top to bottom; none for a paragraph not laid out yet, whose height is then an estimate. Every
     /// one is laid out today; those of a long text that nobody sees will wait.
-    pub fn lines(&self) -> Option<&'a [TextLine]> {
-        Some(self.lines)
-    }
-
-    /// Its glyphs, by runs of one face, size and direction, line by line, left to right in each; none for a
-    /// paragraph not laid out yet.
-    pub fn runs(&self) -> Option<&'a [GlyphRun]> {
-        Some(self.runs)
+    pub fn lines(&self) -> Option<impl ExactSizeIterator<Item = TextLine> + 'a> {
+        Some(self.lines.iter().cloned())
     }
 }
 
@@ -313,20 +306,14 @@ impl TextLayout {
     /// Its paragraphs, top to bottom: what lies between two line breaks of its text, a text without one being a
     /// single paragraph.
     pub fn paragraphs(&self) -> impl Iterator<Item = TextParagraph<'_>> {
-        let mut runs = self.runs.as_slice();
         self.lines
             .chunk_by(|line, _| !line.ends_paragraph)
-            .map(move |lines| {
-                let end = lines.last().map_or(0, |line| line.text.end);
-                let (own, rest) = runs.split_at(runs.partition_point(|run| run.text.start < end));
-                runs = rest;
-                TextParagraph { lines, runs: own }
-            })
+            .map(|lines| TextParagraph { lines })
     }
 
     /// The lines of its paragraphs laid out, top to bottom.
-    pub fn lines(&self) -> impl Iterator<Item = &TextLine> {
-        self.lines.iter()
+    pub fn lines(&self) -> impl Iterator<Item = TextLine> {
+        self.lines.iter().cloned()
     }
 
     /// The glyphs of its paragraphs laid out, by runs of one face, size and direction, line by line, left to right
@@ -496,7 +483,10 @@ impl TextLayout {
 
     /// The lines and glyph runs of the text shown.
     fn gather(&mut self, fonts: &mut Fonts) {
-        let layout = self.cut.as_ref().map_or(&self.whole, |cut| &cut.layout);
+        let (layout, shown) = match &self.cut {
+            Some(cut) => (&cut.layout, &cut.text),
+            None => (&self.whole, &self.text),
+        };
         self.lines.clear();
         self.runs.clear();
         // The edges of what the glyphs reach: left, top, right, bottom.
@@ -537,8 +527,10 @@ impl TextLayout {
                     glyphs,
                 });
             }
+            // An empty text is shaped as a space, for a line of its height.
+            let Range { start, end } = line.text();
             self.lines.push(TextLine {
-                text: line.text(),
+                text: start.min(shown.len())..end.min(shown.len()),
                 baseline: line.baseline(),
                 top: line.top(),
                 bottom: line.bottom(),
