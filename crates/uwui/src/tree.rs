@@ -53,8 +53,10 @@ mod host;
 mod image;
 mod interact;
 mod key;
+mod lay_out;
 mod layer;
 mod live;
+mod long_text;
 mod look;
 mod meaning;
 mod menu;
@@ -99,6 +101,7 @@ pub use interact::Dragging;
 use interact::Interaction;
 pub use key::Key;
 pub use layer::{Along, Layer, Place, Side};
+pub(crate) use long_text::drawn_in;
 #[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
 pub use meaning::{
@@ -664,6 +667,8 @@ pub(crate) struct Node {
     pub(crate) layer: Option<Box<layer::Held>>,
     /// What it keeps of the program's to run.
     held: Option<Box<live::Held>>,
+    /// The long text of a label or an area, with what a person saw of it.
+    long: Option<Box<crate::text::ShownText>>,
 }
 
 /// A place in the arena.
@@ -744,6 +749,8 @@ pub struct Ui {
     asked: Vec<ElementId>,
     /// The elements whose content scrolled: what lies below them is placed again.
     scrolled: Vec<ElementId>,
+    /// Which texts have paragraphs that wait to be seen, and what stays in sight as they are.
+    long_texts: long_text::LongTexts,
     /// The elements whose style is to be made again.
     restyled: Vec<ElementId>,
     /// What it is dressed in, read for each scheme that its look gives.
@@ -835,6 +842,7 @@ impl Ui {
             relaid: Vec::new(),
             asked: Vec::new(),
             scrolled: Vec::new(),
+            long_texts: long_text::LongTexts::default(),
             restyled: Vec::new(),
             interaction: Interaction::default(),
             clipboard: clipboard::Clipboard::default(),
@@ -1351,46 +1359,8 @@ impl Ui {
         self.settle_input(t);
         stats.styled += self.restyle_marked(t);
         self.settle_behaviours(t);
-        let (mut laid_out, mut lists) = (Vec::new(), Vec::new());
-        for root in self.roots.clone() {
-            if self
-                .node(root)
-                .is_some_and(|node| node.drawn_on == t && node.changed.layout)
-            {
-                lists.extend(layout::lay_out(self, root, &mut stats.visits));
-                stats.layouts += 1;
-                laid_out.push(root);
-            }
-        }
-        for list in std::mem::take(&mut self.relaid) {
-            match self.target_of(list) {
-                Some(on) if on != t => self.relaid.push(list),
-                // A list of a root laid out above has had its rows laid out with it.
-                Some(_)
-                    if self
-                        .root_of(list)
-                        .is_some_and(|root| !laid_out.contains(&root)) =>
-                {
-                    lists.extend(layout::lay_out_list(self, list, &mut stats.visits));
-                    stats.lists += 1;
-                }
-                _ => {}
-            }
-        }
-        for id in std::mem::take(&mut self.scrolled) {
-            match self.target_of(id) {
-                Some(on) if on == t => {
-                    layout::place_below(self, id, &mut stats.visits);
-                    lists.push(id);
-                }
-                Some(_) => self.scrolled.push(id),
-                None => {}
-            }
-        }
-        // A layer follows its anchor, which a layout or a scroll may have moved.
-        let followed = self.follow_anchors(t, &mut stats.visits);
-        stats.layouts += followed.len();
-        lists.extend(followed);
+        let mut lists = Vec::new();
+        let waits = self.lay_out_with_long_texts(t, &mut stats, &mut lists);
         if stats.layouts + stats.lists > 0 || !lists.is_empty() {
             self.moved(t);
         }
@@ -1410,7 +1380,7 @@ impl Ui {
         stats.visits.gathering = self.gather_told(t, &mut list);
         self.interaction.searched.take(&mut stats.visits);
         self.drew(t);
-        if let_go {
+        if let_go || waits {
             self.changed_on(t);
         }
         stats.animating = self.animating(t) || self.next_frame_due(t).is_some();
@@ -1507,19 +1477,6 @@ impl Ui {
             .flatten()
     }
 
-    /// The node of `id` beside the interface's fonts and laid-out texts, borrowed apart, so that
-    /// its text is laid out without being copied.
-    pub(crate) fn node_and_texts(
-        &mut self,
-        id: ElementId,
-    ) -> Option<(&Node, &mut Fonts, &mut TextCache)> {
-        let slot = self.slots.get(id.index as usize)?;
-        let node = (slot.generation == id.generation)
-            .then_some(slot.node.as_ref())
-            .flatten()?;
-        Some((node, &mut self.fonts, &mut self.texts))
-    }
-
     pub(crate) fn node_mut(&mut self, id: ElementId) -> Option<&mut Node> {
         let slot = self.slots.get_mut(id.index as usize)?;
         (slot.generation == id.generation)
@@ -1530,6 +1487,14 @@ impl Ui {
     /// The node at an arena index that taffy names, which holds one.
     pub(crate) fn node_at(&self, index: usize) -> &Node {
         self.slots[index].node.as_ref().expect("an element there")
+    }
+
+    /// The element there, at a place of the arena that holds one.
+    pub(crate) fn id_at(&self, index: usize) -> ElementId {
+        ElementId {
+            index: index as u32,
+            generation: self.slots[index].generation,
+        }
     }
 
     pub(crate) fn node_at_mut(&mut self, index: usize) -> &mut Node {

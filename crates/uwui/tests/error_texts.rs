@@ -8,6 +8,7 @@ use uwui::action::{Action, ActionKind, Origin};
 use uwui::behaviour::{Behaviour, DrawCx, KindSpec, LaidCx, Lent, MeaningCx, MountCx};
 use uwui::color::Color;
 use uwui::declaration::{Actions, Call, Declaration, Parameter};
+use uwui::display::Primitive;
 use uwui::dock::{self, Dock, Layout, Node, Reading};
 use uwui::host::{Event, Input, TargetId, TargetSize, WindowFrame};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
@@ -305,20 +306,52 @@ fn a_text_s_that_no_font_draws() {
     );
 }
 
+/// A size that is not a number, written in code: the text is drawn in the size that every text has first, and the
+/// interface rests, a long text too, whose paragraphs wait to be seen.
+#[test]
+fn a_number_of_a_text_that_is_not_finite() {
+    // Of paragraphs of one to nine lines, whose heights no estimate finds.
+    let long: String = (0..1000)
+        .map(|index| "illicit ".repeat(index * 7 % 90) + "\n")
+        .collect();
+    for text in ["a", long.as_str()] {
+        let (file, line, column) = (file!(), line!() + 1, 42);
+        let label = Element::label(text).style(|s| s.font_size(f32::NAN));
+        let ui = shown(geist(), "Geist", label);
+        assert_eq!(
+            problems(&ui),
+            [format!(
+                "{file}:{line}:{column}: the size of a text is NaN: 14 takes its place\n  \
+                 fix: give `font_size` a finite number"
+            )]
+        );
+        assert!(!ui.needs_frame(TargetId::MAIN));
+        let label = ui.element_by_path("main/element").expect("the label");
+        assert!(ui.rect(label).is_some_and(|rect| rect.height > 10.0));
+    }
+}
+
 #[test]
 fn a_font_registered_after_a_frame_draws_what_lacked_it() {
-    let mut ui = shown(Fonts::new(), "Geist", Element::label("a"));
-    assert_eq!(problems(&ui).len(), 1);
-    ui.fonts_mut()
-        .register(include_bytes!("look/Geist.ttf"))
-        .expect("a font that reads");
-    assert!(ui.needs_frame(TargetId::MAIN), "to draw it");
-    ui.frame(TargetId::MAIN);
-    assert!(!ui.needs_frame(TargetId::MAIN));
-    assert_eq!(problems(&ui), [""; 0]);
-    let label = ui.element_by_path("main/element").expect("the label");
-    let rect = ui.rect(label).expect("laid out");
-    assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
+    for text in ["a".to_owned(), "a letter\n".repeat(1_000)] {
+        let mut ui = shown(Fonts::new(), "Geist", Element::label(text.as_str()));
+        assert_eq!(problems(&ui).len(), 1);
+        ui.fonts_mut()
+            .register(include_bytes!("look/Geist.ttf"))
+            .expect("a font that reads");
+        assert!(ui.needs_frame(TargetId::MAIN), "to draw it");
+        let (list, _) = ui.frame(TargetId::MAIN);
+        assert!(!ui.needs_frame(TargetId::MAIN));
+        assert_eq!(problems(&ui), [""; 0]);
+        let label = ui.element_by_path("main/element").expect("the label");
+        let rect = ui.rect(label).expect("laid out");
+        assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
+        let drawn = list.items().any(|item| match item.primitive {
+            Primitive::Text(text) => text.layout.runs().next().is_some(),
+            _ => false,
+        });
+        assert!(drawn, "no glyph of {} letters", text.len());
+    }
 }
 
 #[test]

@@ -332,7 +332,8 @@ async fn a_list_that_draws_nothing_leaves_its_glyphs_to_the_next() {
     let mut hidden = DisplayList::new();
     hidden.push(
         TextPrimitive::new([0.0, 0.0], Arc::clone(&layout), Color::WHITE),
-        Some(Rect::new(0.0, 0.0, 0.0, 0.0)),
+        // Of no width, but as tall as the text: the glyphs of lines outside a clip are not looked up.
+        Some(Rect::new(0.0, 0.0, 0.0, HEIGHT as f32)),
     );
     let [first, second] = targets(&gpu);
     let stats = gpu

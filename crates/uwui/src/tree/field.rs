@@ -648,7 +648,8 @@ impl Ui {
         if self.node(id)?.field.as_ref()?.secret {
             return None;
         }
-        let (layout, origin) = self.field_layout(id)?;
+        // A reader goes through the whole text, whatever shows of it.
+        let (layout, origin) = self.field_laid_out_whole(id)?;
         let field = self.node(id)?.field.as_ref()?;
         let (anchor, focus) = field.ends();
         let mut runs = text_runs(&layout, origin);
@@ -1291,7 +1292,7 @@ impl Ui {
     }
 
     /// The layout of what the field `id` holds, as it draws it, and where its origin lies, in
-    /// pixels of the surface.
+    /// pixels of the surface. Of a long text, what the selection's ends are beside is laid out, and what was seen.
     pub(crate) fn field_layout(&mut self, id: ElementId) -> Option<(Arc<TextLayout>, [f32; 2])> {
         let scale = self.scale_of(id);
         let node = self.node(id)?;
@@ -1305,30 +1306,29 @@ impl Ui {
         );
         let content = node.content_box();
         let bounds = if multiline {
-            TextBounds::width(content.width / scale)
+            super::drawn_in(node, scale)
         } else {
             TextBounds::default()
         };
-        let text = field.shown().into_owned();
-        let offset = field.offset;
-        let style = node.style.text.style.clone();
-        let layout = self
-            .texts
-            .get(
-                &mut self.fonts,
-                StyledText::new(&text, &style),
-                scale,
-                bounds,
-            )
-            .clone();
+        let (anchor, focus) = field.ends();
+        let ends = [field.to_shown(anchor), field.to_shown(focus)];
+        let (offset, alignment) = (field.offset, node.style.text.style.alignment);
         if multiline {
+            let layout = self.long_text(id, scale, bounds)?;
+            let layout = self.laid_out_around(id, layout, ends);
+            // Scrolled with what was laid out above it.
+            let offset = self.node(id)?.field.as_ref()?.offset;
             return Some((layout, [content.x - offset[0], content.y - offset[1]]));
         }
+        let (node, fonts, texts) = self.node_and_texts(id)?;
+        let text = node.field.as_ref()?.shown();
+        let text = StyledText::new(&text, &node.style.text.style);
+        let layout = texts.get(fonts, text, scale, bounds);
         // One line, laid out as wide as its text, placed across its box as its alignment says,
         // from the end of a text written from right to left, the caret's width kept in the box,
         // and in the middle of its height, as a button's label.
         let room = (content.width - layout.width() - scale.max(1.0)).max(0.0);
-        let x = match (style.alignment, layout.is_right_to_left()) {
+        let x = match (alignment, layout.is_right_to_left()) {
             (Alignment::Center, _) => room / 2.0,
             (Alignment::End, false) | (Alignment::Start | Alignment::Justify, true) => room,
             _ => 0.0,
@@ -1402,10 +1402,10 @@ impl Ui {
             TextPosition::default()
         };
         let caret = layout.caret(position);
-        // Where the caret would be, the text not scrolled: the caret, as wide as it is drawn, kept
-        // within the box; a single line, in the middle of its box, does not scroll up and down.
+        // Where the caret would be, the text not scrolled: the caret, as wide as it is drawn, which the height of the
+        // text holds already, kept within the box; a single line, in its middle, does not scroll up and down.
         let unscrolled = [origin[0] + field.offset[0], origin[1] + field.offset[1]];
-        let axes = if multiline { 2 } else { 1 };
+        let (axes, below_caret) = (1 + usize::from(multiline), layout.height() - caret.height);
         if !multiline {
             field.offset[1] = 0.0;
         }
@@ -1417,7 +1417,7 @@ impl Ui {
                     layout.width(),
                     content.width,
                 ),
-                _ => (caret.y, caret.height, layout.height(), content.height),
+                _ => (caret.y, caret.height, below_caret, content.height),
             };
             if at - *offset < 0.0 {
                 *offset = at;
@@ -1493,7 +1493,7 @@ impl Ui {
         let mut primitives = Vec::new();
         let selected = field.selection.range();
         if focused && !selected.is_empty() {
-            for rect in layout.selection(selected) {
+            for rect in layout.selection_in(selected, &self.rows_shown(id, origin)) {
                 primitives.push(filled(shifted(rect), look.selection));
             }
         }
@@ -1726,11 +1726,11 @@ const CHARACTER_BYTES: usize = 255;
 fn text_runs(layout: &TextLayout, origin: [f32; 2]) -> Vec<TextRun> {
     let text = layout.shown();
     let mut runs = Vec::new();
-    for line in layout.shaped_lines() {
-        let (top, height) = (line.top(), line.bottom() - line.top());
+    for line in layout.placed_lines() {
+        let (top, height) = (line.top, line.bottom - line.top);
         // Each run's clusters as they lie, left to right from the line's start, as its glyphs are
         // placed; then in the order they are read.
-        let mut x = line.left();
+        let mut x = line.left;
         let mut pieces = Vec::new();
         for run in line.cluster_runs() {
             let mut clusters = Vec::new();
@@ -1738,7 +1738,7 @@ fn text_runs(layout: &TextLayout, origin: [f32; 2]) -> Vec<TextRun> {
                 let (advance, word) = (cluster.advance, cluster.starts_word);
                 // A cluster longer than a byte counts, which only marks heaped on a letter make, is
                 // cut into characters at the boundaries of its code points, the first advancing.
-                let range = cluster.text;
+                let range = line.start + cluster.text.start..line.start + cluster.text.end;
                 let mut start = range.start;
                 while start < range.end {
                     let mut end = (start + CHARACTER_BYTES).min(range.end);
@@ -1766,9 +1766,9 @@ fn text_runs(layout: &TextLayout, origin: [f32; 2]) -> Vec<TextRun> {
             runs.push(TextRun {
                 number: 0,
                 text: String::new(),
-                start: line.text().start,
+                start: line.text.start,
                 right_to_left: layout.is_right_to_left(),
-                bounds: Rect::new(origin[0] + line.left(), origin[1] + top, 0.0, height),
+                bounds: Rect::new(origin[0] + line.left, origin[1] + top, 0.0, height),
                 characters: Vec::new(),
                 word_starts: Vec::new(),
             });

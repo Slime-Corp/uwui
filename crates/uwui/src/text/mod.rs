@@ -29,16 +29,19 @@
 //! ```
 
 mod cache;
+mod caret;
 mod fake;
 mod fonts;
 mod layout;
 mod locale;
 mod message;
+mod paragraph;
 mod raster;
 mod selection;
 mod shaping;
 mod style;
 
+pub(crate) use cache::ShownText;
 pub use cache::{TEXT_CACHE_BUDGET, TextCache};
 #[doc(hidden)]
 pub use fake::is_message as is_message_of_tests;
@@ -55,5 +58,5 @@ pub use raster::{
     SUBPIXEL_POSITIONS,
 };
 pub use selection::{Affinity, TextMove, TextPiece, TextPosition, TextSelection};
-pub(crate) use style::TextStyleDeclaration;
 pub use style::{Alignment, Direction, StyledText, TextBounds, TextStyle};
+pub(crate) use style::{NotFinite, TextStyleDeclaration};

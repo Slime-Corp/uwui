@@ -55,6 +55,7 @@ impl Node {
             reveal: None,
             layer: None,
             held: None,
+            long: None,
         }
     }
 

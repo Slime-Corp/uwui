@@ -615,12 +615,8 @@ impl Ui {
 
     /// The element at `index` in the arena, where it has a behaviour.
     pub(crate) fn living_at(&self, index: usize) -> Option<ElementId> {
-        let slot = self.slots.get(index)?;
-        slot.node.as_ref()?.living.as_ref()?;
-        Some(ElementId {
-            index: index as u32,
-            generation: slot.generation,
-        })
+        self.slots.get(index)?.node.as_ref()?.living.as_ref()?;
+        Some(self.id_at(index))
     }
 
     /// Whether `id` has a behaviour.

@@ -460,7 +460,8 @@ fn a_splitter_follows_the_pointer_from_right_to_left_and_up_and_down() {
     dock.act(&mut actions);
     frame(&mut ui, &mut dock, slot);
     let a = dock.slot("a").and_then(|a| ui.rect(a)).expect("shown");
-    assert!((a.height - 146.0).abs() < 1.0, "{a:?}");
+    // Its stack's tabs lie above it, as tall as a line of their text.
+    assert!((a.y + a.height - 146.0).abs() < 1.0, "{a:?}");
 }
 
 /// The program reads nothing meanwhile: what it reads last is where the border was let go, not a

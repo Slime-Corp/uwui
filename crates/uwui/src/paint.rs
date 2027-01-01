@@ -8,7 +8,7 @@ use crate::display::{
 };
 use crate::style::{Display, PaintStyle};
 use crate::text::{StyledText, TextBounds, TextStyle};
-use crate::tree::{Boxes, ElementId, Kind, LayoutDirection, Ui};
+use crate::tree::{Boxes, ElementId, Kind, LayoutDirection, Ui, drawn_in};
 use crate::window::WindowButton;
 
 /// Draws again the elements of `root` that changed since they were last drawn, and gives how
@@ -54,6 +54,8 @@ fn primitives(
     scale: f32,
     direction: LayoutDirection,
 ) -> Vec<(Primitive, Option<Rect>)> {
+    // What shows of a label, of any length, was laid out before it is drawn.
+    let label = ui.label_layout(id);
     // The node beside the fonts and the texts, so that its text is laid out without a copy.
     let (node, fonts, texts) = ui.node_and_texts(id).expect("an element");
     let rect = node.rect;
@@ -76,10 +78,11 @@ fn primitives(
         }
         | Kind::ToggleButton { label: text, .. }
         | Kind::Segment { title: text } => {
-            let centred = !matches!(element.kind, Kind::Label(_));
-            let text = StyledText::new(text, &node.style.text.style);
-            let bounds = TextBounds::width(content.width / scale);
-            let layout = texts.get(fonts, text, scale, bounds);
+            let centred = label.is_none();
+            let layout = label.unwrap_or_else(|| {
+                let text = StyledText::new(text, &node.style.text.style);
+                texts.get(fonts, text, scale, drawn_in(node, scale))
+            });
             // A button's label in the middle of its box, as browsers place it; a label's at its
             // top, as CSS does.
             let y = if centred {
@@ -87,14 +90,8 @@ fn primitives(
             } else {
                 content.y
             };
-            primitives.push((
-                Primitive::Text(TextPrimitive {
-                    origin: [content.x, y],
-                    layout,
-                    color,
-                }),
-                None,
-            ));
+            let text = TextPrimitive::new([content.x, y], layout, color);
+            primitives.push((Primitive::Text(text), None));
         }
         // A button of a window's frame: its glyph of the icons' font, in the middle of its box.
         Kind::WindowButton { button, restore } => {

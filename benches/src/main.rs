@@ -13,6 +13,7 @@ mod allocations;
 mod counters;
 mod editor;
 mod kdl;
+mod long_text;
 mod look;
 mod measure;
 mod parts_list;
@@ -59,6 +60,12 @@ const BENCHMARKS: &[Benchmark] = &[
         about: "Latin letters, Chinese characters and emoji rasterized at 14, 32 and 64 pixels",
         counts: false,
         run: text::raster,
+    },
+    Benchmark {
+        name: "ui.text.long",
+        about: "a text of 100 000 characters: pasted in an area, a letter typed in it, streamed into a label",
+        counts: true,
+        run: long_text::measure,
     },
     Benchmark {
         name: "ui.tree.editor",

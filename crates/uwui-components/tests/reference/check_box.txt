@@ -13,7 +13,7 @@
   box 16.00 by 16.00 at 0.00, 11.00 radius 3.00 #[7C, AA, F3, FF]
   box 6.00 by 6.00 at 5.00, 16.00 radius 1.50 #[FF, FF, FF, FF]
   text "צל של העצים" of 14.00 on 2 lines 37.87 by 38.00 at 24.00, 0.00 #[FF, FF, FF, FF] in 62.00 by 38.00 at 0.00, 0.00
-"" unchecked, LeftToRight at 1: 28.00 by 19.00 at 0.00, 0.00
+"" unchecked, LeftToRight at 1: 24.00 by 19.00 at 0.00, 0.00
   box 16.00 by 16.00 at 0.00, 2.00 radius 3.00 #[95, 95, 95, FF]
 "Shadows of the trees" unchecked, RightToLeft at 1: 83.00 by 57.00 at 317.00, 0.00
   box 16.00 by 16.00 at 384.00, 21.00 radius 3.00 #[95, 95, 95, FF]
@@ -30,7 +30,7 @@
   box 16.00 by 16.00 at 384.00, 11.00 radius 3.00 #[7C, AA, F3, FF]
   box 6.00 by 6.00 at 389.00, 16.00 radius 1.50 #[FF, FF, FF, FF]
   text "צל של העצים" of 14.00 on 2 lines 37.87 by 38.00 at 338.13, 0.00 #[FF, FF, FF, FF] in 62.00 by 38.00 at 338.00, 0.00
-"" unchecked, RightToLeft at 1: 28.00 by 19.00 at 372.00, 0.00
+"" unchecked, RightToLeft at 1: 24.00 by 19.00 at 376.00, 0.00
   box 16.00 by 16.00 at 384.00, 2.00 radius 3.00 #[95, 95, 95, FF]
 "Shadows of the trees" unchecked, LeftToRight at 1.5: 125.00 by 84.00 at 0.00, 0.00
   box 24.00 by 24.00 at 0.00, 30.00 radius 4.50 #[95, 95, 95, FF]
@@ -47,7 +47,7 @@
   box 24.00 by 24.00 at 0.00, 16.00 radius 4.50 #[7C, AA, F3, FF]
   box 10.00 by 10.00 at 7.00, 23.00 radius 2.25 #[FF, FF, FF, FF]
   text "צל של העצים" of 14.00 on 2 lines 56.80 by 56.00 at 36.00, 0.00 #[FF, FF, FF, FF] in 93.00 by 56.00 at 0.00, 0.00
-"" unchecked, LeftToRight at 1.5: 42.00 by 28.00 at 0.00, 0.00
+"" unchecked, LeftToRight at 1.5: 36.00 by 28.00 at 0.00, 0.00
   box 24.00 by 24.00 at 0.00, 2.00 radius 4.50 #[95, 95, 95, FF]
 "Shadows of the trees" unchecked, RightToLeft at 1.5: 125.00 by 84.00 at 475.00, 0.00
   box 24.00 by 24.00 at 576.00, 30.00 radius 4.50 #[95, 95, 95, FF]
@@ -64,5 +64,5 @@
   box 24.00 by 24.00 at 576.00, 16.00 radius 4.50 #[7C, AA, F3, FF]
   box 10.00 by 10.00 at 583.00, 23.00 radius 2.25 #[FF, FF, FF, FF]
   text "צל של העצים" of 14.00 on 2 lines 56.80 by 56.00 at 507.20, 0.00 #[FF, FF, FF, FF] in 93.00 by 56.00 at 507.00, 0.00
-"" unchecked, RightToLeft at 1.5: 42.00 by 28.00 at 558.00, 0.00
+"" unchecked, RightToLeft at 1.5: 36.00 by 28.00 at 564.00, 0.00
   box 24.00 by 24.00 at 576.00, 2.00 radius 4.50 #[95, 95, 95, FF]

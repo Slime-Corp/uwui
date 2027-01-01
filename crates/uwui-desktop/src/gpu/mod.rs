@@ -707,7 +707,7 @@ mod tests {
         let (list, _) = ui.frame(TargetId::MAIN);
         // Without a font that has its letters, a text is in the list and draws nothing.
         let drawn = list.items().any(|item| match item.primitive {
-            Primitive::Text(text) => text.layout.runs().any(|run| !run.glyphs.is_empty()),
+            Primitive::Text(text) => text.layout.runs().any(|run| run.glyphs().len() > 0),
             _ => false,
         });
         assert!(drawn, "the words have glyphs");

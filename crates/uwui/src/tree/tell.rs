@@ -8,7 +8,8 @@ use super::{ElementId, StateName, Style, Ui, kind_name};
 use crate::behaviour::PropertySpec;
 use crate::document::Fault;
 use crate::problem::{Cause, Problem, Silent};
-use crate::style::state_bit;
+use crate::style::{OWN_STATES, Own, state_bit};
+use crate::text::NotFinite;
 use crate::theme::{self, Erased, KindRef};
 
 impl Ui {
@@ -107,6 +108,38 @@ impl Ui {
                     .tell(Cause::VainState(kind, state), persons, tell);
             }
         }
+    }
+
+    /// Tells of `wrong`, a number of the text of `id` that is not finite.
+    pub(super) fn tell_not_finite(&mut self, id: ElementId, wrong: NotFinite, persons: bool) {
+        // Where its own style writes it, if it does: the one that is wrong applied alone.
+        let own = &self.node(id).expect("an element styled").element.style;
+        let states = OWN_STATES.into_iter().flat_map(|state| own.in_state(state));
+        let writes_it = |written: &&Own| {
+            let mut style = Style::default();
+            own.declaration(written, &self.tokens).apply(&mut style);
+            let found = style.text.style.not_finite();
+            found.is_some_and(|found| found.method == wrong.method)
+        };
+        let place = own.base().chain(states).find(writes_it).map(Own::place);
+        let tell = || {
+            let NotFinite {
+                method,
+                name,
+                value,
+                taken,
+            } = wrong;
+            let fault = Fault::new(
+                format!("the {name} of a text is {value}: {taken} takes its place"),
+                format!("give `{method}` a finite number"),
+            );
+            match place {
+                Some(place) => Problem::in_code(place, fault),
+                None => Problem::new(fault),
+            }
+        };
+        let cause = Cause::NotFinite(wrong.method, place);
+        self.problems.tell(cause, persons, tell);
     }
 
     /// Tells that there is no font of `style` for the text of `id`, where it writes any.

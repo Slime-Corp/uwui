@@ -51,6 +51,31 @@ impl TextStyle {
         }
     }
 
+    /// The first of its numbers that is not finite, by the name of the method that sets it, with what it is called,
+    /// its value and the one that takes its place.
+    pub(crate) fn not_finite(&self) -> Option<NotFinite> {
+        let first = Self::default();
+        let numbers = [
+            ("font_size", "size", self.size, first.size),
+            ("font_weight", "weight", self.weight, first.weight),
+            (
+                "line_height",
+                "height of a line",
+                self.line_height,
+                first.line_height,
+            ),
+        ];
+        let mut wrong = numbers
+            .into_iter()
+            .filter(|(.., value, _)| !value.is_finite());
+        wrong.next().map(|(method, name, value, taken)| NotFinite {
+            method,
+            name,
+            value,
+            taken,
+        })
+    }
+
     /// The style, of `size`.
     #[must_use]
     pub fn size(mut self, size: f32) -> Self {
@@ -103,6 +128,15 @@ impl Default for TextStyle {
             features: Vec::new(),
         }
     }
+}
+
+/// A number of a style that is not finite ([`TextStyle::not_finite`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NotFinite {
+    pub(crate) method: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) value: f32,
+    pub(crate) taken: f32,
 }
 
 /// A text to lay out ([`Fonts::lay_out`](super::Fonts::lay_out)), and how it is drawn: in one style, the whole of

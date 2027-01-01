@@ -8,9 +8,9 @@ use icu_properties::CodePointMapData;
 use icu_properties::props::Script;
 use swash::StringId;
 
-use super::layout::GlyphRun;
+use super::paragraph::Paragraph;
 use super::shaping::{FontFile, Shaped, Shaper};
-use super::style::{Direction, StyledText};
+use super::style::{Direction, StyledText, TextStyle};
 use crate::document::{Fault, one_of};
 use crate::theme::KindRef;
 
@@ -343,21 +343,16 @@ impl Fonts {
             .collect()
     }
 
-    /// Notes, with the system's fonts, the family of each run of `runs`, glyphs of `text`, that
-    /// `stack` did not name: the system's fallback found it for the run's writing system in
-    /// `locale`, which names it from then on.
-    pub(crate) fn note_fallback(
-        &mut self,
-        text: &str,
-        stack: &[String],
-        locale: Option<&str>,
-        runs: &[GlyphRun],
-    ) {
+    /// Notes, with the system's fonts, the family of each run of `paragraph`, which is `text` laid out in `style`,
+    /// that the style's stack did not name: the system's fallback found it for the run's writing system in the
+    /// style's language, which names it from then on.
+    pub(super) fn note_fallback(&mut self, text: &str, style: &TextStyle, paragraph: &Paragraph) {
+        let (stack, locale) = (&style.fonts, style.locale.as_deref());
         let Some(found) = self.found.as_mut() else {
             return;
         };
         let scripts = CodePointMapData::<Script>::new();
-        for run in runs {
+        for run in &paragraph.runs {
             let family = &self.faces[run.font.0 as usize].family;
             if stack.contains(family) {
                 continue;

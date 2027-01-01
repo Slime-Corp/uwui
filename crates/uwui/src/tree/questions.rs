@@ -88,6 +88,8 @@ impl Ui {
         let text = &self.node(id)?.field.as_ref()?.text;
         let start = unit.byte(text, range.start, false);
         let end = unit.byte(text, range.end, true).max(start);
+        let (layout, _) = self.settled_layout(id)?;
+        self.laid_out_around(id, layout, [start; 2]);
         let (layout, origin) = self.settled_layout(id)?;
         let (rect, ends) = layout.first_line_box(start..end);
         let text = &self.node(id)?.field.as_ref()?.text;

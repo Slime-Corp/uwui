@@ -374,12 +374,13 @@ Its logo is not under the code's licenses: its author keeps its rights, and
 - `Fonts::lay_out` lays a text out, a `text::StyledText`, in its `text::TextStyle` and a box, `text::TextBounds`: shaped,
   put in the order of its directions, broken into lines, aligned, and cut with an ellipsis when
   the box holds fewer lines than the text. The `text::TextLayout` gives its paragraphs, their lines and their
-  glyph runs, which one not laid out yet will lack, the cluster under a point, the position nearest it, carets, the
+  glyph runs, which a paragraph of a long text that nobody saw lacks, the cluster under a point, the position nearest it, carets, the
   rectangles of a selection, and a `text::TextSelection` moved as the keys and the pointer move a field's.
 - `text::GlyphRasterizer` draws a glyph's image, coverage or color, from the `text::GlyphKey` that
   a placed glyph carries: its face, size and position between two pixels.
 - `text::TextCache` keeps laid-out text from one frame to the next within a budget of memory, and
-  gives it shared, `Arc<TextLayout>`, so that a display list holds it without copying it.
+  gives it shared, `Arc<TextLayout>`, so that a display list holds it without copying it; long texts apart, each
+  edited one laid out from the paragraphs of the one before it ([the rule](../../docs/rules/text.md#long-texts)).
 - `display::DisplayList` is what an interface draws in a frame, as owned data: boxes, the shadows
   that boxes cast, boxes filled with a gradient, texts laid out and parts of images, which it names
   by keys (`display::ImageKey`) that the program drawing it resolves, each with its clip, its

@@ -17,11 +17,12 @@
 //! or of the program's. Nothing here waits for the GPU, nor for an answer of the interface's.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Once;
 
 use uwui::Rect;
 use uwui::color::{ColorDescription, Primaries, Transfer};
-use uwui::display::{DisplayList, ImageKey, ImageKind, ImagePrimitive, Primitive};
+use uwui::display::{DisplayList, ImageKey, ImageKind, ImagePrimitive, Primitive, TextPrimitive};
 use uwui::text::Fonts;
 
 use crate::atlas::{ATLAS_PAGE_SIZE, Atlas, Placed};
@@ -35,8 +36,8 @@ use crate::canvas::{
 pub struct UiStats {
     /// What the canvas drew, its GPU time among it.
     pub canvas: CanvasStats,
-    /// The glyphs looked up in the atlas: every one of the list's texts, spaces and the glyphs that
-    /// their clips leave out included.
+    /// The glyphs looked up in the atlas: every one of the lines that show of the list's texts, spaces and the
+    /// glyphs that their clips leave out included.
     pub looked_up: usize,
     /// The glyphs given to the canvas, whose clips may still leave them out.
     pub glyphs: usize,
@@ -103,6 +104,14 @@ fn warn_of(description: &ColorDescription) {
     });
 }
 
+/// The rows of `text`, in pixels from its top, that show of it cut to `clip`.
+fn rows_shown(text: &TextPrimitive, clip: Option<Rect>) -> Range<f32> {
+    let top = text.origin[1].round();
+    clip.map_or(f32::NEG_INFINITY..f32::INFINITY, |clip| {
+        clip.y - top..clip.y + clip.height - top
+    })
+}
+
 /// An image that a canvas of a display list reads.
 enum Image<V> {
     /// The atlas's page of this number.
@@ -129,7 +138,7 @@ impl<V: Copy> Listed<V> {
         let mut places = Vec::new();
         for item in list.items() {
             if let Primitive::Text(text) = item.primitive {
-                for run in text.layout.runs() {
+                for run in text.layout.runs_in(rows_shown(text, item.clip)) {
                     for glyph in run.placed() {
                         places.push(atlas.place(fonts, glyph.key, &mut placed));
                     }
@@ -202,7 +211,7 @@ impl<V: Copy> Listed<V> {
                 }),
                 Primitive::Text(text) => {
                     let (x, y) = (text.origin[0].round(), text.origin[1].round());
-                    for run in text.layout.runs() {
+                    for run in text.layout.runs_in(rows_shown(text, item.clip)) {
                         for glyph in run.placed() {
                             let Some(place) = places.next().flatten() else {
                                 continue;

@@ -417,14 +417,16 @@ names again first, since one of them may have settled it. Once answered, it goes
   It lays its text out one caret's width within its content box, so that the caret shows at either end.
   It does not scroll up and down: a text taller than its box is cut above and below.
   Escape in a field leaves the focus, which commits what the user typed rather than giving back what it held.
-  Each edit lays the field's whole text out again, at a cost that grows with its length: about 1.1 ms for 4,000 bytes on the high tier, a third to three quarters of a second for each letter typed in an area of 1 MB, and past two seconds at 4 MB, on a loaded machine.
+  A paragraph in one piece is laid out whole at each letter: 22 ms for one of 100,000 characters, where the same text in lines takes 0.13. Each of a text's paragraphs costs each edit some 14 ns: 1.4 ms for 100,000 lines.
+  A paste that fills a window of 3840 × 2160 at scale 1 with letters of 14 pixels, some 60,000, holds one frame for 4.8 ms, past the high tier's budget of 4.17.
+  While a screen reader runs, a long text pasted in an area is laid out whole for it: a frame of 50 to 80 ms for 100,000 characters in the example `application`, where it takes 5 without one, from the key to the picture. A letter typed then costs its paragraph alone.
+  An area of text does not scroll with the wheel, nor shows a bar: its caret alone brings the rest of a long text into sight.
   A field undoes up to 100 edits, each a whole copy of its text, and forgets them when the program gives it another text.
-  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). Past about 0.5 MB, one field's layout outweighs the cache of laid-out texts, 32 MiB at some 50 bytes for each byte of text, which then lays the other texts out again. Measured at the audit of 2026-12-29: a paste of 4 MB in an area takes 1.6 s and 1.4 GB, and one of 16 MB, which the clipboard accepts, passes 3 GB at the first letter typed after it.
+  A field has no length that it holds at most, so that a huge text pasted is taken whole, the owner's choice ([ADR-0255](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0255-the-clipboard-through-the-outputs-and-the-hosts-questions.md)). A paste of 4 MB takes 31 ms and 15 MB, and each letter typed then 4 MB more, by the copy that undoes it.
   A field that the program builds empty, as it did before the person typed, keeps what they typed, and nothing says so: the program empties it by `Ui::set_value`, or, where a closure gives the field its text, by the signal's `update`, which tells even an equal value. The task `tag_field` of [the bench of agents](../benches/agents/README.md) holds it, and three runs of DeepSeek's six fell into it.
-  Followed at [1.13](plan/1.13-long-texts.md), the layout by paragraph and a large layout outside the cache's budget, then at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
+  Followed at [1.16](plan/1.16-field-rules.md): undo by edits, and a maximum length that the program sets, counted in graphemes, the cut told to the person.
   A field of numbers has no bounds.
   A field of numbers without a prefix is dragged only while it does not hold the focus.
-  A line break followed by a combining mark, which an input method or a paste may write, stops a debug build in a field: parley 0.12 asserts, as it moves the caret there, that a line's end is a cluster's; a release build does not check it.
   An edit that leaves the caret inside a joined emoji, between two of its parts, is told to input methods there until the next key moves it to the emoji's edge.
   The input method's window is placed beside the caret as the last frame drew it.
   A key that an input method passes on while it composes edits nothing and runs no shortcut, since [ADR-0145](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0145-text-edited.md): Ctrl+S then does nothing.
@@ -538,7 +540,7 @@ names again first, since one of them may have settled it. Once answered, it goes
   Followed at [1.22](plan/1.22-tabs-and-splits.md) and [1.23](plan/1.23-docks-and-the-bar.md).
 - **A label cannot be cut to one line** ([ADR-0163](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0163-placing-prefabs-and-the-history-panel.md)): a long name wraps.
   A list that builds only the rows in view, whose rows have one height, waits for it: SlimeEngine's history panel builds them all.
-  The text itself can be, with an ellipsis (`TextBounds::line`): no style asks for it. Followed at [1.13](plan/1.13-long-texts.md).
+  The text itself can be, with an ellipsis (`TextBounds::line`): no style asks for it, and the owner decides the property that will. Followed at [1.17](plan/1.17-one-list.md), whose rows need it.
 - **What agents see** ([ADR-0143](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0143-what-agents-see-of-the-interface.md)).
   A tool reads an interface from its last frame; a list of its elements walks the tree by pages, each within its share of a frame ([ADR-0260](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0260-a-long-list-read-by-pages-a-cursor-bound-to-its-maker-pages-bounded-by-time-m6d9a1b3b-cut-in-two.md)).
   A list's rows named by number keep their ids while their content shifts: a list read by pages while rows come and go may skip or double one, as the hierarchy of SlimeEngine's editor; so may siblings that change their order between pages, one moved to another parent, and the element where a page ended removed with the sibling that followed it ([ADR-0263](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0263-the-cursor-of-elements-anchored-on-its-next-sibling-what-a-list-may-skip-the-slots-read.md)).
@@ -651,15 +653,22 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
   An outline too large is refused before it is filled, but swash does not say a bitmap's size before it decodes it. skrifa, which swash brings already, says it: naming it as a dependency
   was refused by the owner on 2026-12-29, uwui's own code to replace swash. Until then, a program that opens a font from outside the machine takes that risk.
   Followed where uwui [draws glyphs itself](ROADMAP.md#uwuis-own-parts), between Pluto and the 1.0: a bitmap's size is read, and bounded, before it is decoded.
-- **A text of many direction marks nested in each other takes seconds to lay out.**
-  parley 0.12 looks for the end of each mark that isolates a direction through the rest of the paragraph, so that a hostile text costs the square of its length: 2.2 s and 6 s in its authors' measures, 3 to 5 ms once corrected.
-  The corrections, [1051](https://github.com/linebender/parley/pull/1051) and [1052](https://github.com/linebender/parley/pull/1052), merged on 2026-12-24, are in no release, 0.14.0 included. Not reproduced in uwui.
-  Followed at [1.13](plan/1.13-long-texts.md), with a test of such a text.
+- **A text that forces a direction on isolates within it may show their letters in a wrong order.**
+  parley 0.14.0 takes the end of an override (U+202D, U+202E) for that of an isolate opened in it, which [1051](https://github.com/linebender/parley/pull/1051) corrects, merged on 2026-12-24 and in no release yet.
+  What that fault and the one of [1052](https://github.com/linebender/parley/pull/1052) cost, seconds for a hostile text of 100 kB, `bounded` in `crates/uwui/src/text/shaping.rs` holds meanwhile. Followed at the next release of parley: `bounded` goes then.
 - **On Linux, a program may wake once for nothing after an event of the accessibility bus.**
   polling 3.12.0, which AccessKit's adapter brings through zbus and async-io, leaves the timer of a wait that an event ended early armed: the wait after it, without a limit, ends once for nothing.
   [285](https://github.com/smol-rs/polling/pull/285) corrects it, merged on 2026-12-28 and in no release yet. The tests of rest have not met it. A measure at rest that does takes polling 3.11.0 meanwhile, and says so.
   Followed at the next release of polling.
-- **A place or a size that is not finite, given by a program, panics in parley.** The interface does not say whose fault it is. A text's width no longer does, since the audit of 2026-12-29. Followed at [1.13](plan/1.13-long-texts.md).
+- **A caret between letters of both directions may show on the line beside its own,** at the place where a line breaks, and a selection from there show a line too many or too few.
+  parley does so, whose ways uwui's carets follow. Followed at [1.16](plan/1.16-field-rules.md).
+- **What was read of a long text stays laid out while its element lives:** some 75 bytes for each letter, so that 200 messages of 6,000 letters, all read, hold 90 MB. A paragraph far from what shows could keep its height alone.
+  Followed at [1.20](plan/1.20-trial-of-pluto.md), whose conversations say whether it weighs.
+- **Of two long texts side by side in one box that scrolls, one alone stays where it is seen:** as the box goes up, the other moves by what the heights estimated above it were wrong by, up to some 100 pixels at
+  once. To hold both, all that lies above in one of them would have to be laid out first, some 60 ms for 100,000 characters. Followed at [1.20](plan/1.20-trial-of-pluto.md).
+- **A page that scrolls loses the line being read as its window is made narrower,** the lines above being more in less room: only heights that become known are made up for. It does too where a screen reader reads a
+  long text before and between two changes of it in one frame, one at its start and one at its end. Followed at [1.20](plan/1.20-trial-of-pluto.md).
+- **A text that a program's own widget lays out is laid out whole,** however long, though an edit of it costs its paragraph alone (`crates/uwui/src/behaviour/context.rs`): nothing says to a widget what shows of it. Followed at [1.15](plan/1.15-field-moves.md), whose field is such a widget.
 - **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.
   To cut into its phases before it grows: what the windows told, the person's input, the agents, the step, the frames.
