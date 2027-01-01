@@ -250,7 +250,9 @@ pub enum Action {
     /// commit.
     SetValue {
         /// The text; for a field of numbers, an expression of a finite number, in a unit of its
-        /// family where it has one, `sqrt(2)/2`, `10cm`; for a slider, a finite number, as Rust
+        /// family where it has one, `sqrt(2)/2`, `10cm`, its decimals after a point, or after a
+        /// comma as well where the program shows them so, `;` then between the arguments of a
+        /// function; for a slider, a finite number, as Rust
         /// reads one; for a list to choose from, one of its options or the place of one; for a
         /// color well, a hexadecimal code, `#ff8000` or `#ff800080`.
         value: String,
