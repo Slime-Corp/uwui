@@ -75,9 +75,10 @@ impl Shaper {
         direction: Direction,
         found: &[(Range<usize>, String)],
     ) -> Shaped {
+        let given = bounded(text.text());
         let mut builder = self
             .layouts
-            .ranged_builder(&mut self.fonts, text.text(), scale, true);
+            .ranged_builder(&mut self.fonts, &given, scale, true);
         builder.set_base_direction(match direction {
             Direction::Auto => BaseDirection::Auto,
             Direction::LeftToRight => BaseDirection::Ltr,
@@ -111,8 +112,57 @@ impl Shaper {
                 Cow::Owned(features.join(", ")),
             )));
         }
-        Shaped(builder.build(text.text()))
+        Shaped(builder.build(&given))
     }
+}
+
+/// The most isolates, pieces of text whose direction is set apart, that lie within one another (Unicode's UAX #9,
+/// `max_depth`): a deeper one changes nothing.
+const DEEPEST_ISOLATE: usize = 125;
+
+/// The most isolates of a text that its *overrides*, marks that force a direction on what follows, are kept with.
+const MOST_ISOLATES_IN_OVERRIDES: usize = 1000;
+
+/// `text` with no more marks of direction than parley takes in a time that grows as the text does: 0.14.0 looks
+/// through the rest of the paragraph for the direction of each isolate that takes its first letter's, and for the
+/// end of each one within an override, seconds for a hostile text of 100 kB. Each mark replaced gives way to another
+/// of as many bytes, so that every place in the text holds:
+///
+/// - an isolate too deep to change anything says a direction rather than asks for it, which shows the same;
+/// - past [`MOST_ISOLATES_IN_OVERRIDES`], an override is an embedding, which shows its letters in their own
+///   direction: no text that a person writes has so many.
+///
+/// Both go with the version of parley that holds its corrections 1051 and 1052.
+fn bounded(text: &str) -> Cow<'_, str> {
+    const FIRST_STRONG_ISOLATE: char = '\u{2068}';
+    // Each mark starts with this byte, which few texts hold as often.
+    let marks = text.bytes().filter(|&byte| byte == 0xe2).count();
+    if marks <= DEEPEST_ISOLATE {
+        return Cow::Borrowed(text);
+    }
+    let is_isolate = |each: char| matches!(each, '\u{2066}'..=FIRST_STRONG_ISOLATE);
+    let isolates = text.chars().filter(|&each| is_isolate(each)).count();
+    if isolates <= DEEPEST_ISOLATE {
+        return Cow::Borrowed(text);
+    }
+    let mut depth = 0_usize;
+    let replaced = text.chars().map(|each| {
+        let given = match each {
+            FIRST_STRONG_ISOLATE if depth >= DEEPEST_ISOLATE => '\u{2066}',
+            '\u{202d}' if isolates > MOST_ISOLATES_IN_OVERRIDES => '\u{202a}',
+            '\u{202e}' if isolates > MOST_ISOLATES_IN_OVERRIDES => '\u{202b}',
+            _ => each,
+        };
+        match each {
+            '\u{2069}' => depth = depth.saturating_sub(1),
+            // What ends a paragraph ends its isolates.
+            '\n' | '\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2029}' => depth = 0,
+            _ if is_isolate(each) => depth += 1,
+            _ => {}
+        }
+        given
+    });
+    Cow::Owned(replaced.collect())
 }
 
 /// The families of `stack`, then `extra`, as parley names them.
@@ -749,6 +799,47 @@ mod tests {
             .last()
             .expect("a cluster");
         assert_eq!(&text[last.text], " ");
+    }
+
+    #[test]
+    fn a_hostile_text_loses_the_marks_that_cost_and_keeps_its_places() {
+        let deep = "\u{2068}".repeat(DEEPEST_ISOLATE + 1);
+        let given = bounded(&deep);
+        assert_eq!(given.len(), deep.len());
+        assert_eq!(given.matches('\u{2068}').count(), DEEPEST_ISOLATE);
+        assert!(given.ends_with('\u{2066}'));
+        // One beside the other, or in paragraphs of their own, none is deep.
+        for beside in ["\u{2068}a\u{2069}", "\u{2068}\u{1c}"] {
+            let beside = beside.repeat(2 * DEEPEST_ISOLATE);
+            assert_eq!(bounded(&beside), beside);
+        }
+        let isolates = "\u{2067}a\u{2069}".repeat(MOST_ISOLATES_IN_OVERRIDES);
+        let person = format!("\u{202e}{isolates}");
+        assert_eq!(bounded(&person), person);
+        let hostile = format!("\u{202d}{isolates}{isolates}");
+        let given = bounded(&hostile);
+        assert_eq!(given.len(), hostile.len());
+        assert!(given.starts_with('\u{202a}') && given.ends_with(&isolates));
+    }
+
+    /// Beside a text of as many marks that cost nothing, measured just before on the same machine: without
+    /// [`bounded`], fifteen to thirty times as long at this length, and more at each letter added.
+    #[test]
+    fn a_hostile_text_is_laid_out_about_as_fast_as_another() {
+        const MARKS: usize = 40_000;
+        let (mut fonts, style) = fonts();
+        let mut time = |text: &str| {
+            let start = std::time::Instant::now();
+            fonts.lay_out(StyledText::new(text, &style), 1.0, TextBounds::width(500.0));
+            start.elapsed()
+        };
+        let plain = time(&"a\u{2066}".repeat(MARKS)).max(time(&"\u{2066}a\u{2069}".repeat(MARKS)));
+        let nested = time(&"\u{2068}".repeat(MARKS));
+        let overridden = time(&format!("\u{202d}{}", "\u{2066}a\u{2069}".repeat(MARKS)));
+        assert!(
+            nested < 8 * plain && overridden < 8 * plain,
+            "{nested:?} and {overridden:?} beside {plain:?}"
+        );
     }
 
     /// Each paragraph ends with its line break, holds its own lines, and begins where the one before
