@@ -1116,6 +1116,88 @@ fn a_frame_where_heights_become_known_does_what_else_is_asked() {
     }
 }
 
+/// An area whose caret is out of sight at its end shows its first line, and has its height, in the very frame where its
+/// letters are made larger.
+#[test]
+fn an_area_whose_caret_is_out_of_sight_has_its_height_at_once() {
+    for length in 0..30 {
+        let text = misjudged(
+            &mut (0x1234_5678_9abc_def1 + length),
+            5_000 + 300 * length as usize,
+        );
+        let (mut ui, root) = empty(SIZE, 1.0);
+        let build = |ui: &mut Ui, size: f32| {
+            let (mut around, mut area, mut below) = (root, root, root);
+            ui.build(root, size as u64, |children| {
+                let scroll = Element::scroll().style(|s| column(s, 400.0));
+                around = children.add("scroll", scroll, |children| {
+                    let sized = |s| style(s).shrink(0.0).font_size(size);
+                    let element = Element::text_area(text.as_str()).style(sized);
+                    area = children.add("area", element, |_| {});
+                    let footer = Element::container()
+                        .style(|s| s.height(Dimension::Pixels(400.0)).shrink(0.0));
+                    below = children.add("below", footer, |_| {});
+                });
+            });
+            [around, area, below]
+        };
+        let [around, area, below] = build(&mut ui, 14.0);
+        settled(&mut ui);
+        ui.set_focus(Some(area));
+        ui.select_text(area, text.len(), text.len());
+        settled(&mut ui);
+        ui.scroll_to(around, [0.0, 0.0]);
+        settled(&mut ui);
+        for larger in 15..20_u8 {
+            build(&mut ui, f32::from(larger));
+            let mut shows = || {
+                let (list, _) = ui.frame(TargetId::MAIN);
+                (drawn(&list).0.origin[1], ui.rect(below))
+            };
+            let at_once = shows();
+            assert_eq!(at_once.0, 0.0, "{length}, {larger}");
+            assert_eq!(at_once, shows(), "{length}, {larger}");
+        }
+    }
+}
+
+/// A font registered in the frame where heights become known writes the whole text, whose letters had none before.
+#[test]
+fn a_font_that_comes_as_heights_become_known_writes_the_text() {
+    let text = "שלום עולם latin\n".repeat(800);
+    let (mut ui, root) = empty(SIZE, 1.0);
+    let build = |ui: &mut Ui, revision: u64, width: f32| {
+        let mut area = root;
+        ui.build(root, revision, |children| {
+            let scroll = Element::scroll().style(|s| column(s, width));
+            children.add("scroll", scroll, |children| {
+                let fonts = || vec!["Noto Sans".to_owned(), "Noto Sans Hebrew".to_owned()];
+                let element = Element::text_area(text.as_str());
+                let element = element.style(|s| s.fonts(fonts()).shrink(0.0));
+                area = children.add("area", element, |_| {});
+            });
+        });
+        area
+    };
+    let area = build(&mut ui, 0, 400.0);
+    let missing = |list: &DisplayList| {
+        let (drawn, _) = drawn(list);
+        let runs = drawn.layout.runs_in(0.0..SIZE[1] as f32);
+        let glyphs = runs.flat_map(|run| run.glyphs());
+        glyphs.filter(|glyph| glyph.id == 0).count()
+    };
+    assert!(missing(&settled(&mut ui)) > 0);
+    ui.field_runs(area).expect("a field");
+    build(&mut ui, 1, 300.0);
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fonts/NotoSansHebrew.ttf"
+    );
+    let font = std::fs::read(path).expect("the test font");
+    ui.fonts_mut().register(font).expect("a font");
+    assert_eq!(missing(&settled(&mut ui)), 0);
+}
+
 /// What a program, or a person, does in the frame where heights become known, before they are asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Act {

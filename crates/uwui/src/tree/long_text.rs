@@ -217,7 +217,9 @@ impl Ui {
         let laid_out =
             self.lay_out_more(id, &layout, |layout| layout.paragraphs_in(&rows).collect());
         let now = laid_out.as_ref().unwrap_or(&layout);
-        (now.waits(), laid_out.is_some())
+        // Its caret, out of sight, may have had other paragraphs laid out as it was placed.
+        let grew = self.node(id).is_some_and(|node| node.changed.layout);
+        (now.waits(), laid_out.is_some() || grew)
     }
 
     /// The layout of `id` with the paragraphs around the bytes `carets` laid out.
@@ -343,6 +345,14 @@ impl Ui {
         for (id, _) in here {
             self.mark_layout(id);
         }
+    }
+
+    /// Lets go of what every element holds of its long text, and of what was kept of those that grew.
+    pub(super) fn forget_long_texts(&mut self) {
+        for node in self.slots.iter_mut().filter_map(|slot| slot.node.as_mut()) {
+            node.long = None;
+        }
+        self.long_texts.grown.clear();
     }
 
     /// Gives each element the long text beside it, and takes the one that it held.

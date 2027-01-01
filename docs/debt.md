@@ -666,6 +666,8 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
   Followed at [1.20](plan/1.20-trial-of-pluto.md), whose conversations say whether it weighs.
 - **Of two long texts side by side in one box that scrolls, one alone stays where it is seen:** as the box goes up, the other moves by what the heights estimated above it were wrong by, up to some 100 pixels at
   once. To hold both, all that lies above in one of them would have to be laid out first, some 60 ms for 100,000 characters. Followed at [1.20](plan/1.20-trial-of-pluto.md).
+- **A page that scrolls loses the line being read as its window is made narrower,** the lines above being more in less room: only heights that become known are made up for. It does too where a screen reader reads a
+  long text before and between two changes of it in one frame, one at its start and one at its end. Followed at [1.20](plan/1.20-trial-of-pluto.md).
 - **A text that a program's own widget lays out is laid out whole,** however long, though an edit of it costs its paragraph alone (`crates/uwui/src/behaviour/context.rs`): nothing says to a widget what shows of it. Followed at [1.15](plan/1.15-field-moves.md), whose field is such a widget.
 - **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.

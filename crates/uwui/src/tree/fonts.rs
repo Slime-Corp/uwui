@@ -35,9 +35,7 @@ impl Ui {
         }
         self.problems.fonts_changed();
         self.texts = TextCache::new(TEXT_CACHE_BUDGET);
-        for node in self.slots.iter_mut().filter_map(|slot| slot.node.as_mut()) {
-            node.long = None;
-        }
+        self.forget_long_texts();
         self.style_all_again();
         self.behaviours_ask_again();
         for root in self.roots.clone() {
