@@ -108,14 +108,17 @@ fn a_button_goes_before_its_notification_which_windows_may_tell_of_first() {
         let _answer = notifications.show("list", note(title));
         shows(&notifications).expect("one to show").2
     };
-    // Windows tells of `key`; the press waits, if it has to, until what this gives is dropped.
+    // Windows tells of `key`: whether the press waits, which it does until what comes with it is dropped.
     let tells = |ask, key| {
-        let (held, waits) = mpsc::channel::<()>();
+        let (held, until) = mpsc::channel::<()>();
+        let (begins, begun) = mpsc::channel();
         let wait = move || {
-            let _ = waits.recv();
+            let _ = begins.send(());
+            let _ = until.recv();
         };
         shared.pressed(ask, key, wait, || {});
-        held
+        // An error once `wait` is dropped without a call.
+        (begun.recv().is_ok(), held)
     };
     // Each press that waits holds the state.
     let all_told = || {
@@ -126,9 +129,11 @@ fn a_button_goes_before_its_notification_which_windows_may_tell_of_first() {
     let button = || pressed(&notifications).map(|press| press.button().map(str::to_owned));
 
     // Twice each, as Windows tells of them: to the class and by the event.
-    for keys in [["", "0", "0", ""], ["0", "", "", "0"]] {
+    for (keys, first_waits) in [(["", "0", "0", ""], true), (["0", "", "", "0"], false)] {
         let ask = ask("Its button");
         let held = keys.map(|key| tells(ask, key));
+        let waits = held.each_ref().map(|(waits, _)| *waits);
+        assert_eq!(waits, [first_waits, false, false, false], "{keys:?}");
         assert_eq!(button(), Some(Some("yes".to_owned())), "{keys:?}");
         drop(held);
         all_told();
@@ -160,16 +165,17 @@ fn a_button_goes_before_its_notification_which_windows_may_tell_of_first() {
     let _ = removes(&notifications);
     let _answer = notifications.show("list", Notification::new("Saved"));
     let (_, _, saved) = shows(&notifications).expect("one to show");
-    let _held = tells(saved, "");
+    assert!(!tells(saved, "").0);
     assert_eq!(button(), Some(None));
 
-    // Another gives way in the place of the one that is pressed, the oldest.
+    // One that is pressed neither gives way, though the oldest, nor has another give way.
     let oldest = ask("The oldest");
     let held = tells(oldest, "");
-    let _answers: Vec<_> = (0..MOST)
-        .map(|each| notifications.show(each.to_string(), note("more")))
-        .collect();
-    assert_eq!(shared.lock().live.len(), MOST);
+    for each in 0..=MOST {
+        let _answer = notifications.show(each.to_string(), note("more"));
+        let first = shared.lock().live[1].name.clone();
+        assert_eq!(first, if each < MOST { "0" } else { "1" });
+    }
     drop(held);
     all_told();
     assert_eq!(button(), Some(None), "pressed before it had to give way");

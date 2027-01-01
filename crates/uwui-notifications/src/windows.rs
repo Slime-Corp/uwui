@@ -78,7 +78,7 @@ struct Live {
     next: Option<(Asked, Promise<Shown>)>,
     /// Whether the thread took one of that place, which Windows may then hold.
     taken: bool,
-    /// Whether Windows told of a press on it, which waits for that of its button.
+    /// Whether Windows told of a press on it, which may wait for that of its button.
     pressed: bool,
 }
 
@@ -218,12 +218,13 @@ impl State {
         let former = live.next.replace((asked, promise));
         gave_way.0.extend(former.map(|(_, promise)| promise));
         self.live.push_back(live);
-        if self.live.len() > MOST {
-            // One that the person just pressed ends with its press.
-            let oldest = self.live.iter().position(|each| !each.pressed);
-            if let Some(oldest) = self.live.remove(oldest.unwrap_or_default()) {
-                self.leave(oldest, gave_way);
-            }
+        // One that the person just pressed waits for them no more, and ends with its press.
+        let waits = |each: &Live| !each.pressed;
+        if self.live.iter().filter(|each| waits(each)).count() > MOST
+            && let Some(oldest) = self.live.iter().position(waits)
+            && let Some(oldest) = self.live.remove(oldest)
+        {
+            self.leave(oldest, gave_way);
         }
     }
 
@@ -439,7 +440,7 @@ impl Shared {
     }
 
     /// Windows says that the person pressed `key` of the notification `ask`. It may say so twice, and the first counts. A press on the
-    /// notification itself waits, for as long as `wait` does, since one on its button may follow, and is then the true one.
+    /// notification itself waits, for as long as `wait` does, where it has buttons: one on a button may follow, and is the true one.
     /// `forward` is called right before the program is told.
     fn pressed(
         self: &Arc<Self>,
