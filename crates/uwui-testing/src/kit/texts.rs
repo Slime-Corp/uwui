@@ -25,8 +25,8 @@ impl Kit<'_> {
     }
 
     /// Shows the widget in the fake language of tests, `en-XA`, in which every message is changed and longer, as it
-    /// shows first, after each [way](Way) that somebody acts on it, then as the mouse rests on its middle, each at once
-    /// and two seconds later, to a person who asked for less motion: what moves is smaller, meanwhile, than what it
+    /// shows first, after each [way](Way) that somebody acts on it, then as the mouse rests on its middle, acted on or
+    /// not, each at once and two seconds later, to a person who asked for less motion: what moves is smaller, meanwhile, than what it
     /// holds.
     ///
     /// Each text that it draws, and each that it means, to a screen reader and to an agent, is a
@@ -54,13 +54,7 @@ impl Kit<'_> {
 
     #[track_caller]
     pub(super) fn texts_faults(&self) -> Vec<String> {
-        let mut stage = Stage::empty(self, |element| element);
-        stage.ui.set_locale(Locale::new("en-XA").expect("a tag"));
-        // What moves comes to rest at once: a section that unfolds is smaller than what it holds.
-        let mut preferences = stage.ui.preferences().clone();
-        preferences.reduced_motion = Some(true);
-        stage.ui.set_preferences(preferences);
-        stage.show(self);
+        let mut stage = self.in_the_fake_language();
         let mut faults = Vec::new();
         self.look_at_texts_now_and_later(&mut stage, &mut faults);
         for way in Way::ALL {
@@ -68,9 +62,25 @@ impl Kit<'_> {
             stage.act(way, &self.value);
             self.look_at_texts_now_and_later(&mut stage, &mut faults);
         }
-        stage.rest_the_mouse();
-        self.look_at_texts_now_and_later(&mut stage, &mut faults);
+        // On the widget as the ways left it, and on one just made, which no layer that they opened covers.
+        for mut stage in [stage, self.in_the_fake_language()] {
+            stage.rest_the_mouse();
+            self.look_at_texts_now_and_later(&mut stage, &mut faults);
+        }
         faults
+    }
+
+    /// The widget just made, shown in the fake language of tests.
+    #[track_caller]
+    fn in_the_fake_language(&self) -> Stage {
+        let mut stage = Stage::empty(self, |element| element);
+        stage.ui.set_locale(Locale::new("en-XA").expect("a tag"));
+        // What moves comes to rest at once: a section that unfolds is smaller than what it holds.
+        let mut preferences = stage.ui.preferences().clone();
+        preferences.reduced_motion = Some(true);
+        stage.ui.set_preferences(preferences);
+        stage.show(self);
+        stage
     }
 
     /// Looks at once, at what shows for a moment, then two seconds later, at what shows after one, as a tooltip.
@@ -82,7 +92,11 @@ impl Kit<'_> {
 
     /// Adds to `faults` those of what `stage` shows now.
     fn look_at_texts(&self, stage: &mut Stage, faults: &mut Vec<String>) {
-        let (meant, mut held) = meant(stage);
+        let Meant {
+            texts,
+            descriptions,
+            mut held,
+        } = Meant::of(stage);
         held.extend(self.literals.iter().cloned());
         let mut tell = |fault: String| {
             if !faults.contains(&fault) {
@@ -120,36 +134,51 @@ impl Kit<'_> {
             }
         }
         let translated = |text: &str| is_message_of_tests(text) || is_as_it_is(text, &held);
-        for text in meant {
-            // The title and the text of a tooltip are two, which its description joins.
+        // The title and the text of a tooltip are two, which its description joins.
+        let joined = |text: &str| {
             let mut joints = text.match_indices(": ");
-            let of_a_tooltip = joints.any(|(at, joint)| {
-                translated(&text[..at]) && translated(&text[at + joint.len()..])
-            });
-            if !translated(&text) && !of_a_tooltip {
-                tell(no_message(&text, "means"));
-            }
+            joints
+                .any(|(at, joint)| translated(&text[..at]) && translated(&text[at + joint.len()..]))
+        };
+        let texts = texts.iter().filter(|text| !translated(text));
+        let descriptions = (descriptions.iter()).filter(|text| !translated(text) && !joined(text));
+        for text in texts.chain(descriptions) {
+            tell(no_message(text, "means"));
         }
     }
 }
 
-/// What the elements of `stage` mean in words, then what its fields hold.
-fn meant(stage: &mut Stage) -> (Vec<String>, Vec<String>) {
-    let ui = &mut stage.ui;
-    let Some(reader) = ui.add_meaning_reader(TargetId::MAIN) else {
-        return Default::default();
-    };
-    let changes = ui.take_meaning_changes(reader, true).unwrap_or_default();
-    ui.remove_meaning_reader(reader);
-    let (mut meant, mut held) = (Vec::new(), Vec::new());
-    for node in changes.nodes {
-        let meaning = node.meaning;
-        held.extend(ui.field_text(meaning.id).map(str::to_owned));
-        meant.push(meaning.name);
-        let others = [meaning.value, meaning.description, meaning.placeholder];
-        meant.extend(others.into_iter().flatten());
+/// What the elements of a widget mean, in words.
+#[derive(Default)]
+struct Meant {
+    /// Their names, their values and what stands in an empty field.
+    texts: Vec<String>,
+    /// Their descriptions, a tooltip's each.
+    descriptions: Vec<String>,
+    /// What its fields hold.
+    held: Vec<String>,
+}
+
+impl Meant {
+    fn of(stage: &mut Stage) -> Self {
+        let ui = &mut stage.ui;
+        let mut meant = Self::default();
+        let Some(reader) = ui.add_meaning_reader(TargetId::MAIN) else {
+            return meant;
+        };
+        let changes = ui.take_meaning_changes(reader, true).unwrap_or_default();
+        ui.remove_meaning_reader(reader);
+        for node in changes.nodes {
+            let meaning = node.meaning;
+            let held = ui.field_text(meaning.id).map(str::to_owned);
+            meant.held.extend(held);
+            meant.texts.push(meaning.name);
+            let others = [meaning.value, meaning.placeholder];
+            meant.texts.extend(others.into_iter().flatten());
+            meant.descriptions.extend(meaning.description);
+        }
+        meant
     }
-    (meant, held)
 }
 
 /// Whether `text` is one of `literals`, or shows no word.

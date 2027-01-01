@@ -727,10 +727,38 @@ fn hints() -> Element {
     sized(Element::button(words)).on_action(move |_, _| pressed.set(true))
 }
 
-/// A button whose tooltip has a word wider than the window.
+/// A text with a word wider than the window.
+fn too_wide() -> String {
+    fake(&message!("word", "{word}", word = "W".repeat(90)))
+}
+
+/// A button whose tooltip is wider than the window.
 fn tells_too_much() -> Element {
-    let word = "W".repeat(90);
-    sized(Element::button("")).tooltip(fake(&message!("word", "{word}", word = word)))
+    sized(Element::button("")).tooltip(too_wide())
+}
+
+/// The same, until the button is pressed.
+fn tells_too_much_at_first() -> Element {
+    let pressed = Signal::new(false);
+    let words = move || match pressed.get() {
+        true => fake(&message!("short", "Short")),
+        false => too_wide(),
+    };
+    sized(Element::button(""))
+        .tooltip(words)
+        .on_action(move |_, _| pressed.set(true))
+}
+
+/// The same, once the button is pressed.
+fn tells_too_much_at_last() -> Element {
+    let pressed = Signal::new(false);
+    let words = move || match pressed.get() {
+        true => too_wide(),
+        false => fake(&message!("short", "Short")),
+    };
+    sized(Element::button(""))
+        .tooltip(words)
+        .on_action(move |_, _| pressed.set(true))
 }
 
 /// A button that opens a layer that holds a section, which it unfolds then folds at each press.
@@ -904,6 +932,8 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
         says_for_a_while,
         hints,
         tells_too_much,
+        tells_too_much_at_first,
+        tells_too_much_at_last,
     ] {
         let faults = texts_faults(&[], without_room);
         assert_eq!(faults.len(), 1, "{faults:?}");
@@ -973,6 +1003,17 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
     let half_translated =
         || sized(Element::button("")).help("Loop", fake(&message!("loop", "Plays it again")));
     let faults = texts_faults(&[], half_translated);
+    assert!(
+        faults.iter().any(|fault| fault.contains("it means")),
+        "{faults:?}"
+    );
+
+    // Two messages that a widget joins by itself leave what joins them to no translation.
+    let joined = || {
+        let [first, last] = [message!("a", "One"), message!("b", "Two")];
+        sized(Element::button("")).named(format!("{}: {}", fake(&first), fake(&last)))
+    };
+    let faults = texts_faults(&[], joined);
     assert!(
         faults.iter().any(|fault| fault.contains("it means")),
         "{faults:?}"
