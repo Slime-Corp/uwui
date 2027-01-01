@@ -39,6 +39,8 @@ A program tells the person something in the system's own way, while its windows 
 - **A press comes to the program that runs in two ways, and counts once:** by the toast's own event, which is lost once Windows' service starts again, as "do not disturb" has it do, though the toast stays; and by a class of COM's,
   registered while the program shows, which that same key names, but not an [installer's](../debt.md). Nothing would start a program that has ended.
   Checked by `a_notification_is_pressed_in_the_centre_once_do_not_disturb_changed`.
+- **A button goes before its notification:** Windows may tell of both for one press, in either order. One with buttons waits 100 ms for theirs.
+  Checked by `a_button_goes_before_its_notification_which_windows_may_tell_of_first`.
 - **A key that is none is pressed and let go as a press comes,** as Chrome does: Windows lends the right to come to the front to the process that had the last input, and the press went to its shell's. It writes nothing.
   Tried without it on Windows Server 2025, and refused each time: `SetForegroundWindow` from the event, a right asked by `AllowSetForegroundWindow`, and both from that class.
   Held by the test on Windows that is named above.

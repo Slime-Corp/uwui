@@ -8,6 +8,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread;
 
 use uwui_system::Identity;
 use windows::Data::Xml::Dom::XmlDocument;
@@ -205,16 +206,11 @@ fn gone(removed: Result<()>) -> bool {
     error.code() != WPN_E_PLATFORM_UNAVAILABLE
 }
 
-/// Windows says that the person pressed what [`written`] gave as `given`: it may say so twice, and the first
-/// counts.
-pub(super) fn pressed(shared: &Shared, group: &str, given: &str) {
-    let Some((ask, key)) = pressed_of(group, given) else {
-        return;
-    };
-    if shared.shows(ask) {
-        come_forward();
+/// Windows says that the person pressed what [`written`] gave as `given`.
+pub(super) fn pressed(shared: &Arc<Shared>, group: &str, given: &str) {
+    if let Some((ask, key)) = pressed_of(group, given) {
+        shared.pressed(ask, key, || thread::sleep(super::BUTTON), come_forward);
     }
-    shared.press(ask, key);
 }
 
 /// Which notification of `group` is pressed, and its button, nothing for the notification itself.
@@ -328,7 +324,7 @@ fn create(key: &HSTRING, lasting: REG_OPEN_CREATE_OPTIONS) -> Result<()> {
     created.ok()
 }
 
-/// Has Windows let the program come to the front, for a press that it has just told of.
+/// Has Windows let the program come to the front, for a press that it has told of.
 ///
 /// Windows lends that right to the process that had the last input, and the press went to its shell's: without this, it refuses each
 /// time, to the class that it calls for the press too. A key that is none, pressed and let go, counts as an input and

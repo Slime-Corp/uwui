@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::pin::pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::task::Wake;
 
 use uwui_system::Answer;
@@ -95,6 +96,83 @@ fn a_press_names_its_notification_and_its_button_and_ends_it() {
     shared.press(ask, "");
     let press = pressed(&notifications).expect("a press");
     assert_eq!((press.notification(), press.button()), ("list", None));
+    over(&notifications);
+}
+
+#[test]
+fn a_button_goes_before_its_notification_which_windows_may_tell_of_first() {
+    let notifications = stage();
+    let shared = &notifications.0.shared;
+    let ask = |title| {
+        let _ = removes(&notifications);
+        let _answer = notifications.show("list", note(title));
+        shows(&notifications).expect("one to show").2
+    };
+    // Windows tells of `key`; the press waits, if it has to, until what this gives is dropped.
+    let tells = |ask, key| {
+        let (held, waits) = mpsc::channel::<()>();
+        let wait = move || {
+            let _ = waits.recv();
+        };
+        shared.pressed(ask, key, wait, || {});
+        held
+    };
+    // Each press that waits holds the state.
+    let all_told = || {
+        while Arc::strong_count(shared) > 1 {
+            thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let button = || pressed(&notifications).map(|press| press.button().map(str::to_owned));
+
+    // Twice each, as Windows tells of them: to the class and by the event.
+    for keys in [["", "0", "0", ""], ["0", "", "", "0"]] {
+        let ask = ask("Its button");
+        let held = keys.map(|key| tells(ask, key));
+        assert_eq!(button(), Some(Some("yes".to_owned())), "{keys:?}");
+        drop(held);
+        all_told();
+        assert_eq!(button(), None, "pressed once");
+    }
+
+    // Itself alone, which Windows says is gone meanwhile.
+    let alone = ask("Itself");
+    let held = ["", ""].map(|key| tells(alone, key));
+    shared.leave(alone);
+    assert_eq!(button(), None, "its button may come");
+    drop(held);
+    all_told();
+    assert_eq!(button(), Some(None));
+    assert_eq!(button(), None, "pressed once");
+
+    let former = ask("Replaced while its press waits");
+    let held = tells(former, "");
+    let _answer = notifications.show("list", note("Another"));
+    drop(held);
+    all_told();
+    assert_eq!(button(), None, "the person saw another");
+    let (_, _, another) = shows(&notifications).expect("one to show");
+    drop(tells(another, ""));
+    all_told();
+    assert_eq!(button(), Some(None), "another, pressed too");
+
+    // Without a button, there is nothing to wait for.
+    let _ = removes(&notifications);
+    let _answer = notifications.show("list", Notification::new("Saved"));
+    let (_, _, saved) = shows(&notifications).expect("one to show");
+    let _held = tells(saved, "");
+    assert_eq!(button(), Some(None));
+
+    // Another gives way in the place of the one that is pressed, the oldest.
+    let oldest = ask("The oldest");
+    let held = tells(oldest, "");
+    let _answers: Vec<_> = (0..MOST)
+        .map(|each| notifications.show(each.to_string(), note("more")))
+        .collect();
+    assert_eq!(shared.lock().live.len(), MOST);
+    drop(held);
+    all_told();
+    assert_eq!(button(), Some(None), "pressed before it had to give way");
     over(&notifications);
 }
 
