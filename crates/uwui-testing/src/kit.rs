@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use uwui::action::{Action, Origin};
 use uwui::behaviour::trial::{self, Thrown};
-use uwui::host::{Person, TargetId, TargetSize};
-use uwui::input::{ButtonState, MouseButton};
+use uwui::host::{Event, Input, Person, TargetId, TargetSize};
+use uwui::input::{ButtonState, MouseButton, Pointer};
 use uwui::style::{Dimension, FlexDirection};
-use uwui::time::{FrameShown, Instant};
+use uwui::time::{EventTime, FrameShown, Instant};
 use uwui::tree::{Element, ElementId, PERSON_ROOT_DELAY, RootSettings, Ui, ValueRange};
 
 use crate::BEFORE_A_PRESS;
@@ -608,6 +608,17 @@ impl Stage {
         let shown = FrameShown::simulated(self.now);
         self.ui.set_frame_shown(TargetId::MAIN, shown);
         let _ = self.ui.frame(TargetId::MAIN);
+    }
+
+    /// The mouse comes to the middle of the widget, and stays there.
+    fn rest_the_mouse(&mut self) {
+        let [x, y] = self.middle();
+        let pointer = Pointer::MOUSE;
+        let moved = Input::PointerMoved { pointer, x, y };
+        let event = Event::new(TargetId::MAIN, EventTime::simulated(self.now), moved);
+        // Taken or not: some widgets take no pointer.
+        let _ = self.ui.event(event);
+        self.frame();
     }
 
     fn wait(&mut self, time: Duration) {

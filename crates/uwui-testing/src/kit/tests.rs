@@ -713,6 +713,26 @@ fn says_for_a_while() -> Element {
     })
 }
 
+/// A button that gives a hint by itself, a second after it is made and until it is pressed, without the room for it.
+fn hints() -> Element {
+    let (waited, pressed) = (Signal::new(false), Signal::new(false));
+    tasks::spawn(async move {
+        tasks::sleep(Duration::from_secs(1)).await;
+        waited.set(true);
+    });
+    let words = move || match waited.get() && !pressed.get() {
+        true => fake(&message!("copied", "Copied_to_the_clipboard")),
+        false => String::new(),
+    };
+    sized(Element::button(words)).on_action(move |_, _| pressed.set(true))
+}
+
+/// A button whose tooltip has a word wider than the window.
+fn tells_too_much() -> Element {
+    let word = "W".repeat(90);
+    sized(Element::button("")).tooltip(fake(&message!("word", "{word}", word = word)))
+}
+
 /// A button that opens a layer that holds a section, which it unfolds then folds at each press.
 fn unfolds() -> Element {
     let section = Cell::new(None);
@@ -882,6 +902,8 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
         out_of_the_window,
         wider_than_the_window,
         says_for_a_while,
+        hints,
+        tells_too_much,
     ] {
         let faults = texts_faults(&[], without_room);
         assert_eq!(faults.len(), 1, "{faults:?}");
@@ -931,8 +953,14 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
             "A name longer than its field"
         ))))
     };
+    let helps = || {
+        let title = fake(&message!("loop", "Loop"));
+        let text = fake(&message!("loop-help", "Plays the song again: once it ends"));
+        sized(Element::button("")).help(title, text)
+    };
     for whole in [
         rows as fn() -> Element,
+        helps,
         listed,
         options,
         with_room,
@@ -941,6 +969,14 @@ fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons
     ] {
         assert_eq!(texts_faults(&[], whole), none);
     }
+
+    let half_translated =
+        || sized(Element::button("")).help("Loop", fake(&message!("loop", "Plays it again")));
+    let faults = texts_faults(&[], half_translated);
+    assert!(
+        faults.iter().any(|fault| fault.contains("it means")),
+        "{faults:?}"
+    );
 
     let none: [String; 0] = [];
     assert_eq!(

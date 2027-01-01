@@ -25,8 +25,9 @@ impl Kit<'_> {
     }
 
     /// Shows the widget in the fake language of tests, `en-XA`, in which every message is changed and longer, as it
-    /// shows first then after each [way](Way) that somebody acts on it, at once and two seconds later, to a person who
-    /// asked for less motion: what moves is smaller, meanwhile, than what it holds.
+    /// shows first, after each [way](Way) that somebody acts on it, then as the mouse rests on its middle, each at once
+    /// and two seconds later, to a person who asked for less motion: what moves is smaller, meanwhile, than what it
+    /// holds.
     ///
     /// Each text that it draws, and each that it means, to a screen reader and to an agent, is a
     /// [message](uwui::message!), or one of the [literals](Self::literals) that the test expects; a message is drawn
@@ -61,16 +62,22 @@ impl Kit<'_> {
         stage.ui.set_preferences(preferences);
         stage.show(self);
         let mut faults = Vec::new();
-        self.look_at_texts(&mut stage, &mut faults);
+        self.look_at_texts_now_and_later(&mut stage, &mut faults);
         for way in Way::ALL {
             stage.wait(BEFORE_A_PRESS);
             stage.act(way, &self.value);
-            self.look_at_texts(&mut stage, &mut faults);
-            // What shows only after a while, a tooltip.
-            stage.wait(AT_REST);
-            self.look_at_texts(&mut stage, &mut faults);
+            self.look_at_texts_now_and_later(&mut stage, &mut faults);
         }
+        stage.rest_the_mouse();
+        self.look_at_texts_now_and_later(&mut stage, &mut faults);
         faults
+    }
+
+    /// Looks at once, at what shows for a moment, then two seconds later, at what shows after one, as a tooltip.
+    fn look_at_texts_now_and_later(&self, stage: &mut Stage, faults: &mut Vec<String>) {
+        self.look_at_texts(stage, faults);
+        stage.wait(AT_REST);
+        self.look_at_texts(stage, faults);
     }
 
     /// Adds to `faults` those of what `stage` shows now.
@@ -112,8 +119,14 @@ impl Kit<'_> {
                 ));
             }
         }
+        let translated = |text: &str| is_message_of_tests(text) || is_as_it_is(text, &held);
         for text in meant {
-            if !is_message_of_tests(&text) && !is_as_it_is(&text, &held) {
+            // The title and the text of a tooltip are two, which its description joins.
+            let mut joints = text.match_indices(": ");
+            let of_a_tooltip = joints.any(|(at, joint)| {
+                translated(&text[..at]) && translated(&text[at + joint.len()..])
+            });
+            if !translated(&text) && !of_a_tooltip {
                 tell(no_message(&text, "means"));
             }
         }
