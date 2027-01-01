@@ -46,7 +46,7 @@ pub fn follow(ui: &Ui, mut starts: Starts, shown: Shown) {
     });
 }
 
-/// Brings the first window that is open to the front for the last start, or the last notification pressed.
+/// Brings the first window that is open to the front for the last start, or the last notification or icon pressed.
 pub fn step(windows: &mut Windows, shown: Shown) {
     if let Some(token) = shown.called.get() {
         shown.called.set(None);

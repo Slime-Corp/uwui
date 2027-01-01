@@ -37,7 +37,8 @@ the frames, and what stops them while nobody sees the window. The *layer* here i
 - **The layer's threads and wakes post to one *window of messages*,** which never shows: not to the thread, whose messages Windows'
   own loops drop, nor to a window's handle, which Windows may give again to another program's window. A message names a display or a
   window by the layer's own number, and is dropped if that window went. The window of messages is made before the first window, and
-  goes once every thread that posts to it has ended.
+  goes once every thread that posts to it has ended. Windows tells it the session's end, its lock and a resume, which it alone hears for a
+  program [without a window](tray.md#a-program-without-a-window): so it is no window of messages alone (`HWND_MESSAGE`), which Windows tells none of them.
   ([ADR-0325](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md))
 - **While the person moves or resizes a window, or opens its menu, Windows runs a loop of its own,** a *modal loop*. The layer turns the
   host from within it, so that every window draws during the drag of one.

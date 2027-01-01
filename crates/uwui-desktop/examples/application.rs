@@ -86,9 +86,13 @@
 //!   reader does (`Ui::set_value`): `setting`, or `nowhere`.
 //! - `preferences` writes the line that says the person's preferences: `dark, more contrast, text at
 //!   125 %, less motion, transparency unsaid`.
-//! - `stay` has the program stay open without a window from now on, on macOS alone
-//!   (`App::stays_open`): `staying open`. Opened again from the Dock, it writes `reopened` and opens
-//!   another window, as `window` does.
+//! - `icon <text>` shows the program's icon in the tray (`uwui-tray`), which says the text, or has it say another: `showing the
+//!   icon`; `icon` alone hides it: `hiding the icon`. Pressed, it writes `pressed <entry> of the icon`, or `pressed nothing of the
+//!   icon` for the icon itself: that and *Open* bring a window to the front, another one where none is open; *Quiet* turns its mark
+//!   on or off; *Quit* closes every window and has the program stay no longer.
+//! - `stay` has the program stay open without a window from now on, on macOS, and elsewhere while its icon shows
+//!   (`App::stays_open`): `staying open`. Opened again from the Dock, or once nothing shows its icon any longer, it writes
+//!   `reopened` and opens another window, as `window` does.
 //! - On Windows, `cloak` hides its window as Windows hides one on another virtual desktop, and
 //!   `uncloak` shows it again (`DWMWA_CLOAK`): `cloaking`, `uncloaking`.
 //!
@@ -132,6 +136,8 @@ mod once;
 mod preferences;
 #[path = "application/told.rs"]
 mod told;
+#[path = "application/tray.rs"]
+mod tray;
 #[path = "application/view.rs"]
 pub mod view;
 
@@ -208,6 +214,8 @@ pub struct Application {
     starts: Option<Starts>,
     /// The notifications of the system's that it shows, with `tell`.
     notices: notices::Notices,
+    /// Its icon in the tray, with `icon`.
+    tray: tray::InTheTray,
     /// How many other windows it opened.
     opened: usize,
 }
@@ -413,14 +421,14 @@ impl App for Application {
                         eprintln!("the window's cloak was refused");
                     }
                 }
-                command if self.notices.takes(command, ui, windows, shown) => {}
+                command if self.says(command, ui, windows, shown) => {}
                 other => eprintln!("unknown command: {other:?}"),
             }
         }
         shown.preferences.set(preferences::said(ui.preferences()));
         // What no element's handler took. Taken without a window too: an agent's or a notification's would wait for the next one.
         let actions = ui.take_actions();
-        answer(ui, windows, shown);
+        self.answer(ui, windows, shown);
         let Some(window) = first(windows) else {
             return;
         };
@@ -588,6 +596,26 @@ fn ask(window: &mut Window, command: &str) -> &'static str {
 }
 
 impl Application {
+    /// Does what `command` asks, where it is of what the system shows for the program, a notification or its icon: whether it is.
+    fn says(&mut self, command: &str, ui: &Ui, windows: &Windows, shown: Shown) -> bool {
+        self.notices.takes(command, ui, windows, shown)
+            || self.tray.takes(command, ui, windows, shown)
+    }
+
+    /// Does what the system answered or what the person asked of it since the last step.
+    fn answer(&mut self, ui: &mut Ui, windows: &mut Windows, shown: Shown) {
+        // Called while it has none, by its icon or another start.
+        if shown.called.get().is_some() && windows.is_empty() {
+            self.open_window(ui, windows);
+        }
+        if shown.quits.get() {
+            self.stays = false;
+            windows.iter_mut().for_each(Window::close);
+        }
+        file::step(ui, windows, shown);
+        once::step(windows, shown);
+    }
+
     /// Opens another window, its title and its button *Close* on a target of its own.
     fn open_window(&mut self, ui: &mut Ui, windows: &mut Windows) {
         self.opened += 1;
@@ -681,12 +709,6 @@ fn place(ui: &Ui, path: &str) -> String {
         rect.x + rect.width / 2.0,
         rect.y + rect.height / 2.0
     )
-}
-
-/// Does what the system answered or what the person asked of it since the last step.
-fn answer(ui: &mut Ui, windows: &mut Windows, shown: Shown) {
-    file::step(ui, windows, shown);
-    once::step(windows, shown);
 }
 
 /// Cloaks the window of this thread, or shows it again, as Windows does to a window on another

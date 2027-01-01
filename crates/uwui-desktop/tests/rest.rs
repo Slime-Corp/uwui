@@ -96,6 +96,10 @@
 //! (`scripts/compositor-input.py launcher`), which a press gives a token: with it, the example comes to the front, and not with another
 //! text in its place. It writes `front: comes with another program's token, and not without`, or `stays behind`.
 //!
+//! Another is given a bar that shows the programs' icons, which the test plays on that bus: the example stays without a window, at rest,
+//! while the bar shows its icon, comes back by it and by another start, waits for a bar that starts again, and opens a window once it
+//! does not. Without a bar, the example ends with its last window. It writes `tray: a press opens a window in front`, or `behind`.
+//!
 //! A last test runs the blank window, `examples/blank.rs`, which `scripts/host-cost.py` measures
 //! the host above: it presents its first image, writes it in its trace, and ends on SIGTERM with
 //! status 0.
@@ -266,19 +270,27 @@ fn settled(example: &Example) -> Result<Threads, String> {
 }
 
 /// The frame callbacks that the log asked and the compositor has not answered yet, by their
-/// object's number, which the protocol reuses once one is answered.
+/// object's number, which the protocol reuses once one is answered. Those of a surface that is gone
+/// are awaited no more: KWin answers none.
 fn awaited_callbacks(log: &str) -> Vec<String> {
-    let mut awaited = Vec::new();
+    let mut awaited: Vec<(String, String)> = Vec::new();
+    let surface = |before: &str| {
+        let (_, id) = before.rsplit_once("wl_surface#")?;
+        Some(id.to_owned())
+    };
     for line in log.lines() {
-        if let Some((_, asked)) = line.split_once(".frame(new id wl_callback#") {
-            awaited.push(asked.trim_end_matches(')').to_owned());
+        if let Some((before, asked)) = line.split_once(".frame(new id wl_callback#") {
+            let of = surface(before).unwrap_or_default();
+            awaited.push((of, asked.trim_end_matches(')').to_owned()));
+        } else if let Some(gone) = line.strip_suffix(".destroy()").and_then(surface) {
+            awaited.retain(|(of, _)| *of != gone);
         } else if let Some((before, _)) = line.split_once(".done(")
             && let Some((_, id)) = before.rsplit_once("wl_callback#")
         {
-            awaited.retain(|asked| asked != id);
+            awaited.retain(|(_, asked)| asked != id);
         }
     }
-    awaited
+    awaited.into_iter().map(|(_, asked)| asked).collect()
 }
 
 /// The wall clock's place against the monotonic clock, from `since`, in nanoseconds: it moves only
@@ -2749,6 +2761,268 @@ fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() 
     println!("notification: a press {front}");
 }
 
+/// The desktop's bar, which the test plays on a thread of its own: it keeps the list of the programs' icons, and shows them.
+struct Bar {
+    presses: mpsc::Sender<Press>,
+    /// The tooltip of each icon that it read.
+    shown: mpsc::Receiver<String>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// What a person presses of the icon that the bar shows.
+enum Press {
+    /// Itself, the press's token given first.
+    Icon(String),
+    /// The line of its menu that reads so.
+    Line(&'static str),
+}
+
+const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+const ICON: &str = "org.kde.StatusNotifierItem";
+const MENU: &str = "com.canonical.dbusmenu";
+
+/// An icon's name, its images, the text, and what says more.
+type Tooltip = (String, Vec<(i32, i32, Vec<u8>)>, String, String);
+type Said = std::collections::HashMap<String, uwui_dbus::Variant>;
+/// A line of a menu: its number, what it says and the lines under it.
+type Line = (i32, Said, Vec<uwui_dbus::Variant>);
+
+impl Bar {
+    fn start(bus: &desktop::Bus) -> Self {
+        let bar = program::Program::holding(WATCHER, bus.connect());
+        let (presses, pressed) = mpsc::channel();
+        let (send, shown) = mpsc::channel();
+        let thread = std::thread::spawn(move || Self::serve(bar, &pressed, &send));
+        Self {
+            presses,
+            shown,
+            thread: Some(thread),
+        }
+    }
+
+    fn serve(
+        mut bar: program::Program,
+        pressed: &mpsc::Receiver<Press>,
+        shown: &mpsc::Sender<String>,
+    ) {
+        use uwui_dbus::{Body, Kind, Message};
+        let (mut icon, mut image, mut menu) = (String::new(), None, None);
+        loop {
+            let came = bar.connection.read().expect("a read");
+            for message in came {
+                if message.kind == Kind::MethodCall {
+                    assert_eq!(
+                        message.member.as_deref(),
+                        Some("RegisterStatusNotifierItem")
+                    );
+                    (icon,) = message.body::<(String,)>().expect("a name");
+                    bar.send(&Message::method_return(&message, Body::empty()));
+                    let all = Message::method_call(
+                        &icon,
+                        "/StatusNotifierItem",
+                        "org.freedesktop.DBus.Properties",
+                        "GetAll",
+                        Body::new((ICON,)).expect("a body"),
+                    );
+                    image = Some(bar.connection.send(&all).expect("sent"));
+                } else if message.kind == Kind::Error {
+                    panic!("the program refuses: {message:?}");
+                } else if image.is_some() && message.reply_serial == image {
+                    let (said,) = message.body::<(Said,)>().expect("what it shows");
+                    let (.., tooltip, _): Tooltip = said["ToolTip"].get().expect("a tooltip");
+                    let _ = shown.send(tooltip);
+                } else if let Some((asked, wanted)) = menu
+                    && message.reply_serial == Some(asked)
+                {
+                    let (_, (_, _, lines)) = message.body::<(u32, Line)>().expect("a menu");
+                    let number = lines.into_iter().find_map(|line| {
+                        let (number, said, _) = line.into_inner::<Line>().expect("a line");
+                        let label: Option<String> =
+                            said.get("label").and_then(uwui_dbus::Variant::get);
+                        (label.as_deref() == Some(wanted)).then_some(number)
+                    });
+                    let number = number.expect("the line that is pressed");
+                    let said = (number, "clicked", uwui_dbus::Variant::new(""), 0_u32);
+                    let body = Body::new(said).expect("a body");
+                    bar.send(&Message::method_call(
+                        &icon,
+                        "/StatusNotifierItem/Menu",
+                        MENU,
+                        "Event",
+                        body,
+                    ));
+                }
+            }
+            match pressed.recv_timeout(Duration::from_millis(5)) {
+                Ok(Press::Icon(token)) => {
+                    let mut call = |member, body: Body| {
+                        let to = (&*icon, "/StatusNotifierItem", ICON);
+                        bar.send(&Message::method_call(to.0, to.1, to.2, member, body));
+                    };
+                    call(
+                        "ProvideXdgActivationToken",
+                        Body::new((token,)).expect("a body"),
+                    );
+                    call("Activate", Body::new((0_i32, 0_i32)).expect("a body"));
+                }
+                Ok(Press::Line(label)) => {
+                    let whole = Body::new((0_i32, -1_i32, Vec::<String>::new()));
+                    let whole = whole.expect("a body");
+                    let layout = Message::method_call(
+                        &icon,
+                        "/StatusNotifierItem/Menu",
+                        MENU,
+                        "GetLayout",
+                        whole,
+                    );
+                    menu = Some((bar.connection.send(&layout).expect("sent"), label));
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+            bar.connection.flush().expect("a write");
+        }
+    }
+
+    /// Waits until it shows an icon: its tooltip.
+    fn shows(&self) -> String {
+        let shown = self.shown.recv_timeout(Duration::from_secs(10));
+        shown.expect("the bar never shows the icon")
+    }
+
+    fn press(&self, press: Press) {
+        self.presses.send(press).expect("the bar runs");
+    }
+
+    /// Ends it, as one that crashes: its connection is closed once this returns.
+    fn end(mut self) {
+        let thread = self.thread.take().expect("it runs");
+        drop(self);
+        thread.join().expect("the bar fails");
+    }
+}
+
+/// The example on `bus`, run once, which would stay open without a window, its icon asked.
+fn with_an_icon(log: &str, bus: &desktop::Bus) -> Example {
+    let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("state-{log}"));
+    let _ = std::fs::remove_dir_all(&state);
+    let address = bus.address.to_string();
+    let environment = [("DBUS_SESSION_BUS_ADDRESS", address.as_str())];
+    let once = ["--once"];
+    let mut example = Example::spawn_with(log, "", true, &state, &once, &environment).started();
+    example.first_image_of(0);
+    example.command("stay", "staying open");
+    example.command("icon Three to do", "showing the icon");
+    example
+}
+
+impl Example {
+    /// Closes its one window, of the target numbered `target`: it goes on without one.
+    fn without_a_window(&mut self, target: u32) {
+        let closing = format!("closing window {target}");
+        self.command(&format!("close {target}"), &closing);
+        let closed = self.next_line("its last window closed");
+        assert_eq!(closed, format!("window {target} closed"));
+    }
+
+    /// Waits for it to open the window of the target numbered `target`, which draws.
+    fn opens(&self, target: u32) {
+        let opened = self.next_line("a window");
+        assert_eq!(opened, format!("opened window {target}"));
+        self.first_image_of(target);
+    }
+}
+
+#[test]
+fn a_program_stays_without_a_window_while_its_icon_shows() {
+    let bus = desktop::Bus::start("tray");
+    let bar = Bar::start(&bus);
+    let mut example = with_an_icon("tray.log", &bus);
+    assert_eq!(bar.shows(), "Three to do");
+    example.without_a_window(0);
+    if let Err(woke) = at_rest(&example) {
+        panic!("without a window: {woke}");
+    }
+
+    // The icon brings one back, in front of the program that the person was in.
+    let front = if display() == Display::X11 || !move_pointer(0, 0) {
+        bar.press(Press::Icon(String::new()));
+        assert_eq!(
+            example.next_line("the press"),
+            "pressed nothing of the icon"
+        );
+        example.opens(1);
+        "not run, it needs Wayland and a compositor that takes input"
+    } else {
+        let launcher = Launcher::start();
+        click_at([1440.0, 540.0]);
+        let said = launcher.line("has a token");
+        let token = said.strip_prefix("token ").expect("a token");
+        let before = times_focused(&example);
+        bar.press(Press::Icon(token.to_owned()));
+        assert_eq!(
+            example.next_line("the press"),
+            "pressed nothing of the icon"
+        );
+        example.opens(1);
+        if comes_forward(&example, before, Duration::from_secs(5)) {
+            "opens a window in front"
+        } else {
+            "opens a window behind"
+        }
+    };
+
+    // So does another start.
+    example.without_a_window(1);
+    let given = ("given to the one that runs\n".to_owned(), true);
+    assert_eq!(start_again(&bus.address.to_string(), "", &[]), given);
+    let told = example.next_line("the other start");
+    assert_eq!(told, "started again with --once");
+    example.opens(2);
+
+    // A bar that starts again finds the icon, and the program still has no window.
+    example.without_a_window(2);
+    bar.end();
+    std::thread::sleep(Duration::from_secs(1));
+    let bar = Bar::start(&bus);
+    assert_eq!(bar.shows(), "Three to do");
+    if let Err(woke) = at_rest(&example) {
+        panic!("once the bar came back: {woke}");
+    }
+
+    // One that does not come back: the program shows itself.
+    bar.end();
+    let gone = Instant::now();
+    let told = example.lines.recv_timeout(Duration::from_secs(30));
+    assert_eq!(told.as_deref(), Ok("reopened"));
+    let waited = gone.elapsed();
+    assert!(waited > Duration::from_secs(8), "after {waited:?} alone");
+    example.opens(3);
+
+    // Its menu ends it, without a window.
+    let bar = Bar::start(&bus);
+    assert_eq!(bar.shows(), "Three to do");
+    example.without_a_window(3);
+    bar.press(Press::Line("Quit"));
+    let told = example.next_line("the press");
+    assert_eq!(told, "pressed quit of the icon");
+    let (status, rest) = example.end_by_itself();
+    assert!(status.success(), "the run ended with {status}");
+    assert_eq!(rest, ["stopped", "dropped"]);
+    println!("tray: a press {front}");
+}
+
+/// It would run unseen otherwise.
+#[test]
+fn a_program_whose_icon_nothing_shows_ends_with_its_last_window() {
+    let bus = desktop::Bus::start("no-tray");
+    let mut example = with_an_icon("no-tray.log", &bus);
+    example.command("close 0", "closing window 0");
+    let (status, rest) = example.end_by_itself();
+    assert!(status.success(), "the run ended with {status}");
+    assert_eq!(rest, ["stopped", "dropped"]);
+}
+
 #[test]
 fn a_frame_callback_awaits_its_done() {
     // As a compositor on a loaded machine leaves them: two frames asked, then their callbacks
@@ -2765,6 +3039,13 @@ fn a_frame_callback_awaits_its_done() {
 [17:42:15.3] -> wl_surface#7.frame(new id wl_callback#53)"
     );
     assert_eq!(awaited_callbacks(&answered), ["53"]);
+    // A window closed before its last frame was answered.
+    let closed = format!(
+        "{asked}
+[17:42:15.1] -> wl_surface#70.frame(new id wl_callback#54)
+[17:42:15.2] -> wl_surface#7.destroy()"
+    );
+    assert_eq!(awaited_callbacks(&closed), ["54"]);
     assert!(awaited_callbacks("").is_empty());
 }
 

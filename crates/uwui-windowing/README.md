@@ -128,8 +128,8 @@ It becomes a crate that others use after uwui's 1.0, when the engine moves onto 
   the process named by the first window's identity, its AppUserModelID; its closing told to the host, its state held by each call of its procedure, so
   that it is destroyed at once, from within its own drag too; the run's state apart from each
   window's; the loop on Win32's messages, where a wake, the deadline, a display's refresh and a
-  window's cover each come as a message of the layer's own to a window of messages alone, which
-  lives for the run, so that Win32's modal loop of a move, a resize or a menu turns the host too,
+  window's cover each come as a message of the layer's own to a window of messages, never shown, which
+  lives for the run and hears the session's end and a resume where no window is open, so that Win32's modal loop of a move, a resize or a menu turns the host too,
   every window drawing during a drag of one, and a wake reaches the program whatever window closed
   ([ADR-0325](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0325-several-windows-on-windows-the-runs-state-apart-a-window-of-messages-a-signal-per-display.md));
   within a modal loop, a turn that such a message asks waits on a timer while input waits, which

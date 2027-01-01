@@ -78,7 +78,7 @@ tested there](platforms.md), no more.
 
 ## See also
 
-- [uwui's desktop host](desktop.md): an application that stays open without a window, which macOS alone allows
+- [uwui's desktop host](desktop.md): an application that stays open without a window, which macOS always allows
 - [The session's end](resume.md#the-sessions-end), and any other quit
 - [When uwui's desktop host draws](frames.md): the signal of frames, a hidden window
 - [What uwui's windows on macOS lack](../debt.md), known debt

@@ -21,10 +21,10 @@
 161 crates/uwui-windowing/src/win32_keys.rs key_code
 1019 crates/uwui-windowing/src/windows/cover.rs
 114 crates/uwui-windowing/src/windows/cover.rs turn
-1683 crates/uwui-windowing/src/windows/mod.rs
+1666 crates/uwui-windowing/src/windows/mod.rs
 106 crates/uwui-windowing/src/windows/mod.rs open_window
-1483 crates/uwui-windowing/src/windows/window.rs
-339 crates/uwui-windowing/src/windows/window.rs message
+1467 crates/uwui-windowing/src/windows/window.rs
+324 crates/uwui-windowing/src/windows/window.rs message
 1742 crates/uwui-windowing/src/x11/mod.rs
 234 crates/uwui-windowing/src/x11/mod.rs event
 171 crates/uwui-windowing/src/xkb.rs key_code

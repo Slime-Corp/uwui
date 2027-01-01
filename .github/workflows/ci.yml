@@ -178,7 +178,7 @@ jobs:
         # Where the runner drags an outline rather than the window, the resize test turns the
         # window's content on for the session of this throwaway machine, whose display's scale,
         # input method and settings other tests change, then put back, but for the method, left among the user's, and
-        # "do not disturb", left off. The runner injects touch
+        # "do not disturb", left off; the shell is ended, which Windows starts again. The runner injects touch
         # and the pen, and its shell shows Snap Layouts: their tests fail rather than passing
         # untried.
         env:
@@ -187,6 +187,7 @@ jobs:
           UWUI_TEST_SETS_INPUT_METHOD: "1"
           UWUI_TEST_SETS_PREFERENCES: "1"
           UWUI_TEST_SETS_DO_NOT_DISTURB: "1"
+          UWUI_TEST_ENDS_THE_SHELL: "1"
           UWUI_TEST_EXPECTS_TOUCH: "1"
           UWUI_TEST_EXPECTS_SNAP_LAYOUTS: "1"
           # What the names of both touch tests, and of no other, hold.

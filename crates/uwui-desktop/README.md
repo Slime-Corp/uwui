@@ -21,7 +21,7 @@ Wayland, X11, Windows and macOS.
   the interface, the first `TargetId::MAIN`, each that `Windows::open` opens a new number, never
   used again; as a window closes while another stays, its target goes from the interface
   (`Ui::remove_target`). The run ends with its last window, unless the application stays open
-  without one, on macOS alone (`App::stays_open`), which its icon in the Dock then opens again
+  without one (`App::stays_open`), on macOS, or while its icon shows in the tray ([`uwui-tray`](../uwui-tray/README.md)), which then shows itself again (`App::reopened`) for the Dock's icon, or once no tray shows its own any longer
   (`App::reopened`; [ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md)); a termination signal asks the
   application once, for every window
   ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md)).
@@ -214,7 +214,7 @@ application with a token of its own.
   `request_attention` among them, `as_parent`, for a window of the system's to stand on it,
   and the doors of the tests `lose_device` and `lose_surface`.
 - `Windows::system`, the program's tie to its system, which [`uwui-file-dialogs`](../uwui-file-dialogs/README.md) takes and this host turns; `run_on`, for a program that made
-  it before, as [`uwui-one-instance`](../uwui-one-instance/README.md) asks. [`uwui-notifications`](../uwui-notifications/README.md) takes it too.
+  it before, as [`uwui-one-instance`](../uwui-one-instance/README.md) asks. [`uwui-notifications`](../uwui-notifications/README.md) and [`uwui-tray`](../uwui-tray/README.md) take it too.
 - With the feature `agents`, off by default: `Windows::listen_for_agents`, which the application
   calls for a command of the person's, never by itself nor for an agent's press, and
   `Windows::listens_for_agents`.
@@ -400,6 +400,8 @@ variable lets every test turn Windows' animations on for the session, which a se
 Another presses a button of the example's notification behind another program's window, once Windows' "do not disturb" is
 turned off, for good, where `UWUI_TEST_SETS_DO_NOT_DISTURB=1` asks, as there too; elsewhere it writes that it did not. One
 more changes "do not disturb" twice, then presses in the notification centre what showed before.
+Another has the example live in the taskbar without a window, and ends Windows' shell, whose next start shows the icon again, where
+`UWUI_TEST_ENDS_THE_SHELL=1` asks, as there too.
 Each run keeps its state in a directory of its own, which `LOCALAPPDATA` names, and fails on any
 message of Direct3D's debug layer or DXGI's where they are installed. CI's
 `windows (host)` job runs it on its runner's desktop; `scripts/check.sh lint` lints it for

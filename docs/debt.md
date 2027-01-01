@@ -828,6 +828,18 @@ A review of uwui's architecture of 2026-11-17, read-only too, added these:
   Its number, by which it is withdrawn, is not known yet in the last case, which lasts the time of the server's answer. Its press then does nothing. To wait for the answer would hold the end of a program for a
   server that hangs. Left so until a press can start the program again, with Pluto.
 - **`Notifications::show` never answers where the desktop's server hangs** (`crates/uwui-notifications/src/linux.rs`), as nothing says that it does. What is asked meanwhile is bounded.
+- **In Flatpak's sandbox, a program has no icon in the tray nor notification** (`crates/uwui-tray/src/linux.rs`, `crates/uwui-notifications/src/linux.rs`), unless its package asks for the names on the bus that each speaks to.
+  The icon takes a name `org.kde.StatusNotifierItem-…`, which the sandbox refuses by itself; notifications have a portal, which wants the image encoded. Read, not tried. To be settled with the first program that is packaged so.
+- **The tray of Windows was tried on GitHub's machines alone,** Windows Server 2022 and 2025, whose taskbars are those of Windows 10 and 11 (`crates/uwui-tray/src/windows.rs`).
+  How the icon and its menu look to a person at 125 % and more, and under an ordinary account's rights, is a check by hand. The menu is light whatever the person chose: Windows has no public way to darken it.
+- **No test holds what the taskbar of Windows refuses** (`crates/uwui-tray/src/windows.rs`): the icon asked again eight times in a minute, and one that shows without a promise to tell its presses. The shell of a real session did neither
+  while it was tried, and the calls have no stand-in.
+- **The windowed tests take 280 of the 300 seconds that bound them in CI** (`scripts/check.sh`): a few more, and the bound ends them before they say what failed. To be cut in two, each in a compositor of its own, by who adds the next.
+- **Of the real bars of Linux, only Waybar was tried with the icon** (0.16, in sway): its image, its tooltip, its menu, a press, and the bar ended and started again (`crates/uwui-tray/src/linux.rs`).
+  KDE's list of icons took it, and no more, its tray wanting the whole desktop: what KDE's and the extension of GNOME's show is read from their sources. Each is a check by hand, or a compositor of the series given its bar.
+- **The system's functions stop where Pluto's needs are not known yet.** None has an answer typed in a notification, sounds, groups, a menu within the tray's menu nor its images, a badge on the program's icon, the last folder kept, a program started by a press once
+  it has ended, nor an adapter for tokio. What [Pluto asks](https://github.com/Slime-Corp/Pluto/blob/f6c393c7/docs/uwui-needs.md) is read again at [its trial](plan/1.20-trial-of-pluto.md).
+- **A program's test cannot press its icon nor close its last window as with one** (`crates/uwui-desktop/src/testing.rs`), since its system is absent: as for files and other starts, above.
 - **A program that runs once and loses the session's bus takes no more starts** (`crates/uwui-one-instance/src/linux.rs`). It is told so, `Starts::next` gives none, and the next start is a first beside it. A bus that
   restarts ends most of a desktop's session with it: nothing is written until a person meets it.
 - **A start killed while it waits is taken all the same** (`crates/uwui-one-instance/src/linux.rs`, `windows.rs`), up to ten seconds later by a first that was busy: only a question to the system at each start would tell. The person sees the

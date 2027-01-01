@@ -49,7 +49,7 @@ impl Notices {
         };
         let notification = Notification::new(title)
             .text("Keep it, or remove it from the list?")
-            .image(disc())
+            .image(disc(SIDE))
             .button("keep", "Keep")
             .button("remove", "Remove");
         let answer = notifications.show(name.clone(), notification);
@@ -81,12 +81,12 @@ fn follow(ui: &Ui, notifications: Notifications, shown: Shown) {
     });
 }
 
-/// A disc of two colours, on nothing.
-fn disc() -> Image {
-    let middle = f64::from(SIDE) / 2.0;
-    let pixels: Vec<u8> = (0..SIDE * SIDE)
+/// A disc of two colours, on nothing, `side` pixels wide.
+pub fn disc(side: u32) -> Image {
+    let middle = f64::from(side) / 2.0;
+    let pixels: Vec<u8> = (0..side * side)
         .flat_map(|place| {
-            let [x, y] = [place % SIDE, place / SIDE].map(|at| f64::from(at) + 0.5 - middle);
+            let [x, y] = [place % side, place / side].map(|at| f64::from(at) + 0.5 - middle);
             let opacity = (middle - x.hypot(y)).clamp(0.0, 1.0) * 255.0;
             let [red, green, blue] = if x < 0.0 {
                 [46, 160, 100]
@@ -96,5 +96,5 @@ fn disc() -> Image {
             [red, green, blue, opacity as u8]
         })
         .collect();
-    Image::new(SIDE, SIDE, pixels).expect("its sides are good")
+    Image::new(side, side, pixels).expect("its sides are good")
 }

@@ -23,10 +23,12 @@
 //!   top edge itself.
 //! - *The run* ([`Run`]): what is the run's and not a window's, the host lent by the layer's wait,
 //!   Win32's modal loops, a panic held, the inputs in their order, the keyboard, the threads; a
-//!   window of messages alone (`HWND_MESSAGE`), made before the first window and destroyed after
+//!   window of messages, never shown, made before the first window and destroyed after
 //!   the last, which every thread of the layer posts to, naming a display or a window by its number,
 //!   so that its messages turn Win32's modal loops, which drop the messages of a thread, and outlive
-//!   any window: a wake, the deadline, a display's refresh, a window's cover.
+//!   any window: a wake, the deadline, a display's refresh, a window's cover. Not one of messages
+//!   alone (`HWND_MESSAGE`), which Windows tells neither the session's end nor a resume: it hears
+//!   them for a program that stays open without a window.
 //! - *Their life* (`life`): a window hidden, minimized, cloaked, its session locked or its display
 //!   off, holds its signal until it shows again; Windows' notice of a resume turns the loop at once.
 //! - *Covered by others* (`cover`): one thread of the layer's own, whose hooks hear other programs'
@@ -93,6 +95,7 @@ mod cover;
 mod frame;
 mod keyboard;
 mod life;
+mod messages;
 mod pointer;
 mod reader;
 mod signal;
@@ -130,15 +133,15 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CREATESTRUCTW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, ENDSESSION_CLOSEAPP, EndMenu, GWLP_USERDATA, GetQueueStatus,
-    GetWindowLongPtrW, GetWindowRect, HWND_MESSAGE, IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS,
-    IDC_SIZENWSE, IDC_SIZEWE, KillTimer, LoadCursorW, MSG, MWMO_INPUTAVAILABLE,
-    MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT,
-    QS_INPUT, QS_POINTER, QS_TOUCH, RegisterClassExW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE,
-    SM_CXPADDEDBORDER, SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor, SetTimer,
-    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
-    USER_TIMER_MINIMUM, UnregisterClassW, WM_APP, WM_CANCELMODE, WM_GETOBJECT, WM_NCCREATE,
-    WM_NCDESTROY, WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    GetWindowLongPtrW, GetWindowRect, IDC_ARROW, IDC_IBEAM, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE,
+    IDC_SIZEWE, KillTimer, LoadCursorW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
+    OBJID_WINDOW, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT, QS_INPUT, QS_POINTER,
+    QS_TOUCH, RegisterClassExW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SM_CXPADDEDBORDER,
+    SM_CYCAPTION, SM_CYSIZEFRAME, SW_SHOWDEFAULT, SW_SHOWNA, SW_SHOWNORMAL, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetCursor, SetTimer, SetWindowLongPtrW,
+    SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, USER_TIMER_MINIMUM,
+    UnregisterClassW, WM_APP, WM_CANCELMODE, WM_GETOBJECT, WM_NCCREATE, WM_NCDESTROY,
+    WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 use self::clipboard::Clipboard;
@@ -240,6 +243,8 @@ struct Run {
     instance: HINSTANCE,
     /// The window of messages, which lives as long as the run.
     messages: Cell<HWND>,
+    /// Its registrations for the system's notices, undone before it goes.
+    notices: RefCell<Option<Notices>>,
     /// The windows open, in the order that they opened.
     windows: RefCell<Vec<Rc<Window>>>,
     /// The name of the window that opens next.
@@ -298,6 +303,7 @@ impl Run {
         Self {
             instance,
             messages: Cell::new(std::ptr::null_mut()),
+            notices: RefCell::default(),
             windows: RefCell::default(),
             next: Cell::new(WindowId::FIRST),
             inputs: RefCell::default(),
@@ -744,7 +750,7 @@ impl Run {
                 self.clipboard.again(self.messages.get(), &self.wakes);
                 Some(0)
             }
-            _ => None,
+            _ => self.system_told(message, wparam, lparam),
         }
     }
 
@@ -1468,31 +1474,7 @@ impl Platform {
         let platform = Self {
             run: Rc::clone(&run),
         };
-        let class = wide(MESSAGES_CLASS);
-        // SAFETY: the class registered above, and the run, borrowed, as `open_window` gives a
-        // window's state.
-        let messages = unsafe {
-            CreateWindowExW(
-                0,
-                class.as_ptr(),
-                std::ptr::null(),
-                0,
-                0,
-                0,
-                0,
-                0,
-                HWND_MESSAGE,
-                std::ptr::null_mut(),
-                instance,
-                Rc::as_ptr(&run).cast(),
-            )
-        };
-        if messages.is_null() {
-            let error = failed("the layer's window of messages could not open");
-            run.lent.resume();
-            return Err(error);
-        }
-        run.messages.set(messages);
+        let messages = messages::open(&run)?;
         let poster = Poster(messages as isize);
         *run.wakes.lock().unwrap_or_else(PoisonError::into_inner) = Some(poster);
         let wakes = Arc::clone(&run.wakes);
@@ -1669,6 +1651,7 @@ impl Drop for Platform {
         }
         drop(run.cloak.take());
         CLOAK_FOLLOWED.set(Weak::new());
+        drop(run.notices.take());
         // SAFETY: the window of messages, which no thread posts to any more; then the classes,
         // registered by `open`.
         unsafe {
@@ -1689,10 +1672,10 @@ mod tests {
     use windows_sys::Win32::System::Power::POWERBROADCAST_SETTING;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         HTCAPTION, HTMAXBUTTON, HTMINBUTTON, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
-        PBT_POWERSETTINGCHANGE, SIZE_MINIMIZED, WM_CAPTURECHANGED, WM_ENDSESSION, WM_LBUTTONUP,
-        WM_MOUSEMOVE, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE, WM_POINTERENTER,
-        WM_POINTERLEAVE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SIZE, WM_WTSSESSION_CHANGE,
-        WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+        PBT_POWERSETTINGCHANGE, SIZE_MINIMIZED, WM_CAPTURECHANGED, WM_CLOSE, WM_ENDSESSION,
+        WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSEMOVE,
+        WM_POINTERENTER, WM_POINTERLEAVE, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SIZE,
+        WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
     };
 
     use super::touch::{self, Point};
@@ -2114,6 +2097,32 @@ mod tests {
             first.happened().is_none(),
             "a minimized window was given a refresh"
         );
+    }
+
+    /// The window of messages hears for a program that stays open without a window what its windows hear else.
+    #[test]
+    fn without_a_window_the_run_hears_the_sessions_end_its_lock_and_a_resume() {
+        let (run, window) = a_run();
+        let end = |flags: u32| run.message(WM_ENDSESSION, 1, flags as LPARAM);
+        assert_eq!(run.message(WM_QUERYENDSESSION, 0, 0), Some(1));
+        // A window hears it, which shows why the end waits.
+        assert_eq!(end(ENDSESSION_CLOSEAPP), Some(0));
+        assert!(!run.session_ended.get() && !run.ended.get());
+
+        drop(window);
+        run.windows.borrow_mut().clear();
+        assert_eq!(run.message(WM_CLOSE, 0, 0), Some(0), "Windows destroys it");
+        for (change, locked) in [(WTS_SESSION_LOCK, true), (WTS_SESSION_UNLOCK, false)] {
+            let told = run.message(WM_WTSSESSION_CHANGE, change as WPARAM, 0);
+            assert_eq!((told, run.locked.get()), (Some(0), locked));
+        }
+        let power = |what: u32| run.message(WM_POWERBROADCAST, what as WPARAM, 0);
+        assert_eq!(power(PBT_APMSUSPEND), Some(1));
+        assert!(!run.pending.get());
+        assert_eq!(power(PBT_APMRESUMEAUTOMATIC), Some(1));
+        assert!(run.pending.get(), "the wait ends");
+        assert_eq!(end(ENDSESSION_CLOSEAPP), Some(0));
+        assert!(run.ended.get(), "the run ends");
     }
 
     #[test]

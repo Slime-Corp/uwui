@@ -1,4 +1,4 @@
-//! The image that a notification shows.
+//! An image that a program gives to its system, as a notification's or an icon's.
 
 use std::fmt;
 use std::sync::Arc;
@@ -6,12 +6,13 @@ use std::sync::Arc;
 /// The longest side that every system takes, and more than any shows.
 const LONGEST: u32 = 256;
 
-/// The image that a notification shows beside its text: who writes, or what it is about. Its clones share its pixels.
+/// An image that the system shows of the program's, beside a notification's text or as its icon in the tray. Its clones share its
+/// pixels.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Image {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) pixels: Arc<[u8]>,
+    width: u32,
+    height: u32,
+    pixels: Arc<[u8]>,
 }
 
 impl Image {
@@ -40,6 +41,24 @@ impl Image {
             pixels,
         })
     }
+
+    /// The pixels of a row, 1 to 256.
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// The rows, 1 to 256.
+    #[must_use]
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// Its pixels, as [`Image::new`] took them.
+    #[must_use]
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
 }
 
 impl fmt::Debug for Image {
@@ -53,7 +72,7 @@ impl fmt::Debug for Image {
 #[non_exhaustive]
 pub enum ImageError {
     /// A side is none, or longer than a system takes.
-    #[error("an image of {width} by {height} pixels: a notification's has 1 to {LONGEST} a side")]
+    #[error("an image of {width} by {height} pixels: a system takes 1 to {LONGEST} a side")]
     #[non_exhaustive]
     Side {
         /// The pixels of a row.
