@@ -38,7 +38,7 @@ ui.tasks	bytes still held once 10,000 tasks ended	0
 ui.tasks	elements drawn by the frame after a live value changed	1
 ui.text.long	allocations, 100000 characters pasted in an area	1278
 ui.text.long	allocations, 16 characters added to a label of 10000, at its end	77
-ui.text.long	allocations, 16 characters added to a label of 100000, at its end	75
+ui.text.long	allocations, 16 characters added to a label of 100000, at its end	76
 ui.text.long	allocations, a letter typed at the end of 100000 characters	84
 ui.text.long	allocations, a letter typed at the middle of 100000 characters	104
 ui.tree.editor	allocations of a frame after one value of the inspector changed	31937
@@ -83,12 +83,12 @@ ui.tree.list.100k	elements visited by the search under the pointer, a frame scro
 ui.tree.list.100k	elements visited by the search under the pointer, a frame standing still	0
 ui.tree.list.100k	items of a frame standing still	110
 ui.tree.look	allocations of a frame of the transition	13571
-ui.tree.look	allocations of the first frame at twice the size of text	302075
-ui.tree.look	allocations of the frame after the size of text changed	301950
+ui.tree.look	allocations of the first frame at twice the size of text	302835
+ui.tree.look	allocations of the frame after the size of text changed	302710
 ui.tree.look	allocations of the frame of the change	26156
 ui.tree.look	allocations of the frame of the change, own styles naming tokens	26160
 ui.tree.look	bytes allocated by a frame of the transition	6316266
-ui.tree.look	bytes allocated by the frame after the size of text changed	61840546
+ui.tree.look	bytes allocated by the frame after the size of text changed	61964177
 ui.tree.look	bytes allocated by the frame of the change	8938419
 ui.tree.look	elements drawn by a frame of the transition	12487
 ui.tree.look	elements styled by the first frame at twice the size of text	12487

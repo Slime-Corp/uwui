@@ -98,6 +98,20 @@ impl ShownText {
         self.now.put_within(layout, BOXES_OF_ELEMENT);
     }
 
+    /// Whether it still holds layouts from before its text changed.
+    pub(crate) fn holds_before(&self) -> bool {
+        !self.before.0.is_empty()
+    }
+
+    /// Lets go of the layouts from before its text changed, once it was laid out since; whether it did.
+    pub(crate) fn forget_before(&mut self) -> bool {
+        let laid_out = !self.now.0.is_empty();
+        if laid_out {
+            self.before.0.clear();
+        }
+        laid_out
+    }
+
     /// Keeps of it what serves `text` at `scale`, another than it holds: all but where its style is another.
     fn change_to(&mut self, text: StyledText<'_>, scale: f32) {
         let LongText(now) = std::mem::take(&mut self.now);

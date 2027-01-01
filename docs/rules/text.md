@@ -26,10 +26,10 @@ several joined, an emoji. The module is `uwui::text`; what a text says, in which
 ## Long texts
 
 - **A text is laid out by paragraph (owner),** shown or edited; code, line by line. Only the paragraph that changed is laid out again: a letter typed in
-  100,000 characters takes 0.13 ms, where the same in one paragraph takes 22. Refused: texts laid out in the background,
-  which the web cannot do and each component would have to handle; and fields alone.
+  100,000 characters takes 0.13 ms, where the same in one paragraph takes 22. Refused: in the background,
+  which the web cannot do; and fields alone.
 - **What nobody sees waits, its height estimated,** in a label and an area of text past some 4,000 letters: the frame that shows it lays it out. A screen reader has a field's whole text laid out.
-- **What a person sees stays where it is** as heights become known: each box that scrolls follows the first row that it showed already; one whose end shows stays at it. Checked by `tests/long_text.rs`.
+- **What a person sees stays where it is:** each box that scrolls follows the first row that it showed already; one whose end shows stays at it. Of two long texts side by side, one alone stays ([debt](../debt.md)). Checked by `tests/long_text.rs`.
 - **Each element keeps its own long text laid out.** Refused: the cache alone, where others that show the same text change its height: frames follow without end.
 - **No line first seen widens a text that may wait:** it takes its box's width, or keeps the one estimated first.
 - **Nothing in a paragraph knows where the paragraph is:** its lines, glyphs and bytes count from its own start, so a letter typed above costs nothing below.

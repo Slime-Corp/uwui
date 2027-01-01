@@ -664,6 +664,8 @@ Found on 2026-12-29 by fresh readers of the whole code, each run or shown by its
   parley does so, whose ways uwui's carets follow. Followed at [1.16](plan/1.16-field-rules.md).
 - **What was read of a long text stays laid out while its element lives:** some 75 bytes for each letter, so that 200 messages of 6,000 letters, all read, hold 90 MB. A paragraph far from what shows could keep its height alone.
   Followed at [1.20](plan/1.20-trial-of-pluto.md), whose conversations say whether it weighs.
+- **Of two long texts side by side in one box that scrolls, one alone stays where it is seen:** as the box goes up, the other moves by what the heights estimated above it were wrong by, up to some 100 pixels at
+  once. To hold both, all that lies above in one of them would have to be laid out first, some 60 ms for 100,000 characters. Followed at [1.20](plan/1.20-trial-of-pluto.md).
 - **A text that a program's own widget lays out is laid out whole,** however long, though an edit of it costs its paragraph alone (`crates/uwui/src/behaviour/context.rs`): nothing says to a widget what shows of it. Followed at [1.15](plan/1.15-field-moves.md), whose field is such a widget.
 - **When the grants' file cannot be written, *Forget* holds until the program ends, and only the log says so.** Followed at [1.24](plan/1.24-palette-notices-prompt.md).
 - **`Host::turn_of` does a whole turn of the desktop host in 376 lines** (`crates/uwui-desktop/src/host.rs`), and no test drives it apart from a window.

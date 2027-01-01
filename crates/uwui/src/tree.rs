@@ -101,6 +101,7 @@ pub use interact::Dragging;
 use interact::Interaction;
 pub use key::Key;
 pub use layer::{Along, Layer, Place, Side};
+pub(crate) use long_text::drawn_in;
 #[cfg(feature = "unstable-agents")]
 pub(crate) use meaning::WaitView;
 pub use meaning::{
@@ -1359,8 +1360,7 @@ impl Ui {
         stats.styled += self.restyle_marked(t);
         self.settle_behaviours(t);
         let mut lists = Vec::new();
-        self.lay_out_changed(t, &mut stats, &mut lists);
-        let waits = self.lay_out_long_texts(t, &mut stats, &mut lists);
+        let waits = self.lay_out_with_long_texts(t, &mut stats, &mut lists);
         if stats.layouts + stats.lists > 0 || !lists.is_empty() {
             self.moved(t);
         }

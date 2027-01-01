@@ -8,7 +8,7 @@ use crate::display::{
 };
 use crate::style::{Display, PaintStyle};
 use crate::text::{StyledText, TextBounds, TextStyle};
-use crate::tree::{Boxes, ElementId, Kind, LayoutDirection, Ui};
+use crate::tree::{Boxes, ElementId, Kind, LayoutDirection, Ui, drawn_in};
 use crate::window::WindowButton;
 
 /// Draws again the elements of `root` that changed since they were last drawn, and gives how
@@ -81,7 +81,7 @@ fn primitives(
             let centred = label.is_none();
             let layout = label.unwrap_or_else(|| {
                 let text = StyledText::new(text, &node.style.text.style);
-                texts.get(fonts, text, scale, TextBounds::width(content.width / scale))
+                texts.get(fonts, text, scale, drawn_in(node, scale))
             });
             // A button's label in the middle of its box, as browsers place it; a label's at its
             // top, as CSS does.

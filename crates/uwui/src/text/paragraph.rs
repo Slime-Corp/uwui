@@ -517,7 +517,7 @@ pub(super) fn bytes_shared(one: &str, other: &str) -> usize {
 }
 
 /// How many bytes `one` and `other` start with that are the same.
-fn same_start(one: &[u8], other: &[u8]) -> usize {
+pub(super) fn same_start(one: &[u8], other: &[u8]) -> usize {
     const PIECE: usize = 256;
     let (pieces_of_one, pieces_of_other) =
         (one.as_chunks::<PIECE>().0, other.as_chunks::<PIECE>().0);

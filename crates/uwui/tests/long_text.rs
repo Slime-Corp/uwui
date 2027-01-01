@@ -585,6 +585,10 @@ fn long_ones(list: &DisplayList) -> Vec<(&TextPrimitive, Rect)> {
 fn in_sight(list: &DisplayList) -> Vec<((&str, usize), f32)> {
     let mut seen = Vec::new();
     for (text, clip) in long_ones(list) {
+        let (left, width) = (text.origin[0], text.layout.width());
+        if left + width <= clip.x || left >= clip.x + clip.width {
+            continue;
+        }
         let name = text.layout.text().lines().next().expect("a long text");
         for paragraph in text.layout.paragraphs() {
             let top = text.origin[1] + paragraph.top();
@@ -608,9 +612,9 @@ fn read(ui: &mut Ui, around: ElementId, by: f32, scale: f32, case: &str) {
     let mut before = settled(ui);
     let (mut steps, mut compared) = (0, 0);
     loop {
-        let [_, y] = ui.scroll(around).expect("a box that scrolls");
-        ui.scroll_to(around, [0.0, y + by]);
-        if ui.scroll(around) != Some([0.0, y + by]) {
+        let [x, y] = ui.scroll(around).expect("a box that scrolls");
+        ui.scroll_to(around, [x, y + by]);
+        if ui.scroll(around) != Some([x, y + by]) {
             break;
         }
         let now = settled(ui);
@@ -971,4 +975,163 @@ fn long_texts_go_with_their_elements() {
     settled(&mut ui);
     let alive = held.iter().filter(|each| each.upgrade().is_some()).count();
     assert!(alive <= 4, "{alive} of {}", held.len());
+}
+
+/// An area of a given height scrolls its own text: what lies below it stays where it is as a screen reader, or a caret,
+/// has more of that text laid out.
+#[test]
+fn an_area_of_a_given_height_moves_nothing_around_it() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    for (down, reader) in [(3000.0, true), (12_000.0, true), (3000.0, false)] {
+        let (mut around, mut held, mut read) = (None, None, None);
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = Some(children.add("scroll", scroll, |children| {
+                let fixed = |s| style(s).height(Dimension::Pixels(200.0)).shrink(0.0);
+                let area = Element::text_area(text.as_str()).style(fixed);
+                held = Some(children.add("area", area, |_| {}));
+                let tall = |s: StyleBuilder| s.height(Dimension::Pixels(20_000.0)).shrink(0.0);
+                read = Some(children.add("read", Element::container().style(tall), |_| {}));
+            }));
+        });
+        let (around, area) = (around.expect("built above"), held.expect("built above"));
+        let read = read.expect("built above");
+        settled(&mut ui);
+        ui.scroll_to(around, [0.0, down]);
+        settled(&mut ui);
+        let before = ui.rect(read).expect("laid out");
+        if reader {
+            ui.field_runs(area).expect("a field");
+        } else {
+            ui.select_text(area, 10_000, 10_000);
+        }
+        settled(&mut ui);
+        assert_eq!(ui.rect(read), Some(before), "{down}, {reader}");
+    }
+}
+
+/// A text that draws past the box of what holds it, or past its own, stays where it is seen.
+#[test]
+fn a_text_read_past_a_box_stays_where_it_is_seen() {
+    let text = long_text(&mut 0x1234_5678_9abc_def1);
+    for (page, own) in [
+        (Dimension::Share(1.0), Dimension::Auto),
+        (Dimension::Auto, Dimension::Pixels(50.0)),
+    ] {
+        let mut around = None;
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = Some(children.add("scroll", scroll, |children| {
+                let held = Element::container().style(|s| column(s, 400.0).height(page));
+                children.add("page", held, |children| {
+                    let label = Element::label(&text[..40_000]);
+                    let label = label.style(|s| style(s).height(own).shrink(0.0));
+                    children.add("text", label, |_| {});
+                });
+            }));
+        });
+        let around = around.expect("built above");
+        settled(&mut ui);
+        ui.scroll_to(around, [0.0, 5000.0]);
+        read(&mut ui, around, -33.0, 1.0, &format!("{page:?}, {own:?}"));
+    }
+}
+
+/// Of two long texts side by side, one of which lies out of sight, the one that is seen stays.
+#[test]
+fn a_text_out_of_sight_at_the_side_moves_nothing() {
+    for across in [0.0, 400.0] {
+        let mut seed = 0x1234_5678_9abc_def1;
+        let mut around = None;
+        let mut ui = row(|children| {
+            let scroll = Element::scroll().style(|s| column(s, 400.0));
+            around = Some(children.add("scroll", scroll, |children| {
+                let line =
+                    Element::container().style(|s| s.width(Dimension::Pixels(800.0)).shrink(0.0));
+                children.add("line", line, |children| {
+                    for side in 0..2_usize {
+                        let text = format!("side {side}\n{}", long_text(&mut seed));
+                        let wide = |s| style(s).width(Dimension::Pixels(400.0)).shrink(0.0);
+                        children.add(side, Element::label(text).style(wide), |_| {});
+                    }
+                });
+            }));
+        });
+        let around = around.expect("built above");
+        settled(&mut ui);
+        ui.scroll_to(around, [across, 8000.0]);
+        read(&mut ui, around, -33.0, 1.0, &format!("{across}"));
+    }
+}
+
+/// A person who scrolls up from the end, in the frame where the heights of a text become known, goes where they asked.
+#[test]
+fn what_a_person_scrolls_is_kept_as_heights_become_known() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    for up in [0.0, 33.0] {
+        let (mut ui, scroll, area) = interface(Element::text_area(text.as_str()));
+        settled(&mut ui);
+        ui.scroll_to(scroll, [0.0, f32::MAX]);
+        let list = settled(&mut ui);
+        let before = in_sight(&list);
+        ui.field_runs(area).expect("a field");
+        let [_, y] = ui.scroll(scroll).expect("a box that scrolls");
+        ui.scroll_to(scroll, [0.0, y - up]);
+        let list = settled(&mut ui);
+        let now = in_sight(&list);
+        let mut compared = 0;
+        for (paragraph, y) in before {
+            if let Some((_, now)) = now.iter().find(|(other, _)| *other == paragraph) {
+                assert_eq!(now - y, up, "{paragraph:?}");
+                compared += 1;
+            }
+        }
+        assert!(compared > 1, "{compared}");
+    }
+}
+
+/// A text that another replaces is gone in the next frame, though both end with a line break.
+#[test]
+fn a_text_that_another_replaces_goes() {
+    let mut seed = 0x1234_5678_9abc_def1;
+    let (mut ui, root) = empty(SIZE, 1.0);
+    let mut held = Vec::new();
+    for revision in 0..8_usize {
+        // The first element's text changes once; the other's, each time, which the cache keeps the last of.
+        let first = message(&mut 0x1234_5678_9abc_def1, revision.min(1));
+        let other = message(&mut seed, 2 + revision);
+        ui.build(root, revision as u64, |children| {
+            for (index, text) in [first, other].into_iter().enumerate() {
+                let half = |s| style(s).width(Dimension::Pixels(200.0)).shrink(0.0);
+                children.add(index, Element::label(text).style(half), |_| {});
+            }
+        });
+        let list = settled(&mut ui);
+        let (text, _) = long_ones(&list)[0];
+        held.push(Arc::downgrade(&text.layout));
+    }
+    assert!(held[0].upgrade().is_none());
+    assert!(held[1].upgrade().is_some());
+}
+
+/// A text that a program changes above what is read, in the frame where its heights become known, moves nothing of it.
+#[test]
+fn what_is_read_is_found_again_in_a_text_that_changed_above_it() {
+    let text = misjudged(&mut 0x1234_5678_9abc_def1, 20_000);
+    let (mut ui, scroll, area) = interface(Element::text_area(text.as_str()));
+    settled(&mut ui);
+    ui.scroll_to(scroll, [0.0, 3000.0]);
+    let list = settled(&mut ui);
+    let before = in_sight(&list);
+    ui.field_runs(area).expect("a field");
+    let above = "a line\nanother\n";
+    assert!(ui.set_value(area, &format!("{above}{text}")));
+    let list = settled(&mut ui);
+    let now: Vec<(usize, f32)> = (in_sight(&list).into_iter())
+        .map(|((_, start), y)| (start - above.len(), y))
+        .collect();
+    let before: Vec<(usize, f32)> = (before.into_iter())
+        .map(|((_, start), y)| (start, y))
+        .collect();
+    assert_eq!(now, before);
 }

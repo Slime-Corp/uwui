@@ -689,6 +689,22 @@ impl TextLayout {
         self.paragraphs_shown().at(y)
     }
 
+    /// The paragraph that is the one `index` of `before`, which may hold the text as it was before an edit: counted from
+    /// the start above what changed, from the end below it.
+    pub(crate) fn same_paragraph(&self, before: &Self, index: usize) -> usize {
+        let (list, old) = (
+            &self.paragraphs_shown().list,
+            &before.paragraphs_shown().list,
+        );
+        let above = |each: &Placed| {
+            each.text.start <= paragraph::same_start(self.text.as_bytes(), before.text.as_bytes())
+        };
+        if Arc::ptr_eq(&self.text, &before.text) || old.get(index).is_none_or(above) {
+            return index;
+        }
+        list.len().saturating_sub(old.len() - index)
+    }
+
     /// How many bytes its text shares with the start and the end of `text`.
     pub(super) fn bytes_shared(&self, text: &str) -> usize {
         paragraph::bytes_shared(&self.text, text)
