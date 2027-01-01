@@ -26,6 +26,9 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// A client of UI Automation, on the test's thread.
 pub(super) struct Client(IUIAutomation);
 
+/// How long what the screen shows stays in its place before it counts as still.
+const IN_PLACE: Duration = Duration::from_millis(500);
+
 impl Client {
     pub(super) fn new() -> Self {
         // SAFETY: COM started on the test's thread, which keeps it until it ends.
@@ -95,16 +98,16 @@ impl Client {
             .find(|element| element.id() == id)
     }
 
-    /// The middle of what the screen shows, in any window, whose name and process `wanted` takes, once it is there and still; the
-    /// names of what it shows where none came.
+    /// The middle of what the screen shows, in any window, whose name and process `wanted` takes, once it is there and still, as
+    /// what slides in is not; the names of what it shows where none came.
     pub(super) fn on_screen(
         &self,
         limit: Duration,
         wanted: impl Fn(&str, u32) -> bool,
     ) -> Result<[i32; 2], Vec<String>> {
         let mut names = Vec::new();
-        let mut seen = None;
-        within(limit, || {
+        let mut seen: Option<([i32; 2], Instant)> = None;
+        let still = within(limit, || {
             names.clear();
             let now = self
                 .all_shown()
@@ -114,11 +117,13 @@ impl Client {
                     names.push(name);
                     is_wanted.then_some(at)
                 });
-            let still = now.is_some() && now == seen;
-            seen = now;
-            still
+            seen = now.map(|at| match seen {
+                Some((before, since)) if before == at => (at, since),
+                _ => (at, Instant::now()),
+            });
+            seen.is_some_and(|(_, since)| since.elapsed() >= IN_PLACE)
         });
-        seen.ok_or(names)
+        seen.filter(|_| still).map(|(at, _)| at).ok_or(names)
     }
 
     /// What the screen shows: the name of each element, its process and its middle, in pixels.

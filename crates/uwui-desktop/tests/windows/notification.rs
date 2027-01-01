@@ -162,7 +162,11 @@ fn a_notification_pressed_names_its_button_and_brings_the_window_to_the_front() 
         for _ in 0..4 {
             example.command("tell list Remove it?", "telling of list");
             assert_eq!(next(&example), "told of list");
-            button = client.on_screen(BANNER, |name, process| name == "Remove" && process != pid);
+            // Its title first: the banner of the one before may still be leaving.
+            let shown = |wanted: &str| {
+                client.on_screen(BANNER, |name, process| name == wanted && process != pid)
+            };
+            button = shown("Remove it?").and_then(|_| shown("Remove"));
             if button.is_ok() {
                 break;
             }
