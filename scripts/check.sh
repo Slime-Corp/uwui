@@ -557,10 +557,15 @@ if runs windowed; then
     # message of Vulkan's validation layer fails them.
     start_yuna yuna_input 1920x1080@60,1
     serve_input "$yuna_input" "$runtime/input"
-    env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
-        VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" SLIME_COMPOSITOR_INPUT="$runtime/input" UWUI_TEST_SETS_SCALE=1 \
-        timeout -k 10 300 cargo test --locked -p uwui-desktop --features agents --test rest -- --test-threads=1 ||
-        { cat "$runtime/yuna_input.log"; exit 1; }
+    in_yuna() { # <bound, in seconds> <the tests>...
+        env -u DISPLAY XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$yuna_input" VK_DRIVER_FILES="$SLIME_LAVAPIPE_ICD" \
+            VK_ADD_LAYER_PATH="$SLIME_VULKAN_LAYERS" SLIME_COMPOSITOR_INPUT="$runtime/input" UWUI_TEST_SETS_SCALE=1 \
+            timeout -k 10 "$1" cargo test --locked -p uwui-desktop --features agents --test rest -- --test-threads=1 "${@:2}" ||
+            { cat "$runtime/yuna_input.log"; exit 1; }
+    }
+    in_yuna 300 --skip _icon_
+    # The icon in the tray, which waits for a bar that does not come back.
+    in_yuna 90 _icon_
     # The same example written in through an input method. Yuna gives its method to an agent alone:
     # scripts/compositor-input.py drives it as one. The series does the same in sway and KWin.
     serve_method "$yuna_input"
