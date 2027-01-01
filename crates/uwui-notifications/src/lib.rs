@@ -92,7 +92,7 @@ impl Notification {
     /// Adds a button that reads `label`, which [`Press::button`] calls `name`. Five at most. A
     /// few desktops show none, and tell of no press: what a button does is to be reached from a window too.
     ///
-    /// Any program of the person's session may press it: what cannot be undone is asked again in a window.
+    /// [`Press`] says what a press is worth.
     #[must_use]
     pub fn button(mut self, name: impl Into<String>, label: impl Into<String>) -> Self {
         self.buttons.push(Button {
@@ -238,7 +238,7 @@ impl Notifications {
 /// What a person pressed.
 ///
 /// A program may take it for an answer, one that approves something included. It is **not proof of the person:** any program of their
-/// session may press a notification. What must be theirs alone is asked in a window.
+/// session may press a notification. A program that needs more asks in a window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Press {
     notification: String,

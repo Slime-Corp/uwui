@@ -21,7 +21,7 @@ An icon beside the clock, its tooltip and its menu, by which a person comes back
 - **It is said to show only where someone shows it.** What keeps the list of icons is no proof: KDE's and GNOME's answer that someone shows them whatever there is. So, on Linux, it takes that a program has read the image, and that the bus says it is still there.
 - **Any press of the icon may open its menu,** as on some desktops: what such a press does is to be an entry of the menu too.
 - **A press on a line counts only for what the person saw.** A line keeps its number while its name and its words stay, its mark and its grey aside; one that reads otherwise is another, and a press on one that has gone or is greyed is left out.
-- **A press may approve what the program asks** (owner), as [a notification's](notifications.md), and is no more proof of the person: any program of the session may make one.
+- **A press may approve what the program asks** (owner), as [a notification's](notifications.md), and is no proof of the person either: any program of the session may make one.
 - **The log never holds what the icon or its menu says.**
 
 ## On Linux

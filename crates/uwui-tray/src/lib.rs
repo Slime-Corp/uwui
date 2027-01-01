@@ -269,7 +269,7 @@ impl Tray {
 /// What a person pressed.
 ///
 /// A program may take it for an answer, one that approves something included. It is **not proof of the person:** any program of their
-/// session may press an icon. What must be theirs alone is asked in a window.
+/// session may press an icon. A program that needs more asks in a window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Press {
     entry: Option<String>,

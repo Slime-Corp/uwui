@@ -41,7 +41,7 @@ async fn live_in_the_tray(system: &System, image: Image) -> Result<(), uwui_tray
 
 ## What it must not do
 
-- Take a press for the person's: any program of the session may make one.
+- Present a press as proof of the person: any program of the session may make one.
 - Tell of a press on a line that the program has taken away or greyed, or that reads otherwise since.
 - Say that the icon shows where nothing tells that somebody shows it.
 - Start a thread on Linux, or wake a program at rest.
