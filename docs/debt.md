@@ -26,7 +26,6 @@ names again first, since one of them may have settled it. Once answered, it goes
 - **One seat whose pointer and keys are in two windows,** before the 1.0 ([ADR-0256](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0256-each-root-on-its-target-each-target-its-input-the-active-target-m6d5c3-cut-in-two.md), [ADR-0404](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0404-what-a-frame-of-uwui-does-again-its-layers-seats-groups-and-elements-in-a-text.md)).
 - **A level of right that holds the declared actions alone.** To run one action, an agent is let read all that the program shows and do all that a person could. Waiting for a program that asks for it is what is
   recommended: a level more is one more question to the person.
-- **Whether a notification's button, or the tray's menu, may approve something,** asked of the owner on 2026-12-31: until the answer, [neither does](rules/notifications.md), and such a button only opens the question in a window.
 - **What passes from SlimeEngine to uwui,** decided with it: the licence of engine code written again here at the port ([ADR-0279](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0279-one-windowing-layer-a-seam-in-uwuis-host-now-the-engine-moved-onto-it-at-a-port.md), [ADR-0321](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0321-m6d9a3a2-cut-in-five-agents-attach-through-sockets-and-pipes-asked-each-time-or-granted-marked-and-named-the-windowed-checks-in-yuna.md)).
 
 ## What is missing or wrong

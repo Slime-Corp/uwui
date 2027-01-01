@@ -237,8 +237,8 @@ impl Notifications {
 
 /// What a person pressed.
 ///
-/// It is **not proof of the person:** any program of their session may press a notification. One that would approve something opens
-/// the question in a window instead.
+/// A program may take it for an answer, one that approves something included. It is **not proof of the person:** any program of their
+/// session may press a notification. What must be theirs alone is asked in a window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Press {
     notification: String,

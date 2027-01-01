@@ -8,9 +8,8 @@ A program tells the person something in the system's own way, while its windows 
 - **The program names each notification,** and the system's number for it stays in the crate: one shown under a name that shows already takes its place, and a press gives the name back.
 - **A press counts once, for what the person saw.** One that was made on what the program has since replaced or withdrawn is left out, wherever it was on its way: *Yes* to a question is not *Yes* to the next.
   Checked by `one_replaced_keeps_its_place_and_no_press_of_the_former_counts` and `a_press_that_comes_as_the_program_asks_something_else_is_left_out`.
-- **A press is not proof of the person, so it approves nothing.** Any program of the session may make one, by the system's own means. A button that would grant something, as what an agent asks, only opens the question in a
-  window, whose [guard](agent-acts.md) nothing replaces in a notification. The documentation of `Press` says it, since uwui cannot tell what a program does with one. Refused, until the owner accepts it: an approval from
-  a button, even of what seems harmless, which each program would have to sort without a mistake.
+- **A press may approve what the program asks** (owner), so that a person answers where they are. It stays no proof of the person: any program of the session may make one, by the system's own means,
+  and no [guard](agent-acts.md) stands there as in a window. So the documentation of `Press` says it, and the program chooses what a button grants, since uwui cannot tell what it does with one.
 - **The window comes to the front with the token that came with the press,** which the program hands over and never reads, as for [another start](one-instance.md).
 - **What still shows is withdrawn as the program ends,** or lets go of its `Notifications`: nobody would answer its press. Refused: to leave it, until a press can start the program again, which asks for files
   that an installer places. One whose program is killed stays, and on Linux one that ends badly or before the system answered: [debt](../debt.md).
