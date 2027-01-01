@@ -581,7 +581,7 @@ impl Windows {
 /// run; and [`stop`](Self::stop) once, as the run ends, after a failure of the host too. The run
 /// ends with its last window
 /// (`docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md`),
-/// unless the application stays open without one on macOS ([`stays_open`](Self::stays_open)).
+/// unless the application stays open without one ([`stays_open`](Self::stays_open)).
 /// Nothing runs while nothing happens: a step runs on an event, a wake of the interface's waker
 /// ([`Ui::waker`](uwui::tree::Ui::waker)), a frame of the interface, or a time that it waits for.
 pub trait App {
@@ -621,22 +621,27 @@ pub trait App {
         let _ = (ui, windows, target);
     }
 
-    /// Whether the application stays open once its last window closed, as macOS' own do that a
-    /// person comes back to: its icon stays in the Dock and its menu bar at the top, by which they
-    /// open it again ([`reopened`](Self::reopened)) or quit it. On macOS alone: elsewhere nothing
-    /// would lead back to it, and the run ends with its last window whatever this answers. Asked as
+    /// Whether the application stays open once its last window closed, where something leads the
+    /// person back to it: on macOS, its icon stays in the Dock and its menu bar at the top, by which
+    /// they open it again ([`reopened`](Self::reopened)) or quit it; on Linux and Windows, its icon
+    /// does while a tray shows it (the crate `uwui-tray`), whose presses the application takes itself.
+    /// Where nothing does, the run ends with its last window whatever this answers, as it would go on
+    /// unseen.
+    ///
+    /// Asked as
     /// the last window closes, which [`window_closed`](Self::window_closed) then tells as any other,
     /// then after each step while none is open: the run ends at the first no. Meanwhile,
     /// the interface goes on without a target, where a layer opened over a window gone panics
     /// ([`Ui::open_layer`]); the GPU's device goes until the next window; and no agent attached
-    /// acts, which no window would mark. By default, no
-    /// (`docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md`).
+    /// acts, which no window would mark. By default, no.
     fn stays_open(&self) -> bool {
         false
     }
 
-    /// The person opened the application again while it has no window, by its icon in macOS' Dock:
-    /// it opens the one that they expect ([`Windows::open`]). Called for an application that
+    /// The application is to show itself, while it has no window: it opens the one that the person
+    /// expects ([`Windows::open`]). On macOS, they opened it again by its icon in the Dock; on Linux and
+    /// Windows, its icon left the tray and did not come back within ten seconds, or the application
+    /// took it away, and the run ends where it opens no window. Called for an application that
     /// [stays open](Self::stays_open) alone. By default, nothing.
     fn reopened(&mut self, ui: &mut Ui, windows: &mut Windows) {
         let _ = (ui, windows);

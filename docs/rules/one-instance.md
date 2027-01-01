@@ -7,6 +7,7 @@ crates that ask something of the system share is on [its page](system.md).
 
 - **The question comes before the program opens anything,** since a start that only ends needs nothing. It waits there, ten seconds at most:
   no loop runs yet.
+- **One that runs without a window opens one for a start,** by its own code: uwui brings forward what is open. See [the tray](tray.md#a-program-without-a-window).
 - **A start is told that it was taken once the step that took it is done and the program goes on,** before the frames, which may be long: never as its message comes, nor at the taking, since a first
   that ends, crashes or hangs then would lose it. A first that leaves gives its place to one that waits. One taken as a frame runs a task waits for the next turn. Checked by
   `a_start_that_comes_as_the_program_ends_takes_its_place`, which makes the calls of the host in its order, and in the host itself by

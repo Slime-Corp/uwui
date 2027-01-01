@@ -726,8 +726,8 @@ impl<A: App> Host<A> {
             serve_windows(session, layer, &self.windows, &mut self.served, now);
             return Ok(Control::Exit);
         }
-        if reopened {
-            session.reopened();
+        if session.shows_itself(reopened) {
+            return Ok(Control::Exit);
         }
         if let Some(trace) = &mut self.trace {
             trace_inputs(trace, &self.windows, &inputs);
@@ -937,7 +937,7 @@ impl<A: App> Host<A> {
             deadline = Some(now);
         }
         // What the tasks wait for, frames or not, and the tie, to which a task may have given something as a frame ran it.
-        let tasks = (self.session.as_ref()).and_then(|session| session.ui.next_wake());
+        let tasks = (self.session.as_ref()).and_then(|session| session.next_wake(layer.now()));
         let tie = self.tied.due().map(|due| layer.now() + due);
         let due = [deadline, tasks, tie].into_iter().flatten().min();
         Ok(Control::Wait(due))

@@ -307,6 +307,13 @@ system_windows() {
         { cat "$report/application-notification.log"; exit 1; }
     observe "Notification" \
         "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}notification: //p' "$work/application-notification.txt")"
+    # The example's icon pressed while that other program has the keyboard, in a bar of the test's own, the example without a window.
+    run_validated timeout -k 10 120 cargo test --locked -p uwui-desktop --test rest -- --nocapture --exact \
+        a_program_stays_without_a_window_while_its_icon_shows \
+        2>"$report/application-tray.log" | tee "$work/application-tray.txt" ||
+        { cat "$report/application-tray.log"; exit 1; }
+    observe "Tray" \
+        "$(sed -n 's/^\(test .* \.\.\. \)\{0,1\}tray: //p' "$work/application-tray.txt")"
 }
 
 # Ends the run by what it observed against the table.

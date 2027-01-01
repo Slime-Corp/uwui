@@ -86,7 +86,7 @@ fn holds(count: usize) -> bool {
 
 /// Finds the example at rest: a whole watch of ten seconds without a wake-up, of three at most. Another is made only where threads
 /// without a name ran, Windows' own, which end what a press or a reading of the screen began: each of the example's has one.
-fn rests(example: &Example, when: &str) {
+pub(super) fn rests(example: &Example, when: &str) {
     for watch in 1..=3 {
         let Err(woke) = example.at_rest() else {
             return;
@@ -98,7 +98,7 @@ fn rests(example: &Example, when: &str) {
             watch < 3 && all > 0 && all == unnamed,
             "{when}, the example wakes at rest: {woke}"
         );
-        println!("notification: {when}, Windows' threads ran in the example: {woke}");
+        println!("{when}, Windows' threads ran in the example: {woke}");
     }
 }
 

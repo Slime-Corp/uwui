@@ -16,7 +16,7 @@ use crate::common::example;
 const ENDS: Duration = Duration::from_secs(20);
 
 /// Starts the example again, with `names`: what it wrote. It opens no file.
-fn start_again(state: &Path, names: &[&str]) -> String {
+pub(super) fn start_again(state: &Path, names: &[&str]) -> String {
     let _ = std::fs::remove_dir_all(state);
     let mut other = Command::new(example("application"))
         .arg("--once")

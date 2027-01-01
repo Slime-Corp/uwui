@@ -40,7 +40,8 @@ does not exist. That CI runs the test, and that it checks what the row says, is 
 | Files chosen in the system's own window | Available (11) | Available (11) | Available | Planned |
 | A window brought to the front by another program's word | Available (12) | Experimental (4) | Not checked | Planned |
 | One instance: a second start gives way to the first | Available (12) | Available | Available | Planned |
-| The system's notifications, their buttons, and the window that comes for a press | Available (12) | Available | Planned | Planned |
+| The system's notifications, their buttons, and the window that comes for a press | Available (12) | Available | Available | Planned |
+| An icon in the tray, by which a program without a window comes back | Available (12) | Available | Available | Planned |
 | Drawn again once the graphics card is lost | Available | Available | Available | Available |
 | An agent let in by the person | Available | Not checked | Available | Available |
 | A report left by a crash | Available | Not checked | Available | Experimental (10) |
@@ -138,6 +139,8 @@ One line for a function of the table and its platforms. *Linux* is both Wayland 
   - Windows: `another_start_gives_what_it_was_given_to_the_first_which_comes_to_the_front`
 - **The system's notifications, their buttons, and the window that comes for a press**
   - Linux, Windows: `a_notification_pressed_names_its_button_and_brings_the_window_to_the_front`
+- **An icon in the tray, by which a program without a window comes back**
+  - Linux, Windows: `a_program_stays_without_a_window_while_its_icon_shows`
 - **Drawn again once the graphics card is lost**
   - Linux, Windows: `the_application_draws_again_after_its_device_and_its_surface_are_lost`
   - macOS: `it_draws_again_after_its_device_and_its_surface_are_lost`
@@ -197,6 +200,7 @@ elsewhere.
 | Front | comes with another program's token, and not without | stays behind | comes with another program's token, and not without | comes with another program's token, and not without | comes with another program's token, and not without | — not run, no window manager under Xvfb |
 | One instance | comes to the front for another start | stays behind | comes to the front for another start | comes to the front for another start | comes to the front for another start | — not run, no window manager under Xvfb |
 | Notification | a press brings the window to the front | a press leaves it behind | a press brings the window to the front | a press brings the window to the front | a press brings the window to the front | — not run, no window manager under Xvfb |
+| Tray | a press opens a window in front | a press opens a window in front | a press opens a window in front | a press opens a window in front | a press opens a window in front | — not run, no window manager under Xvfb |
 | Input method | kept when left; at rest; never ends; composed, written | kept when left; at rest; ends, another comes; composed, written, deleted, told | kept when left; at rest; never ends; composed, written, deleted, told | — GNOME Shell's alone, checked by hand | — not run | — not served |
 | Screen readers | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 0 and 0 | read and used, right at scale 1.5, margins of 24 and 22 | — not run | read and used, right on the screen, the window moved |
 
@@ -255,6 +259,8 @@ The rows:
 - **One instance**: the example with `--once`, on a bus that the test starts, started again: the second start opens nothing and ends, the first writes
   what it was given and rests; started again with the token of another program that lies over it, it comes to the front or not; ended,
   it leaves its place to the next start.
+- **Tray**: the example has an icon, in a bar that the test plays, and no window: at rest, then its icon pressed while another program has the
+  keyboard, whether the window that it opens takes it; another start, a bar that ends and comes back, one that does not, and its menu.
 - **Notification**: the example shows one, on a server that the test plays; pressed while another program that lies over the example has
   the keyboard, with the token that the compositor gave that one, it names its button, goes, and the window comes to the front or not.
 - **Input method**: the example's fields written in through the compositor's input method, `zwp_text_input_v3`,

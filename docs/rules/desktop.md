@@ -60,9 +60,10 @@ How an application on uwui alone is run in windows of its own, on Linux, Windows
   as the run ends. What a field in use holds is committed before it, and its handler runs, as when its window closes: what was typed
   last is not lost. Checked by `a_handler_takes_what_came_before_its_window_closed_and_before_the_run_ends`.
   ([ADR-0324](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0324-several-windows-the-run-ends-with-the-last-a-signal-asked-once-targets-removed-m6d7e-cut-in-three.md))
-- **On macOS alone, an application may stay open without a window,** where `App::stays_open` says so; it says no by default. The GPU's
-  device goes with the last window. A click on its icon in the Dock calls `App::reopened`, which must open a window, or the click does
-  nothing; Quit ends it. On Linux and Windows, the answer changes nothing: nothing there would lead a person back.
+- **An application may stay open without a window where something leads the person back to it,** and `App::stays_open` says so; it says no
+  by default. On macOS, the Dock always does: a click on its icon there calls `App::reopened`, which must open a window, or the click
+  does nothing; Quit ends it. On Linux and Windows, its icon does, [while a tray shows it](tray.md#a-program-without-a-window). The GPU's
+  device goes with the last window.
   ([ADR-0361](https://github.com/Slime-Corp/SlimeEngine/blob/main/docs/adr/0361-an-application-without-a-window-on-macos-alone-its-usual-menus-the-systems-full-screen.md))
 - **A termination signal is asked once, for the whole program:** SIGTERM, SIGINT, SIGHUP, or the console's Ctrl+C or Ctrl+Break on
   Windows. Allowed, the run ends; refused, every window stays open. [A second signal](crashes.md) ends the process at once.

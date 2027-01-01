@@ -5,11 +5,13 @@
 use std::error::Error;
 use std::ops::{Deref, DerefMut};
 use std::task::Waker;
+use std::time::Duration;
 
 use uwui::host::TargetId;
 use uwui::theme::{Look, LookError};
 use uwui::time::{FrameShown, FrameSource, Instant};
 use uwui::tree::Ui;
+use uwui_system::LeadsBack;
 
 use crate::app::{App, Asked, Close, Windows};
 use crate::preferences::Followed;
@@ -91,9 +93,12 @@ pub(crate) struct Session<A> {
     /// The run ends: the application allowed the whole program to close, or its last window
     /// closes and it does not stay open.
     ending: bool,
-    /// Whether the platform leads the person back to a program without a window, which an
+    /// Whether the platform always leads the person back to a program without a window, which an
     /// application may then stay as ([`App::stays_open`]): macOS alone, by its Dock and its menu bar.
+    /// Elsewhere the program's icon in the tray does, while it shows.
     may_stay: bool,
+    /// The application stays open without a window.
+    windowless: bool,
 }
 
 impl<A: App> Session<A> {
@@ -112,6 +117,10 @@ impl<A: App> Session<A> {
         // The frame that uwui draws where the platform draws no bar reads its tokens from the look.
         let look = look.tokens(uwui::host::WINDOW_TOKENS);
         let mut ui = Ui::in_look(look).map_err(StartError::Look)?;
+        // What leads the person back to the program may go at any time, which the run then counts from.
+        if let Ok(system) = windows.system() {
+            system.wake_by(&waker);
+        }
         ui.set_waker(waker);
         // What the application adds as it starts, a notification, waits from the host's time,
         // not from the clock's zero.
@@ -122,6 +131,7 @@ impl<A: App> Session<A> {
             app: app.into_inner(),
             ending: false,
             may_stay: cfg!(target_os = "macos"),
+            windowless: false,
         })
     }
 
@@ -155,7 +165,7 @@ impl<A: App> Session<A> {
 
     /// The system resumed after `suspended`: in the log, and in the application's queue of
     /// actions, which its next step reads.
-    pub(crate) fn resumed(&mut self, suspended: std::time::Duration) {
+    pub(crate) fn resumed(&mut self, suspended: Duration) {
         tracing::info!(?suspended, "the system resumed");
         self.ui.resumed(suspended);
     }
@@ -228,9 +238,56 @@ impl<A: App> Session<A> {
     }
 
     /// The run ends once no window stays open, those that open counted, unless the application
-    /// stays open without one.
+    /// stays open without one. Once it does, what led the person back to it may go:
+    /// [`show_if_lost`](Self::show_if_lost) then shows it rather than end it here.
     fn settle_ending(&mut self) {
-        self.ending |= !self.windows.any_stays() && !(self.may_stay && self.app.stays_open());
+        let none = !self.windows.any_stays();
+        self.windowless = none
+            && self.app.stays_open()
+            && (self.may_stay || self.windowless || self.leads_back() != LeadsBack::No);
+        self.ending |= none && !self.windowless;
+    }
+
+    /// Whether the person sees something of the program but its windows, which leads them back to it.
+    fn leads_back(&self) -> LeadsBack {
+        (self.windows.system()).map_or(LeadsBack::No, |system| system.leads_back())
+    }
+
+    /// Has an application without a window show itself once nothing leads the person back to it, as it does opened again: a
+    /// bar that ended and did not come back leaves no icon. The run ends where it opens no window.
+    fn show_if_lost(&mut self) {
+        if !self.windowless || self.may_stay || self.leads_back() != LeadsBack::No {
+            return;
+        }
+        tracing::info!("nothing leads back to the program, which has no window: it shows itself");
+        self.reopened();
+        self.windowless = false;
+        self.settle_ending();
+    }
+
+    /// Shows the application for a reason that comes from outside: `reopened` by the person, or nothing that leads back to it any
+    /// longer ([`show_if_lost`](Self::show_if_lost)). Whether the run ends, having no window to show.
+    pub(crate) fn shows_itself(&mut self, reopened: bool) -> bool {
+        if reopened {
+            self.reopened();
+        }
+        self.show_if_lost();
+        self.ending()
+    }
+
+    /// When the loop is to turn though nothing comes: for a task's timer, or [`show_if_lost`](Self::show_if_lost).
+    pub(crate) fn next_wake(&self, now: Instant) -> Option<Instant> {
+        let lost = self.lost_for().map(|left| now + left);
+        [self.ui.next_wake(), lost].into_iter().flatten().min()
+    }
+
+    /// How long from now [`show_if_lost`](Self::show_if_lost) is to be called, while the application without a window waits for
+    /// what led the person back to it.
+    fn lost_for(&self) -> Option<Duration> {
+        match self.leads_back() {
+            LeadsBack::Lost(left) if self.windowless && !self.may_stay => Some(left),
+            _ => None,
+        }
     }
 
     /// Whether the run ends.
@@ -667,6 +724,106 @@ mod tests {
                 ]
             );
         }
+    }
+
+    /// As the icon in the tray does, through the way back of the crate that shows one.
+    #[test]
+    fn what_shows_of_the_program_leads_back_to_it_and_it_shows_itself_once_that_is_gone() {
+        for (stays, shows) in [(true, true), (true, false), (false, true)] {
+            let mut app = Told {
+                stays,
+                ..Told::default()
+            };
+            let mut session = start(&mut app).expect("it starts");
+            session.may_stay = false;
+            let way = session.windows.system().expect("a system").way_back();
+            if shows {
+                way.open();
+            }
+            session.close_requested(Asked::Window(TargetId::MAIN));
+            assert_eq!(session.ending(), !(stays && shows), "{stays}, {shows}");
+            if session.ending() {
+                continue;
+            }
+            let closed = session.close_windows(&mut Followed::default(), |_, _| {});
+            assert_eq!(closed, [TargetId::MAIN]);
+            session.show_if_lost();
+            assert!(session.windows.is_empty() && session.lost_for().is_none());
+
+            // The system takes the icon, and may bring it again.
+            way.lose();
+            session.show_if_lost();
+            session.step(&mut Followed::default());
+            assert!(session.windows.is_empty() && !session.ending());
+            assert!(session.lost_for().is_some_and(|left| !left.is_zero()));
+            way.open();
+            assert_eq!(session.lost_for(), None);
+
+            // Gone for good: a step alone does not end it.
+            way.close();
+            session.step(&mut Followed::default());
+            assert!(!session.ending());
+            session.show_if_lost();
+            assert!(!session.ending());
+            assert_eq!(session.windows.take_opening(), [TargetId(1)]);
+            session.show_if_lost();
+            assert_eq!(
+                session
+                    .app
+                    .calls
+                    .iter()
+                    .filter(|call| call.starts_with("reopened"))
+                    .count(),
+                1,
+                "it is shown once"
+            );
+            // Nothing leads back to it now: its last window ends it.
+            session.close_requested(Asked::Window(TargetId(1)));
+            assert!(session.ending());
+        }
+    }
+
+    /// The bar may end while a window shows, long before the last one closes, or just before it.
+    #[test]
+    fn the_last_window_closed_while_the_icon_may_come_again_leaves_the_program_waiting_for_it() {
+        let mut app = Told {
+            stays: true,
+            ..Told::default()
+        };
+        let mut session = start(&mut app).expect("it starts");
+        session.may_stay = false;
+        let way = session.windows.system().expect("a system").way_back();
+        way.open();
+        way.lose();
+        assert_eq!(session.lost_for(), None, "a window shows");
+        session.close_requested(Asked::Window(TargetId::MAIN));
+        assert!(!session.ending());
+        assert!(session.lost_for().is_some());
+    }
+
+    #[test]
+    fn a_program_that_nothing_leads_back_to_ends_where_it_opens_no_window() {
+        /// Stays open, and never opens a window again.
+        struct Mute;
+        impl App for Mute {
+            fn start(&mut self, _: &mut Ui, _: &mut Windows) -> Result<(), Box<dyn Error>> {
+                Ok(())
+            }
+            fn step(&mut self, _: &mut Ui, _: &mut Windows) {}
+            fn stays_open(&self) -> bool {
+                true
+            }
+        }
+        let (waker, now) = (Waker::noop().clone(), Instant::from_nanos(7));
+        let mut session = Session::new(look(), windows(), Mute, waker, now).expect("made");
+        session.may_stay = false;
+        let way = session.windows.system().expect("a system").way_back();
+        way.open();
+        session.close_requested(Asked::Window(TargetId::MAIN));
+        assert!(!session.ending());
+        drop(way);
+        session.show_if_lost();
+        assert!(session.ending(), "it would run unseen");
     }
 
     /// Staying open is asked again at each step without a window: an application may stay for as
