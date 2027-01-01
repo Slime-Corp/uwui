@@ -2,8 +2,8 @@
 
 Concerns: `crates/uwui-system`, `crates/uwui-file-dialogs`, `crates/uwui-desktop/src/system.rs`
 
-The functions of the system that a program asks beside its interface: files chosen in the system's own window, [one instance](one-instance.md) and [notifications](notifications.md); the
-tray [to come](../plan/system.md). What the system says of a person's preferences is on [another page](preferences.md).
+What a program asks beside its interface: files chosen in the system's window, [one instance](one-instance.md), [notifications](notifications.md) and [the
+tray](tray.md). What the system says of a person's preferences is on [another page](preferences.md).
 
 ## The crates
 
@@ -17,7 +17,7 @@ tray [to come](../plan/system.md). What the system says of a person's preference
 
 ## A question and its answer
 
-- **A question gives a future,** which any executor runs. The window is asked for at the call, not at the first poll: a program that awaits it late would otherwise ask late. One over a window of the program's waits for the host to name that window, a turn or two of its loop.
+- **A question gives a future,** which any executor runs. The window is asked for at the call, not at the first poll: a program that awaits it late would otherwise ask late. One over a window of the program's waits for the host to name it, a turn or two of its loop.
 - **A person who chooses nothing is no error.** `None` says that the window was closed; an error, that nobody could choose. GTK's portal says "ended in another way", and not
   "cancelled", when the person presses Escape: both are `None`.
 - **A future dropped gives up the answer alone,** and leaves the window: one asked from a menu's item would go with the menu, and the portal, up to 1.22.2, may leave open a dialog closed too early.
@@ -67,4 +67,4 @@ tray [to come](../plan/system.md). What the system says of a person's preference
 
 ## Not built yet
 
-- **The tray,** with [S5](../plan/system.md).
+- **macOS** waits for [the rest of macOS](platforms.md#after-the-10), Android for Stage 5: each call answers there that the system offers none.
