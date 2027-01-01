@@ -49,6 +49,17 @@ fn the_knob_keeps_an_agent_out() {
 }
 ```
 
+`Kit::check_texts` shows the widget in a fake language, each message changed and longer, and fails where a text stays as it was, which
+[no translation would reach](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/messages.md), or has no room.
+
+```rust,ignore
+#[test]
+fn the_song_s_row_can_be_translated() {
+    let row = || song_row(literal("Évora.flac"), 3);
+    Kit::new(interface, row).literals(&["Évora.flac"]).check_texts();
+}
+```
+
 ## Entry points
 
 - `Tested`: `find`, `shows`, `hides`, `press_keys`, `wait`, `wait_to_show`, `close`, `tree`, `picture`, `actions_kept_from_agents`.
@@ -60,7 +71,8 @@ fn the_knob_keeps_an_agent_out() {
 
 `src/tests.rs` drives a small program of its own. `crates/uwui-desktop/tests/application.rs` tests the desktop host's example,
 `application`, whole, on each system that CI builds. `tests/parts/` draws three widgets, two of its own and `uwui-components`' check box, a dev
-dependency, with the pieces of a look of another module, light or dark, and has the kit try each.
+dependency, with the pieces of a look of another module, light or dark, and has the kit try each. `tests/texts.rs` shows each of `uwui-components`' widgets in
+the fake language.
 
 ## Dependencies
 

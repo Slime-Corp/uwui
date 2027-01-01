@@ -9,7 +9,7 @@ use uwui::host::{Person, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::signals::Signal;
 use uwui::style::{Align, Dimension, FlexDirection};
-use uwui::text::Fonts;
+use uwui::text::{Fonts, literal};
 use uwui::theme::StyleSheet;
 use uwui::tree::{Element, ElementAction, ElementId, LayoutDirection, Role, RootSettings, Ui};
 use uwui_components::{KINDS, check_box};
@@ -46,7 +46,7 @@ fn narrow(element: Element) -> Element {
 /// Shows a check box, labelled `Shadows` and unchecked, in an interface of its own.
 fn shown() -> (Ui, ElementId, ElementId) {
     let (mut ui, root) = interface(1.0, LayoutDirection::LeftToRight);
-    let check = give(&mut ui, root, 0, check_box("Shadows", false));
+    let check = give(&mut ui, root, 0, check_box(literal("Shadows"), false));
     (ui, root, check)
 }
 
@@ -125,7 +125,7 @@ fn a_check_box_draws_what_its_picture_keeps() {
                 let sheet = if icons { ICONS } else { "" };
                 ui.set_style(&[StyleSheet::from_text("icons", sheet)], &[])
                     .expect("a sheet");
-                let check = give(&mut ui, root, 0, check_box(label, checked));
+                let check = give(&mut ui, root, 0, check_box(literal(label), checked));
                 let rect = place(ui.rect(check).expect("shown"));
                 let turned = if checked { "checked" } else { "unchecked" };
                 let with = if icons { ", with icons" } else { "" };
@@ -156,7 +156,7 @@ fn a_sheet_sets_of_a_check_box_what_it_draws_and_nothing_else() {
             let (mut ui, root) = interface(1.0, LayoutDirection::LeftToRight);
             let sheets = [ICONS, rule].map(|text| StyleSheet::from_text("sheet", text));
             ui.set_style(&sheets, &[]).expect("a sheet");
-            give(&mut ui, root, 0, check_box("Shadows", checked));
+            give(&mut ui, root, 0, check_box(literal("Shadows"), checked));
             picture(&ui.frame(MAIN).0)
         })
     };
@@ -204,7 +204,7 @@ fn a_check_box_smaller_than_its_box_draws_nothing_past_it() {
         let cuts: Vec<_> = boxes.map(|item| item.clip).collect();
         (cuts, ui.rect(id).expect("laid out"))
     };
-    let (cut, _) = cuts(&mut ui, 0, check_box("Shadows", true));
+    let (cut, _) = cuts(&mut ui, 0, check_box(literal("Shadows"), true));
     assert!(
         !cut.is_empty() && cut.iter().all(Option::is_none),
         "{cut:?}"
@@ -213,7 +213,7 @@ fn a_check_box_smaller_than_its_box_draws_nothing_past_it() {
         .into_iter()
         .enumerate()
     {
-        let small = check_box("Shadows", true).style(|s| {
+        let small = check_box(literal("Shadows"), true).style(|s| {
             s.width(Dimension::Pixels(width))
                 .height(Dimension::Pixels(height))
         });
@@ -304,11 +304,11 @@ fn a_check_box_keeps_what_the_user_toggled_until_the_program_changes_it() {
     click(&mut ui, check);
     told(&mut ui);
     // Built again with the program's state of before: the user's toggle stays.
-    give(&mut ui, root, 1, check_box("Shadows", false));
+    give(&mut ui, root, 1, check_box(literal("Shadows"), false));
     assert!(ui.state(check).expect("a check box").checked);
     // The program's state changes: it replaces the user's, and tells no action.
-    give(&mut ui, root, 2, check_box("Shadows", true));
-    give(&mut ui, root, 3, check_box("Shadows", false));
+    give(&mut ui, root, 2, check_box(literal("Shadows"), true));
+    give(&mut ui, root, 3, check_box(literal("Shadows"), false));
     assert!(!ui.state(check).expect("a check box").checked);
     assert!(told(&mut ui).is_empty());
 }
@@ -333,7 +333,7 @@ fn a_check_box_follows_the_signals_of_its_label_and_its_state() {
     let (label, on) = ui.in_scope(|| (Signal::new("one"), Signal::new(false)));
     let mut check = None;
     ui.view(root, |children| {
-        let followed = check_box(move || label.get(), move || on.get());
+        let followed = check_box(move || literal(label.get()), move || on.get());
         check = Some(children.add("check", narrow(followed), |_| {}));
     });
     let check = check.expect("built");

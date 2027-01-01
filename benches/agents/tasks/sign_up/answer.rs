@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use uwui::action::{ActionKind, FieldValue};
+use uwui::message;
 use uwui::tree::{Element, Ui};
 use uwui_components::check_box;
 use uwui_desktop::{App, Windows};
@@ -96,7 +97,7 @@ impl Program {
                     ("Password again", Element::secret_field(again), Act::Again),
                     (
                         "I accept the terms",
-                        check_box("I accept the terms", terms),
+                        check_box(message!("accept-terms", "I accept the terms"), terms),
                         Act::Terms,
                     ),
                 ];

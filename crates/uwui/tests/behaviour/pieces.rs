@@ -10,6 +10,7 @@ use uwui::display::Primitive;
 use uwui::host::TargetSize;
 use uwui::preferences::{ColorScheme, Preferences};
 use uwui::style::PaintStyle;
+use uwui::text::literal;
 use uwui::theme::{Fallback, Length, Look, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{FrameShown, Instant, RootClock, RootTime};
 use uwui::tree::{Children, Element, Role};
@@ -58,7 +59,7 @@ impl Behaviour for Scale {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Image);
-        cx.name("Scale");
+        cx.name(&literal("Scale"));
     }
 }
 
@@ -352,7 +353,7 @@ impl Behaviour for Plain {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Button);
-        cx.name("Plain");
+        cx.name(&literal("Plain"));
     }
 }
 

@@ -73,3 +73,4 @@ Ui.lives: the graph of the interface's signals and what it runs of the program's
 Node.held: the closures and the handlers that go with the element, freed with it; a pointer, empty for most elements
 Ui.behaviours: the kinds known, and the widgets that wait for a frame; one a tree, all of it in a structure of its own
 Node.living: what the tree keeps of a widget on the contract, its state and the calls kept; a pointer, empty for every other element
+Ui.locale: what every text of the tree is written by, and each number read; one a tree, beside what the person prefers

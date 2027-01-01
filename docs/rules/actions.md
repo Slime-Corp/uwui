@@ -78,7 +78,7 @@ The systems that the declaration was read against are in
 
 - **An element declares actions of its own,** a surface first, with uwui's [Stage 1](stages.md). Until then an element's actions are [its
   kind's](widgets.md), and what a program draws itself is reached by its declared actions.
-- **A label and a description become messages to translate** once uwui has its model of text. Until then they are plain text, in one
+- **A label and a description become [messages to translate](messages.md)** as the kinds that show them move. Until then they are plain text, in one
   language.
 - **The systems' own agents reach the actions,** by an adapter to Android's AppFunctions, Apple's App Intents or Windows' registry. None
   is written, nor has a milestone. The declaration holds what each asks, so that an adapter never changes it.

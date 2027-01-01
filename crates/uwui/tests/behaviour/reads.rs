@@ -11,7 +11,7 @@ use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::preferences::Preferences;
 use uwui::signals::Signal as Held;
 use uwui::style::{Dimension, StyleBuilder};
-use uwui::text::TextBounds;
+use uwui::text::{TextBounds, literal};
 use uwui::theme::{self, Fallback, Length, StyleSheet, Theme, Tokens};
 use uwui::tree::{Element, LayoutDirection, Role, RootSettings};
 
@@ -495,19 +495,19 @@ impl Behaviour for Text {
     fn mount(&self, _: &mut MountCx<'_>) {}
 
     fn measure(&self, (): &(), _: Room, cx: &mut MeasureCx<'_>) -> Measured {
-        let layout = cx.lay_out_own(&self.text(), TextBounds::default());
+        let layout = cx.lay_out_own(&literal(self.text()), TextBounds::default());
         Measured::new([layout.width(), layout.height()])
     }
 
     fn draw(&self, (): &(), cx: &mut DrawCx<'_>) {
         self.log.note("draw");
-        let layout = cx.lay_out_own(&self.text(), TextBounds::default());
+        let layout = cx.lay_out_own(&literal(self.text()), TextBounds::default());
         cx.text([0.0, 0.0], layout, Color::WHITE);
     }
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Label);
-        cx.name(self.text());
+        cx.name(&literal(self.text()));
     }
 }
 
@@ -621,7 +621,7 @@ impl Behaviour for Told {
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Label);
         let name = if cx.right_to_left() { "right" } else { "left" };
-        cx.name(name);
+        cx.name(&literal(name));
     }
 }
 
@@ -732,7 +732,7 @@ impl Behaviour for Shy {
     fn meaning(&self, (_, text): &(f32, String), cx: &mut MeaningCx<'_>) {
         if self.means.get() {
             cx.role(Role::Label);
-            cx.name(text.clone());
+            cx.name(&literal(text.clone()));
         }
     }
 

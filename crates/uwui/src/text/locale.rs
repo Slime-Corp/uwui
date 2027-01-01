@@ -121,10 +121,16 @@ impl Locale {
         let language = language.to_ascii_lowercase();
         let named = others.iter().take_while(|part| part.len() > 1);
         let named: Vec<String> = named.map(|part| in_case(part)).collect();
-        let extensions = others[named.len()..].iter().map(|part| part.to_ascii_lowercase());
+        let extensions = others[named.len()..]
+            .iter()
+            .map(|part| part.to_ascii_lowercase());
         let decimal = decimal_of(&language, &named);
         let fake = language == "en" && named == ["XA"];
-        let parts: Vec<String> = [language].into_iter().chain(named).chain(extensions).collect();
+        let parts: Vec<String> = [language]
+            .into_iter()
+            .chain(named)
+            .chain(extensions)
+            .collect();
         Ok(Self(Arc::new(Known {
             tag: parts.join("-").into(),
             decimal,
@@ -204,7 +210,10 @@ const OTHER: &[(&str, &str)] = &[
     ("ar", "DZ LB LY MA MR TN"),
     ("az", "Arab Cyrl"),
     ("de", "CH LI"),
-    ("en", "AT BE CZ DE DK ES FI FR HU ID IT NL NO PL PT RO SE SI SK ZA"),
+    (
+        "en",
+        "AT BE CZ DE DK ES FI FR HU ID IT NL NO PL PT RO SE SI SK ZA",
+    ),
     ("es", "419 BR BZ CU DO GT HN MX NI PA PE PR SV US"),
     ("ff", "Adlm"),
     ("it", "CH"),
@@ -224,12 +233,28 @@ mod tests {
 
     #[test]
     fn a_locale_writes_its_decimals_as_its_region_does() {
-        for tag in ["en", "en-GB", "ja", "zh-Hant-TW", "de-CH", "es-MX", "ar-EG", "xx", "fr-x-de"] {
+        for tag in [
+            "en",
+            "en-GB",
+            "ja",
+            "zh-Hant-TW",
+            "de-CH",
+            "es-MX",
+            "ar-EG",
+            "xx",
+            "fr-x-de",
+        ] {
             let point = Decimal::Point;
-            let expected = if tag.starts_with("fr") { Decimal::Comma } else { point };
+            let expected = if tag.starts_with("fr") {
+                Decimal::Comma
+            } else {
+                point
+            };
             assert_eq!(of(tag).decimal(), expected, "{tag}");
         }
-        for tag in ["fr", "de", "de-AT", "es", "es-AR", "pt-BR", "en-ZA", "en-DE", "ar-MA", "ru-RU"] {
+        for tag in [
+            "fr", "de", "de-AT", "es", "es-AR", "pt-BR", "en-ZA", "en-DE", "ar-MA", "ru-RU",
+        ] {
             assert_eq!(of(tag).decimal(), Decimal::Comma, "{tag}");
         }
         // What an extension holds is no region.
@@ -249,7 +274,20 @@ mod tests {
             assert_eq!(of(given), of(tag));
         }
         let long = format!("en{}", "-abcdefgh".repeat(1000));
-        for none in ["", "-", "e", "C", "fr-", "fr--CA", "fr_FR.UTF-8", "français", "en u", "en-x", "123", &long] {
+        for none in [
+            "",
+            "-",
+            "e",
+            "C",
+            "fr-",
+            "fr--CA",
+            "fr_FR.UTF-8",
+            "français",
+            "en u",
+            "en-x",
+            "123",
+            &long,
+        ] {
             assert!(Locale::new(none).is_err(), "{none}");
         }
         assert_eq!(Locale::default(), of("en"));
@@ -260,7 +298,11 @@ mod tests {
         for tag in ["en", "fr"] {
             let locale = of(tag);
             for value in [0.0, -0.1, 1234.5, 1e21, 5e-324, f64::MAX] {
-                assert_eq!(locale.read_number(&locale.number(value)), Some(value), "{tag}");
+                assert_eq!(
+                    locale.read_number(&locale.number(value)),
+                    Some(value),
+                    "{tag}"
+                );
             }
         }
         assert_eq!(of("fr").rounded(0.5, 2), "0,50");

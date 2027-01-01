@@ -3,12 +3,12 @@
 
 use std::rc::Rc;
 
-use super::{TEXT_CACHE_BUDGET, Ui};
+use super::{Kind, TEXT_CACHE_BUDGET, Ui};
 use crate::behaviour::{KindSpec, Parts};
 use crate::document::DocumentErrors;
 use crate::preferences::{Preferences, TextSize};
 use crate::problem::{Cause, Problem};
-use crate::text::TextCache;
+use crate::text::{Locale, TextCache};
 use crate::theme::look::Variant;
 use crate::theme::rules::Rules;
 use crate::theme::{
@@ -269,6 +269,36 @@ impl Ui {
             self.texts = TextCache::new(TEXT_CACHE_BUDGET);
             self.style_all_again();
         }
+    }
+
+    /// Writes the interface's texts by `locale`, English of no region until it is given one: what a widget on
+    /// [the contract](crate::behaviour) shows and means is written again at the next [`Ui::frame`], and fields of
+    /// numbers show theirs with its decimals, what a person was typing there kept. The elements that the program
+    /// gives strings show them as they are: it gives them again.
+    pub fn set_locale(&mut self, locale: Locale) {
+        if locale == self.locale {
+            return;
+        }
+        let (before, now) = (self.locale.decimal(), locale.decimal());
+        self.locale = locale;
+        self.behaviours_ask_again();
+        for slot in &mut self.slots {
+            if let Some(node) = &mut slot.node
+                && let Some(field) = node.field.as_mut()
+                && matches!(node.element.kind, Kind::NumberField { .. })
+            {
+                field.respell(before, now);
+            }
+        }
+        for root in self.roots.clone() {
+            self.mark_all(root);
+            self.mark_meaning_below(root);
+        }
+    }
+
+    /// The locale that its texts are written by ([`Ui::set_locale`]).
+    pub fn locale(&self) -> &Locale {
+        &self.locale
     }
 
     /// What the user chose over every look ([`Ui::set_preferences`]).

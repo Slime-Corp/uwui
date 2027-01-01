@@ -1,7 +1,8 @@
 //! Text in every writing system, without a GPU (`docs/adr/0136-the-interfaces-text.md`): fonts
 //! loaded from their bytes and named in stacks, text shaped, put in order and broken
 //! into lines, cut with an ellipsis to its box, hit at a point, its carets and selections; glyphs
-//! rasterized by swash; laid-out text kept within a budget.
+//! rasterized by swash; laid-out text kept within a budget. What a text for a person is, a message or a
+//! literal ([`Text`]), and the [`Locale`] that it is written by.
 //!
 //! A text is laid out with [`Fonts::lay_out`], in a [`TextStyle`] and a [`TextBounds`], at a scale
 //! of the screen. The [`TextLayout`] gives its lines and its glyph runs, each glyph placed at a
@@ -28,8 +29,11 @@
 //! ```
 
 mod cache;
+mod fake;
 mod fonts;
 mod layout;
+mod locale;
+mod message;
 mod raster;
 mod selection;
 mod shaping;
@@ -39,6 +43,11 @@ pub use cache::{TEXT_CACHE_BUDGET, TextCache};
 pub(crate) use fonts::FontBytes;
 pub use fonts::{FontError, FontId, Fonts};
 pub use layout::{Glyph, GlyphRun, PlacedGlyph, TextLayout, TextLine, TextParagraph};
+pub(crate) use locale::{Decimal, widened};
+pub use locale::{Locale, LocaleError};
+#[doc(hidden)]
+pub use message::Source;
+pub use message::{Argument, Text, literal};
 pub use raster::{
     GlyphImage, GlyphKey, GlyphPixels, GlyphRasterizer, GlyphTooLarge, Representation,
     SUBPIXEL_POSITIONS,

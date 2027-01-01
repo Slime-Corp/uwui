@@ -11,6 +11,7 @@ use uwui::color::Color;
 use uwui::host::{self, Input, Person as _, TargetId, TargetSize};
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey, Pointer, PointerId};
 use uwui::style::Dimension;
+use uwui::text::literal;
 use uwui::time::{EventTime, Instant};
 use uwui::tree::{Element, ElementAction, ElementId, Role, RootSettings, ValueRange};
 
@@ -52,9 +53,8 @@ impl Behaviour for Knob {
 
     fn meaning(&self, state: &Turned, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
-        cx.name("Knob");
-        cx.value(state.value.to_string());
-        cx.range(ValueRange::new(0.0, 100.0, 1.0));
+        cx.name(&literal("Knob"));
+        cx.number(state.value, ValueRange::new(0.0, 100.0, 1.0));
     }
 
     fn input(

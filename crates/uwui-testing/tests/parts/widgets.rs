@@ -10,7 +10,7 @@ use uwui::behaviour::{
 use uwui::input::{Key, NamedKey};
 use uwui::signals::Signal;
 use uwui::style::{FlexDirection, PaintStyle};
-use uwui::text::TextBounds;
+use uwui::text::{TextBounds, literal};
 use uwui::theme::{ACCENT, BUTTON_FACE, CANVAS_TEXT};
 use uwui::tree::{Children, Element, Role, ValueRange};
 
@@ -134,9 +134,9 @@ impl Behaviour for Fader {
 
     fn meaning(&self, state: &Moved, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
-        cx.name("Volume");
-        cx.value(format!("{:.2}", state.value));
-        cx.range(ValueRange::new(0.0, 1.0, 0.1));
+        cx.name(&literal("Volume"));
+        cx.value(&literal(format!("{:.2}", state.value)));
+        cx.number(f64::from(state.value), ValueRange::new(0.0, 1.0, 0.1));
     }
 
     fn input(
@@ -273,7 +273,7 @@ impl Behaviour for Chooser {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Button);
-        cx.name("Color");
+        cx.name(&literal("Color"));
     }
 
     fn act(&self, _: &mut Lent<'_, ()>, act: &Act<'_>, cx: &mut ActCx<'_>) -> Result<(), Refused> {
@@ -313,7 +313,9 @@ impl Behaviour for Choice {
 
     fn measure(&self, (): &(), _: Room, cx: &mut MeasureCx<'_>) -> Measured {
         let (scale, bounds) = (cx.scale(), TextBounds::default());
-        let name = cx.within_part("label", |cx| cx.lay_out_own(&self.name, bounds));
+        let name = cx.within_part("label", |cx| {
+            cx.lay_out_own(&literal(self.name.clone()), bounds)
+        });
         Measured::new([name.width().ceil() + 16.0 * scale, name.height().ceil()])
     }
 
@@ -331,7 +333,9 @@ impl Behaviour for Choice {
             cx.part("mark", mark, PaintStyle::filled(control.mark), |_| {});
         }
         let bounds = TextBounds::default();
-        let name = cx.within_part("label", |cx| cx.lay_out_own(&self.name, bounds));
+        let name = cx.within_part("label", |cx| {
+            cx.lay_out_own(&literal(self.name.clone()), bounds)
+        });
         let x = if rtl {
             content.x + content.width - 2.0 * size - name.width()
         } else {
@@ -346,7 +350,7 @@ impl Behaviour for Choice {
 
     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
         cx.role(Role::Button);
-        cx.name(&self.name);
+        cx.name(&literal(self.name.clone()));
     }
 
     fn act(&self, _: &mut Lent<'_, ()>, act: &Act<'_>, cx: &mut ActCx<'_>) -> Result<(), Refused> {

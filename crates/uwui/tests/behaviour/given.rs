@@ -7,7 +7,7 @@ use uwui::behaviour::{
 use uwui::color::Color;
 use uwui::live::LiveValue;
 use uwui::signals::{Given, Signal};
-use uwui::text::{Fonts, TextBounds};
+use uwui::text::{Fonts, TextBounds, literal};
 use uwui::theme::{ACCENT, CANVAS_TEXT, StyleSheet};
 use uwui::tree::{Element, Role, Ui};
 
@@ -59,7 +59,7 @@ impl Behaviour for Meter {
     }
 
     fn measure(&self, _: &u32, _: Room, cx: &mut MeasureCx<'_>) -> Measured {
-        let layout = cx.lay_out_own(&self.name, TextBounds::default());
+        let layout = cx.lay_out_own(&literal(self.name.clone()), TextBounds::default());
         Measured::new([layout.width() + 50.0, layout.height()])
     }
 
@@ -71,8 +71,11 @@ impl Behaviour for Meter {
 
     fn meaning(&self, times: &u32, cx: &mut MeaningCx<'_>) {
         cx.role(Role::ProgressIndicator);
-        cx.name(self.name.clone());
-        cx.value(format!("{} {times}", self.heard.unwrap_or(self.share)));
+        cx.name(&literal(self.name.clone()));
+        cx.value(&literal(format!(
+            "{} {times}",
+            self.heard.unwrap_or(self.share)
+        )));
     }
 }
 

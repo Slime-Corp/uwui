@@ -7,6 +7,7 @@ use std::sync::Arc;
 use super::{KindSpec, PartStyles};
 use crate::Rect;
 use crate::style::Style;
+use crate::text::Locale;
 use crate::theme::{Erased, Resolved, TokenValues};
 use crate::tree::ElementState;
 
@@ -56,6 +57,8 @@ pub struct Facts {
     /// The themes' values. What a call read keeps them no longer than the call: those of a theme gone go.
     pub(crate) tokens: Option<Rc<TokenValues>>,
     pub(crate) reduced_motion: bool,
+    /// That of the application: every call is made again once it changes, whether or not it read it.
+    pub(crate) locale: Locale,
 }
 
 /// What a call read, against which the world is compared before it is made again.

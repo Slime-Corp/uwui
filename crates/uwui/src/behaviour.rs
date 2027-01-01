@@ -16,6 +16,7 @@
 //!     Act, ActCx, Behaviour, Boxed, DrawCx, KindSpec, Lent, MeaningCx, Measured, MeasureCx, MountCx,
 //!     Refused, Room, StyleLeaf, World,
 //! };
+//! use uwui::message;
 //! use uwui::theme::{ACCENT, BUTTON_FACE};
 //! use uwui::tree::{Element, Role};
 //!
@@ -48,7 +49,7 @@
 //!
 //!     fn meaning(&self, (): &(), cx: &mut MeaningCx<'_>) {
 //!         cx.role(Role::ToggleButton);
-//!         cx.name("Lamp");
+//!         cx.name(&message!("lamp", "Lamp"));
 //!     }
 //!
 //!     fn act(

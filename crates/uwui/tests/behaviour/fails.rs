@@ -17,6 +17,7 @@ use uwui::host::Person;
 use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, MouseButton, NamedKey};
 use uwui::signals::{Memo, Signal, effect};
 use uwui::tasks;
+use uwui::text::literal;
 use uwui::time::{FrameShown, Instant};
 use uwui::tree::{Children, Element, Role, Ui};
 
@@ -135,8 +136,8 @@ impl Behaviour for Fused {
 
     fn meaning(&self, state: &Held, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Button);
-        cx.name(&self.text);
-        cx.value(state.count.to_string());
+        cx.name(&literal(self.text.clone()));
+        cx.value(&literal(state.count.to_string()));
         step("meaning");
     }
 
@@ -651,7 +652,7 @@ macro_rules! loose {
 
             fn meaning(&self, _: &(u32, Fuse), cx: &mut MeaningCx<'_>) {
                 cx.role(Role::Label);
-                cx.name(self.number.to_string());
+                cx.name(&literal(self.number.to_string()));
             }
         }
     };

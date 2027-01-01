@@ -6,7 +6,7 @@ crate's are, `uwui::behaviour`: whoever writes a widget reads one of these first
 ## Role
 
 It holds the widgets that uwui offers beside its core, one module each: a function that gives an `Element`, its values each a value or a
-closure that follows signals. The core's own kinds come here one after the other during uwui's
+closure that follows signals, its texts each [a message or a literal](https://github.com/Slime-Corp/uwui/blob/main/docs/rules/messages.md). The core's own kinds come here one after the other during uwui's
 [Stage 1](https://github.com/Slime-Corp/uwui/blob/main/docs/PLAN.md#stage-1).
 
 - `check_box`: a box that is checked or not, with its label. Its parts are `box`, `tick` and `label`.
@@ -20,7 +20,8 @@ by `Ui::declare_kinds`, before its sheets. Each kind is public too, as `CHECK_BO
 ## Tests
 
 `tests/check_box.rs`: what it shows, means and tells the program, against a picture kept as text, `tests/reference/`. What every widget is
-given and when it is called again is the contract's, tested in `uwui`.
+given and when it is called again is the contract's, tested in `uwui`. `uwui-testing` shows each in a fake language, `tests/texts.rs`, where a new kind
+needs its case.
 
 ## Dependencies
 

@@ -106,9 +106,7 @@ macro_rules! whole {
     )*};
 }
 
-whole!(
-    i8, i16, i32, i64, isize, u8, u16, u32, u64, usize
-);
+whole!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
 impl From<f64> for Argument {
     fn from(value: f64) -> Self {
@@ -177,7 +175,7 @@ impl Source {
         let counted = place_of(by.as_bytes(), arguments);
         assert!(
             counted.is_some(),
-            "a message chooses its form by one of its own arguments: `match count { .. }, count = n`"
+            "a message chooses its form by one of its own arguments: `match count` takes `count = n`"
         );
         Self {
             identity,
@@ -231,7 +229,7 @@ const fn check_places(source: &str, arguments: &[&str]) -> u64 {
     while at < bytes.len() {
         assert!(
             bytes[at] != b'}',
-            "a message has a `}` that closes no place: a brace to show is an argument, as a text"
+            "a message has a closing brace without an opening one: a brace to show is an argument, as a text"
         );
         if bytes[at] == b'{' {
             let start = at + 1;
@@ -240,12 +238,16 @@ const fn check_places(source: &str, arguments: &[&str]) -> u64 {
             }
             assert!(
                 at < bytes.len(),
-                "a message has a `{` that nothing closes: a brace to show is an argument, as a text"
+                "a message has an opening brace that nothing closes: a brace to show is an argument, as a text"
             );
             let name = bytes.split_at(at).0.split_at(start).1;
             match place_of(name, arguments) {
                 Some(place) => filled |= 1 << place,
-                None => panic!("a message has a place that no argument fills: `{count}`, count = n"),
+                None => {
+                    panic!(
+                        "a message has a place that no argument fills: give `count = n` after it"
+                    )
+                }
             }
         }
         at += 1;
@@ -413,7 +415,10 @@ mod tests {
     fn songs(count: impl Into<Argument>) -> Text {
         message!(
             "songs",
-            match count { one => "{count} song of {name}", other => "{count} songs of {name}" },
+            match count {
+                one => "{count} song of {name}",
+                other => "{count} songs of {name}",
+            },
             name = "Évora",
             count = count.into(),
         )
@@ -439,11 +444,18 @@ mod tests {
         assert_eq!(written(1.into()), "1 song of Évora");
         assert_eq!(written((-1).into()), "-1 song of Évora");
         assert_eq!(written(0_u8.into()), "0 songs of Évora");
-        assert_eq!(written(u64::MAX.into()), format!("{} songs of Évora", u64::MAX));
+        assert_eq!(
+            written(u64::MAX.into()),
+            format!("{} songs of Évora", u64::MAX)
+        );
         assert_eq!(written(1.0.into()), "1 song of Évora");
         assert_eq!(written(1.5.into()), "1.5 songs of Évora");
         assert_eq!(written(Argument::rounded(1.0, 1)), "1.0 songs of Évora");
-        assert_eq!(written("1".into()), "1 songs of Évora", "a text is no number");
+        assert_eq!(
+            written("1".into()),
+            "1 songs of Évora",
+            "a text is no number"
+        );
     }
 
     #[test]
@@ -463,7 +475,11 @@ mod tests {
         let written = file.written(&fake);
         assert!(written.starts_with("[Ópéñ one.flac "), "{written}");
         assert!(written.ends_with(']'), "{written}");
-        assert!(message!("save", "Save").written(&fake).starts_with("[Sávé "));
+        assert!(
+            message!("save", "Save")
+                .written(&fake)
+                .starts_with("[Sávé ")
+        );
     }
 
     #[test]

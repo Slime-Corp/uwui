@@ -74,13 +74,18 @@ fn a_widget_writes_its_texts_again_once_the_locale_changes_and_never_before() {
     };
     let fonts = |element: Element| element.style(|s| s.fonts(vec!["Noto Sans".to_owned()]));
     let mut app = App::of(fonts(Element::behaviour(gain, |values| values)));
+    // Whose calls are made again to check them, and would be written down.
+    app.ui.check_behaviours(false);
     let meant = |app: &App| {
         let meaning = app.ui.meaning_of(app.widget()).expect("it means something");
         (meaning.name, meaning.value, meaning.number)
     };
     assert_eq!(drawn(&mut app.ui), ["-1.5 dB"]);
     let value = |text: &str| Some(text.to_owned());
-    assert_eq!(meant(&app), ("-1.5 dB".to_owned(), value("-1.5"), Some(-1.5)));
+    assert_eq!(
+        meant(&app),
+        ("-1.5 dB".to_owned(), value("-1.5"), Some(-1.5))
+    );
     let reader = app.ui.add_meaning_reader(MAIN).expect("a reader");
     app.ui.take_meaning_changes(reader, true);
     log.take();
@@ -95,10 +100,19 @@ fn a_widget_writes_its_texts_again_once_the_locale_changes_and_never_before() {
     let calls = log.take();
     assert!(calls.contains(&"measure".to_owned()), "{calls:?}");
     assert!(calls.contains(&"draw in fr-FR".to_owned()), "{calls:?}");
-    assert_eq!(meant(&app), ("-1,5 dB".to_owned(), value("-1,5"), Some(-1.5)));
-    let changes = app.ui.take_meaning_changes(reader, false).expect("a reader");
+    assert_eq!(
+        meant(&app),
+        ("-1,5 dB".to_owned(), value("-1,5"), Some(-1.5))
+    );
+    let changes = app
+        .ui
+        .take_meaning_changes(reader, false)
+        .expect("a reader");
     let names = changes.nodes.iter().map(|node| node.meaning.name.as_str());
-    assert!(names.into_iter().any(|name| name == "-1,5 dB"), "{changes:?}");
+    assert!(
+        names.into_iter().any(|name| name == "-1,5 dB"),
+        "{changes:?}"
+    );
 
     // Longer in the language of tests, it takes more room.
     let before = app.ui.rect(app.widget()).expect("laid out").width;

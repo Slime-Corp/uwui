@@ -10,7 +10,7 @@ use uwui::behaviour::{
 };
 use uwui::signals::Given;
 use uwui::style::PaintStyle;
-use uwui::text::{TextBounds, TextLayout};
+use uwui::text::{Text, TextBounds, TextLayout};
 use uwui::theme::{ACCENT, BUTTON_FACE, CANVAS_TEXT, HIGHLIGHT_TEXT};
 use uwui::tree::{Element, Role};
 
@@ -35,7 +35,7 @@ const PARTS: &[PartSpec] = &[
     PartSpec::new("label").reads(&["text"]),
 ];
 
-/// A check box with its label, checked or not, each a value or a closure that gives one, which follows the
+/// A check box with its label, a [message](uwui::message!) or a [literal](uwui::text::literal), checked or not, each a value or a closure that gives one, which follows the
 /// [signals](uwui::signals) that it reads.
 ///
 /// A press turns it. What the person made of it stays until the program gives another value than the one it
@@ -46,12 +46,13 @@ const PARTS: &[PartSpec] = &[
 ///
 /// ```
 /// use uwui::action::{ActionKind, FieldValue};
+/// use uwui::message;
 /// use uwui::signals::Signal;
 /// use uwui::tree::Element;
 /// use uwui_components::check_box;
 ///
 /// fn loops(looped: Signal<bool>) -> Element {
-///     check_box("Loop", move || looped.get()).on_action(move |_, action| {
+///     check_box(message!("loop", "Loop"), move || looped.get()).on_action(move |_, action| {
 ///         if let ActionKind::Committed(FieldValue::Checked(on)) = action.kind {
 ///             looped.set(on);
 ///         }
@@ -59,9 +60,9 @@ const PARTS: &[PartSpec] = &[
 /// }
 /// ```
 #[track_caller]
-pub fn check_box<L, C>(label: impl Given<String, L>, checked: impl Given<bool, C>) -> Element {
+pub fn check_box<L, C>(label: impl Given<Text, L>, checked: impl Given<bool, C>) -> Element {
     let described = CheckBox {
-        label: String::new(),
+        label: Text::default(),
         checked: false,
     };
     Element::behaviour(described, |values| {
@@ -73,7 +74,7 @@ pub fn check_box<L, C>(label: impl Given<String, L>, checked: impl Given<bool, C
 
 #[derive(Clone, Debug, PartialEq)]
 struct CheckBox {
-    label: String,
+    label: Text,
     checked: bool,
 }
 

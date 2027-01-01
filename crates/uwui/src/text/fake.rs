@@ -41,6 +41,9 @@ mod tests {
             assert!((least..least + 4).contains(&counted), "{length}: {text}");
         }
         assert_eq!(longer(""), "");
-        assert_eq!("Cañon 7".chars().map(changed).collect::<String>(), "Çáñóñ 7");
+        assert_eq!(
+            "Cañon 7".chars().map(changed).collect::<String>(),
+            "Çáñóñ 7"
+        );
     }
 }

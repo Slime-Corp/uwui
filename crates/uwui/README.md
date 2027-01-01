@@ -363,6 +363,10 @@ Its logo is not under the code's licenses: its author keeps its rights, and
   grid properties with start and end sides, its paint, a box's fill, border, corners and shadow,
   and its text; a style sheet's rules set its parts through the declarations that
   `uwui-macros` derives, and the code that reads them.
+- `text::Text` is what a person reads: a message (`message!`), which has an identity that a translation is to find it by and
+  shows its English until then, or a `text::literal`, the same in every language. A widget on the contract takes no other.
+- `text::Locale` is the language and the region that the texts are written by (`Ui::set_locale`): a number shows with its
+  decimals after a point or a comma, and a field of numbers reads them so. `en-XA` is the fake language of tests.
 - `text::Fonts` holds the fonts that text is laid out with: those registered from their bytes,
   named by their families in a style's stack, and the system's where a program asks for them, as
   the editor will, the font found for a writing system named for it from then on. A game draws

@@ -33,11 +33,15 @@ fn interface() -> Ui {
 #[test]
 fn every_widget_of_uwuis_speaks_the_fake_language() {
     // A widget of each kind, with its texts.
-    let shown: [(&str, fn() -> Element); 1] = [(CHECK_BOX.name, || {
+    let shown: [(&str, fn() -> Element); 1] = [(CHECK_BOX.name(), || {
         check_box(message!("loop", "Loop the whole playlist"), false)
     })];
-    let kinds: Vec<&str> = KINDS.iter().map(|kind| kind.name).collect();
-    assert_eq!(shown.map(|(kind, _)| kind).as_slice(), kinds, "a kind without its case here");
+    let kinds: Vec<&str> = KINDS.iter().map(|kind| kind.name()).collect();
+    assert_eq!(
+        shown.map(|(kind, _)| kind).as_slice(),
+        kinds,
+        "a kind without its case here"
+    );
     for (_, widget) in shown {
         Kit::new(interface, move || {
             widget().style(|s| s.align_self(Some(Align::Start)))

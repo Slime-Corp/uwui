@@ -19,7 +19,8 @@ use crate::host::{TargetId, TextInput, TextUnit};
 use crate::one_line::{composed, on_one_line, whole_characters, written};
 use crate::shortcuts::{self, Platform};
 use crate::text::{
-    Alignment, StyledText, TextBounds, TextLayout, TextMove, TextPiece, TextPosition, TextSelection,
+    Alignment, Decimal, StyledText, TextBounds, TextLayout, TextMove, TextPiece, TextPosition,
+    TextSelection,
 };
 use crate::{Rect, input::TextCause};
 
@@ -29,6 +30,11 @@ const UNDO_DEPTH: usize = 100;
 /// What a secret field draws, and screen readers read, for each character that it holds
 /// ([`Kind::TextField`]'s `secret`), as GTK, AppKit and the web draw a password.
 pub const MASK: char = '\u{2022}';
+
+mod numbers;
+
+pub(crate) use numbers::{number_text, rounded};
+use numbers::{single_text, spelled};
 
 /// How far the pointer moves, in pixels of the screen, before a press on a field of numbers that
 /// does not hold the focus drags its number rather than gives it the focus, and a press on a
@@ -42,6 +48,8 @@ pub(crate) struct Field {
     /// The program's text, as it last gave it, or the text that the field last committed: a field
     /// of numbers' number, as Rust writes it.
     given: String,
+    /// What the decimals of a field of numbers follow, in `text` and in the edits kept; `given` has a point.
+    decimal: Decimal,
     /// The selection, on the layout of `text`; collapsed, the caret.
     selection: TextSelection,
     /// The selection that an edit leaves, by bytes, an anchor and a focus, set on the layout of
@@ -106,12 +114,15 @@ struct Drag {
 }
 
 impl Field {
-    /// A field of `kind` holding `text`, its caret at its end.
-    pub(crate) fn new(text: String, kind: &Kind) -> Self {
+    /// A field of `kind` holding what the program gives as `given`, its caret at its end; `decimal` is what the
+    /// decimals of a field of numbers follow.
+    pub(crate) fn new(given: String, kind: &Kind, decimal: Decimal) -> Self {
+        let text = spelled(&given, kind, decimal);
         let end = text.len();
         Self {
-            given: text.clone(),
+            given,
             text,
+            decimal,
             selection: TextSelection::default(),
             pending: Some((end, end)),
             compose: None,
@@ -162,13 +173,13 @@ impl Field {
         {
             return false;
         }
-        self.text = text.to_owned();
+        self.text = spelled(text, kind, self.decimal);
         self.compose = None;
         self.undo.clear();
         self.redo.clear();
         self.typing = false;
         self.edited = false;
-        self.pending = Some((text.len(), text.len()));
+        self.pending = Some((self.text.len(), self.text.len()));
         self.changed_by = Some(TextCause::Other);
         true
     }
@@ -379,12 +390,14 @@ impl Field {
         if std::mem::take(&mut self.edited) {
             match self.value(kind) {
                 Some(value) => {
+                    let other_point = self.decimal == Decimal::Comma && self.text.contains('.');
                     // An expression shows its result once committed; a number typed keeps the
-                    // user's spelling of it.
+                    // user's spelling of it, but for a point typed where the locale has a comma: who meant it
+                    // to part the thousands sees what it made.
                     if let FieldValue::Number(number) = value
-                        && self.text.trim().parse::<f64>().is_err()
+                        && (self.plain_number().is_none() || other_point)
                     {
-                        self.text = number_text(number);
+                        self.text = self.decimal.spelled(number_text(number));
                         self.pending = Some((self.text.len(), self.text.len()));
                         relaid = true;
                     }
@@ -392,7 +405,7 @@ impl Field {
                     committed = Some(value);
                 }
                 None => {
-                    self.text = self.given.clone();
+                    self.text = spelled(&self.given, kind, self.decimal);
                     self.pending = Some((self.text.len(), self.text.len()));
                     self.undo.clear();
                     self.redo.clear();
@@ -405,7 +418,7 @@ impl Field {
 
     /// What the field holds, as the program reads it: a field of numbers' number, if its text
     /// reads as an expression of a finite one.
-    fn value(&self, kind: &Kind) -> Option<FieldValue> {
+    pub(super) fn value(&self, kind: &Kind) -> Option<FieldValue> {
         let text = match &self.compose {
             Some(range) => {
                 let mut text = self.text.clone();
@@ -417,7 +430,7 @@ impl Field {
         match kind {
             // An expression, its numbers in units of the field's family.
             Kind::NumberField { units, .. } => {
-                super::expression::evaluate(&text, *units).map(FieldValue::Number)
+                super::expression::evaluate(&text, *units, self.decimal).map(FieldValue::Number)
             }
             _ => Some(FieldValue::Text(text)),
         }
@@ -463,17 +476,6 @@ pub(crate) fn given(kind: &Kind) -> Option<String> {
     }
 }
 
-/// `value` as a field of numbers shows it: whole, as Rust writes it.
-pub(crate) fn number_text(value: f64) -> String {
-    format!("{value}")
-}
-
-/// `value`, which a program holds in an `f32`, as a field of numbers shows it: the shortest text
-/// that reads back to the nearest `f32`, as Rust writes an `f32`.
-fn single_text(value: f64) -> String {
-    format!("{}", value as f32)
-}
-
 /// The text that the program gives to keep a field as `value` left it.
 fn value_text(value: &FieldValue) -> String {
     match value {
@@ -483,29 +485,6 @@ fn value_text(value: &FieldValue) -> String {
         FieldValue::Chosen(place) => place.to_string(),
         FieldValue::Color(color) => super::color::hex(*color),
     }
-}
-
-/// `value`, a sum of `terms` and their multiples, as a drag or a slider's steps give it, rounded to
-/// as many decimals as the term written with the most has, as Rust writes them shortest: what
-/// adding them up in binary leaves past them, `0.30000000000000004`, is dropped. Terms of more than
-/// 15 decimals, and a value too large to round, leave it as it is.
-pub(crate) fn rounded(value: f64, terms: &[f64]) -> f64 {
-    let decimals = terms
-        .iter()
-        .map(|term| {
-            number_text(term.abs())
-                .split_once('.')
-                .map_or(0, |(_, decimals)| decimals.len())
-        })
-        .max()
-        .unwrap_or(0);
-    // Past 15 decimals, a power of ten loses what it is meant to keep.
-    if decimals > 15 {
-        return value;
-    }
-    let scale = 10f64.powi(decimals as i32);
-    let rounded = (value * scale).round() / scale;
-    if rounded.is_finite() { rounded } else { value }
 }
 
 impl Ui {
@@ -547,22 +526,16 @@ impl Ui {
         // their first panel's share.
         match node.element.kind {
             Kind::Slider { .. } => {
-                return match text.trim().parse::<f64>() {
-                    Ok(number) if number.is_finite() => self.set_slider(id, number, true),
-                    _ => false,
-                };
+                let number = self.locale.read_number(text);
+                return number.is_some_and(|number| self.set_slider(id, number, true));
             }
             Kind::Split { .. } => {
-                return match text.trim().parse::<f32>() {
-                    Ok(share) if share.is_finite() => self.set_share(id, share),
-                    _ => false,
-                };
+                let share = self.locale.read_number(text);
+                return share.is_some_and(|share| self.set_share(id, share as f32));
             }
             Kind::Splitter { .. } => {
-                return match text.trim().parse::<f32>() {
-                    Ok(share) if share.is_finite() => self.set_splitter(id, share, true),
-                    _ => false,
-                };
+                let share = self.locale.read_number(text);
+                return share.is_some_and(|share| self.set_splitter(id, share as f32, true));
             }
             // A list to choose from takes one of its options, or the place of one.
             Kind::Choice { ref options, .. } => {
@@ -593,7 +566,9 @@ impl Ui {
             _ => None,
         };
         if node.field.is_none()
-            || units.is_some_and(|units| super::expression::evaluate(text, units).is_none())
+            || units.is_some_and(|units| {
+                super::expression::evaluate(text, units, self.locale.decimal()).is_none()
+            })
         {
             return false;
         }
@@ -1161,7 +1136,8 @@ impl Ui {
             drag.step = step;
         }
         let steps = ((x - drag.x) / scale).round() as f64;
-        let text = number_text(rounded(drag.value + steps * step, &[drag.value, step]));
+        let dragged = number_text(rounded(drag.value + steps * step, &[drag.value, step]));
+        let text = field.decimal.spelled(dragged);
         if text == field.text {
             return;
         }

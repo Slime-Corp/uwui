@@ -59,8 +59,9 @@ impl Element {
     ///
     /// ```
     /// use uwui::behaviour::{Behaviour, DrawCx, KindSpec, MeaningCx, MountCx, World};
+    /// use uwui::message;
     /// use uwui::signals::Given;
-    /// use uwui::text::TextBounds;
+    /// use uwui::text::{Text, TextBounds, literal};
     /// use uwui::behaviour::LayOut;
     /// use uwui::theme::CANVAS_TEXT;
     /// use uwui::tree::{Element, Role};
@@ -68,15 +69,15 @@ impl Element {
     ///
     /// #[derive(Clone, Debug, Default, PartialEq)]
     /// struct Title {
-    ///     text: String,
+    ///     text: Text,
     /// }
     ///
     /// static TITLE: KindSpec =
     ///     KindSpec::new("songs.title").reads(&[StyleLeaf::color("text", CANVAS_TEXT)]);
     ///
-    /// /// A title of `text`, a text or a closure that gives one.
+    /// /// A title of `text`, a message or a literal, or a closure that gives one.
     /// #[track_caller]
-    /// fn title<M>(text: impl Given<String, M>) -> Element {
+    /// fn title<M>(text: impl Given<Text, M>) -> Element {
     ///     Element::behaviour(Title::default(), |values| {
     ///         values.give(text, |title, text| title.text = text)
     ///     })
@@ -100,8 +101,9 @@ impl Element {
     ///     }
     /// }
     ///
-    /// let still = title("Songs");
-    /// # let _ = still;
+    /// let still = title(message!("songs", "Songs"));
+    /// let file = title(literal("Évora.flac"));
+    /// # let _ = (still, file);
     /// ```
     #[track_caller]
     pub fn behaviour<B: Behaviour>(

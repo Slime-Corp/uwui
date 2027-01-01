@@ -268,10 +268,13 @@ pub struct Meaning {
     /// Its value: what a field holds, as the user left it, the text that an input method composes
     /// included, a field of numbers' text whether or not it reads as a number, then the symbol of
     /// its unit where it holds a number, `1.5 m`; a slider's number, two panels' first share and a
-    /// bar of progress's share, as Rust writes them; the option that a list to choose from shows;
+    /// bar of progress's share, all of them as the [locale](Ui::set_locale) writes them; the option that a list to choose from shows;
     /// a color well's hexadecimal code, and the value of a part of its picker; a secret field's
     /// mask, one [`MASK`](super::MASK) for each character; none for another element.
     pub value: Option<String>,
+    /// That value as a number, whatever the locale that its text is written by: a slider's, a share, that of a
+    /// field of numbers whose text reads as one, and that which a widget's code says; none for another element.
+    pub number: Option<f64>,
     /// The bounds and the step of a slider's value, and of two panels' share; none for another
     /// element.
     pub range: Option<ValueRange>,
@@ -533,6 +536,7 @@ impl Ui {
             return None;
         }
         let name = name_of(node, meant.as_deref()).into_owned();
+        let (value, number) = self.value_of(id, node, meant.as_deref());
         let mut actions = Vec::new();
         if self.reached_by_focus(id) {
             if self.pressable(id) {
@@ -566,39 +570,8 @@ impl Ui {
             path,
             role,
             name,
-            value: match node.field.as_ref() {
-                // A secret, its mask alone.
-                Some(field) if field.secret => Some(field.shown().into_owned()),
-                // A number with the symbol of its unit, `1.5 m`, which a value given back reads;
-                // what the user types meanwhile, `10cm`, as it is.
-                Some(field) => Some(match (&element.kind, field.text.trim().parse::<f64>()) {
-                    (Kind::NumberField { units, .. }, Ok(_)) => {
-                        match super::expression::symbol(*units) {
-                            Some(symbol) => format!("{} {symbol}", field.text.trim()),
-                            None => field.text.clone(),
-                        }
-                    }
-                    _ => field.text.clone(),
-                }),
-                // A share as its own type writes it, which a widening would lengthen.
-                None => match &element.kind {
-                    Kind::Progress { share } => {
-                        share.map(|share| share.clamp(0.0, 1.0).to_string())
-                    }
-                    Kind::Choice { options, .. } => self
-                        .chosen(id)
-                        .and_then(|chosen| options.get(chosen))
-                        .map(|option| option.label.clone()),
-                    Kind::ColorWell { .. } => self.color(id).map(super::color::hex),
-                    Kind::ColorPart(_) => self.part_value(id),
-                    Kind::Splitter { share, .. } => Some(share.to_string()),
-                    Kind::Behaviour(_) => meant.as_ref().and_then(|meant| meant.value.clone()),
-                    _ => self
-                        .slider_value(id)
-                        .map(super::field::number_text)
-                        .or_else(|| self.split_share(id).map(|share| share.to_string())),
-                },
-            },
+            value,
+            number,
             range: match element.kind {
                 Kind::Slider { min, max, step, .. } => Some(ValueRange {
                     min,

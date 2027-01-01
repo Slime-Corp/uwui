@@ -67,7 +67,7 @@ impl Kit<'_> {
                 faults.push(fault);
             }
         };
-        let list = stage.ui.frame(TargetId::MAIN);
+        let (list, _) = stage.ui.frame(TargetId::MAIN);
         let drawn = list.items().filter_map(|item| match item.primitive {
             Primitive::Text(text) => Some((text, item.clip)),
             _ => None,

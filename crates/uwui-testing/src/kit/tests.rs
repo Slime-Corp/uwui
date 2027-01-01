@@ -12,10 +12,11 @@ use uwui::behaviour::{
 use uwui::color::Color;
 use uwui::display::ImageKey;
 use uwui::input::{Key, NamedKey};
+use uwui::message;
 use uwui::signals::Signal;
 use uwui::style::Dimension;
 use uwui::tasks;
-use uwui::text::Fonts;
+use uwui::text::{Fonts, literal};
 use uwui::theme::{StyleSheet, Theme};
 use uwui::tree::{Element, ItemMark, Role, Ui, ValueRange};
 
@@ -122,9 +123,8 @@ impl Behaviour for Knob {
 
     fn meaning(&self, state: &Turned, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Slider);
-        cx.name("Knob");
-        cx.value(state.value.to_string());
-        cx.range(ValueRange::new(0.0, 100.0, 1.0));
+        cx.name(&literal("Knob"));
+        cx.number(state.value, ValueRange::new(0.0, 100.0, 1.0));
     }
 
     fn input(
@@ -229,7 +229,7 @@ fn a_widget_written_outside_uwui_keeps_an_agent_out_by_each_way() {
 
 #[test]
 fn a_component_of_uwui_s_keeps_it_too() {
-    let check_box = || sized(uwui_components::check_box("Loop", false));
+    let check_box = || sized(uwui_components::check_box(literal("Loop"), false));
     let tried = Kit::new(interface, check_box).run();
     assert_eq!(
         told(&tried),
@@ -454,11 +454,14 @@ impl Behaviour for Watch {
     fn meaning(&self, state: &Watched, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Button);
         let number = if self.numbered { state.number } else { 0 };
-        cx.name(format!("Watch {number}"));
+        cx.name(&literal(format!("Watch {number}")));
         let focus = [cx.focused(), state.left].map(|it| self.by_focus && it);
         // One that ticks says that it stopped by standing still.
         let stopped = self.ticks.is_none() && state.stopped.get();
-        cx.value(format!("{} {stopped} {focus:?}", state.ticks.get()));
+        cx.value(&literal(format!(
+            "{} {stopped} {focus:?}",
+            state.ticks.get()
+        )));
     }
 
     fn input(
@@ -596,4 +599,83 @@ fn a_widget_whose_state_panics_as_it_goes_is_told() {
 #[test]
 fn a_widget_that_panics_by_itself_ends_its_test_with_its_own_words() {
     assert_eq!(refusal(Fault::PanicsOnAKey), "a key too many");
+}
+
+/// The faults of the texts of `widget`, whose literals are `literals`, each by its first line.
+fn texts_faults(literals: &[&str], widget: fn() -> Element) -> Vec<String> {
+    let kit = Kit::new(interface, widget).literals(literals);
+    let first = |fault: String| fault.lines().next().unwrap_or_default().to_owned();
+    kit.texts_faults().into_iter().map(first).collect()
+}
+
+#[test]
+fn a_text_that_no_translation_would_change_is_found_wherever_it_shows() {
+    let none: [String; 0] = [];
+    let ready = || uwui_components::check_box(message!("loop", "Loop the playlist"), false);
+    assert_eq!(texts_faults(&[], ready), none);
+
+    // A string of a kind of the core's, drawn and meant.
+    assert_eq!(
+        texts_faults(&[], || Element::button("Save")),
+        [
+            "it draws \"Save\", which no translation would change",
+            "it means \"Save\", which no translation would change",
+        ]
+    );
+    // A literal, where the test does not expect it, and where it does.
+    let file = || uwui_components::check_box(literal("one.flac"), false);
+    assert_eq!(texts_faults(&[], file).len(), 2);
+    assert_eq!(texts_faults(&["one.flac"], file), none);
+    // One that only means it, one that shows once it is pressed, and what its tooltip says.
+    let named = || {
+        Element::surface(ImageKey(7))
+            .named("Cover")
+            .style(|s| s.grow(1.0))
+    };
+    assert_eq!(
+        texts_faults(&[], named),
+        ["it means \"Cover\", which no translation would change"]
+    );
+    let pressed = || {
+        let on = Signal::new(false);
+        let label = move || match on.get() {
+            true => literal("Pressed"),
+            false => message!("press", "Press"),
+        };
+        uwui_components::check_box(label, move || on.get()).on_action(move |_, _| on.set(true))
+    };
+    assert_eq!(
+        texts_faults(&[], pressed),
+        [
+            "it draws \"Pressed\", which no translation would change",
+            "it means \"Pressed\", which no translation would change",
+        ]
+    );
+}
+
+#[test]
+fn a_message_without_room_for_its_translation_is_found_and_a_number_or_a_persons_text_is_not() {
+    // As wide as its English, on one line.
+    let narrow = || {
+        let check = uwui_components::check_box(message!("loop", "Loop the playlist"), false);
+        check.style(|s| {
+            s.width(Dimension::Pixels(140.0))
+                .height(Dimension::Pixels(20.0))
+                .shrink(0.0)
+        })
+    };
+    let faults = texts_faults(&[], narrow);
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert!(faults[0].starts_with("it draws \"[Lóóp"), "{faults:?}");
+    assert!(faults[0].contains("cut"), "{faults:?}");
+
+    let none: [String; 0] = [];
+    assert_eq!(
+        texts_faults(&[], || sized(Element::number_field(5.0, 1.0))),
+        none
+    );
+    assert_eq!(
+        texts_faults(&[], || sized(Element::text_field("mine"))),
+        none
+    );
 }

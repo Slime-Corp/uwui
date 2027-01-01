@@ -14,7 +14,7 @@ use uwui::input::{ButtonState, Key, KeyCode, KeyEvent, NamedKey};
 use uwui::shortcuts::Shortcuts;
 use uwui::signals::Signal;
 use uwui::style::Dimension;
-use uwui::text::Fonts;
+use uwui::text::{Fonts, literal};
 use uwui::theme::{Fallback, Length, StyleSheet, Theme, Token, Tokens};
 use uwui::time::{EventTime, Instant};
 use uwui::tree::{Children, Element, Notification, NotificationKind, Role, RootSettings, Ui};
@@ -699,7 +699,7 @@ impl<const KEEPS: bool> Behaviour for Titled<KEEPS> {
     fn meaning(&self, first: &String, cx: &mut MeaningCx<'_>) {
         let shown = if KEEPS { first } else { &self.title };
         cx.role(Role::Label);
-        cx.name(shown.clone());
+        cx.name(&literal(shown.clone()));
     }
 }
 
@@ -749,7 +749,7 @@ impl Behaviour for Numbered {
 
     fn meaning(&self, number: &i32, cx: &mut MeaningCx<'_>) {
         cx.role(Role::Label);
-        cx.name(format!("{} {number}", self.0));
+        cx.name(&literal(format!("{} {number}", self.0)));
     }
 }
 

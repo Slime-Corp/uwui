@@ -1,5 +1,6 @@
 //! A kit of tests for who writes a widget: that it keeps an agent out of what is the person's, by each
-//! [way](Way) that an act reaches it, and that its interface goes whole whichever of its calls panics.
+//! [way](Way) that an act reaches it, that its interface goes whole whichever of its calls panics, and that its
+//! texts are ready for a translation.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -20,6 +21,7 @@ use crate::BEFORE_A_PRESS;
 
 #[cfg(test)]
 mod tests;
+mod texts;
 mod ways;
 
 use ways::AGENT;
@@ -51,6 +53,8 @@ pub struct Kit<'a> {
     interface: Box<dyn Fn() -> Ui + 'a>,
     widget: Box<dyn Fn() -> Element + 'a>,
     value: String,
+    /// The texts that it shows as they are in every language.
+    literals: Vec<String>,
     holds: Holds,
 }
 
@@ -104,6 +108,7 @@ impl<'a> Kit<'a> {
             interface: Box::new(interface),
             widget: Box::new(widget),
             value: "1".to_owned(),
+            literals: Vec::new(),
             holds: Holds::ALL,
         }
     }
