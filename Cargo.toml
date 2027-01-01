@@ -163,6 +163,7 @@ uwui-notifications = { path = "crates/uwui-notifications" }
 uwui-one-instance = { path = "crates/uwui-one-instance" }
 uwui-system = { path = "crates/uwui-system" }
 uwui-system-preferences = { path = "crates/uwui-system-preferences" }
+uwui-tray = { path = "crates/uwui-tray" }
 uwui-testing = { path = "crates/uwui-testing" }
 uwui-types = { path = "crates/uwui-types" }
 uwui-windowing = { path = "crates/uwui-windowing" }

@@ -1,0 +1,42 @@
+[package]
+name = "uwui-tray"
+description = "A program's icon in the system's tray, for any program: its image, its tooltip, its menu, and what was pressed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Why an icon is refused.
+thiserror.workspace = true
+# The program's name and its one connection to the desktop.
+uwui-system.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# What a bar refuses.
+tracing.workspace = true
+# The messages that a desktop's bar and the program exchange.
+uwui-dbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# What Windows refuses of the icon.
+tracing.workspace = true
+# The icon and its menu, the window never shown by which Windows tells of them, and the end of the program that shows the taskbar.
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The tests and the example wait for the bus's socket.
+rustix = { workspace = true, features = ["event"] }

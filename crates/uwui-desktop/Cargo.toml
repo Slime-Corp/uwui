@@ -125,6 +125,8 @@ uwui-file-dialogs.workspace = true
 uwui-notifications.workspace = true
 # The example, which runs once where it is asked.
 uwui-one-instance.workspace = true
+# The example's icon in the tray.
+uwui-tray.workspace = true
 # The test's own desktop on Linux: its bus and its settings portal.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 uwui-dbus.workspace = true
